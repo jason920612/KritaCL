@@ -119,6 +119,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("開啟範例「山湖暮色」","Open Example “Mountain Lake at Dusk”"),"",0,189);
     [menuItem,file,tr] menuItem(file,tr("開啟羽化範例「星環夜色」","Open Feathering Example “Night Halo”"),"",0,198);
     [menuItem,file,tr] menuItem(file,tr("開啟遮罩範例「星海破曉」","Open Mask Example “Starlit Dawn”"),"",0,199);
+    [menuItem,file,tr] menuItem(file,tr("開啟自由變形範例「衛星移位」","Open Free Transform Example “Moving Moons”"),"",0,421);
     [menuItem,file,tr] menuItem(file,tr("開啟動畫範例「錦鯉躍水」","Open Animation Example “Leaping Koi”"),"",0,193);
     [menuItem,file,tr] menuItem(file,tr("開啟 OpenRaster…","Open ORA (OpenRaster)…"),"o",1179648,8);
     [menuItem,file,tr] menuItem(file,tr("開啟分層 KRA（實驗）…","Open Layered KRA (Experimental)…"),"",0,112);
@@ -157,6 +158,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,edit,tr] menuItem(edit,tr("清除選取範圍或目前圖層","Clear Selection or Current Layer"),"",0,14);
     [menuItem,edit,tr] menuItem(edit,tr("全選","Select All"),"a",1048576,81);
     [menuItem,edit,tr] menuItem(edit,tr("取消選取","Deselect"),"d",1048576,82);
+    [menuItem,edit,tr] menuItem(edit,tr("自由變形","Free Transform"),"t",1048576,420);
     [menuItem,edit,tr] menuItem(edit,tr("縮放與旋轉選取範圍或圖層…","Scale and Rotate Selection or Layer…"),"",0,162);
     [menuItem,edit,tr] menuItem(edit,tr("水平翻轉","Flip Horizontally"),"",0,83);
     [menuItem,edit,tr] menuItem(edit,tr("垂直翻轉","Flip Vertically"),"",0,84);
@@ -391,7 +393,7 @@ unverified proc refreshBrushMenu() uses [refreshOpacityMenu,refreshSelectionMenu
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,state,blendPopup,dismissPickers,menuCommand] {
+unverified proc eventAction(w,h) uses [warp,takeAction,state,blendPopup,dismissPickers,menuCommand] {
     [takeAction] var tag = takeAction();
     [tag] if (!tag) { [] return 0; }
     // A native menu interrupts a panel drag. Erase its insertion guide
@@ -399,10 +401,15 @@ unverified proc eventAction(w,h) uses [takeAction,state,blendPopup,dismissPicker
     [state,blendPopup] var redraw = state[10]==9 || blendPopup[0];
     [state] if (state[10]==9) { [state] state[10] = 0; }
     [redraw] if (redraw) { [dismissPickers] dismissPickers(); }
+    [warp] var wasTransforming = warp[0];
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
-    [redraw,result] return redraw && result<=2 ? 1 : result;
+    [redraw,result,wasTransforming,warp] return (redraw || wasTransforming!=warp[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+    [warp,tag] if (warp[0] || tag==420) {
+        [warpMenu,tag] var handled = warpMenu(tag);
+        [handled] if (handled>=0) { [handled] return handled; }
+    }
     [tag] if (tag==410 || tag==411) { [tag] return tag; }
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
@@ -427,6 +434,7 @@ unverified proc menuCommand(tag,w,h) uses [opacityUI,opacityEditing,selectionCom
     [tag] if (tag==194) { [] return 41; }
     [tag] if (tag==196 || tag==197) { [cycleBlend,tag] return cycleBlend(tag==196 ? -1 : 1); }
     [tag] if (tag==195) { [toggleMirrorView] return toggleMirrorView(); }
+    [tag] if (tag==421) { [] return 44; }
     [tag] if (tag==199) { [] return 43; }
     [tag] if (tag==198) { [] return 42; }
     [tag] if (tag==193) { [] return 39; }

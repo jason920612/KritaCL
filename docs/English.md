@@ -16,6 +16,18 @@ KritaCL is an independent painting app written in Codelang. It runs on **Apple S
 
 To try this on your own artwork, select a paint layer and choose **Layer → Transparency Mask → Add White Mask (Reveal All)**. Each paint layer can have one mask.
 
+## Move, resize and rotate
+
+![Free Transform with two selected moons](transform.png)
+
+Choose **File → Open Free Transform Example “Moving Moons”**. Drag the two moons at the bottom right toward the rings. Hold **Shift** and pull a corner to enlarge them proportionally. Drag the round handle or outside the box to rotate. Shift snaps rotation to 15° steps.
+
+On your own artwork, press **⌘T** or choose **Edit → Free Transform**. With a selection, the selected paint and its outline move together. Without one, the tool transforms the current paint layer. If the layer has a transparency mask, transforming the whole layer moves its mask too. Start in mask editing mode to transform the mask alone.
+
+Click the measurements to enter dimensions, angle and center coordinates. Try **346 × 346 px**, **−21°**, **X 945**, **Y 489.5** in the example. Click **Preview** to keep adjusting. Click **Smooth** to switch to **Nearest** for pixel art. Hold Space and drag to pan, or scroll to zoom.
+
+Press **Return** to apply or **Esc** to cancel. Applying clips anything outside the canvas. **⌘Z** restores both the pixels and selection. If only the selection changed, use **⌥⌘Z**. The preview resamples the original on every change, and recovery copies contain only committed edits.
+
 ## Set up your workspace
 
 To keep your experiment, choose **File → Save Full ORA Project As…** before pressing **⌘N** for a new canvas. Choose **View → Panels → Split Left and Right** to put Color and Brush on the left and Layers on the right. Drag a panel’s six-dot handle to reposition it. **Tab** hides and restores the panels.

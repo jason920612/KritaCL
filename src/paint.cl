@@ -221,11 +221,12 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
     [result] return result;
 }
 
-unverified proc paintHistory(direction) uses [opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
+unverified proc paintHistory(direction) uses [swapMovedSelection,opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
     [paintUp] paintUp();
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
     [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 11 : 0))%12;
     [historyPlane,chosen,canvasHistorySwap,direction] if (historyPlane[chosen]== -2 && !canvasHistorySwap(chosen,direction)) { [] return 0; }
+    [swapMovedSelection,chosen] swapMovedSelection(chosen);
     [revision] var current = revision[0];
     [revision,snapshotVersion,chosen] revision[0] = snapshotVersion[chosen];
     [snapshotVersion,chosen,current] snapshotVersion[chosen] = current;

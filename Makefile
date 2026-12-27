@@ -76,7 +76,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -95,6 +95,7 @@ check: build/clself
 	    if test "$$name" = mask; then entry=testMask; fi; \
 	    if test "$$name" = kra-mask; then entry=testKraMasks; fi; \
 	    if test "$$name" = language; then entry=testLanguage; fi; \
+	    if test "$$name" = warp; then entry=testWarp; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -107,11 +108,16 @@ smoke: app example
 	$(BIN) --smoke-motion
 	$(BIN) --smoke-halo
 	$(BIN) --smoke-mask
+	$(BIN) --smoke-transform
 	$(BIN) --smoke-english -KritaCL.InterfaceLanguage en
 	@set -eu; \
 	$(CL) build language-tests.clproj smokeLanguage --allow-procedures -o build/smoke-language-$$$$; \
 	mv build/smoke-language-$$$$ build/smoke-language; \
 	build/smoke-language
+	@set -eu; \
+	$(CL) build warp-tests.clproj smokeWarp --allow-procedures -o build/smoke-warp-$$$$; \
+	mv build/smoke-warp-$$$$ build/smoke-warp; \
+	build/smoke-warp
 	@set -eu; \
 	$(CL) build canvas-tests.clproj smokeCanvas --allow-procedures -o build/smoke-canvas-$$$$; \
 	mv build/smoke-canvas-$$$$ build/smoke-canvas; \
@@ -123,6 +129,7 @@ example: build/example build/halo.ora build/twilight.ora build/twilight.kra buil
 	build/example --halo-preview
 	build/example --mask-preview
 	build/example --english
+	build/example --transform
 
 package: app
 	@set -eu; \

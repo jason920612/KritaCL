@@ -11,7 +11,8 @@
 // Pixel planes begin at byte 208896.
 buffer canvasBook[14]; // entries 0..11, staged entry 12, charged bytes 13
 
-unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree] {
+unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMovedSelection] {
+    [freeMovedSelection,slot] freeMovedSelection(slot);
     [canvasBook,slot] var row = canvasBook[slot];
     [row] if (!row) { [] return 0; }
     [slot] if (slot<12) { [canvasBook,load64,row] canvasBook[13] = canvasBook[13]-load64(row+32); }

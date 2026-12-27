@@ -132,3 +132,30 @@ unverified proc haloArt(resource) uses [gradient,starField,layerAdd,selectEllips
     [selectionCommand,renderLandscapePreview] return selectionCommand(371,1440,760) &&
         renderLandscapePreview(1440,760,"build/feather.png");
 }
+
+// Reposition the pair of moons without moving either half of the rings.
+// Generate the illustration with the same transform and viewport used
+// by the app. Applying and undoing must match the uncommitted preview.
+unverified proc warpExample() uses [loadORA,msg1,classOf,ns,layerSelect,selectBox,dockCommand,menuCommand,warpSetPose,renderLandscapePreview,warpPreview,warpApply,memAlloc,copyMem,docBytes,state,abiCall,symbol,memFree,paintUndo,paintRedo,uiLanguage,nameBundledLayers,warp] {
+    [loadORA,msg1,classOf,ns,layerSelect,selectBox,dockCommand,menuCommand,warp] if (!loadORA(
+        msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/halo.ora"))) ||
+        !layerSelect(6) || !selectBox(833,548,1017,732) || !dockCommand(335,1440,760) ||
+        !menuCommand(420,1440,760) || !warp[0]) { [] return 0; }
+    [state] state[1] = 16763794;
+    [warpSetPose] warpSetPose(1890,979,346,346,-21);
+    [renderLandscapePreview] if (!renderLandscapePreview(1440,760,"build/transform.png")) { [] return 0; }
+    [memAlloc,docBytes] var before = memAlloc(docBytes());
+    [warpPreview] var pixels = warpPreview();
+    [pixels,before] if (!before || !pixels) { [] return 0; }
+    [copyMem,before,pixels,docBytes] copyMem(before,pixels,docBytes());
+    [warpApply,abiCall,symbol,before,state,docBytes,paintUndo,paintRedo] var exact = warpApply() &&
+        !abiCall(symbol("memcmp"),before,state[9],docBytes(),0,0,0,0) && paintUndo() &&
+        abiCall(symbol("memcmp"),before,state[9],docBytes(),0,0,0,0) && paintRedo() &&
+        !abiCall(symbol("memcmp"),before,state[9],docBytes(),0,0,0,0);
+    [memFree,before] memFree(before);
+    [uiLanguage] uiLanguage[0] = 1;
+    [exact,paintUndo,nameBundledLayers,menuCommand,warp] if (!exact || !paintUndo() ||
+        !nameBundledLayers(42) || !menuCommand(420,900,580) || !warp[0]) { [] return 0; }
+    [warpSetPose] warpSetPose(1890,979,346,346,-21);
+    [renderLandscapePreview] return renderLandscapePreview(900,580,"build/transform-small.png");
+}

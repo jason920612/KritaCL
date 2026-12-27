@@ -86,3 +86,55 @@ unverified proc canSelectUndo() uses [selectCursor] { [selectCursor] return sele
 unverified proc canSelectRedo() uses [selectCursor] { [selectCursor] return selectCursor[2]>0; }
 unverified proc selectUndo() uses [selectionSwap] { [selectionSwap] return selectionSwap(1); }
 unverified proc selectRedo() uses [selectionSwap] { [selectionSwap] return selectionSwap(2); }
+
+// A Free Transform moves both the paint and its selection. Keep the
+// alternative selection in the matching paint-history slot, separate
+// from the selection-only undo ring. The pointers have a single owner.
+// Each row holds presence, six selection fields and the padded mask.
+buffer movedSelection[96];
+
+unverified proc freeMovedSelection(slot) uses [movedSelection,memFree] {
+    [slot] if (slot<0 || slot>=12) { [] return 0; }
+    [slot] var k = slot*8;
+    [movedSelection,k] if (!movedSelection[k]) { [] return 0; }
+    [memFree,movedSelection,k] memFree(movedSelection[k+7]);
+    [movedSelection,k] movedSelection[k] = 0;
+    [movedSelection,k] movedSelection[k+7] = 0;
+    [] return 1;
+}
+
+unverified proc swapMovedSelection(slot) uses [movedSelection,selection,selectMap,maskSpans,ellipseSpans,memFree] {
+    [slot] var k = slot*8;
+    [movedSelection,k] if (!movedSelection[k]) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<6) {
+        [selection,i] var value = selection[i];
+        [selection,i,movedSelection,k] selection[i] = movedSelection[k+1+i];
+        [movedSelection,k,i,value] movedSelection[k+1+i] = value;
+        [i] i = i+1;
+    }
+    [selectMap] var ptr = selectMap[0];
+    [selectMap,movedSelection,k] selectMap[0] = movedSelection[k+7];
+    [movedSelection,k,ptr] movedSelection[k+7] = ptr;
+    [selectMap] selectMap[1] = selectMap[1]+1;
+    [selectMap] selectMap[2] = 0;
+    [selection] if (selection[0] && selection[5]==1) {
+        [ellipseSpans,selection] ellipseSpans(selection[1],selection[2],selection[3],selection[4]);
+    }
+    [selection,maskSpans] if (selection[0] && selection[5]==2 && !maskSpans()) {
+        [selection] selection[0] = 0;
+        [selection] selection[5] = 0;
+        [memFree,selectMap] memFree(selectMap[0]);
+        [selectMap] selectMap[0] = 0;
+    }
+    [] return 1;
+}
+
+unverified proc installMovedSelection(slot,ptr) uses [movedSelection,swapMovedSelection] {
+    [slot] var k = slot*8;
+    [movedSelection,k] movedSelection[k] = 1;
+    [movedSelection,k] movedSelection[k+1] = 1;
+    [movedSelection,k] movedSelection[k+6] = 2;
+    [movedSelection,k,ptr] movedSelection[k+7] = ptr;
+    [swapMovedSelection,slot] return swapMovedSelection(slot);
+}
