@@ -2,9 +2,13 @@
 
 KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 Krita 的繪圖工作流程。專案與 KDE / Krita 官方無隸屬關係。目前提供 Apple Silicon Mac 開發版。
 
+**[下載 v0.12.1 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.12.1/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.12.1)
+
+需要 macOS 13 以上。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
+
 ![KritaCL 工作區與九層山湖範例](docs/preview.png)
 
-開啟應用程式後，從「檔案」選單選擇「開啟範例『山湖暮色』」就能編輯九個圖層。這張預覽使用程式內的筆刷、形狀、漸層、圖層引擎和實際介面繪製。執行 `make example` 可在 `build/landscape.ora` 取得九層可編輯的範例，介面預覽會另存為 `build/preview.png`。
+開啟應用程式後，從「檔案」選單開啟範例「山湖暮色」就能編輯九個圖層。這張預覽使用程式內的筆刷、形狀、漸層、圖層引擎和實際介面繪製。執行 `make example` 可在 `build/landscape.ora` 取得九層可編輯的範例，介面預覽會另存為 `build/preview.png`。
 
 ## 建置
 
@@ -78,4 +82,4 @@ OpenRaster 支援上述尺寸內的平面圖層堆疊，圖層須在畫布內，
 
 應用程式、自繪控制項和編譯器擴充皆以 Codelang 撰寫。Makefile 負責下載、編譯、簽章及測試。Mac 後端在明確選用的原始程序中產生 arm64 呼叫指令並綁定 libSystem。AppKit 管理視窗及事件，Core Graphics 繪製控制項，Core Image 透過 Metal 變換、裁切及合成畫布。像素筆刷在 CPU 運算。
 
-`make check` 嚴格驗證 `src/paint_math.cl` 與 `src/filter_math.cl` 的函數契約，再執行記憶體介面、回呼、筆觸、圖層、歷史、濾鏡、剪貼簿、控制項重播和影像格式測試。整合測試會建立四層文件，存入暫存目錄再重新開啟，逐位元組比對每層與合成結果。另涵蓋 1 × 1、257 × 513、1920 × 1080 和 4096 × 1024 不同畫布大小的復原與檔案往返，也會驗證十二層 ORA 與 KRA 的讀寫、歷史紀錄、時間軸和 GIF 逐格解碼。高精度測試使用在 8 位元預覽中看來相同的相鄰色階，驗證經過調色、復原、ORA 重開及 PNG／TIFF 匯出後的原始數值。`make smoke` 會短暫開啟真實視窗，驗證 Metal 命令完成並透過開檔回呼載入範例，需要圖形登入工作階段。原始指標、系統呼叫、互動迴圈和部分繪圖程序使用 `unverified proc`，依賴有檢查，實作未全部形式化證明。
+`make check` 嚴格驗證 `src/paint_math.cl` 與 `src/filter_math.cl` 的函數契約，再執行記憶體介面、回呼、筆觸、圖層、歷史、濾鏡、剪貼簿、控制項重播和影像格式測試。整合測試會建立四層文件，存入暫存目錄再重新開啟，逐位元組比對每層與合成結果。另涵蓋 1 × 1、257 × 513、1920 × 1080 和 4096 × 1024 不同畫布大小的復原與檔案往返，也會驗證十二層 ORA 與 KRA 的讀寫、歷史紀錄、時間軸和 GIF 逐格解碼。高精度測試使用在 8 位元預覽中看來相同的相鄰色階，驗證經過調色、復原、ORA 重開及 PNG／TIFF 匯出後的原始數值。`make smoke` 會短暫開啟真實視窗，驗證 Metal 命令完成，透過開檔回呼載入範例，並確認應用程式內建範例的九個圖層都能開啟，需要圖形登入工作階段。原始指標、系統呼叫、互動迴圈和部分繪圖程序使用 `unverified proc`，依賴有檢查，實作未全部形式化證明。
