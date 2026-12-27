@@ -10,4 +10,5 @@ project ["src/extent.cl","src/native.cl","src/paint_math.cl","src/brush.cl","src
     "tests/plane_history.cl","src/layers.cl",
     "src/folders.cl",
     "src/folder_render.cl",
-    "src/tools.cl","src/angle.cl","src/affine.cl","tests/affine.cl"];
+    "src/tools.cl",
+    "src/selection.cl","src/angle.cl","src/affine.cl","tests/affine.cl"];

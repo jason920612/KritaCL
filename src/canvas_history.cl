@@ -6,7 +6,8 @@
 // Header (byte offsets) 0 width, 8 height, 16 stride, 24 retained source,
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
-// 205544 expected import generation. Pixel planes begin at byte 208896.
+// 205544 expected import generation, 205552 owned binary selection pointer.
+// Pixel planes begin at byte 208896.
 buffer canvasBook[14]; // entries 0..11, staged entry 12, charged bytes 13
 
 unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree] {
@@ -14,6 +15,7 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree] {
     [row] if (!row) { [] return 0; }
     [slot] if (slot<12) { [canvasBook,load64,row] canvasBook[13] = canvasBook[13]-load64(row+32); }
     [msg,load64,row] msg(load64(row+24),"release");
+    [memFree,load64,row] memFree(load64(row+205552));
     [memFree,row] memFree(row);
     [canvasBook,slot] canvasBook[slot] = 0;
     [] return 1;
@@ -55,7 +57,7 @@ unverified proc canvasCommitHook(next) uses [historyCursor,freeCanvasSlot,canvas
 // Save or exchange the sheet and its dimension-specific undo records.
 // Saved version and monotonically increasing serial belong to the open
 // project and must not move backwards across a canvas edit.
-unverified proc canvasSheet(row,exchange) uses [vectorState,vectorObjects,vectorHistory,selection,projectBaseline,store64,load64,ellipseSpans] {
+unverified proc canvasSheet(row,exchange) uses [vectorState,vectorObjects,vectorHistory,selection,projectBaseline,store64,load64,ellipseSpans,selectMap,maskSpans] {
     [] var i = 0;
     [i] while (i<8) {
         [row,i] var cell = row+40+8*i;
@@ -75,9 +77,16 @@ unverified proc canvasSheet(row,exchange) uses [vectorState,vectorObjects,vector
         [exchange] if (exchange) { [selection,i,old] selection[i] = old; }
         [i] i = i+1;
     }
-    [exchange,selection] if (exchange && selection[0] && selection[5]) {
+    // Transfer ownership even on the initial save. If staging is rolled
+    // back, the same exchange recovers this map without reallocating it.
+    [load64,row] var map = load64(row+205552);
+    [store64,row,selectMap] store64(row+205552,selectMap[0]);
+    [selectMap,map] selectMap[0] = map;
+    [selectMap] selectMap[1] = selectMap[1]+1;
+    [exchange,selection] if (exchange && selection[0] && selection[5]==1) {
         [ellipseSpans,selection] ellipseSpans(selection[1],selection[2],selection[3],selection[4]);
     }
+    [exchange,selection] if (exchange && selection[5]==2) { [maskSpans] maskSpans(); }
     [] i = 0;
     [i] while (i<1024) {
         [row,i] var field = row+160+8*i;

@@ -27,7 +27,36 @@ unverified proc colorFilter(id,pixel) uses [filterBound,filterLuma] {
 // A three-row rolling window suffices for the separable 3 x 3 Gaussian.
 // Store unrounded channel sums. Clamp border samples to the selection.
 buffer blurRows[12288];
-unverified proc blurRow(src,y,left,right,row) uses [load32,blurLanes,blurRows,docWidth,selection,selectionLeft,selectionRight] {
+// For a mask, a horizontal sum alone cannot tell which taps were holes.
+// Use the fifth 12-bit lane to count the included kernel weights. After
+// combining three rows, every missing tap can be replaced by the output
+// pixel's own source color. Even 16 opaque white taps fit in each lane.
+unverified proc maskedBlurRow(src,y,left,right,row) uses [selection,selectionContains,docWidth,blurLanes,load32,blurRows] {
+    [selection,y] var inside = y>=selection[2] && y<=selection[4];
+    [docWidth,y,left] var pos = 4*(docWidth()*y+left);
+    [] var previous = 0;
+    [] var center = 0;
+    [left] var x = left;
+    [x,right] while (x<=right+1) {
+        [] var next = 0;
+        [inside,x,right,selectionContains,y] if (inside && x<=right && selectionContains(x,y)) {
+            [blurLanes,load32,src,pos] next = 281474976710656+blurLanes(load32(src,pos));
+        }
+        [x,left] if (x>left) {
+            [blurRows,row,x,previous,center,next] blurRows[row+x-1] = previous+2*center+next;
+        }
+        [center] previous = center;
+        [next] center = next;
+        [x] x = x+1;
+        [pos] pos = pos+4;
+    }
+    [] return 0;
+}
+
+unverified proc blurRow(src,y,left,right,row) uses [maskedBlurRow,load32,blurLanes,blurRows,docWidth,selection,selectionLeft,selectionRight] {
+    [selection] if (selection[5]==2) {
+        [maskedBlurRow,src,y,left,right,row] return maskedBlurRow(src,y,left,right,row);
+    }
     [selectionLeft,y] var first = selectionLeft(y);
     [selectionRight,y] var last = selectionRight(y);
     // A thin ellipse may have empty rows. If one borders the first or
@@ -86,7 +115,7 @@ unverified proc blurResult(pixel,weighted,keepAlpha,sharpen) uses [filterBound] 
 }
 
 // 0 invert, 1 grayscale, 2 sepia, 3 brighten, 4 darken, 5 blur, 6 sharpen.
-unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,selectionRight,stackInfo,editBegin,original,blurRow,load32,blurRows,blurResult,colorFilter,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,selectionRight,selectionContains,stackInfo,editBegin,original,blurRow,blurLanes,load32,blurRows,blurResult,colorFilter,toolWrite,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [id] if (id<0 || id>6) { [] return 0; }
@@ -96,6 +125,7 @@ unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,sele
     [selection] var y = selection[0] ? selection[2] : 0;
     [selection,width] var right = selection[0] ? selection[3] : width-1;
     [selection,height] var bottom = selection[0] ? selection[4] : height-1;
+    [selection] var masked = selection[5]==2;
     [stackInfo,p,id] var keepAlpha = stackInfo[3014+p] || id==6;
     [editBegin,p] editBegin(p);
     [original] var src = original[0];
@@ -103,29 +133,35 @@ unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,sele
     [width] var center = width;
     [width] var below = width*2;
     [id] if (id>=5) {
-        [blurRow,src,y,left,right,above] blurRow(src,y,left,right,above);
+        [blurRow,src,y,masked,left,right,above] blurRow(src,masked ? y-1 : y,left,right,above);
         [blurRow,src,y,left,right,center] blurRow(src,y,left,right,center);
     }
     [] var changed = 0;
     [y,bottom] while (y<=bottom) {
         [id] if (id>=5) {
-            [blurRow,src,y,bottom,left,right,below] blurRow(src,y<bottom ? y+1 : y,left,right,below);
+            [blurRow,src,y,bottom,masked,left,right,below] blurRow(src,y<bottom || masked ? y+1 : y,left,right,below);
         }
         [selectionLeft,y] var x = selectionLeft(y);
         [selectionRight,y] var end = selectionRight(y);
         [x,end] while (x<=end) {
-            [y,x,width] var idx = width*y+x;
-            [src,load32,idx] var base = load32(src,idx*4);
-            [] var color = 0;
-            [id] if (id>=5) {
-                [blurRows,above,center,below,x] var weighted = blurRows[above+x]+2*blurRows[center+x]+blurRows[below+x];
-                [blurResult,base,weighted,keepAlpha,id] color = blurResult(base,weighted,keepAlpha,id==6);
-            } else {
-                [base,colorFilter,id] color = base ? colorFilter(id,base) : 0;
-            }
-            [base,color] if (base!=color) {
-                [toolWrite,p,idx,color] toolWrite(p,idx,color);
-                [] changed = 1;
+            [masked,selectionContains,x,y] if (!masked || selectionContains(x,y)) {
+                [y,x,width] var idx = width*y+x;
+                [src,load32,idx] var base = load32(src,idx*4);
+                [] var color = 0;
+                [id] if (id>=5) {
+                    [blurRows,above,center,below,x] var weighted = blurRows[above+x]+2*blurRows[center+x]+blurRows[below+x];
+                    [masked] if (masked) {
+                        [weighted,blurLanes,base] weighted = weighted%281474976710656+
+                            (16-weighted/281474976710656)*blurLanes(base);
+                    }
+                    [blurResult,base,weighted,keepAlpha,id] color = blurResult(base,weighted,keepAlpha,id==6);
+                } else {
+                    [base,colorFilter,id] color = base ? colorFilter(id,base) : 0;
+                }
+                [base,color] if (base!=color) {
+                    [toolWrite,p,idx,color] toolWrite(p,idx,color);
+                    [] changed = 1;
+                }
             }
             [x] x = x+1;
         }
@@ -162,15 +198,17 @@ unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,selecti
         [selectionLeft,y] var x = selectionLeft(y);
         [selectionRight,y] var end = selectionRight(y);
         [x,end] while (x<=end) {
-            [turn,y,diff,sum,x,dx] var sx = turn>0 ? y+diff : turn<0 ? sum-y : x-dx;
-            [turn,x,diff,sum,y,dy] var sy = turn>0 ? sum-x : turn<0 ? x-diff : y-dy;
-            [transformIndex,sx,sy,left,top,right,bottom,width] var from = transformIndex(sx,sy,left,top,right,bottom,width);
-            [from,src,load32,selection,selectionContains,sx,sy] var color =
-                from<0 || (selection[5] && !selectionContains(sx,sy)) ? 0 : load32(src,from*4);
-            [x,y,width] var idx = width*y+x;
-            [src,load32,idx,color] if (load32(src,idx*4)!=color) {
-                [toolWrite,p,idx,color] toolWrite(p,idx,color);
-                [] changed = 1;
+            [selection,selectionContains,x,y] if (selection[5]!=2 || selectionContains(x,y)) {
+                [turn,y,diff,sum,x,dx] var sx = turn>0 ? y+diff : turn<0 ? sum-y : x-dx;
+                [turn,x,diff,sum,y,dy] var sy = turn>0 ? sum-x : turn<0 ? x-diff : y-dy;
+                [transformIndex,sx,sy,left,top,right,bottom,width] var from = transformIndex(sx,sy,left,top,right,bottom,width);
+                [from,src,load32,selection,selectionContains,sx,sy] var color =
+                    from<0 || (selection[5] && !selectionContains(sx,sy)) ? 0 : load32(src,from*4);
+                [x,y,width] var idx = width*y+x;
+                [src,load32,idx,color] if (load32(src,idx*4)!=color) {
+                    [toolWrite,p,idx,color] toolWrite(p,idx,color);
+                    [] changed = 1;
+                }
             }
             [x] x = x+1;
         }

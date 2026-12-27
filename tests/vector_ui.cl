@@ -1,6 +1,7 @@
 // Rendering is tested by vector-tests. Here the overlay is a spy so a
 // handle drag can be checked without invoking AppKit or GPU presentation.
 buffer vTest[5];
+unverified proc selectionMaskUI(h,clip) uses [] { [] return 1; }
 unverified proc vectorPixels(base) uses [] { [base] return base; }
 unverified proc vectorPreview(base,x0,y0,x1,y1) uses [vTest] {
     [vTest] vTest[0] = 1;

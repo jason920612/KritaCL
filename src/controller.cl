@@ -321,7 +321,7 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPane
         [rememberColor,state] rememberColor(state[1]);
     }
     [changed,modifierFlags,keyCode] if (changed==1 && !(modifierFlags/1048576%2) &&
-        (keyCode==11 || keyCode==14 || keyCode==3 || keyCode==5 || keyCode==15 ||
+        (keyCode==11 || keyCode==14 || keyCode==3 || keyCode==5 || keyCode==15 || keyCode==0 || keyCode==13 ||
         keyCode==16 || keyCode==2 || keyCode==7 || keyCode==30 || keyCode==33)) {
         [vectorPanelChange] vectorPanelChange();
     }
@@ -334,12 +334,12 @@ unverified proc cycleBlend(delta) uses [state,dismissPickers,layerSetMode,layerM
     [layerSetMode,layerMode,layerActive,delta] return layerSetMode((layerMode(layerActive())+(delta<0 ? 11 : 1))%12);
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSizeGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSizeGesture,cancelSelectionGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend,selectOpaque,selectInvert] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
     [keyCode] var k = keyCode;
-    [k,cancelTurn,cancelSizeGesture] if (k==53 && (cancelTurn() || cancelSizeGesture())) { [] return 1; }
+    [k,cancelTurn,cancelSizeGesture,cancelSelectionGesture] if (k==53 && (cancelTurn() || cancelSizeGesture() || cancelSelectionGesture())) { [] return 1; }
     [state,command] if ((state[10]==7 || state[10]==8) && !command) { [] return 0; }
     [modifierFlags,k] if (!(modifierFlags/131072%16) && (k==21 || k==22 || k==23 || k==86 || k==87 || k==88)) {
         [turnView,k,w,h] return turnView(k==21 || k==86 ? -15 : k==22 || k==88 ? 15 : 0,w,h);
@@ -371,6 +371,14 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSi
             [] return 1;
         }
     }
+    [command,shift,k] if (command && shift && (k==0 || k==34)) {
+        [state] if (state[19]) { [] return 0; }
+        [paintUp] paintUp();
+        [state] state[10] = 0;
+        [k] if (k==0) { [selectOpaque,marquee] selectOpaque(marquee[1]); }
+        else { [selectInvert] selectInvert(); }
+        [] return 1;
+    }
     [command,k,selection,state] if ((command && k==2) || (k==53 && selection[0] && !state[19])) {
         [state] state[10] = 0;
         [deselect] deselect();
@@ -400,9 +408,9 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSi
         [clearSelected] clearSelected();
         [] return 1;
     }
-    [k] if (k==3 || k==5 || k==15) {
+    [k] if (k==3 || k==5 || k==15 || k==0 || k==13) {
         [state] state[13] = 0;
-        [k] if (k==15) { [marquee,shift] marquee[0] = shift; }
+        [k] if (k==15 || k==0 || k==13) { [marquee,shift,k] marquee[0] = k==15 ? shift : k==0 ? 2 : 3+shift; }
         [state,k] state[3] = k==3 ? 4 : k==5 ? 5 : 6;
         [] return 1;
     }

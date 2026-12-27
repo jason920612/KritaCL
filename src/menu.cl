@@ -37,7 +37,7 @@ unverified proc installDockMenu(view) uses [menuGroup,menuItem,dockItems,msg1,ms
     [menuItem,panels] menuItem(panels,"重設面板配置","",0,336);
     [] return 1;
 }
-unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,installDockMenu,installFolderMenu,initURLQueue,paperMenu] {
+unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,installSelectionMenu,installDockMenu,installFolderMenu,initURLQueue,paperMenu] {
     [abiCall,symbol,classOf,utf] var cls = abiCall(symbol("objc_allocateClassPair"),classOf("NSObject"),utf("KritaCLDelegate"),0,0,0,0,0);
     [cls,installAction,initURLQueue] if (!cls || !initURLQueue(cls) || !installAction(cls,"kritaCommand:","v@:@") ||
         !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@")) {
@@ -103,6 +103,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,edit] menuItem(edit,"向右移動  →","",0,88);
     [menuItem,edit] menuItem(edit,"向下移動  ↓","",0,89);
     [menuItem,edit] menuItem(edit,"向上移動  ↑","",0,90);
+    [installSelectionMenu,bar] installSelectionMenu(bar);
     [menuGroup,bar] var imageMenu = menuGroup(bar,"影像");
     [menuItem,imageMenu] menuItem(imageMenu,"調整畫布大小…","",0,300);
     [menuItem,imageMenu] menuItem(imageMenu,"縮放影像…","",0,301);
@@ -129,8 +130,6 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,tools] menuItem(tools,"平移","h",0,24);
     [menuItem,tools] menuItem(tools,"填色","f",0,23);
     [menuItem,tools] menuItem(tools,"線性漸層","g",0,25);
-    [menuItem,tools] menuItem(tools,"矩形選取","r",0,35);
-    [menuItem,tools] menuItem(tools,"橢圓選取","r",131072,163);
     [menuItem,tools] menuItem(tools,"文字","z",0,26);
     [menuItem,tools] menuItem(tools,"直線","l",0,57);
     [menuItem,tools] menuItem(tools,"矩形","u",0,52);
@@ -303,7 +302,8 @@ unverified proc dockCommand(tag,w,h) uses [state,dismissPickers,dockLeft,dockRig
     [state] if (!state[14]) { [dockReframe,w,h,oldLeft,oldRight] dockReframe(w,h,oldLeft,oldRight); }
     [] return 1;
 }
-unverified proc refreshBrushMenu() uses [refreshFolderMenu,brushStyle,brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper,mirroredView,dockItems,state,dockShown] {
+unverified proc refreshBrushMenu() uses [refreshSelectionMenu,refreshFolderMenu,brushStyle,brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper,mirroredView,dockItems,state,dockShown] {
+    [refreshSelectionMenu] refreshSelectionMenu();
     [refreshFolderMenu] refreshFolderMenu();
     [msg1,dockItems,state] msg1(dockItems[3],"setState:",state[14]);
     [msg1,dockItems,dockShown] msg1(dockItems[0],"setState:",dockShown(0));
@@ -332,10 +332,11 @@ unverified proc eventAction(w,h) uses [takeAction,state,blendPopup,dismissPicker
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result] return redraw && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [pauseFrames] pauseFrames();
+    [tag] if (tag>=370 && tag<=381) { [selectionCommand,tag,w,h] return selectionCommand(tag,w,h); }
     [tag] if (tag>=340 && tag<=354) { [folderCommand,tag] return folderCommand(tag); }
     [tag] if (tag>=331 && tag<=336) { [dockCommand,tag,w,h] return dockCommand(tag,w,h); }
     [tag] if (tag>=320 && tag<=322) { [useEnginePreset,tag] return useEnginePreset(tag-315); }

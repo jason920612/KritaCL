@@ -3,7 +3,7 @@
 // clockwise in screen coordinates. Scale precedes rotation.
 
 // Sampling coordinates are relative to the selection's bounding box.
-// Test every tap of an ellipse, so excluded corners never bleed inward.
+// Test every tap so excluded corners and holes never bleed inward.
 unverified proc affineTap(src,x,y,stride) uses [selection,selectionContains,load32] {
     [selection,selectionContains,x,y] if (selection[5] &&
         !selectionContains(x+selection[1],y+selection[2])) { [] return 0; }
@@ -61,7 +61,7 @@ unverified proc affineLinear(src,w,h,u,v,stride) uses [affineTap,affineBlend] {
 
 // Percent scales are positive integers. The selection itself stays fixed.
 // One immutable source and one edit transaction cover both transforms.
-unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,stackInfo,selection,selectionLeft,selectionRight,affineSin,editBegin,original,affineLinear,affineNearest,load32,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,stackInfo,selection,selectionLeft,selectionRight,selectionContains,affineSin,editBegin,original,affineLinear,affineNearest,load32,toolWrite,editCommit,docWidth,docHeight] {
     [scaleX,scaleY,degrees,bilinear] if (scaleX<1 || scaleX>1000 || scaleY<1 || scaleY>1000 ||
         degrees< -360 || degrees>360 || bilinear<0 || bilinear>1 ||
         (scaleX==100 && scaleY==100 && !(degrees%360))) { [] return 0; }
@@ -92,14 +92,16 @@ unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,
         [cosine,sine,dx,dy] var along = 50*(cosine*dx+sine*dy);
         [cosine,sine,dx,dy] var across = 50*(cosine*dy-sine*dx);
         [x,end] while (x<=end) {
-            [cx,along,scaleX] var u = cx+along/scaleX;
-            [cy,across,scaleY] var v = cy+across/scaleY;
-            [bilinear,affineLinear,affineNearest,src,w,h,u,v,stride] var color = bilinear ?
-                affineLinear(src,w,h,u,v,stride) : affineNearest(src,w,h,u,v,stride);
-            [y,x,stride] var index = stride*y+x;
-            [load32,src,index,color] if (load32(src,index*4)!=color) {
-                [toolWrite,p,start,index,color] toolWrite(p,start+index,color);
-                [] changed = 1;
+            [selection,selectionContains,left,top,x,y] if (selection[5]!=2 || selectionContains(left+x,top+y)) {
+                [cx,along,scaleX] var u = cx+along/scaleX;
+                [cy,across,scaleY] var v = cy+across/scaleY;
+                [bilinear,affineLinear,affineNearest,src,w,h,u,v,stride] var color = bilinear ?
+                    affineLinear(src,w,h,u,v,stride) : affineNearest(src,w,h,u,v,stride);
+                [y,x,stride] var index = stride*y+x;
+                [load32,src,index,color] if (load32(src,index*4)!=color) {
+                    [toolWrite,p,start,index,color] toolWrite(p,start+index,color);
+                    [] changed = 1;
+                }
             }
             [along,cosine] along = along+100*cosine;
             [across,sine] across = across-100*sine;

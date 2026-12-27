@@ -95,7 +95,7 @@ unverified proc waterDensity(tail,r,relief,wet) uses [] {
 // The wet rim must move outwards as the stroke advances. Prefer the
 // deepest contact at each pixel and recompute from the dry surface. A
 // stack of translucent ring stamps would leave stripes across the wash.
-unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeight,pen,stackInfo,waterState,waterPaper,selectionLeft,selectionRight,coverageStamp,load64,store64,original,load32,waterDensity,smudgeMix,wetWrite] {
+unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeight,pen,stackInfo,waterState,waterPaper,selectionLeft,selectionRight,selection,selectionContains,coverageStamp,load64,store64,original,load32,waterDensity,smudgeMix,wetWrite] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [pen] var mirror = pen[12];
@@ -136,7 +136,7 @@ unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeigh
         [y,cy,edge] var span = edge-4*(y-cy)*(y-cy);
         [x,last] while (x<=last) {
             [x,cx,span] var tail = span-4*(x-cx)*(x-cx);
-            [tail] if (tail>0) {
+            [tail,selection,selectionContains,x,y] if (tail>0 && (selection[5]!=2 || selectionContains(x,y))) {
                 [x,w,y] var pos = (y*w+x)*4;
                 [coverageStamp,pos] var address = coverageStamp[0]+2*pos;
                 [epoch,tail,pressure,edge] var score = epoch+tail*16384*(256+pressure)/edge;

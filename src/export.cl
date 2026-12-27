@@ -15,33 +15,24 @@ unverified proc exportSize(kind,scale,axis) uses [selection,docWidth,docHeight] 
     [n,scale] return (n*scale+50)/100;
 }
 
-// Make an independent image whose transparent corners are excluded from
-// the marquee. Copy only the selected spans into a zeroed destination.
-unverified proc ellipseImage(pixels) uses [exportSize,memAlloc,memFree,copyMem,selectionLeft,selectionRight,selection,docWidth,snapshot] {
+// Snapshot just the selected pixels. The zero-filled destination keeps
+// holes, empty rows and excluded corners transparent through resampling.
+unverified proc maskedImage(pixels) uses [exportSize,memAlloc,memFree,selectionCopyRows,selection,snapshot] {
     [exportSize] var w = exportSize(4,100,0);
     [exportSize] var h = exportSize(4,100,1);
     [memAlloc,w,h] var data = memAlloc(w*h*4);
     [data] if (!data) { [] return 0; }
-    [selection] var y = selection[2];
-    [selection,y] while (y<=selection[4]) {
-        [selectionLeft,y] var left = selectionLeft(y);
-        [selectionRight,y,left] var spanWidth = selectionRight(y)-left+1;
-        [spanWidth] if (spanWidth>0) {
-            [copyMem,data,y,selection,w,left,pixels,docWidth,spanWidth] copyMem(data+4*((y-selection[2])*w+left-selection[1]),
-                pixels+4*(y*docWidth()+left),4*spanWidth);
-        }
-        [y] y = y+1;
-    }
+    [selectionCopyRows,data,pixels,selection,w,h] selectionCopyRows(data,pixels,selection[1],selection[2],w,h);
     [snapshot,data,w,h] var result = snapshot(data,w,h);
     [memFree,data] memFree(data);
     [result] return result;
 }
 
-unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,ellipseImage,deepSnapshot,transparentPaper] {
+unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,maskedImage,deepSnapshot,transparentPaper] {
     [kind] if (kind==2 || kind==5) { [deepSnapshot,kind,transparentPaper] return deepSnapshot(kind==2 && !transparentPaper()); }
     [kind,layerPointer,layerActive,state] var pixels = kind>=3 ? layerPointer(layerActive()) : state[9];
     [pixels] if (!pixels) { [] return 0; }
-    [kind,selection] if (kind==4 && selection[5]) { [ellipseImage,pixels] return ellipseImage(pixels); }
+    [kind,selection] if (kind==4 && selection[5]) { [maskedImage,pixels] return maskedImage(pixels); }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
     [kind,image] if (kind!=4 || !image) { [image] return image; }
     // The selection is inclusive, with its origin at the top left.

@@ -47,7 +47,7 @@ unverified proc smudgeTransfer(base,held,amount,locked) uses [smudgeMix] {
     [smudgeMix,base,held,amount] return smudgeMix(base,held,amount);
 }
 
-unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHeight,selectionLeft,selectionRight,pen,smudgeState,smudgeCells,smudgeChanges,load32,smudgeMix,smudgePickup,smudgeTransfer] {
+unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHeight,selectionLeft,selectionRight,selection,selectionContains,pen,smudgeState,smudgeCells,smudgeChanges,load32,smudgeMix,smudgePickup,smudgeTransfer] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [smudgeState] var stamp = smudgeState[0]*4294967296;
@@ -76,7 +76,7 @@ unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHe
         [x,last] while (x<=last) {
             [x,cx] var dx = x-cx;
             [span,dx] var tail = span-4*dx*dx;
-            [tail] if (tail>0) {
+            [tail,selection,selectionContains,x,y] if (tail>0 && (selection[5]!=2 || selectionContains(x,y))) {
                 [load32,dst,y,w,x] var base = load32(dst,(y*w+x)*4);
                 [smudgeCells,cellRow,x] var cell = smudgeCells[cellRow+x];
                 [cell,stamp] var held = cell>=stamp-4294967296 ? cell%4294967296 : 0;

@@ -9,4 +9,5 @@ project ["src/extent.cl","src/native.cl","src/paint_math.cl","src/brush.cl","src
     "src/pencil.cl",
     "tests/plane_history.cl","src/layers.cl",
     "src/folders.cl",
-    "src/folder_render.cl","src/tools.cl","tests/paint.cl"];
+    "src/folder_render.cl","src/tools.cl",
+    "src/selection.cl","tests/paint.cl"];

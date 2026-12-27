@@ -40,7 +40,9 @@ unverified proc canvasStage(nw,nh,op,param) uses [docBytes,layerCount,memAlloc,c
     [store64,row,nw] store64(row,nw);
     [store64,row,nh] store64(row+8,nh);
     [store64,row,stride] store64(row+16,stride);
-    [store64,row,bytes,deepSource,stride] store64(row+32,bytes+(deepSource[0] ? 2*stride : 0));
+    // Reserve the larger mask charge even if neither side currently has
+    // one. The user may select a new shape before any undo or redo.
+    [store64,row,bytes,deepSource,stride] store64(row+32,bytes+stride/4+4+(deepSource[0] ? 2*stride : 0));
     [] var i = 0;
     [] var found = 0;
     [i,layerCount] while (i<layerCount()) {
@@ -123,7 +125,7 @@ unverified proc canvasCommand(id,w,h) uses [paintUp,dismissPickers,state,cursorH
     [state] state[10] = 0;
     [cursorHide] cursorHide();
     [id,selection] if (id==2 && !selection[0]) {
-        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請先建立矩形或橢圓選區"));
+        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請先建立選區"));
         [] return 1;
     }
     [id,selection,docWidth,docHeight] if (id==2 && selection[3]-selection[1]+1==docWidth() && selection[4]-selection[2]+1==docHeight()) { [] return 1; }

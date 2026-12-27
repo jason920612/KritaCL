@@ -34,8 +34,8 @@ buffer coverageStamp[1]; // persistent 64-bit epoch and strength per pixel
 // Store inverse pressure so the zero-initialized default is a full mouse
 // stroke. Smoothing is opt-in and is applied before rasterization.
 buffer penSettings[2];
-// Optional marquee [active, left, top, right, bottom, ellipse].
-// Bounds include both endpoints. Ellipses use cached horizontal spans.
+// Optional selection [active, left, top, right, bottom, kind].
+// Bounds are inclusive. 0 rectangle, 1 ellipse, 2 binary mask.
 buffer selection[6];
 
 unverified proc setPenPressure(value) uses [penSettings] {

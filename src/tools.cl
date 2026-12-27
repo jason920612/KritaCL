@@ -14,9 +14,13 @@ unverified proc selectionRight(y) uses [selection,ellipseRight,docWidth] {
     [selection,y] if (y<selection[2] || y>selection[4]) { [selection] return selection[1]-1; }
     [selection,ellipseRight,y] return selection[5] ? ellipseRight[y] : selection[3];
 }
-unverified proc selectionContains(x,y) uses [selection,ellipseLeft,ellipseRight] {
+unverified proc selectionContains(x,y) uses [selection,ellipseLeft,ellipseRight,load32,selectMap,docWidth] {
     [selection] if (!selection[0]) { [] return 1; }
     [selection,y] if (y<selection[2] || y>selection[4]) { [] return 0; }
+    [selection] if (selection[5]==2) {
+        [x,selection,y,load32,selectMap,docWidth] return x>=selection[1] && x<=selection[3] &&
+            load32(selectMap[0],y*docWidth()+x)%256!=0;
+    }
     [selection,x,y,ellipseLeft,ellipseRight] return selection[5] ?
         x>=ellipseLeft[y] && x<=ellipseRight[y] : x>=selection[1] && x<=selection[3];
 }
@@ -45,15 +49,17 @@ unverified proc ellipseSpans(left,top,right,bottom) uses [ellipseLeft,ellipseRig
     [] return 1;
 }
 
-unverified proc deselect() uses [paintUp,selection] {
+unverified proc deselect() uses [paintUp,selection,releaseSelection] {
     [paintUp] paintUp();
     [selection] var changed = selection[0];
+    [releaseSelection] releaseSelection();
     [selection] selection[0] = 0;
     [selection] selection[5] = 0;
     [changed] return changed;
 }
 
-unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [paintUp,selection,deselect,docWidth,docHeight,ellipseSpans] {
+unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [paintUp,selection,deselect,docWidth,docHeight,ellipseSpans,releaseSelection] {
+    [ellipse] if (ellipse!=0 && ellipse!=1) { [] return 0; }
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [paintUp] paintUp();
@@ -70,6 +76,7 @@ unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [paintUp,selection,desel
     [bottom,height] if (bottom>=height) { [height] bottom = height-1; }
     [selection,left,top,right,bottom,ellipse] if (selection[0] && selection[5]==ellipse && selection[1]==left && selection[2]==top &&
         selection[3]==right && selection[4]==bottom) { [] return 0; }
+    [releaseSelection] releaseSelection();
     [selection] selection[0] = 1;
     [selection,left] selection[1] = left;
     [selection,top] selection[2] = top;
@@ -154,7 +161,7 @@ unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionC
 // Precompute the 256 colors along the linear gradient. Projection is
 // clamped to the endpoints and rounded to the nearest ramp sample.
 buffer gradientColors[256];
-unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlane,brushCoord,gradientColors,brushMix,stackInfo,planes,selection,selectionLeft,selectionRight,editBegin,load32,toolColor,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlane,brushCoord,gradientColors,brushMix,stackInfo,planes,selection,selectionLeft,selectionRight,editBegin,load32,toolColor,toolWrite,editCommit,docWidth,docHeight,selectionContains] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
@@ -187,7 +194,7 @@ unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlan
             [dot,norm] var t = dot<=0 ? 0 : dot>=norm ? 255 : (dot*255+norm/2)/norm;
             [load32,dst,idx] var base = load32(dst,idx*4);
             [toolColor,base,gradientColors,t,alpha,locked] var color = toolColor(base,gradientColors[t],alpha,locked);
-            [base,color] if (base!=color) {
+            [base,color,selection,selectionContains,x,y] if (base!=color && (selection[5]!=2 || selectionContains(x,y))) {
                 [toolWrite,p,idx,color] toolWrite(p,idx,color);
                 [] changed = 1;
             }
@@ -199,7 +206,7 @@ unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlan
     [changed,editCommit] return changed ? editCommit(1) : 0;
 }
 
-unverified proc flipLayer(vertical) uses [editablePlane,stackInfo,planes,selection,selectionLeft,selectionRight,editBegin,load32,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc flipLayer(vertical) uses [editablePlane,stackInfo,planes,selection,selectionLeft,selectionRight,editBegin,load32,toolWrite,editCommit,docWidth,docHeight,original,selectionContains] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
@@ -209,24 +216,23 @@ unverified proc flipLayer(vertical) uses [editablePlane,stackInfo,planes,selecti
     [selection] var top = selection[0] ? selection[2] : 0;
     [selection,width] var right = selection[0] ? selection[3] : width-1;
     [selection,height] var bottom = selection[0] ? selection[4] : height-1;
-    [vertical,top,bottom] var lastY = vertical ? top+(bottom-top+1)/2-1 : bottom;
-    [vertical,left,right] var lastX = vertical ? right : left+(right-left+1)/2-1;
+    // Always read the original plane. A reflected hole contributes
+    // transparency but cannot itself be overwritten by the reflection.
     [editBegin,p] editBegin(p);
     [] var changed = 0;
     [top] var y = top;
-    [y,lastY] while (y<=lastY) {
-        // Each reflection maps the ellipse back onto itself.
+    [y,bottom] while (y<=bottom) {
         [selectionLeft,y] var x = selectionLeft(y);
         [selectionRight,y] var end = selectionRight(y);
-        [x,lastX,end] while (x<=lastX && x<=end) {
+        [x,end] while (x<=end) {
             [x,y,width] var idx = y*width+x;
             [vertical,top,bottom,y,x,left,right,width] var opposite = vertical ?
                 (top+bottom-y)*width+x : y*width+left+right-x;
             [load32,dst,idx] var a = load32(dst,idx*4);
-            [load32,dst,opposite] var b = load32(dst,opposite*4);
-            [a,b] if (a!=b) {
+            [load32,original,opposite,selection,selectionContains,width] var b = selection[5]==2 &&
+                !selectionContains(opposite%width,opposite/width) ? 0 : load32(original[0],opposite*4);
+            [a,b,selection,selectionContains,x,y] if (a!=b && (selection[5]!=2 || selectionContains(x,y))) {
                 [toolWrite,p,idx,b] toolWrite(p,idx,b);
-                [toolWrite,p,opposite,a] toolWrite(p,opposite,a);
                 [] changed = 1;
             }
             [x] x = x+1;
@@ -236,7 +242,7 @@ unverified proc flipLayer(vertical) uses [editablePlane,stackInfo,planes,selecti
     [changed,editCommit] return changed ? editCommit(1) : 0;
 }
 
-unverified proc clearSelected() uses [editablePlane,stackInfo,planes,selection,selectionLeft,selectionRight,paintClear,editBegin,load32,toolWrite,editCommit,docWidth] {
+unverified proc clearSelected() uses [editablePlane,stackInfo,planes,selection,selectionLeft,selectionRight,paintClear,editBegin,load32,toolWrite,editCommit,docWidth,selectionContains] {
     [docWidth] var width = docWidth();
     [editablePlane] var p = editablePlane();
     [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
@@ -249,7 +255,8 @@ unverified proc clearSelected() uses [editablePlane,stackInfo,planes,selection,s
         [selectionLeft,y,width] var idx = y*width+selectionLeft(y);
         [y,selectionRight,width] var end = y*width+selectionRight(y);
         [idx,end] while (idx<=end) {
-            [load32,dst,idx] if (load32(dst,idx*4)) {
+            [load32,dst,idx,selection,selectionContains,width,y] if (load32(dst,idx*4) &&
+                (selection[5]!=2 || selectionContains(idx%width,y))) {
                 [toolWrite,p,idx] toolWrite(p,idx,0);
                 [] changed = 1;
             }

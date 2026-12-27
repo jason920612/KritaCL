@@ -124,3 +124,25 @@ fn sprayDeposit implements SprayDeposit {
     let dose [remaining,weight] = remaining/65536*weight+(remaining%65536*weight+32768)/65536;
     return [dose,remaining] = dose<remaining ? dose : remaining;
 }
+
+// Selection masks contain either zero or full coverage. Combining two
+// masks must never introduce an intermediate alpha by accident.
+intent MaskCombine(old:0..1,incoming:0..1,operation:1..4) -> 0..1 {
+    uses [];
+    ensures result==((operation==1 ? old==1 || incoming==1 :
+        operation==2 ? old==1 && incoming==0 : operation==3 ? old==1 && incoming==1 : old==0) ? 1 : 0);
+}
+fn maskCombine implements MaskCombine {
+    return [old,incoming,operation] = (operation==1 ? old==1 || incoming==1 :
+        operation==2 ? old==1 && incoming==0 : operation==3 ? old==1 && incoming==1 : old==0) ? 1 : 0;
+}
+
+// The wand compares every component with the initial sample, including
+// both endpoints of the tolerance interval.
+intent WandChannel(value:0..255,seed:0..255,tolerance:0..255) -> 0..1 {
+    uses [];
+    ensures result==(value-seed<=tolerance && seed-value<=tolerance ? 1 : 0);
+}
+fn wandChannel implements WandChannel {
+    return [value,seed,tolerance] = value-seed<=tolerance && seed-value<=tolerance ? 1 : 0;
+}

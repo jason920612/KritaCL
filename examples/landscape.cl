@@ -153,7 +153,7 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset] {
+unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [nargs,arg] var resource = nargs()==2 && arg(1)=="--resource";
@@ -186,16 +186,30 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
     [dockCommand] dockCommand(335,1440,760);
     [useEnginePreset] useEnginePreset(8);
     [renderLandscapePreview] var ok = renderLandscapePreview(1440,760,"build/workspace.png");
+    // Choose Similar Color and click on a foreground pine. Both shores
+    // must enter the selection, but the view between them stays untouched.
+    [ok,layerSelect,selectionCommand,beginTool,selectionContains,renderLandscapePreview] ok = ok &&
+        layerSelect(7) && selectionCommand(374,1440,760) && beginTool(78,424) &&
+        selectionContains(78,424) && selectionContains(1169,615) && !selectionContains(720,411) &&
+        renderLandscapePreview(1440,760,"build/selection.png");
     [msg,pool] msg(pool,"drain");
     [ok] return ok ? 0 : 5;
 }
 
 // Use the same interface and composite graph that go to the Metal drawable.
-unverified proc renderLandscapePreview(w,h,path) uses [controlResize,interfaceLayer,msg1,classOf,composite,msgV,vec,ns,savePNG,releaseImage] {
+unverified proc renderLandscapePreview(w,h,path) uses [controlResize,interfaceLayer,msg1,classOf,composite,msgV,vec,ns,savePNG,releaseImage,toolOverlayOpen,beginUI,beginOverlayClip,dockLeft,dockSpan,concatView,drawToolOverlay,endOverlayClip,finishUI] {
     [controlResize,w,h] controlResize(w,h);
     [interfaceLayer,w,h] if (!interfaceLayer(w,h,1)) { [] return 0; }
     [msg1,classOf] var ctx = msg1(classOf("CIContext"),"contextWithOptions:",0);
     [composite,w,h] var ci = composite(w,h,1);
+    [toolOverlayOpen] if (toolOverlayOpen()) {
+        [beginUI,w,h] if (!beginUI(w,h,1)) { [] return 0; }
+        [beginOverlayClip,dockLeft,dockSpan,w,h] beginOverlayClip(dockLeft(),26,dockSpan(w,1),h-82);
+        [concatView,h] concatView(h);
+        [drawToolOverlay,w,h] drawToolOverlay(w,h);
+        [endOverlayClip] endOverlayClip();
+        [msg1,finishUI,ci] ci = msg1(finishUI(),"imageByCompositingOverImage:",ci);
+    }
     [msgV,ctx,ci,vec,w,h] var image = msgV(ctx,"createCGImage:fromRect:",ci,0,0,0,vec(0,0,w,h));
     [msg1,classOf,ns,path] var dest = msg1(classOf("NSURL"),"fileURLWithPath:",ns(path));
     [savePNG,image,dest] var ok = savePNG(image,dest);

@@ -20,7 +20,7 @@ unverified proc showUs(i) uses [samples,num,put] {
 }
 // Five allocated planes. Opaque imported base; two brush/shape planes
 // occupying ~2/3 and ~1/2 of each block; hidden mask; translucent glaze.
-unverified proc seed(w,h) uses [stackInfo,planes,store32,docTiles,setExtent,paintInit] {
+unverified proc seedBenchPlanes(w,h) uses [stackInfo,planes,store32,docTiles,setExtent,paintInit] {
     [setExtent,w,h,paintInit] if (!setExtent(w,h) || !paintInit()) { [] return 0; }
     [stackInfo] stackInfo[0] = 5;
     [stackInfo] stackInfo[1] = 4;
@@ -103,8 +103,8 @@ unverified proc toggleBench(index,reps) uses [layerToggle,nsNow,samples,showUs] 
 
 // Report the first change separately. The remaining pairs test repeated
 // visibility comparisons without intervening edits to the document.
-unverified proc profile(w,h) uses [seed,setPaperTransparent,put,num,toggleBench,penBench] {
-    [seed,w,h,setPaperTransparent] if (!seed(w,h) || !setPaperTransparent(0)) { [] return 1; }
+unverified proc profile(w,h) uses [seedBenchPlanes,setPaperTransparent,put,num,toggleBench,penBench] {
+    [seedBenchPlanes,w,h,setPaperTransparent] if (!seedBenchPlanes(w,h) || !setPaperTransparent(0)) { [] return 1; }
     [num,w] num(w);
     [put] put("x");
     [num,h] num(h);

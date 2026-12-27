@@ -10,8 +10,14 @@
      "machine/build.cl",
 --- a/compiler/macos/lowering.cl
 +++ b/compiler/macos/lowering.cl
-@@ -275,10 +275,13 @@
- // Only a negative statement index starts a function and builds a frame.
+@@ -204,5 +204,5 @@
+         // Only raw-to-checked boundaries translate text handles. A direct
+         // stream producer bypasses interning and writes its text once.
+-        [mPatch,s,spec,g,idx] mPatch((s || !spec[g] ? 65536 : idx ? 69000 : 67000)+g,15);
++        [mPatch,s,spec,g,idx] mPatch((s || !spec[g] ? 65536 : idx ? 69200 : 68000)+g,15);
+         [mStream,armCallExit,n,s,outUnit,spec,g]
+             return mStream(armCallExit(n,s && outUnit[spec[g]]=="$string",
+@@ -276,8 +276,11 @@
  // Both arms start at the same lexical slot. Declarations in a nested
  // block cannot advance the parent's cursor. Proof statements emit no code.
 -unverified proc mBlock(f,i,n) uses [armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,child,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
@@ -24,7 +30,6 @@
 +        }
          [body,f] if (!body[f]) { [mExpr,f] return mExpr(f,0); }
          [mBlock,f,body,n] mBlock(f,body[f],n);
-         [mStream] return mStream("b bad;");
 --- a/compiler/macos/images.cl
 +++ b/compiler/macos/images.cl
 @@ -434,11 +434,39 @@
@@ -123,125 +128,245 @@
  buffer currentToken[1];
 -buffer files[65];
 -buffer tails[65];
-+buffer files[129];
-+buffer tails[129];
++buffer files[241];
++buffer tails[241];
  buffer fileCount[1];
+@@ -288,7 +288,7 @@
+ buffer nf[1];
+-buffer fnName[1025];
+-buffer fnLine[1025];
+-buffer arity[1025];
+-buffer uses[1025];
+-buffer local[65600];
++buffer fnName[2049];
++buffer fnLine[2049];
++buffer arity[2049];
++buffer uses[2049];
++buffer local[131136];
+ // The three namespaces have independent tables indexed by interned text.
+@@ -298,4 +298,6 @@
+ // Intent and implementation names are allowed to coincide.
+-unverified proc readDeclaration(isIntent) uses [nextIndex,nf,ns,error,row,currentToken,readWord,registerSymbol,intentIndex,intentName,intentLine,fnIndex,fnName,fnLine,issue] {
+-    [nextIndex,isIntent,ns,nf] var id = nextIndex(isIntent ? ns[0] : nf[0],1025);
++// Only the unverified suffix can extend past the checked prefix. Keep
++// the 1024-entry proof tables and their original index contracts intact.
++unverified proc readDeclaration(isIntent,raw) uses [nextIndex,nf,ns,error,row,currentToken,readWord,registerSymbol,intentIndex,intentName,intentLine,fnIndex,fnName,fnLine,issue] {
++    [nextIndex,isIntent,ns,nf,raw] var id = nextIndex(isIntent ? ns[0] : nf[0],raw ? 2049 : 1025);
+     [id] if (!id) { [error] error("limit"); }
+@@ -315,3 +317,3 @@
+ // disjoint tail of the function table. Keep locations after parsing ends.
+-buffer argLine[8200];
++buffer argLine[16392];
+ // Per-name slot hints are shared across functions. A hit must still match
+@@ -326,3 +328,3 @@
+ buffer size[513];
+-buffer body[1025];
++buffer body[2049];
+ buffer stTop[1];
+@@ -399,7 +401,7 @@
+ buffer guardPairs[16384];
+-buffer lastGuard[1025];
++buffer lastGuard[2049];
+ // Count temporary slots in the existing binding walk. Eager calls and
+ // binary operators save earlier operands. Lazy branches reuse the same slots.
+-buffer scratch[1025];
+-buffer literalCount[1025];
++buffer scratch[2049];
++buffer literalCount[2049];
+ // A checked callee needs an ordinary boundary (1), a direct writer (2),
 --- a/compiler/project.cl
 +++ b/compiler/project.cl
 @@ -10,3 +10,3 @@
          [fileCount] var i = fileCount[0]+1;
 -        [i] if (i>64) { [error] error("limit"); }
-+        [i] if (i>128) { [error] error("limit"); }
++        [i] if (i>240) { [error] error("limit"); }
          [memberPath,directory,readWord] var path = memberPath(directory,readWord(-1),0);
+@@ -64,3 +64,3 @@
+             [total,len,src] total = total+len(src);
+-            [total] if (total>1048576) { [issue,sourcePosition,i] issue(sourcePosition(i,1),"limit","project bytes"); }
++            [total] if (total>2097152) { [issue,sourcePosition,i] issue(sourcePosition(i,1),"limit","project bytes"); }
+             [lex,src,next,i] var end = lex(src,next,i);
 --- a/compiler/contracts.cl
 +++ b/compiler/contracts.cl
-@@ -173,3 +173,3 @@
+@@ -173,8 +173,8 @@
  // Use a disjoint interval per input. A 1 MiB file has at most 1048577 lines.
 -intent SourceBase(file: 0..64) -> 0..128000000 {
-+intent SourceBase(file: 0..128) -> 0..256000000 {
++intent SourceBase(file: 0..240) -> 0..264000000 {
      uses [];
+-    ensures result == file * 2000000;
++    ensures result == file * 1100000;
+ }
+ fn sourceBase implements SourceBase {
+-    return [file] = file * 2000000;
++    return [file] = file * 1100000;
+ }
 --- a/compiler/bookkeeping.cl
 +++ b/compiler/bookkeeping.cl
-@@ -297,3 +297,3 @@
-
+@@ -15,3 +15,3 @@
+ // builtins and exemptions. A diagnostic lists exemptions and relations.
+-intent ReportLimit(entry: -1..1024) -> 2..6 {
++intent ReportLimit(entry: -1..2048) -> 2..6 {
+     uses [];
+@@ -24,2 +24,2 @@
+-intent ReportSize(section: 0..5, buffers: 0..512, builtins: 0..21, definitions: 0..1024) -> 0..1024 {
++intent ReportSize(section: 0..5, buffers: 0..512, builtins: 0..21, definitions: 0..2048) -> 0..2048 {
+     uses [];
+@@ -32,2 +32,2 @@
+-intent AccessPrefix<i64>(digits: string, entry: -1..1024, section: 0..5, total: 0..1024) -> string {
++intent AccessPrefix<i64>(digits: string, entry: -1..2048, section: 0..5, total: 0..1024) -> string {
+     uses [WidthText];
+@@ -55,3 +55,3 @@
+ // Other lists use the empty slot zero and must leave it empty.
+-intent ReportMember(section: 0..5, modeCell[1]: 0..3, active: 0..1, definition: 1..1024,
++intent ReportMember(section: 0..5, modeCell[1]: 0..3, active: 0..1, definition: 1..2048,
+                     contractsEnd: 0..1024, optedOut: 0..1, multiple: 0..1) -> 0..1 {
+@@ -162,3 +162,3 @@
+ // spelling also names a different function or a buffer.
+-intent CalledFunction(ownerSpec: 0..1024, bound: 0..1024, named: 0..1024) -> 0..1024 {
++intent CalledFunction(ownerSpec: 0..1024, bound: 0..1024, named: 0..2048) -> 0..2048 {
+     uses [];
+@@ -172,7 +172,7 @@
+-// pending[1024] is a spare slot. A back edge at full capacity
++// pending[2048] is a spare slot. A back edge at full capacity
+ // still checks the visited flag and leaves the spare slot empty.
+-intent PushEffect(seenCell[1]: 0..1, queueSlot[1]: 0..1024,
+-                  tail: 0..1024, callee: 1..1024) -> 1..1024 {
++intent PushEffect(seenCell[1]: 0..1, queueSlot[1]: 0..2048,
++                  tail: 0..2048, callee: 1..2048) -> 1..2048 {
+     uses [];
+-    requires queueSlot[0] == 0 && (seenCell[0] == 0 ? tail < 1024 : tail > 0);
++    requires queueSlot[0] == 0 && (seenCell[0] == 0 ? tail < 2048 : tail > 0);
+     updates seenCell[0] = 1;
+@@ -190,3 +190,3 @@
+ // function can opt out independently. A closure selects only its members.
+-intent IsExempt(selected: 0..1, definition: 1..1024, contractsEnd: 0..1024, optedOut: 0..1) -> 0..1 {
++intent IsExempt(selected: 0..1, definition: 1..2048, contractsEnd: 0..1024, optedOut: 0..1) -> 0..1 {
+     uses [];
+@@ -200,3 +200,3 @@
+ // takes priority over a non-unique contract on the same definition.
+-intent StrictViolation(definition: 1..1024, contractsEnd: 0..1024, optedOut: 0..1, multiple: 0..1) -> 0..2 {
++intent StrictViolation(definition: 1..2048, contractsEnd: 0..1024, optedOut: 0..1, multiple: 0..1) -> 0..2 {
+     uses [IsExempt];
+@@ -298,7 +298,7 @@
 -intent SourceFile(position: 0..129048577) -> 0..64 {
-+intent SourceFile(position: 0..257048577) -> 0..128 {
++intent SourceFile(position: 0..265048577) -> 0..240 {
      uses [];
-@@ -305,3 +305,3 @@
-
+-    ensures result == position / 2000000;
++    ensures result == position / 1100000;
+ }
+ fn sourceFile implements SourceFile {
+-    return [position] = position / 2000000;
++    return [position] = position / 1100000;
+ }
+@@ -306,7 +306,7 @@
 -intent SourceLine(position: 0..129048577) -> 0..1999999 {
-+intent SourceLine(position: 0..257048577) -> 0..1999999 {
++intent SourceLine(position: 0..265048577) -> 0..1099999 {
      uses [];
-@@ -315,3 +315,3 @@
+-    ensures result == position % 2000000;
++    ensures result == position % 1100000;
+ }
+ fn sourceLine implements SourceLine {
+-    return [position] = position % 2000000;
++    return [position] = position % 1100000;
+ }
+@@ -315,9 +315,9 @@
  // decoding every valid location recovers the original file and line.
 -intent SourcePosition(file: 0..64, lineIndex: 1..1048577) -> 1..129048577 {
-+intent SourcePosition(file: 0..128, lineIndex: 1..1048577) -> 1..257048577 {
++intent SourcePosition(file: 0..240, lineIndex: 1..1048577) -> 1..265048577 {
      uses [SourceBase,SourceFile,SourceLine];
-@@ -321,3 +321,3 @@
+-    ensures result == file * 2000000 + lineIndex &&
+-        result / 2000000 == file && result % 2000000 == lineIndex;
++    ensures result == file * 1100000 + lineIndex &&
++        result / 1100000 == file && result % 1100000 == lineIndex;
+ }
  proc sourcePosition implements SourcePosition {
 -    [sourceBase,file,lineIndex] var encoded: 1..129048577 = sourceBase(file) + lineIndex;
-+    [sourceBase,file,lineIndex] var encoded: 1..257048577 = sourceBase(file) + lineIndex;
++    [sourceBase,file,lineIndex] var encoded: 1..265048577 = sourceBase(file) + lineIndex;
      [sourceFile,encoded,file] assert sourceFile(encoded) == file;
 @@ -330,3 +330,3 @@
  // distinguish empty strings (kind 3, spelling 0) from file ends.
 -intent TokenHeader(position: 1..129048577, category: 0..4) -> 8..1032388620 {
-+intent TokenHeader(position: 1..257048577, category: 0..4) -> 8..2056388620 {
++intent TokenHeader(position: 1..265048577, category: 0..4) -> 8..2120388620 {
      uses [];
 @@ -338,3 +338,3 @@
  }
 -intent PackToken<i64>(header: 8..1032388620, spelling: 0..65535) -> 524288..67658620665855 {
-+intent PackToken<i64>(header: 8..2056388620, spelling: 0..65535) -> 524288..134767484665855 {
++intent PackToken<i64>(header: 8..2120388620, spelling: 0..65535) -> 524288..138961788665855 {
      uses [];
 @@ -346,3 +346,3 @@
  }
 -intent TokenText<i64>(word: 524288..67658620665855) -> 0..65535 {
-+intent TokenText<i64>(word: 524288..134767484665855) -> 0..65535 {
++intent TokenText<i64>(word: 524288..138961788665855) -> 0..65535 {
      uses [];
 @@ -353,3 +353,3 @@
  }
 -intent TokenKind<i64>(word: 524288..67658620665855) -> 0..7 {
-+intent TokenKind<i64>(word: 524288..134767484665855) -> 0..7 {
++intent TokenKind<i64>(word: 524288..138961788665855) -> 0..7 {
      uses [];
 @@ -360,3 +360,3 @@
  }
 -intent TokenPosition<i64>(word: 524288..67658620665855) -> 1..129048577 {
-+intent TokenPosition<i64>(word: 524288..134767484665855) -> 1..257048577 {
++intent TokenPosition<i64>(word: 524288..138961788665855) -> 1..265048577 {
      uses [];
 @@ -370,4 +370,4 @@
  // Both ordinary tokens and the EOF sentinel go through this contract.
 -intent EncodeToken<i64>(position: 1..129048577, category: 0..4,
 -                        spelling: 0..65535) -> 524288..67658620665855 {
-+intent EncodeToken<i64>(position: 1..257048577, category: 0..4,
-+                        spelling: 0..65535) -> 524288..134767484665855 {
++intent EncodeToken<i64>(position: 1..265048577, category: 0..4,
++                        spelling: 0..65535) -> 524288..138961788665855 {
      uses [TokenHeader,PackToken,TokenPosition,TokenKind,TokenText];
 @@ -387,3 +387,3 @@
  // sentinel, including the final slot in the physical table.
 -intent NextToken<i64>(position[1]: 0..1048575, current[1]: 524288..67658620665855) -> 0..1048575 {
-+intent NextToken<i64>(position[1]: 0..1048575, current[1]: 524288..134767484665855) -> 0..1048575 {
++intent NextToken<i64>(position[1]: 0..1048575, current[1]: 524288..138961788665855) -> 0..1048575 {
      uses [TokenKind];
 @@ -400,4 +400,4 @@
  // the word before the cursor moves, including a quoted empty string.
 -intent SetToken<i64>(position[1]: 0..1048575, current[1]: 0..67658620665855,
 -                    index: 0..1048575, word: 524288..67658620665855) -> 0..65535 {
-+intent SetToken<i64>(position[1]: 0..1048575, current[1]: 0..134767484665855,
-+                    index: 0..1048575, word: 524288..134767484665855) -> 0..65535 {
++intent SetToken<i64>(position[1]: 0..1048575, current[1]: 0..138961788665855,
++                    index: 0..1048575, word: 524288..138961788665855) -> 0..65535 {
      uses [];
-@@ -414,3 +414,3 @@
-
+@@ -415,2 +415,2 @@
 -intent Row<i64>(current[1]: 524288..67658620665855) -> 1..129048577 {
-+intent Row<i64>(current[1]: 524288..134767484665855) -> 1..257048577 {
++intent Row<i64>(current[1]: 524288..138961788665855) -> 1..265048577 {
      uses [TokenPosition];
 @@ -423,3 +423,3 @@
  // Quoted strings are never syntax, even if their spelling is a keyword.
 -intent Peek<i64>(current[1]: 524288..67658620665855, marker: 1..65535) -> 0..65535 {
-+intent Peek<i64>(current[1]: 524288..134767484665855, marker: 1..65535) -> 0..65535 {
++intent Peek<i64>(current[1]: 524288..138961788665855, marker: 1..65535) -> 0..65535 {
      uses [TokenKind,TokenText];
 @@ -434,3 +434,3 @@
  // quoted words in a graph. Zero accepts any spelling of that kind.
 -intent TypeToken<i64>(current[1]: 524288..67658620665855, json: 0..1, keyword: 0..65535) -> 0..1 {
-+intent TypeToken<i64>(current[1]: 524288..134767484665855, json: 0..1, keyword: 0..65535) -> 0..1 {
++intent TypeToken<i64>(current[1]: 524288..138961788665855, json: 0..1, keyword: 0..65535) -> 0..1 {
      uses [TokenKind,TokenText];
 @@ -447,4 +447,4 @@
  // A syntax probe returns zero on mismatch. EOF prevents an advance.
 -intent Pop<i64>(position[1]: 0..1048575, current[1]: 524288..67658620665855,
 -                following: 524288..67658620665855, expected: -2..65535, scan: -5..-1) -> -5..65535 {
-+intent Pop<i64>(position[1]: 0..1048575, current[1]: 524288..134767484665855,
-+                following: 524288..134767484665855, expected: -2..65535, scan: -5..-1) -> -5..65535 {
++intent Pop<i64>(position[1]: 0..1048575, current[1]: 524288..138961788665855,
++                following: 524288..138961788665855, expected: -2..65535, scan: -5..-1) -> -5..65535 {
      uses [NextToken,TokenKind,TokenText];
 @@ -633,3 +633,3 @@
  // A quoted word cannot introduce a source declaration.
 -intent SourceSection<i64>(current[1]: 524288..67658620665855, following: 524288..67658620665855,
-+intent SourceSection<i64>(current[1]: 524288..134767484665855, following: 524288..134767484665855,
++intent SourceSection<i64>(current[1]: 524288..138961788665855, following: 524288..138961788665855,
      bufferKey: 1..65535, skipKey: 1..65535, procKey: 1..65535) -> 0..1 {
+@@ -659,3 +659,3 @@
+ // result is the exclusive end. Read only one next start at each step.
+-intent BodyStop(cursorId: 1..1024, total: 1..1024, following: 0..16383, rowTotal: 0..16383) -> -1024..16384 {
++intent BodyStop(cursorId: 1..2048, total: 1..2048, following: 0..16383, rowTotal: 0..16383) -> -2048..16384 {
+     uses [];
 --- a/compiler/frames.cl
 +++ b/compiler/frames.cl
 @@ -59,5 +59,5 @@
      valueCell[1]: -9223372036854775808..9223372036854775807,
 -    sourceCell[1]: 0..129048577, levelCell[1]: -64..64,
-+    sourceCell[1]: 0..257048577, levelCell[1]: -64..64,
++    sourceCell[1]: 0..265048577, levelCell[1]: -64..64,
      tag: -65535..65535, payload: -9223372036854775808..9223372036854775807,
 -    position: 1..129048577) -> 1..131071 {
-+    position: 1..257048577) -> 1..131071 {
++    position: 1..265048577) -> 1..131071 {
      uses [];
 --- a/compiler/symbols.cl
 +++ b/compiler/symbols.cl
@@ -249,13 +374,161 @@
  // and return zero, outside every valid owner's interval.
 -intent Node(owner: 1..1024, used[1]: 0..32, lines[32]: 0..129048577,
 -            position: 1..129048577) -> 0..32799 {
-+intent Node(owner: 1..1024, used[1]: 0..32, lines[32]: 0..257048577,
-+            position: 1..257048577) -> 0..32799 {
++intent Node(owner: 1..1024, used[1]: 0..32, lines[32]: 0..265048577,
++            position: 1..265048577) -> 0..32799 {
+     uses [];
+@@ -187,2 +187,2 @@
+-intent BeginParameter(specId: 1..1024, sizeCell[1]: 0..8) -> 0..8199 {
++intent BeginParameter(specId: 1..2048, sizeCell[1]: 0..8) -> 0..16391 {
+     uses [];
+@@ -316,3 +316,3 @@
+ // Builtin returns -1 for a miss. Zero is a valid arity.
+-intent GlobalName(bufferId: 0..512, functionId: 0..1024, builtinArity: -1..4) -> 0..1 {
++intent GlobalName(bufferId: 0..512, functionId: 0..2048, builtinArity: -1..4) -> 0..1 {
      uses [];
 --- a/compiler/edge_rules.cl
 +++ b/compiler/edge_rules.cl
-@@ -148,3 +148,3 @@
- intent RegisterSymbol(forward[1]: 0..1024, reverse[1]: 0..65535, total[1]: 0..1024,
+@@ -147,4 +147,4 @@
+ // of the reverse and location tables. Duplicate keys leave all four cells intact.
+-intent RegisterSymbol(forward[1]: 0..1024, reverse[1]: 0..65535, total[1]: 0..1024,
 -                      location[1]: 0..129048577, key: 1..65535, id: 1..1024, at: 1..129048577) -> 0..1024 {
-+                      location[1]: 0..257048577, key: 1..65535, id: 1..1024, at: 1..257048577) -> 0..1024 {
++intent RegisterSymbol(forward[1]: 0..2048, reverse[1]: 0..65535, total[1]: 0..2048,
++                      location[1]: 0..265048577, key: 1..65535, id: 1..2048, at: 1..265048577) -> 0..2048 {
      uses [];
+@@ -158,3 +158,3 @@
+ proc registerSymbol implements RegisterSymbol {
+-    [forward] var prior: 0..1024 = forward[0];
++    [forward] var prior: 0..2048 = forward[0];
+     [forward,prior,id] forward[0] = prior == 0 ? id : prior;
+--- a/compiler/addresses.cl
++++ b/compiler/addresses.cl
+@@ -27,5 +27,5 @@
+-// Raw target rows hold function IDs up to 1024 for nested calls and
++// Raw target rows hold function IDs up to 2048 for nested calls and
+ // buffer IDs up to 512 for whole buffers. Only the latter omit a save.
+ // One past the final slot is legal only when no new slot is needed.
+-intent AdvanceTemp(priorSlot: 0..64, identifier: 0..1, binding: 0..1024) -> 0..64 {
++intent AdvanceTemp(priorSlot: 0..64, identifier: 0..1, binding: 0..2048) -> 0..64 {
+     uses [];
+--- a/compiler/format.cl
++++ b/compiler/format.cl
+@@ -2,3 +2,3 @@
+ // the missing-function sentinel. Raw procedures follow the checked set.
+-intent StreamTarget(callee: 0..1024, limit: 0..1024, skipped: 0..1,
++intent StreamTarget(callee: 0..2048, limit: 0..1024, skipped: 0..1,
+                     relationOnly: 0..1, textResult: 0..1) -> 0..1 {
+@@ -291,3 +291,3 @@
+ // A program with a raw tail always has a procedure, but may have no buffers.
+-intent RawSummary<i64>(digits: string, raw: 0..1024, buffers: 0..512, mode: 0..3) -> string {
++intent RawSummary<i64>(digits: string, raw: 0..2048, buffers: 0..512, mode: 0..3) -> string {
+     uses [WidthText];
+@@ -295,4 +295,5 @@
+     ensures result == (mode == 3 ? "]}" : mode == 1 ? "\n]}\n" : mode != 2 || raw == 0 ? "" :
+-        "EXEMPT " + (digits[1:1+raw/1000] + digits[raw/100%10:raw/100%10+(raw+924)/1024] +
+-        digits[raw/10%10:raw/10%10+(raw+1014)/1024] + digits[raw%10:raw%10+1]) +
++        "EXEMPT " + (digits[raw/1000:raw/1000+(raw+1048)/2048] +
++        digits[raw/100%10:raw/100%10+(raw+1948)/2048] +
++        digits[raw/10%10:raw/10%10+(raw+2038)/2048] + digits[raw%10:raw%10+1]) +
+         " procedures, " + (digits[buffers/100:buffers/100+(buffers+924)/1024] +
+@@ -305,3 +306,8 @@
+     [mode,raw] if (mode != 2 || raw == 0) { [] return ""; }
+-    [widthText,digits,raw,buffers] return "EXEMPT " + widthText(digits,raw) + " procedures, " +
++    // Include each leading position exactly when the count reaches
++    // that place value. The thousands digit may now be either 1 or 2.
++    [digits,raw] var decimal: string = digits[raw/1000:raw/1000+(raw+1048)/2048] +
++        digits[raw/100%10:raw/100%10+(raw+1948)/2048] +
++        digits[raw/10%10:raw/10%10+(raw+2038)/2048] + digits[raw%10:raw%10+1];
++    [widthText,digits,decimal,buffers] return "EXEMPT " + decimal + " procedures, " +
+         widthText(digits,buffers) + " buffers; dependencies checked\n";
+--- a/compiler/format_source.cl
++++ b/compiler/format_source.cl
+@@ -91,3 +91,3 @@
+ // The scheduled prefix includes every definition before the raw procedures.
+-intent ReportIndex(i: 0..1023, prefixCount: 0..1024, definitionId: 0..1024) -> 1..1024 {
++intent ReportIndex(i: 0..2047, prefixCount: 0..1024, definitionId: 0..1024) -> 1..2048 {
+     uses [];
+@@ -101,2 +101,2 @@
+-intent ReportSeparator(layout: 0..3, i: 0..1023, prefixCount: 0..1024, raw: 0..1024) -> string {
++intent ReportSeparator(layout: 0..3, i: 0..2047, prefixCount: 0..1024, raw: 0..2048) -> string {
+     uses [];
+@@ -115,2 +115,2 @@
+-intent ReportOpening(mode: 0..3, raw: 0..1024) -> string {
++intent ReportOpening(mode: 0..3, raw: 0..2048) -> string {
+     uses [];
+--- a/compiler/procedures.cl
++++ b/compiler/procedures.cl
+@@ -3,3 +3,3 @@
+ unverified proc readProcs(json) uses [issue,local,nameSlots,field,need,readWord,error,row,readDeclaration,beginParameter,arity,argLine,addLocal,uses,edges,body,graphBlock,currentToken] {
+-    [readDeclaration] var f = readDeclaration(0);
++    [readDeclaration] var f = readDeclaration(0,1);
+     [json] if (json) { [field] field("args",","); }
+--- a/compiler/bounds.cl
++++ b/compiler/bounds.cl
+@@ -7,5 +7,5 @@
+ buffer impl[1025];
+-buffer spec[1025];
++buffer spec[2049];
+ buffer contract[1025];
+-buffer exempt[1025];
++buffer exempt[2049];
+ buffer inputs[1025];
+@@ -19,3 +19,3 @@
+ buffer multiResult[1025];
+-buffer nodeCount[1025];
++buffer nodeCount[2049];
+ buffer nodeName[32800];
+@@ -24,3 +24,3 @@
+ buffer nodeDeps[32800];
+-buffer split[1025];
++buffer split[2049];
+ buffer splitSlot[1025];
+--- a/compiler/functions.cl
++++ b/compiler/functions.cl
+@@ -86,6 +86,6 @@
+             [field] field("fn","{");
+-            [readDeclaration] f = readDeclaration(0);
++            [readDeclaration] f = readDeclaration(0,0);
+             [field] field("intent",",");
+         }
+-        [readDeclaration] var s = readDeclaration(1);
++        [readDeclaration] var s = readDeclaration(1,0);
+         [json] if (json) {
+@@ -137,3 +137,3 @@
+         [dataflow] if (dataflow) { [need] need("fn"); }
+-        [readDeclaration] f = readDeclaration(0);
++        [readDeclaration] f = readDeclaration(0,0);
+         [exempt,f,skip] exempt[f] = skip;
+--- a/compiler/units.cl
++++ b/compiler/units.cl
+@@ -224,3 +224,3 @@
+ buffer peakCells[1025];
+-buffer reached[1025];
+-buffer pending[1025];
++buffer reached[2049];
++buffer pending[2049];
+--- a/compiler/graph.cl
++++ b/compiler/graph.cl
+@@ -159,3 +159,3 @@
+         }
+-        [reportIndex,i,n,schedule] var f = reportIndex(i,n,schedule[i]);
++        [reportIndex,i,n,schedule] var f = reportIndex(i,n,i<n ? schedule[i] : 0);
+         [mode] if (mode==2) {
+--- a/compiler/macos/entry.cl
++++ b/compiler/macos/entry.cl
+@@ -241,3 +241,5 @@
+ // Raw entries and checked commands share the same descriptor format.
++// Named labels: 65537..67584 for all definitions, 68001..69024 and
++// 69201..70224 for checked stubs, 71001..71512 for user buffers.
+ // Only raw entries emit the session and the reachable boundary labels.
+ unverified proc mBoundary(entry,self,raw,mode,f) uses [armCommandRuntime,size,bufIndex,failAt,armNextField,armFieldName,mStream,armSession,nb,listedMode,mPatch,armPublish,armSystemRuntime,armInputRuntime,armOutputRuntime,reached,boundaryUse,spec,arity,mExpr,paramUnit,updateCount,parameterRow,extent,armTag,armRecord,armFrame,armReturn,lower,upper,outUnit] {
+@@ -273,8 +275,8 @@
+             [outUnit,spec,f] var text = outUnit[spec[f]]=="$string";
+             [text,raw] if (text && raw) {
+-                [mPatch,f] mPatch(69000+f,-1);
++                [mPatch,f] mPatch(69200+f,-1);
+                 [mStream] mStream("hex 2a0080d2 02000014;");
+             }
+-            [mPatch,f] mPatch(67000+f,-1);
++            [mPatch,f] mPatch(68000+f,-1);
+             [arity,f] var j = arity[f];
+             [mStream,armFrame,text,j,raw] mStream(armFrame(raw ? text-2 : -3,j));

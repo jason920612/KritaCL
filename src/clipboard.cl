@@ -38,7 +38,7 @@ unverified proc clipSource(cut) uses [editablePlane,stackInfo,paintUp,layerActiv
     [layerVisible,i,layerOpacity,layerSlot] return layerVisible(i) && layerOpacity(i) ? layerSlot(i) : -1;
 }
 
-unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionLeft,selectionRight,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
+unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionCopyRows,planes,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
     [board] if (!board) { [] return 0; }
     [clipSource,cut] var p = clipSource(cut);
     [p] if (p<0) { [] return 0; }
@@ -50,18 +50,8 @@ unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionLeft,sel
     [selection,top,height] var h = selection[0] ? selection[4]-top+1 : height;
     [memAlloc,w,h] var raw = memAlloc(w*h*4);
     [raw] if (!raw) { [] return 0; }
-    [planes,p,top,left,width] var src = planes[p]+(top*width+left)*4;
-    [] var y = 0;
-    [y,h] while (y<h) {
-        // The zero-filled allocation keeps all excluded corners transparent
-        // in both the private copy and the PNG on the pasteboard.
-        [selectionLeft,y,top,left] var x = selectionLeft(top+y)-left;
-        [selectionRight,y,top,left,x] var count = selectionRight(top+y)-left-x+1;
-        [count] if (count>0) {
-            [copyMem,raw,y,w,src,width,x,count] copyMem(raw+(y*w+x)*4,src+(y*width+x)*4,count*4);
-        }
-        [y] y = y+1;
-    }
+    // Keep excluded pixels transparent in both the local copy and PNG.
+    [selectionCopyRows,raw,planes,p,left,top,w,h] selectionCopyRows(raw,planes[p],left,top,w,h);
     [clipHasPixels,raw,w,h,clipEncode] var data = clipHasPixels(raw,w*h) ? clipEncode(raw,w,h,4) : 0;
     [data] if (!data) { [memFree,raw] memFree(raw); [] return 0; }
     [msg,board] msg(board,"clearContents");

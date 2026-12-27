@@ -115,7 +115,7 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
         [canvasTransform] if (!canvasTransform(3)) { [] return 339; }
         [i] i = i+1;
     }
-    [canvasBook,historyCursor,docWidth] if (canvasBook[13]!=12*(208896+12*65*3*4) || historyCursor[1]!=12 || docWidth()!=3) { [] return 340; }
+    [canvasBook,historyCursor,docWidth] if (canvasBook[13]!=12*(208896+12*65*3*4+65*3+4) || historyCursor[1]!=12 || docWidth()!=3) { [] return 340; }
     [] i = 0;
     [i] while (i<12) {
         [paintUndo] if (!paintUndo()) { [] return 341; }
@@ -124,7 +124,7 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
     [paintUndo,layerPointer,load32,docWidth,docHeight] if (paintUndo() || docWidth()!=3 || docHeight()!=65 ||
         load32(layerPointer(11),16)!=4294901760) { [] return 342; }
     [paintRedo,paintDown,paintUp,canvasBook] if (!paintRedo() || !paintDown(4,1,1,255,100,0) ||
-        !paintUp() || canvasBook[13]!=208896+12*65*3*4 || paintRedo()) { [] return 343; }
+        !paintUp() || canvasBook[13]!=208896+12*65*3*4+65*3+4 || paintRedo()) { [] return 343; }
     [createCanvas,canvasBook] if (createCanvas(4096,1024,1)!=1 || canvasBook[13]) { [] return 344; }
     [afterOpen] afterOpen(9,960,620);
     [paintDown,paintUp,canvasTransform,load32,layerPointer,paintUndo] if (!paintDown(4095,1023,1,255,100,0) ||
@@ -167,7 +167,7 @@ unverified proc checkCanvasBudget() uses [createCanvas,afterOpen,paintDown,paint
     [canvasBook] canvasBook[13] = 503316480;
     [paintDown,paintUp,canvasTransform,historyCursor,canvasBook] if (!paintDown(2,20,1,16711680,100,0) ||
         !paintUp() || !canvasTransform(4) || historyCursor[1]!=2 || canvasBook[1] ||
-        canvasBook[13]!=208896+31*9*4) { [] return 348; }
+        canvasBook[13]!=208896+31*9*4+31*9+4) { [] return 348; }
     [paintUndo,paintRedo,docWidth,docHeight,load32,layerPointer] if (!paintUndo() || !paintUndo() || paintUndo() ||
         docWidth()!=9 || docHeight()!=31 || load32(layerPointer(0),(3*9+6)*4)!=4278190335 ||
         !paintRedo() || !paintRedo() || docWidth()!=31 || docHeight()!=9) { [] return 349; }
@@ -225,7 +225,24 @@ unverified proc smokeDock(scale) uses [workspacePointer,present,state,dockSide,t
     [paintDirty,dockCommand,present,scale] return !paintDirty() && dockCommand(336,960,620) && present(960,620,scale,1);
 }
 
-unverified proc smokeCanvas() uses [smokeDock,smokeBrushes,viewAngle,keyEvent,keyReleased,workspacePointer,cursorMove,state,cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
+unverified proc smokeSelection(scale) uses [clickCanvasMenu,workspacePointer,selection,selectionContains,viewSample,present,keyEvent,paintDirty] {
+    // The previous test left an empty 400 x 300 canvas. Select its whole
+    // connected component, subtract a triangle, then inspect its inverse.
+    [clickCanvasMenu,workspacePointer,selection,present,scale] if (!clickCanvasMenu("選取",373) ||
+        !workspacePointer(1,0,380,320,960,620,256) || selection[5]!=2 || selection[3]!=399 ||
+        !present(960,620,scale,1)) { [] return 0; }
+    [clickCanvasMenu,workspacePointer,present,scale] if (!clickCanvasMenu("選取",377) ||
+        !clickCanvasMenu("選取",372) || !workspacePointer(1,0,330,270,960,620,256) ||
+        !workspacePointer(6,0,450,270,960,620,256) || !workspacePointer(6,0,330,390,960,620,256) ||
+        !present(960,620,scale,1) || !workspacePointer(2,0,330,390,960,620,256)) { [] return 0; }
+    [viewSample] var x = viewSample(355,295,0);
+    [viewSample] var y = viewSample(355,295,1);
+    [selectionContains,x,y,clickCanvasMenu,present,scale,keyEvent,paintDirty] return !selectionContains(x,y) &&
+        !paintDirty() && present(960,620,scale,1) && clickCanvasMenu("選取",380) && selectionContains(x,y) &&
+        keyEvent(11,0,960,620) && present(960,620,scale,1);
+}
+
+unverified proc smokeCanvas() uses [smokeSelection,smokeDock,smokeBrushes,viewAngle,keyEvent,keyReleased,workspacePointer,cursorMove,state,cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [createWindow,graphicsInit,paintInit] if (!createWindow(960,620) || !graphicsInit() || !paintInit()) { [] return 2; }
@@ -251,8 +268,9 @@ unverified proc smokeCanvas() uses [smokeDock,smokeBrushes,viewAngle,keyEvent,ke
         !workspacePointer(2,0,452,325,960,620,256) || !canvasMatches(1)) { [] return 8; }
     [smokeBrushes,scale] if (!smokeBrushes(scale)) { [] return 9; }
     [smokeDock,scale] if (!smokeDock(scale)) { [] return 10; }
+    [smokeSelection,scale] if (!smokeSelection(scale)) { [] return 11; }
     [msg,host] msg(host[1],"close");
     [msg,pool] msg(pool,"drain");
-    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, six brush engines, panel drag and Metal OK\n");
+    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, six brush engines, panel drag, wand, lasso and Metal OK\n");
     [] return 0;
 }

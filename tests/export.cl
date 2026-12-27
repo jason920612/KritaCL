@@ -18,6 +18,16 @@ unverified proc deepSnapshot(white) uses [abiCall,gfx,docWidth,docHeight,state,s
 buffer selection[6];
 unverified proc selectionLeft(y) uses [selection] { [selection] return selection[1]; }
 unverified proc selectionRight(y) uses [selection] { [selection] return selection[3]; }
+// The encoder fixture only supplies rectangular regions. The selection
+// integration suite exercises the production span and mask implementation.
+unverified proc selectionCopyRows(dst,src,left,top,w,h) uses [copyMem,docWidth] {
+    [] var y = 0;
+    [y,h] while (y<h) {
+        [copyMem,dst,y,w,src,top,left,docWidth] copyMem(dst+y*w*4,src+((top+y)*docWidth()+left)*4,w*4);
+        [y] y = y+1;
+    }
+    [] return 1;
+}
 buffer sampleLayer[1];
 unverified proc layerActive() uses [] { [] return 1; }
 unverified proc layerPointer(i) uses [sampleLayer] { [sampleLayer,i] return i==1 ? sampleLayer[0] : 0; }
