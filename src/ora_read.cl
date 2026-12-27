@@ -231,6 +231,9 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraIs,msg,msg1,ora
     [oraAttr,node] var visible = oraAttr(node,"visibility","visible");
     [oraAttr,node] var selected = oraAttr(node,"selected","false");
     [oraAttr,node] var locked = oraAttr(node,"kritacl:alpha-locked","false");
+    [oraNumber,oraAttr,node] var mask = oraNumber(oraAttr(node,"kritacl:mask","0"),0);
+    [oraNumber,oraAttr,node] var group = oraNumber(oraAttr(node,"kritacl:group","0"),0);
+    [mask,group] if (mask<0 || mask>12 || group<0 || group>3) { [] return -1; }
     [oraMode,node] var mode = oraMode(node);
     [oraNumber,oraAttr,node] var opacity = oraNumber(oraAttr(node,"opacity","1"),1);
     [mode,opacity,oraIs,visible,selected,locked,oraAttr,node] if (mode<0 || opacity<0 || opacity>100 ||
@@ -248,7 +251,7 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraIs,msg,msg1,ora
     [store32,record,oraIs,visible] store32(record,0,oraIs(visible,"visible"));
     [store32,record,opacity] store32(record,4,opacity);
     [store32,record,mode] store32(record,8,mode);
-    [store32,record,oraIs,locked] store32(record,12,oraIs(locked,"true"));
+    [store32,record,oraIs,locked,mask,group] store32(record,12,oraIs(locked,"true")+group*2+mask*8);
     [oraIs,selected] return oraIs(selected,"true");
 }
 

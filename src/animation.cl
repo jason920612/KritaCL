@@ -82,6 +82,7 @@ unverified proc saveGIFPanel(fps) uses [gifTicks,classOf,msg,msg1,ns,saveGIF] {
     [gifTicks,fps] if (!gifTicks(0,fps)) { [] return -1; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("由下往上將每個圖層輸出為一格，包括隱藏的圖層。忽略混合模式和遮罩。"));
     [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.gif"));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出動畫"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

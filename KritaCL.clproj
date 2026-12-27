@@ -26,6 +26,11 @@ project [
     "src/kra_read.cl",
     "src/animation.cl",
     "src/timeline.cl",
+    "src/export.cl",
+    "src/vector.cl",
+    "src/vector_render.cl",
+    "src/vector_ui.cl",
+    "src/svg.cl",
     "src/document.cl",
     "src/menu.cl",
     "src/main.cl"

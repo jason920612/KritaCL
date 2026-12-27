@@ -17,7 +17,7 @@ unverified proc oraOperation(mode) uses [] {
 
 // Only fixed text, numeric values and fixed paths enter this XML.
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,oraOperation,oraPath,msg1,ns] {
+unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,oraOperation,oraPath,msg1,ns] {
     [capture] capture();
     [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='1200' h='800' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='white'>\n  <stack>\n");
     [total] var i = total;
@@ -37,6 +37,16 @@ unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacit
         [put,layerVisible,i] put(layerVisible(i) ? "' visibility='visible'" : "' visibility='hidden'");
         [layerActive,i] if (i==layerActive()) { [put] put(" selected='true'"); }
         [layerLock,i] if (layerLock(i)) { [put] put(" kritacl:alpha-locked='true'"); }
+        [layerMask,i] if (layerMask(i)) {
+            [put] put(" kritacl:mask='");
+            [num,layerMask,i] num(layerMask(i));
+            [put] put("'");
+        }
+        [layerGroup,i] if (layerGroup(i)) {
+            [put] put(" kritacl:group='");
+            [num,layerGroup,i] num(layerGroup(i));
+            [put] put("'");
+        }
         [put] put("/>\n");
     }
     // In the editor paper is always white below the transparent planes.
@@ -105,6 +115,7 @@ unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,cl
 unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存所有點陣圖層。可編輯向量請另存 SVG。群組與遮罩需要 KritaCL 才能還原。"));
     [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.ora"));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("儲存"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

@@ -28,10 +28,10 @@ unverified proc kraMode(mode) uses [] {
 
 // The ZIP mimetype is application/x-krita. The IMAGE element has a
 // different, historic MIME value. Syntax 2 requires a DOC doctype.
-unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,ns,msg1] {
+unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1] {
     [capture] capture();
     [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE DOC>\n");
-    [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' editor='KritaCL' syntaxVersion='2.0'>\n");
+    [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' xmlns:kritacl='urn:kritacl:document:1' editor='KritaCL' syntaxVersion='2.0'>\n");
     [put] put("<IMAGE width='1200' height='800' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='72' y-res='72'>\n<layers>\n");
     [count] var i = count;
     [i] while (i>0) {
@@ -48,6 +48,14 @@ unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kra
         [num,layerOpacity,i] num((layerOpacity(i)*255+50)/100);
         [put] put("' visible='");
         [num,layerVisible,i] num(layerVisible(i));
+        [layerGroup,i] if (layerGroup(i)) {
+            [put] put("' kritacl:group='");
+            [num,layerGroup,i] num(layerGroup(i));
+        }
+        [layerMask,i] if (layerMask(i)) {
+            [put] put("' kritacl:mask='");
+            [num,layerMask,i] num(layerMask(i));
+        }
         [put,layerActive,i] put(layerActive()==i ? "' selected='true'/>\n" : "'/>\n");
     }
     [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='1' locked='0' compositeop='normal'/>\n");
@@ -187,7 +195,7 @@ unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra] {
         [msg1,panel,ns] msg1(panel,"setMessage:",ns("僅匯入 KRA 內的合成圖，原始圖層不會載入。圖片將等比例置中於白色畫布。"));
     } else {
         [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名副本.kra"));
-        [msg1,panel,ns] msg1(panel,"setMessage:",ns("輸出實驗性 KRA 副本。建議另存 ORA 保留可編輯的工作檔。"));
+        [msg1,panel,ns] msg1(panel,"setMessage:",ns("輸出實驗性 KRA 副本。群組與遮罩連結僅供 KritaCL 讀取，其他編輯器顯示的圖層可能不同。建議另存 ORA 工作檔。"));
         [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出副本"));
         [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
         [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);

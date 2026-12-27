@@ -1,19 +1,20 @@
-// Layered reopening is deliberately restricted to the paint devices and
-// document structure written by KritaCL. Importing a merged image is a
-// separate command. Never flatten an unsupported project on open.
+// Match KritaCL devices and document structure strictly. External Krita
+// documents use the separate parser in kra_native.cl. Never flatten an
+// unsupported project on open.
 
 // Read one ASCII decimal field with its delimiter. A nonnegative result
 // stores the next byte offset in the high bits and the value below it.
 unverified proc kraDecimal(p,n,pos,delimiter) uses [load32] {
     [pos] var i = pos;
     [] var v = 0;
-    [i,n,pos] while (i<n && i<=pos+4) {
+    [i,n,pos] while (i<n && i<=pos+5) {
         // The DATA 0 line may end at EOF. Keep the whole word in bounds.
         [i,n,load32,p] var c = i<=n-4 ? load32(p,i)%256 :
             load32(p,n-4)/(i==n-3 ? 256 : i==n-2 ? 65536 : 16777216)%256;
         [c,delimiter,i,pos] if (c==delimiter && i>pos) { [i,v] return (i+1)*65536+v; }
         [c,i,pos,v] if (c<48 || c>57 || (i>pos && v==0)) { [] return -1; }
         [v,c] v = v*10+c-48;
+        [v] if (v>65535) { [] return -1; }
         [i] i = i+1;
     }
     [] return -1;
@@ -138,8 +139,11 @@ unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,ns,oraIs,oraAttr,or
         [oraIs,file,alpha,visible,op,selected,name,fields] return oraIs(file,"paper") && alpha==255 && visible==1 &&
             oraIs(op,"normal") && oraIs(selected,"false") && oraIs(name,"白紙") && fields==10 ? 0 : -1;
     }
-    [msg1,name,ns,fields,oraIs,selected] if (!msg1(name,"hasPrefix:",ns("圖層 ")) ||
-        fields!=(oraIs(selected,"true") ? 13 : 12)) { [] return -1; }
+    [oraNumber,oraAttr,node] var group = oraNumber(oraAttr(node,"kritacl:group","0"),0);
+    [oraNumber,oraAttr,node] var mask = oraNumber(oraAttr(node,"kritacl:mask","0"),0);
+    [group,mask,i] if (group<0 || group>3 || mask<0 || mask>12 || mask==i+1) { [] return -1; }
+    [msg1,name,ns,fields,oraIs,selected,group,mask] if (!msg1(name,"hasPrefix:",ns("圖層 ")) ||
+        fields!=(oraIs(selected,"true") ? 13 : 12)+(group>0)+(mask>0)) { [] return -1; }
     [oraNumber,msg1,name] var id = oraNumber(msg1(name,"substringFromIndex:",3),0);
     [id] if (id<1 || id>12) { [] return -1; }
     [capture] capture();
@@ -157,7 +161,7 @@ unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,ns,oraIs,oraAttr,or
     [store32,record,visible] store32(record,0,visible);
     [store32,record,percent] store32(record,4,percent);
     [store32,record,mode] store32(record,8,mode);
-    [store32,record,oraIs,flags] store32(record,12,oraIs(flags,"1110"));
+    [store32,record,oraIs,flags,group,mask] store32(record,12,oraIs(flags,"1110")+group*2+mask*8);
     [oraIs,selected] return oraIs(selected,"true");
 }
 
@@ -170,6 +174,7 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
         [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
         [kraLayerRecord,node,i,metadata] var selected = kraLayerRecord(node,i,i<0 ? 0 : metadata+i*16);
         [selected,active] if (selected<0 || (selected && active>=0)) { [] return 0; }
+        [i,load32,metadata,count] if (i>=0 && load32(metadata,i*16+12)/8>count) { [] return 0; }
         [selected] if (selected) { [i] active = i; }
         [msg1,members,ns,kraMember,i] var profile = msg1(members,"objectForKey:",ns(kraMember(i,".icc")));
         [msg1,members,ns,kraMember,i] var fallback = msg1(members,"objectForKey:",ns(kraMember(i,".defaultpixel")));

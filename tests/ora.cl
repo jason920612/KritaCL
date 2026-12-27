@@ -1,3 +1,5 @@
+unverified proc layerGroup(i) uses [] { [] return 0; }
+unverified proc layerMask(i) uses [] { [] return 0; }
 // Two reordered planes. Lower left as sparse 50% red on transparent.
 // Upper is hidden and selected. Never bake its 5% opacity into its PNG.
 buffer state[10];

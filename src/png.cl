@@ -1,20 +1,25 @@
 // Mac document boundary. The caller owns the CGImage and the event's
 // autorelease pool. Encode the full canvas, independently of the viewport.
-unverified proc saveBitmap(image,url,jpeg) uses [classOf,msg,msg1,msg2,msgV,qvec,load64,symbol] {
-    [image,url] if (!image || !url) { [] return 0; }
-    [msg,url] if (!msg(url,"isFileURL")) { [] return 0; }
+// NSBitmapImageFileTypeTIFF = 0, JPEG = 3, PNG = 4.
+unverified proc encodeBitmap(image,format) uses [classOf,msg,msg1,msg2,msgV,qvec,load64,symbol] {
+    [image] if (!image) { [] return 0; }
     [classOf,msg,msg1,image] var bitmap = msg1(msg(classOf("NSBitmapImageRep"),"alloc"),"initWithCGImage:",image);
     [bitmap] if (!bitmap) { [] return 0; }
     [classOf,msg] var properties = msg(classOf("NSMutableDictionary"),"dictionary");
-    [jpeg] if (jpeg) {
+    [format] if (format==3) {
         // NSImageCompressionFactor takes a floating-point NSNumber.
         [classOf,msgV,qvec] var quality = msgV(classOf("NSNumber"),"numberWithDouble:",0,0,0,0,qvec(236,0,0,0));
         [msg2,properties,quality,load64,symbol] msg2(properties,"setObject:forKey:",quality,load64(symbol("NSImageCompressionFactor")));
     }
-    // NSBitmapImageFileTypeJPEG = 3, PNG = 4. Encode before touching disk.
-    [msg2,bitmap,jpeg,properties] var encoded = msg2(bitmap,"representationUsingType:properties:",jpeg ? 3 : 4,properties);
+    [msg2,bitmap,format,properties] var encoded = msg2(bitmap,"representationUsingType:properties:",format,properties);
     [msg,bitmap] msg(bitmap,"release");
-    [encoded,msg] if (!encoded || !msg(encoded,"length")) { [] return 0; }
+    [encoded,msg] return encoded && msg(encoded,"length") ? encoded : 0;
+}
+
+unverified proc saveBitmap(image,url,jpeg) uses [msg,encodeBitmap,msg2] {
+    [msg,url] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [encodeBitmap,image,jpeg] var encoded = encodeBitmap(image,jpeg ? 3 : 4);
+    [encoded] if (!encoded) { [] return 0; }
     [msg2,encoded,url] return msg2(encoded,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
@@ -49,12 +54,14 @@ unverified proc savePanel(image) uses [saveBitmapPanel] {
 
 // A failed or interrupted prompt must keep the document open. The caller
 // may close only after explicit discard or successful completion of save.
-unverified proc closePrompt() uses [classOf,ns,msg,msg1] {
+unverified proc closePrompt(vectors) uses [classOf,ns,msg,msg1] {
     [classOf,msg] var alert = msg(classOf("NSAlert"),"new");
     [alert] if (!alert) { [] return 0; }
-    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("關閉前要儲存這張畫嗎？"));
-    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("捨棄後將無法復原尚未儲存的變更。"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("儲存 ORA"));
+    [msg1,alert,ns,vectors] msg1(alert,"setMessageText:",ns(vectors ? "要儲存向量圖形嗎？" : "要儲存點陣圖層嗎？"));
+    [msg1,alert,ns,vectors] msg1(alert,"setInformativeText:",ns(vectors ?
+        "向量物件另存為 SVG。捨棄後，未儲存的向量編輯將遺失。" :
+        "點陣圖層儲存為 ORA。捨棄後，未儲存的筆觸與圖層變更將遺失。"));
+    [msg1,alert,ns,vectors] msg1(alert,"addButtonWithTitle:",ns(vectors ? "儲存 SVG" : "儲存 ORA"));
     [msg1,alert,ns] var cancelButton = msg1(alert,"addButtonWithTitle:",ns("取消"));
     [msg1,cancelButton,msg,ns] msg1(cancelButton,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
     [msg1,alert,ns] var discardButton = msg1(alert,"addButtonWithTitle:",ns("捨棄變更"));

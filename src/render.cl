@@ -1,7 +1,9 @@
 // Canvas pixels stay in document space. Only the composited presentation
 // follows pan, zoom and backing scale. The same Metal queue owns both passes.
-unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface] {
-    [snapshot,framePixels] var image = snapshot(framePixels(),1200,800);
+unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface] {
+    [framePixels,vectorComposite] var pixels = vectorComposite(framePixels());
+    [pixels] if (!pixels) { [] return 0; }
+    [snapshot,pixels] var image = snapshot(pixels,1200,800);
     [image] if (!image) { [] return 0; }
     [msg1,classOf,image] var source = msg1(classOf("CIImage"),"imageWithCGImage:",image);
     [releaseImage,image] releaseImage(image);

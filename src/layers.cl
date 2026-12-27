@@ -1,7 +1,8 @@
 // The 3,050 metadata cells are stored with each history snapshot.
 // Count and active index [0..1], logical-to-physical slots [2..13],
 // visibility [14..25], opacity [26..37], tile tags [38..3001],
-// blend [3002..3013], alpha lock [3014..3025], reserved [3026..3049].
+// blend [3002..3013], alpha lock [3014..3025], mask source + 1 [3026..3037],
+// linked group number [3038..3049]. Mask keys use physical slots.
 // A tag of 0 means empty, 2 means fully opaque, 1 requires a pixel check.
 // A stroke can conservatively leave tag 1 on a completely erased tile.
 buffer stackInfo[3050];
@@ -68,13 +69,13 @@ unverified proc layerOver(bg,fg,pct,mode) uses [layerChannel] {
 }
 
 // Called only for pixels actually touched by the brush.
-unverified proc layerPixel(pos,tile) uses [stackInfo,planes,layerOver,load32,store32,paper] {
+unverified proc layerPixel(pos,tile) uses [stackInfo,layerOver,store32,paper,layerInk] {
     [] var rgb = 4294967295;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,stackInfo] var p = stackInfo[2+i];
         [stackInfo,p,tile] if (stackInfo[14+p] && stackInfo[26+p] && stackInfo[38+p*247+tile]) {
-            [layerOver,rgb,load32,planes,p,pos,stackInfo] rgb = layerOver(rgb,load32(planes[p],pos),stackInfo[26+p],stackInfo[3002+p]);
+            [layerOver,rgb,layerInk,p,pos,stackInfo] rgb = layerOver(rgb,layerInk(p,pos),stackInfo[26+p],stackInfo[3002+p]);
         }
         [i] i = i+1;
     }
@@ -83,7 +84,7 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,planes,layerOver,load32,sto
 
 // History and layer operations redraw only marked tiles. First copy the
 // highest fully opaque source (or white), then blend nonempty planes above.
-unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem,load32,store32,layerOver,tileEnd] {
+unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem,load32,store32,layerOver,tileEnd,brushMix] {
     [tile] var left = tile%19*64;
     [tile] var top = tile/19*64;
     [tileEnd,left] var right = tileEnd(left,1200);
@@ -93,7 +94,7 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
     [] var floor = 0;
     [i,floor] while (i && !floor) {
         [stackInfo,i] var slotId = stackInfo[1+i];
-        [stackInfo,slotId,tile] if (stackInfo[14+slotId] && stackInfo[26+slotId]==100 && !stackInfo[3002+slotId] &&
+        [stackInfo,slotId,tile] if (stackInfo[14+slotId] && stackInfo[26+slotId]==100 && !stackInfo[3002+slotId] && !stackInfo[3026+slotId] &&
             stackInfo[38+247*slotId+tile]==2) {
             [planes,slotId] base = planes[slotId];
             [i] floor = i;
@@ -114,12 +115,14 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
         [stackInfo,p] var mode = stackInfo[3002+p];
         [stackInfo,p,pct,tile] if (stackInfo[14+p] && pct && stackInfo[38+247*p+tile]) {
             [planes,p] var src = planes[p];
+            [stackInfo,p,planes] var mask = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
             [top] y = top;
             [y,bottom] while (y<bottom) {
                 [y,left] var offset = (y*1200+left)*4;
                 [y,right] var end = (y*1200+right)*4;
                 [offset,end] while (offset<end) {
                     [load32,src,offset] var fg = load32(src,offset);
+                    [fg,mask] if (fg && mask) { [brushMix,fg,load32,mask,offset] fg = brushMix(0,fg,load32(mask,offset)/16777216); }
                     [fg] if (fg) {
                         [store32,dst,offset,layerOver,load32,fg,pct,mode]
                             store32(dst,offset,layerOver(load32(dst,offset),fg,pct,mode));
@@ -220,6 +223,8 @@ unverified proc layerInsert() uses [paintUp,stackInfo,editBegin,clearPlane] {
     [stackInfo,p] stackInfo[26+p] = 100;
     [stackInfo,p] stackInfo[3002+p] = 0;
     [stackInfo,p] stackInfo[3014+p] = 0;
+    [stackInfo,p] stackInfo[3026+p] = 0;
+    [stackInfo,p] stackInfo[3038+p] = 0;
     [p] return p;
 }
 
@@ -238,7 +243,7 @@ unverified proc clearPlane(p) uses [markLayer,copyMem,planes,blankPlanes,stackIn
     [] return 0;
 }
 
-unverified proc layerDelete() uses [paintUp,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit] {
+unverified proc layerDelete() uses [paintUp,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit,detachSource] {
     [paintUp] paintUp();
     [stackInfo] var n = stackInfo[0];
     [n] if (n<=1) { [] return 0; }
@@ -246,6 +251,7 @@ unverified proc layerDelete() uses [paintUp,stackInfo,layerActive,layerSlot,edit
     [layerSlot,i] var p = layerSlot(i);
     [editBegin,p] editBegin(p);
     [clearPlane,p] clearPlane(p);
+    [detachSource,p] detachSource(p);
     [i,n] while (i<n-1) {
         [stackInfo,i] stackInfo[2+i] = stackInfo[3+i];
         [i] i = i+1;
@@ -298,6 +304,8 @@ unverified proc layerDuplicate() uses [layerSlot,layerActive,layerInsert,copyMem
     [stackInfo,p,src] stackInfo[26+p] = stackInfo[26+src];
     [stackInfo,p,src] stackInfo[3002+p] = stackInfo[3002+src];
     [stackInfo,p,src] stackInfo[3014+p] = stackInfo[3014+src];
+    [stackInfo,p,src] stackInfo[3026+p] = stackInfo[3026+src];
+    [stackInfo,p,src] stackInfo[3038+p] = stackInfo[3038+src];
     [] var t = 0;
     [t] while (t<247) {
         [stackInfo,p,t,src] stackInfo[38+247*p+t] = stackInfo[38+247*src+t];
@@ -318,6 +326,8 @@ unverified proc layerFlatten() uses [paintUp,stackInfo,editBegin,copyMem,planes,
     [stackInfo,p] stackInfo[26+p] = 100;
     [stackInfo,p] stackInfo[3002+p] = 0;
     [stackInfo,p] stackInfo[3014+p] = 0;
+    [stackInfo,p] stackInfo[3026+p] = 0;
+    [stackInfo,p] stackInfo[3038+p] = 0;
     [] var t = 0;
     [t] while (t<247) {
         [stackInfo,p,t] stackInfo[38+247*p+t] = 2;
@@ -339,13 +349,15 @@ unverified proc mergeSample(lower,upper,opacityL,opacityU) uses [] {
         (lower%256*l+upper%256*u+1275000)/2550000;
 }
 
-unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,planes,editBegin,load32,store32,mergeSample,editTiles,editCommit] {
+unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,planes,editBegin,load32,store32,mergeSample,editTiles,editCommit,hasDependents] {
     [paintUp] paintUp();
     [layerActive] var at = layerActive();
     [layerSlot,at] var p = layerSlot(at-1);
     [layerSlot,at] var q = layerSlot(at);
     [p,q,stackInfo] if (p<0 || q<0 || !stackInfo[14+p] || !stackInfo[14+q] || stackInfo[3002+p] ||
-        stackInfo[3002+q] || stackInfo[3014+p] || stackInfo[3014+q]) { [] return 0; }
+        stackInfo[3002+q] || stackInfo[3014+p] || stackInfo[3014+q] ||
+        stackInfo[3026+p] || stackInfo[3026+q] || stackInfo[3038+p]!=stackInfo[3038+q]) { [] return 0; }
+    [hasDependents,p,q] if (hasDependents(p) || hasDependents(q)) { [] return 0; }
     [editBegin,p] editBegin(p);
     [planes,p] var dst = planes[p];
     [planes,q] var src = planes[q];
@@ -376,5 +388,90 @@ unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,p
     }
     [stackInfo,n,q] stackInfo[2+n] = q;
     [stackInfo,n] stackInfo[0] = n;
+    [editCommit] return editCommit(1);
+}
+
+// A mask uses the source's raw alpha. It keeps working when the artist
+// hides the source. Never sample an already-masked pixel recursively.
+unverified proc layerInk(p,pos) uses [load32,planes,stackInfo,brushMix] {
+    [load32,planes,p,pos] var ink = load32(planes[p],pos);
+    [stackInfo,p] var source = stackInfo[3026+p];
+    [ink,source,brushMix,load32,planes,pos] return ink && source ?
+        brushMix(0,ink,load32(planes[source-1],pos)/16777216) : ink;
+}
+unverified proc layerMask(i) uses [layerSlot,stackInfo] {
+    [layerSlot,i] var p = layerSlot(i);
+    [p,stackInfo] if (p<0 || !stackInfo[3026+p]) { [] return 0; }
+    [] var k = 0;
+    [k,stackInfo] while (k<stackInfo[0]) {
+        [stackInfo,k,p] if (stackInfo[2+k]+1==stackInfo[3026+p]) { [k] return k+1; }
+        [k] k = k+1;
+    }
+    [] return 0;
+}
+unverified proc hasDependents(p) uses [stackInfo] {
+    [] var i = 0;
+    [i,stackInfo] while (i<stackInfo[0]) {
+        [stackInfo,i,p] if (stackInfo[3026+stackInfo[2+i]]==p+1) { [] return 1; }
+        [i] i = i+1;
+    }
+    [] return 0;
+}
+unverified proc markStack() uses [editTiles] {
+    [] var i = 0;
+    [i] while (i<247) {
+        [editTiles,i] editTiles[i] = 1;
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+unverified proc detachSource(p) uses [stackInfo,markStack] {
+    [] var i = 0;
+    [i,stackInfo] while (i<stackInfo[0]) {
+        [stackInfo,i] var ref = 3026+stackInfo[2+i];
+        [stackInfo,ref,p] if (stackInfo[ref]==p+1) {
+            [stackInfo,ref] stackInfo[ref] = 0;
+            [markStack] markStack();
+        }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+unverified proc bindMask(index) uses [paintUp,layerSlot,layerActive,stackInfo,markLayer,editBegin,editCommit] {
+    [paintUp] paintUp();
+    [layerSlot,layerActive] var p = layerSlot(layerActive());
+    [layerSlot,index] var src = layerSlot(index);
+    [p,src,index,stackInfo] if (p<0 || src==p || (src<0 && index!= -1) || stackInfo[3026+p]==src+1) { [] return 0; }
+    [editBegin] editBegin(-1);
+    [markLayer,p] markLayer(p);
+    [stackInfo,p,src] stackInfo[3026+p] = src+1;
+    [editCommit] return editCommit(1);
+}
+unverified proc layerGroup(i) uses [layerSlot,stackInfo] {
+    [layerSlot,i] var p = layerSlot(i);
+    [p,stackInfo] return p<0 ? 0 : stackInfo[3038+p];
+}
+unverified proc assignGroup(id) uses [layerSlot,layerActive,stackInfo,paintUp,editBegin,editCommit] {
+    [paintUp] paintUp();
+    [layerSlot,layerActive] var p = layerSlot(layerActive());
+    [p,id,stackInfo] if (p<0 || id<0 || id>3 || stackInfo[3038+p]==id) { [] return 0; }
+    [editBegin] editBegin(-1);
+    [stackInfo,p,id] stackInfo[3038+p] = id;
+    [editCommit] return editCommit(0);
+}
+unverified proc toggleGroup() uses [paintUp,layerGroup,layerActive,layerVisible,editBegin,stackInfo,markStack,editCommit] {
+    [paintUp] paintUp();
+    [layerGroup,layerActive] var id = layerGroup(layerActive());
+    [id] if (!id) { [] return 0; }
+    [layerVisible,layerActive] var show = !layerVisible(layerActive());
+    [editBegin] editBegin(-1);
+    [] var i = 0;
+    [stackInfo,i] while (i<stackInfo[0]) {
+        [layerGroup,i,id] if (layerGroup(i)==id) {
+            [stackInfo,i,show] stackInfo[14+stackInfo[2+i]] = show;
+        }
+        [i] i = i+1;
+    }
+    [markStack] markStack();
     [editCommit] return editCommit(1);
 }

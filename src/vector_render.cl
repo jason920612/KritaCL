@@ -1,0 +1,113 @@
+// Identical geometry for the live sheet, drag preview and final transparent
+// plane. Never draw into the source, the editor composite or its history.
+buffer vectorSurface[1];
+
+unverified proc vectorDraw(ctx,i,x0,y0,x1,y1) uses [vectorGet,abiVec,abiCall,gfx,qvec,vec,rgba] {
+    [vectorGet,i] var kind = vectorGet(i,0);
+    [vectorGet,i] var radius = vectorGet(i,5);
+    [vectorGet,i] var rgb = vectorGet(i,6);
+    [vectorGet,i] var opacity = vectorGet(i,7);
+    [abiVec,gfx,ctx,qvec,opacity] abiVec(gfx[21],ctx,0,0,0,0,0,qvec((opacity*256+50)/100,0,0,0));
+    [abiVec,gfx,ctx,rgba,rgb] abiVec(gfx[5],ctx,0,0,0,0,0,rgba(rgb));
+    [radius] if (radius) {
+        [abiVec,gfx,ctx,rgba,rgb] abiVec(gfx[8],ctx,0,0,0,0,0,rgba(rgb));
+        [abiVec,gfx,ctx,vec,radius] abiVec(gfx[9],ctx,0,0,0,0,0,vec(radius*2,0,0,0));
+    }
+    [kind] if (kind==7) {
+        [x0] var x = x0*256+128;
+        [y0] var y = (799-y0)*256+128;
+        [x0,x1,y0,y1] if (x0==x1 && y0==y1) {
+            [radius] var r = radius*256;
+            [abiVec,gfx,ctx,qvec,x,y,r] return abiVec(gfx[7],ctx,0,0,0,0,0,qvec(x-r,y-r,2*r,2*r));
+        }
+        [abiVec,gfx,ctx,qvec,x,y] abiVec(gfx[10],ctx,0,0,0,0,0,qvec(x,y,0,0));
+        [abiVec,gfx,ctx,qvec,x1,y1] abiVec(gfx[11],ctx,0,0,0,0,0,qvec(x1*256+128,(799-y1)*256+128,0,0));
+        [abiCall,gfx,ctx] return abiCall(gfx[12],ctx,0,0,0,0,0,0);
+    }
+    [x0,x1] var left = x0<x1 ? x0 : x1;
+    [y0,y1] var bottom = 799-(y0>y1 ? y0 : y1);
+    [x0,x1] var w = (x0<x1 ? x1-x0 : x0-x1)+1;
+    [y0,y1] var h = (y0<y1 ? y1-y0 : y0-y1)+1;
+    [radius,kind] var path = (radius ? 22 : 6)+(kind==9);
+    [abiVec,gfx,path,ctx,vec,left,bottom,w,h] abiVec(gfx[path],ctx,0,0,0,0,0,vec(left,bottom,w,h));
+    [radius] if (radius) { [abiCall,gfx,ctx] abiCall(gfx[12],ctx,0,0,0,0,0,0); }
+    [] return 1;
+}
+
+unverified proc vectorRender(base,overrideIndex,x0,y0,x1,y1) uses [vectorCount,vectorSurface,memAlloc,copyMem,newBitmap,abiCall,gfx,vectorDraw,vectorGet] {
+    [vectorCount] var n = vectorCount();
+    [base,n] if (!base || !n) { [base] return base; }
+    [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc] vectorSurface[0] = memAlloc(3840000); }
+    [vectorSurface] var dst = vectorSurface[0];
+    [dst,base] if (!dst || base==dst) { [] return 0; }
+    [copyMem,dst,base] copyMem(dst,base,3840000);
+    [newBitmap,dst] var ctx = newBitmap(dst,1200,800);
+    [ctx] if (!ctx) { [] return 0; }
+    [abiCall,gfx,ctx] abiCall(gfx[15],ctx,1,0,0,0,0,0);
+    [] var i = 0;
+    [i,n] while (i<n) {
+        [i,overrideIndex] if (i==overrideIndex) {
+            [vectorDraw,ctx,i,x0,y0,x1,y1] vectorDraw(ctx,i,x0,y0,x1,y1);
+        } else {
+            [vectorDraw,ctx,i,vectorGet] vectorDraw(ctx,i,vectorGet(i,1),vectorGet(i,2),vectorGet(i,3),vectorGet(i,4));
+        }
+        [i] i = i+1;
+    }
+    [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
+    [dst] return dst;
+}
+
+unverified proc vectorPixels(base) uses [vectorRender] {
+    [vectorRender,base] var ptr = vectorRender(base,-1,0,0,0,0);
+    [ptr,base] return ptr ? ptr : base;
+}
+unverified proc vectorPreview(base,x0,y0,x1,y1) uses [vectorRender,vectorPixels,vectorSelected,vectorValid] {
+    [vectorValid,x0,y0,x1,y1] if (!vectorValid(8,x0,y0,x1,y1,0,0,100)) {
+        [vectorPixels,base] return vectorPixels(base);
+    }
+    [vectorRender,base,vectorSelected,x0,y0,x1,y1] var ptr = vectorRender(base,vectorSelected(),x0,y0,x1,y1);
+    [ptr,base] return ptr ? ptr : base;
+}
+
+// Mark only tiles within the stroke bounds. Conservative tag 1 includes
+// anti-aliased edges and holes inside closed outlines.
+unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles] {
+    [vectorGet,i] var x0 = vectorGet(i,1);
+    [vectorGet,i] var y0 = vectorGet(i,2);
+    [vectorGet,i] var x1 = vectorGet(i,3);
+    [vectorGet,i] var y1 = vectorGet(i,4);
+    [vectorGet,i] var pad = vectorGet(i,5)+1;
+    [x0,x1,pad] var left = (x0<x1 ? x0 : x1)-pad;
+    [x0,x1,pad] var right = (x0>x1 ? x0 : x1)+pad;
+    [y0,y1,pad] var top = (y0<y1 ? y0 : y1)-pad;
+    [y0,y1,pad] var bottom = (y0>y1 ? y0 : y1)+pad;
+    [top] var row = top<0 ? 0 : top/64;
+    [row,bottom] while (row<=bottom/64 && row<13) {
+        [left] var col = left<0 ? 0 : left/64;
+        [col,right] while (col<=right/64 && col<19) {
+            [row,col] var tile = row*19+col;
+            [stackInfo,p,tile] stackInfo[38+p*247+tile] = 1;
+            [editTiles,tile] editTiles[tile] = 1;
+            [col] col = col+1;
+        }
+        [row] row = row+1;
+    }
+    [] return 1;
+}
+
+// One paint undo transaction, independent of the vector undo ring. The
+// source sheet stays editable after making a raster copy.
+unverified proc vectorRasterize() uses [vectorCount,layerCount,vectorRender,blankPlanes,layerInsert,copyMem,planes,vectorMark,editCommit] {
+    [vectorCount,layerCount] if (!vectorCount() || layerCount()>=12) { [] return 0; }
+    [vectorRender,blankPlanes] var raw = vectorRender(blankPlanes[0],-1,0,0,0,0);
+    [raw] if (!raw) { [] return 0; }
+    [layerInsert] var p = layerInsert();
+    [p] if (p<0) { [] return 0; }
+    [copyMem,planes,p,raw] copyMem(planes[p],raw,3840000);
+    [] var i = 0;
+    [i,vectorCount] while (i<vectorCount()) {
+        [vectorMark,p,i] vectorMark(p,i);
+        [i] i = i+1;
+    }
+    [editCommit] return editCommit(1);
+}

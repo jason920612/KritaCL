@@ -3,7 +3,9 @@
 // [10..14] drag (1 stroke, 2 pan, 3 slider, 4 palette, 5 guide), pan anchor x/y,
 // previous tool + 1 during Space, canvas-only. [15] closed shape fill.
 // [16..18] layer list offset, last active + 1 and last count.
-// Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close, 5 import, 6 JPEG, 7 ORA.
+// [19] vector workspace, tool 10 edits objects, drag 6 edits a shape box.
+// Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close,
+// 5 import, 6 JPEG, 7 ORA, 14 SVG.
 buffer state[64];
 
 // Positive marker, two style bits, smoothing, seven bits each for radius
@@ -58,6 +60,7 @@ unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop] {
     [state] state[13] = 0;
     [state] state[14] = 0;
     [state] state[15] = 0;
+    [state] state[19] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
 
@@ -116,7 +119,11 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOp
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize] {
+unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange] {
+    [state,action] if (state[19] && (action==2 || action==3)) {
+        [vectorHistoryCommand,action] return vectorHistoryCommand(action==3);
+    }
+    [action] if (action==1) { [vectorPanelChange] vectorPanelChange(); }
     [action] if (action==2) { [paintUndo] return paintUndo(); }
     [action] if (action==3) { [paintRedo] return paintRedo(); }
     [action] if (action==4) { [clearSelected] return clearSelected()*2; }
@@ -125,11 +132,12 @@ unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearS
     [action] if (action==7) { [controlResize,w,h] return controlResize(w,h); }
     [action] if (action==8) { [controlZoom,w,h,state] return controlZoom(w,h,(state[4]*5+3)/4); }
     [action] if (action==9) { [state] state[10] = 3; }
-    [action] if (action>=10 && action<=12) { [action] return action-5; }
+    [action] if (action==12) { [state] return state[19] ? 14 : 7; }
+    [action] if (action==10 || action==11) { [action] return action-5; }
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool] {
+unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,vectorWriteStyle] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -146,19 +154,23 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     }
     [state,x] var col = (x-state[5])*100/state[4];
     [state,y] var row = (y-state[6])*100/state[4];
+    [state] if (state[3]==10) { [vectorPress,col,row] return vectorPress(col,row); }
     [state] if (state[3]>=4) { [beginTool,col,row] return beginTool(col,row); }
     [state] if (state[3]==2) {
-        [state,load32,rasterOffset,col,row] state[1] = load32(state[9],rasterOffset(col,row))%16777216;
-        [state] state[3] = 0;
+        [state,load32,vectorComposite,rasterOffset,col,row] state[1] = load32(vectorComposite(state[9]),rasterOffset(col,row))%16777216;
+        [state] state[3] = state[19] ? 10 : 0;
+        [vectorWriteStyle] vectorWriteStyle();
         [] return 1;
     }
     [state] state[10] = 1;
     [paintDown,col,row,state] return 2*paintDown(col,row,state[0],state[1],state[2],state[3]==1);
 }
 
-unverified proc pointerEvent(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool] {
+unverified proc pointerEvent(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange] {
     [kind,popupOpen] if (kind==3 || popupOpen()) {
-        [popupEvent,kind,x,y,w,h] return popupEvent(kind,x,y,w,h);
+        [popupEvent,kind,x,y,w,h] var result = popupEvent(kind,x,y,w,h);
+        [popupOpen] if (!popupOpen()) { [vectorPanelChange] vectorPanelChange(); }
+        [result] return result;
     }
     [kind] if (kind==1) { [controlPress,x,y,w,h] return controlPress(x,y,w,h); }
     [kind] if (kind!=2 && kind!=6) { [] return 0; }
@@ -166,18 +178,20 @@ unverified proc pointerEvent(kind,x,y,w,h) uses [controlPress,state,paintMove,pa
     [kind] if (kind==2) { [state] state[10] = 0; }
     [drag] if (drag==3) {
         [uiDrag,x,y,w,h] uiDrag(x,y,w,h);
-        [kind,uiDrop] return kind==2 ? uiDrop() : 1;
+        [kind] if (kind==2) { [uiDrop] uiDrop(); [vectorPanelChange] vectorPanelChange(); }
+        [] return 1;
     }
     [drag] if (drag==2) {
         [positionCanvas,w,h,state,x,y] return positionCanvas(w,h,x-state[11],y-state[12]);
     }
-    [drag] if (drag!=1 && drag!=5) { [] return 0; }
+    [drag] if (drag!=1 && drag!=5 && drag!=6) { [] return 0; }
     // Capture remains with the brush through mouse-up. Crossing the toolbar
     // must not activate its controls, nor paint underneath a hidden panel.
     [state] var border = 1-state[14];
     [uiClamp,x,w,state,border] var col = (uiClamp(x,52*border,w-1-248*border)-state[5])*100/state[4];
     [uiClamp,y,h,state,border] var row = (uiClamp(y,56*border,h-1-26*border)-state[6])*100/state[4];
     [drag] if (drag==5) { [moveTool,col,row,kind] return moveTool(col,row,kind==2); }
+    [drag] if (drag==6) { [vectorDrag,col,row,kind] return vectorDrag(col,row,kind==2); }
     [paintMove,col,row] var changed = paintMove(col,row);
     [kind,paintUp] if (kind==2 && paintUp()) { [] return 2; }
     [changed] return 2*changed;
@@ -190,7 +204,17 @@ unverified proc keyReleased(keyCode) uses [state] {
     [] return 1;
 }
 
-unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected] {
+unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPanelChange] {
+    [keyDispatch,keyCode,modifierFlags,w,h] var changed = keyDispatch(keyCode,modifierFlags,w,h);
+    [changed,modifierFlags,keyCode] if (changed==1 && !(modifierFlags/1048576%2) &&
+        (keyCode==11 || keyCode==14 || keyCode==3 || keyCode==5 || keyCode==15 ||
+        keyCode==16 || keyCode==2 || keyCode==7 || keyCode==30 || keyCode==33)) {
+        [vectorPanelChange] vectorPanelChange();
+    }
+    [changed] return changed;
+}
+
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -200,10 +224,29 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [state,controlAction,co
         [k] if (k==53) { [] return 1; }
     }
     [command,k] if (command && (k==12 || k==13)) { [] return 4; }
-    [command,k] if (command && k==1) { [shift,option] return option ? 3 : shift ? 6 : 7; }
+    [command,k] if (command && k==1) { [shift,option,state] return option ? 3 : shift ? 6 : state[19] ? 14 : 7; }
     [command,k] if (command && k==31) { [] return 5; }
-    [k,state] if (k==53 && state[10]==5) { [state] state[10] = 0; [] return 1; }
-    [command,k,selection] if ((command && k==2) || (k==53 && selection[0])) {
+    [k,state] if (k==53 && (state[10]==5 || state[10]==6)) { [state] state[10] = 0; [] return 1; }
+    [k,state] if (k==53 && state[14]) { [togglePanels,w,h] return togglePanels(w,h); }
+    [command,k] if (!command && k==40) { [vectorToggleMode] return vectorToggleMode(); }
+    [command,k] if (!command && k==46) { [enterVectorEdit] return enterVectorEdit(); }
+    [state] if (state[19]) {
+        // A vector edit has a single object selection. Do not apply a hidden
+        // raster selection while working on this sheet.
+        [command,k] if (command && k==0) { [] return 0; }
+        [command,k,vectorSelected] if ((command && k==2) || (k==53 && vectorSelected()>=0)) {
+            [state] state[10] = 0;
+            [vectorSelect] vectorSelect(-1);
+            [] return 1;
+        }
+        [command,k] if (!command && (k==51 || k==117)) {
+            [state] state[10] = 0;
+            [vectorDelete] vectorDelete();
+            [vectorEditing] if (vectorEditing()) { [vectorReadStyle] vectorReadStyle(); }
+            [] return 1;
+        }
+    }
+    [command,k,selection,state] if ((command && k==2) || (k==53 && selection[0] && !state[19])) {
         [state] state[10] = 0;
         [deselect] deselect();
         [] return 1;
@@ -240,7 +283,7 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [state,controlAction,co
         [] return 1;
     }
     [k] if (k==16) { [state] state[15] = !state[15]; [] return 1; }
-    [k,state] if (k==48 || (k==53 && state[14])) { [togglePanels,w,h] return togglePanels(w,h); }
+    [k] if (k==48) { [togglePanels,w,h] return togglePanels(w,h); }
     [k] if (k==9) { [toggleSmooth] toggleSmooth(); [] return 1; }
     [k] if (k==7) { [uiSwapColors] return uiSwapColors(); }
     [k] if (k==2) {

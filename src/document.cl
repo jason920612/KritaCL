@@ -5,8 +5,9 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
-        [load32,i,metadata] if (load32(metadata,i*16)>1 || load32(metadata,i*16+4)>100 ||
-            load32(metadata,i*16+8)>5 || load32(metadata,i*16+12)>1) { [] return 0; }
+        [load32,metadata,i] var mask = load32(metadata,i*16+12)/8;
+        [load32,i,metadata,mask,count] if (mask>count || mask==i+1 || load32(metadata,i*16)>1 || load32(metadata,i*16+4)>100 ||
+            load32(metadata,i*16+8)>5) { [] return 0; }
         [i] i = i+1;
     }
     [paintUp] paintUp();
@@ -19,7 +20,10 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
         [stackInfo,i,count,load32,metadata] stackInfo[14+i] = i<count ? load32(metadata,16*i) : 1;
         [stackInfo,i,count,load32,metadata] stackInfo[26+i] = i<count ? load32(metadata,16*i+4) : 100;
         [stackInfo,i,count,load32,metadata] stackInfo[3002+i] = i<count ? load32(metadata,16*i+8) : 0;
-        [stackInfo,i,count,load32,metadata] stackInfo[3014+i] = i<count ? load32(metadata,16*i+12) : 0;
+        [count,i,load32,metadata] var flags = i<count ? load32(metadata,16*i+12) : 0;
+        [stackInfo,i,flags] stackInfo[3014+i] = flags%2;
+        [stackInfo,i,flags] stackInfo[3026+i] = flags/8;
+        [stackInfo,i,flags] stackInfo[3038+i] = flags/2%4;
         [copyMem,planes,i,count,pixels,blankPlanes] copyMem(planes[i],i<count ? pixels+3840000*i : blankPlanes[0],3840000);
         [] var t = 0;
         [t] while (t<247) {
@@ -42,7 +46,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,snapshot,savePanel,saveJpegPanel,releaseImage,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
@@ -54,6 +58,12 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
         [replaceDocument,blank] var ok = replaceDocument(1,0,blank+16,blank);
         [memFree,blank] memFree(blank);
         [ok] return ok ? 1 : -1;
+    }
+    [kind] if (kind==14) { [saveSVGPanel] return saveSVGPanel(); }
+    [kind] if (kind==15) {
+        [loadSVGPanel] var status = loadSVGPanel();
+        [status] if (status==1) { [enterVectorEdit] enterVectorEdit(); }
+        [status] return status;
     }
     [kind] if (kind==13) { [saveGIFPanel,frameRate] return saveGIFPanel(frameRate()); }
     [kind] if (kind==12) { [openKraPanel] return openKraPanel(); }
@@ -71,12 +81,12 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
         [saved] if (saved==1) { [paintSaved] paintSaved(); }
         [saved] return saved;
     }
-    [kind] if (kind!=3 && kind!=6) { [] return -1; }
-    [snapshot,state] var picture = snapshot(state[9],1200,800);
-    [picture] if (!picture) { [] return -1; }
-    [kind,savePanel,picture,saveJpegPanel] var result = kind==3 ? savePanel(picture) : saveJpegPanel(picture);
-    [releaseImage,picture] releaseImage(picture);
-    [result] return result;
+    [kind] if (kind==3 || kind==6) { [exportPanel,kind] return exportPanel(kind==3 ? 0 : 1,100); }
+    [kind] if (kind>=20 && kind<35) {
+        [kind] var size = (kind-20)%3;
+        [exportPanel,kind,size] return exportPanel((kind-20)/3,size==0 ? 50 : size==1 ? 100 : 200);
+    }
+    [] return -1;
 }
 
 unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns] {
@@ -84,6 +94,8 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns] {
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result] if (result) {
         [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
+            kind>=20 ? "KritaCL   ·   影像已匯出" :
+            kind==15 ? "KritaCL   ·   SVG 已開啟" : kind==14 ? "KritaCL   ·   SVG 已儲存" :
             kind==13 ? "KritaCL   ·   GIF 已匯出" : kind==12 ? "KritaCL   ·   KRA 分層副本已開啟" :
             kind==11 ? "KritaCL   ·   已匯出實驗性 KRA 副本" : kind==10 ? "KritaCL   ·   已匯入 KRA 合成圖" :
             kind==9 ? "KritaCL   ·   未命名" : kind==8 ? "KritaCL   ·   ORA 已開啟" :

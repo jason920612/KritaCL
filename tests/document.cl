@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -50,6 +50,7 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [testStackIO,url,ptr] var status = testStackIO(url,ptr);
     [status] if (!status) { [testExtendedStack,url] status = testExtendedStack(url); }
     [status] if (!status) { [testTimeline] status = testTimeline(); }
+    [status] if (!status) { [testMaskGroup,url] status = testMaskGroup(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
@@ -94,4 +95,26 @@ unverified proc testTimeline() uses [timelineCommand,timeline,frameRate,framePix
     [stripClick,stripX,stripY,layerActive,timeline] if (!stripClick(stripX(900)+160,stripY(580)+10,900,580) || layerActive() || timeline[1]) { [] return 55; }
     [timelineCommand,displayedFrame,paintDirty] if (!timelineCommand(2) || displayedFrame()!=11 || !timelineCommand(0) || paintDirty()) { [] return 56; }
     [framePixels,state] return framePixels()==state[9] ? 0 : 57;
+}
+
+// The mask uses another physical plane's raw alpha even while hidden.
+// Moving a source in the logical stack and round-tripping a document
+// must maintain that link. Deleting it releases the target in one edit.
+unverified proc testMaskGroup(url) uses [fileOperation,shapeDraw,layerAdd,bindMask,layerToggle,load32,state,assignGroup,toggleGroup,layerShift,layerMask,layerGroup,layerVisible,layerSelect,saveORA,loadORA,layerDelete,paintUndo,layerPointer] {
+    [fileOperation,shapeDraw,assignGroup] if (fileOperation(9)!=1 || !shapeDraw(8,0,0,4,4,0,0,50) || !assignGroup(2)) { [] return 61; }
+    [layerAdd,shapeDraw,bindMask,assignGroup] if (!layerAdd() || !shapeDraw(8,0,0,10,10,0,16711680,100) ||
+        !bindMask(0) || !assignGroup(2)) { [] return 62; }
+    [toggleGroup,layerVisible,load32,state] if (!toggleGroup() || layerVisible(0) || layerVisible(1) ||
+        load32(state[9],0)!=4294967295 || !toggleGroup()) { [] return 63; }
+    [layerToggle,load32,state] if (!layerToggle(0) || load32(state[9],0)!=4294934399 ||
+        load32(state[9],28)!=4294967295) { [] return 64; }
+    [layerShift,layerMask,saveORA,url,fileOperation,loadORA] if (!layerShift(-1) || layerMask(0)!=2 ||
+        !saveORA(url) || fileOperation(9)!=1 || !loadORA(url)) { [] return 65; }
+    [layerGroup,layerMask,layerVisible,load32,state] if (layerGroup(0)!=2 || layerGroup(1)!=2 || layerMask(0)!=2 ||
+        layerVisible(1) || load32(state[9],0)!=4294934399) { [] return 66; }
+    [layerSelect,layerDelete,load32,state,layerMask] if (!layerSelect(1) || !layerDelete() ||
+        load32(state[9],28)!=4294901760 || layerMask(0)) { [] return 67; }
+    [paintUndo,layerMask,load32,state,layerPointer] if (!paintUndo() || layerMask(0)!=2 || load32(state[9],28)!=4294967295 ||
+        load32(layerPointer(0),28)!=4294901760) { [] return 68; }
+    [] return 0;
 }

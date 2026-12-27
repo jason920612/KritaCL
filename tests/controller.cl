@@ -294,7 +294,7 @@ unverified proc testBrushPixels(canvas) uses [setBrushStyle,brushStyle,paintDown
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels] {
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 2; }
@@ -307,6 +307,7 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [failed] if (!failed) { [testShapes,canvas] failed = testShapes(canvas); }
     [failed] if (!failed) { [testBrushProfile] failed = testBrushProfile(); }
     [failed] if (!failed) { [testBrushPixels,canvas] failed = testBrushPixels(canvas); }
+    [failed] if (!failed) { [testVectorTools,canvas] failed = testVectorTools(canvas); }
     [failed] if (!failed) { [testLayerControls] failed = testLayerControls(); }
     [failed] if (!failed) { [testBlending] failed = testBlending(); }
     [failed] if (!failed) { [testLayerScroll] failed = testLayerScroll(); }

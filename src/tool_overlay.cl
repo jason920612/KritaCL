@@ -2,8 +2,9 @@
 // snapshots or exports. Capture the chosen tool until the mouse is released.
 buffer gesture[5]; // x0 y0 x1 y1 tool
 
-unverified proc toolOverlayOpen() uses [selection,state] {
-    [selection,state] return selection[0] || state[10]==5;
+unverified proc toolOverlayOpen() uses [selection,state,vectorEditing,vectorSelected] {
+    [selection,state,vectorEditing,vectorSelected] return state[10]==5 ||
+        (state[19] ? vectorEditing() && vectorSelected()>=0 : selection[0]);
 }
 
 unverified proc beginTool(col,row) uses [state,gesture,bucket] {
@@ -23,11 +24,16 @@ unverified proc shapeRadius() uses [gesture,state] {
     [gesture,state] return gesture[4]>=8 && state[15] ? 0 : state[0];
 }
 
-unverified proc moveTool(col,row,releaseButton) uses [gesture,state,uiClamp,selectBox,gradient,uiBackdrop,shapeDraw,shapeRadius] {
+unverified proc moveTool(col,row,releaseButton) uses [gesture,state,uiClamp,selectBox,gradient,uiBackdrop,shapeDraw,shapeRadius,vectorAdd] {
     [gesture,uiClamp,col] gesture[2] = uiClamp(col,0,1199);
     [gesture,uiClamp,row] gesture[3] = uiClamp(row,0,799);
     [releaseButton] if (!releaseButton) { [] return 1; }
     [gesture] if (gesture[4]>=7) {
+        [state] if (state[19]) {
+            [vectorAdd,gesture,shapeRadius,state] vectorAdd(gesture[4],gesture[0],gesture[1],gesture[2],gesture[3],
+                shapeRadius(),state[1],state[2]);
+            [] return 1;
+        }
         [shapeDraw,gesture,shapeRadius,state] shapeDraw(gesture[4],gesture[0],gesture[1],gesture[2],gesture[3],
             shapeRadius(),state[1],state[2]);
         [] return 1;
@@ -76,15 +82,15 @@ unverified proc uiSelection(w,h,x1,y1,x2,y2) uses [state,uiDashes,uiClamp] {
 
 unverified proc drawShapeGuide(h) uses [gesture,state,selection,shapeRadius,shapePreview,beginOverlayClip,endOverlayClip,layerActive,layerVisible,layerOpacity] {
     [layerActive] var active = layerActive();
-    [layerVisible,active] if (!layerVisible(active)) { [] return 0; }
-    [state,layerOpacity,active] var opacity = (state[2]*layerOpacity(active)+50)/100;
+    [state,layerVisible,active] if (!state[19] && !layerVisible(active)) { [] return 0; }
+    [state,layerOpacity,active] var opacity = state[19] ? state[2] : (state[2]*layerOpacity(active)+50)/100;
     [opacity] if (!opacity) { [] return 0; }
     [state] var zoom = state[4];
     [state] var left = state[5];
     [state] var top = state[6];
     [state,left] var right = left+state[7];
     [state,top] var bottom = top+state[8];
-    [selection] if (selection[0]) {
+    [selection,state] if (!state[19] && selection[0]) {
         [left,selection,zoom] left = left+selection[1]*zoom/100;
         [top,selection,zoom] top = top+selection[2]*zoom/100;
         [state,selection,zoom] right = state[5]+((selection[3]+1)*zoom+99)/100;
@@ -112,11 +118,12 @@ unverified proc drawShapeGuide(h) uses [gesture,state,selection,shapeRadius,shap
     [endOverlayClip] return endOverlayClip();
 }
 
-unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,uiSelection,line,uiDot,uiBackdrop,drawShapeGuide] {
+unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,uiSelection,line,uiDot,uiBackdrop,drawShapeGuide,drawVectorHandles] {
     [state,gesture] if (state[10]==5 && gesture[4]==6) {
         [uiSelection,w,h,gesture] return uiSelection(w,h,gesture[0],gesture[1],gesture[2],gesture[3]);
     }
     [state,gesture] if (state[10]==5 && gesture[4]>=7) { [drawShapeGuide,h] drawShapeGuide(h); }
+    [state] if (state[19]) { [drawVectorHandles,w,h] return drawVectorHandles(w,h); }
     [selection] if (selection[0]) {
         [uiSelection,w,h,selection] uiSelection(w,h,selection[1],selection[2],selection[3],selection[4]);
     }

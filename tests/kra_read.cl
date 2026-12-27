@@ -1,3 +1,5 @@
+unverified proc layerGroup(i) uses [] { [i] return i%4; }
+unverified proc layerMask(i) uses [] { [i] return i==9 ? 12 : 0; }
 // Simulate a full 12-layer workspace, including a completely empty plane.
 // All six blend modes, visibility, alpha lock and varying opacity must
 // survive without relying on the flattened white preview.
@@ -14,15 +16,15 @@ unverified proc layerMode(i) uses [] { [i] return i%6; }
 unverified proc layerLock(i) uses [] { [i] return i%2; }
 unverified proc layerPointer(i) uses [devices] { [devices,i] return devices[i]; }
 
-unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup] {
     [commits] commits[0] = commits[0]+1;
     [count,active] if (count!=12 || active!=7) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
         [abiCall,symbol,pixels,i,devices] if (abiCall(symbol("memcmp"),pixels+i*3840000,devices[i],3840000,0,0,0,0)) { [] return 0; }
-        [load32,metadata,i,layerOpacity,layerVisible,layerLock,layerMode] if (
+        [load32,metadata,i,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup] if (
             load32(metadata,i*16)!=layerVisible(i) || load32(metadata,i*16+4)!=layerOpacity(i) ||
-            load32(metadata,i*16+8)!=layerMode(i) || load32(metadata,i*16+12)!=layerLock(i)) { [] return 0; }
+            load32(metadata,i*16+8)!=layerMode(i) || load32(metadata,i*16+12)!=layerLock(i)+layerGroup(i)*2+layerMask(i)*8) { [] return 0; }
         [i] i = i+1;
     }
     [] return 1;
