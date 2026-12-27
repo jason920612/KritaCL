@@ -88,3 +88,34 @@ package: app
 	mv "$$stage/KritaCL-arm64.zip" build/KritaCL-arm64.zip; \
 	unzip -tq build/KritaCL-arm64.zip; \
 	shasum -a 256 build/KritaCL-arm64.zip
+
+# Opt-in. Keep Krita's preferences, swap and resource database in a
+# disposable home. Use only local fixtures produced by this checkout.
+KRITA_BIN ?= /Applications/Krita.app/Contents/MacOS/krita
+.PHONY: interop
+interop: build/clself build/sample.ora
+	@set -eu; \
+	test -x "$(KRITA_BIN)" || { echo 'Set KRITA_BIN to an installed Krita executable.'; exit 1; }; \
+	stage=$$(mktemp -d "$$PWD/build/interop.XXXXXXXX"); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	$(CL) build interop.clproj checkNativeKrita --allow-procedures -o "$$stage/check"; \
+	mkdir "$$stage/home" "$$stage/tmp" "$$stage/cache" "$$stage/data" "$$stage/config" "$$stage/run"; \
+	chmod 700 "$$stage/run"; \
+	export CFFIXED_USER_HOME="$$stage/home" HOME="$$stage/home" TMPDIR="$$stage/tmp/" QT_QPA_PLATFORM=offscreen; \
+	export XDG_RUNTIME_DIR="$$stage/run" XDG_CONFIG_HOME="$$stage/config" XDG_DATA_HOME="$$stage/data" XDG_CACHE_HOME="$$stage/cache"; \
+	krita_export() { \
+	    "$(KRITA_BIN)" --nosplash --export --export-filename "$$2" "$$1" >"$$stage/export.log" 2>&1 && test -s "$$2" || \
+	        { tail -20 "$$stage/export.log"; return 1; }; \
+	}; \
+	"$(KRITA_BIN)" --version 2>&1 | tail -1; \
+	original="$$PWD/build/sample.ora"; \
+	krita_export "$$original" "$$stage/ora.png"; \
+	"$$stage/check" compare "$$original" "$$stage/ora.png"; \
+	for fixture in "$$original" blend; do \
+	    if test "$$fixture" = blend; then name=blend; else name=landscape; fi; \
+	    "$$stage/check" write "$$fixture" "$$stage/$$name.kra"; \
+	    krita_export "$$stage/$$name.kra" "$$stage/$$name.png"; \
+	    "$$stage/check" compare "$$fixture" "$$stage/$$name.png"; \
+	    krita_export "$$stage/$$name.kra" "$$stage/$$name-native.kra"; \
+	    "$$stage/check" read "$$fixture" "$$stage/$$name-native.kra"; \
+	done
