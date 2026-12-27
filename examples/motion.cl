@@ -399,18 +399,18 @@ unverified proc paintPond(t) uses [newBitmap,surface,cg,vec,abiCall,abiVec,symbo
     [abiVec,symbol,surface,vec] abiVec(symbol("CGContextTranslateCTM"),surface[0],0,0,0,0,0,vec(0,-520,0,0));
     [abiCall,gfx,surface] abiCall(gfx[15],surface[0],1,0,0,0,0,0);
     [pondScene,t] pondScene(t);
-    [abiCall,gfx,surface] var art = abiCall(gfx[3],surface[0],0,0,0,0,0,0);
+    [abiCall,gfx,surface] var sceneImage = abiCall(gfx[3],surface[0],0,0,0,0,0,0);
     [abiCall,gfx,surface] abiCall(gfx[2],surface[0],0,0,0,0,0,0);
     [surface] surface[0] = 0;
-    [art] if (!art) { [] return 0; }
+    [sceneImage] if (!sceneImage) { [] return 0; }
     [memAlloc,docBytes] var pixels = memAlloc(docBytes());
     [newBitmap,pixels] var bitmap = pixels ? newBitmap(pixels,800,520) : 0;
     [bitmap] if (bitmap) {
         [abiCall,symbol,bitmap] abiCall(symbol("CGContextSetInterpolationQuality"),bitmap,3,0,0,0,0,0);
-        [abiVec,gfx,bitmap,art,vec] abiVec(gfx[13],bitmap,art,0,0,0,0,vec(0,0,800,520));
+        [abiVec,gfx,bitmap,sceneImage,vec] abiVec(gfx[13],bitmap,sceneImage,0,0,0,0,vec(0,0,800,520));
         [abiCall,gfx,bitmap] abiCall(gfx[2],bitmap,0,0,0,0,0,0);
     }
-    [releaseImage,art] releaseImage(art);
+    [releaseImage,sceneImage] releaseImage(sceneImage);
     [bitmap,layerImport,pixels] var ok = bitmap && layerImport(pixels);
     [memFree,pixels] memFree(pixels);
     [ok] return ok;

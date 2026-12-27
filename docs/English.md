@@ -6,6 +6,14 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Shade with a looping stroke
+
+Choose **Brush → Natural and Geometric Brushes… → Sketch** and click **Apply**. Draw a few overlapping loops in one stroke. Fine lines connect nearby points to form shadows. Set **Link rate** to 0% to compare the outline. Try **Shape** to close and fill a silhouette when you lift the pen.
+
+![Eight rendered samples from Bristle, Hatching, Sketch, Curve, Dyna, Grid, Shape and Quick](natural.png)
+
+The panel previews three controls per brush. **Restore Example** resets the current tab. **Apply** saves that tab and discards pending edits on other tabs. **Cancel** keeps the previous settings. These are original KritaCL brushes. Importing the corresponding Krita engines from `.kpp` files is still unsupported. Run `make example-natural` to regenerate the [sample strokes](../examples/natural.cl).
+
 ## Clone a motif onto another layer
 
 Choose the source layer. Open **Brush → Specialty Brushes…**, select **Clone** and apply. **Option-click** the motif, add a transparent layer and paint at the destination. The first dab sets an offset that persists across strokes. Option-click again on the source layer to reset it.
@@ -194,4 +202,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.380](https://github.com/jason920612/codelang/tree/810f5bd7fa08713388a9182ba1c5026145a4d764). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

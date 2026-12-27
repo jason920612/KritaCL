@@ -478,7 +478,7 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter,dynStart,specialBegin] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter,dynStart,specialBegin,artStart] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -528,6 +528,7 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapChec
     [pen] pen[23] = pen[3];
     [pen,pencilGrain] pen[19] = pencilGrain();
     [pen,tabletRadius,radius] pen[8] = tabletRadius(radius,pen[17]);
+    [artStart,freehand,erase] artStart(freehand,erase);
     [dynStart,pen,freehand] if (dynStart(pen[2],pen[3],freehand)) { [pen] return pen[1]; }
     [pen] if (pen[11]==11) { [pen,kpDistance,kpDiameter,radius,brushSpacing] pen[14] = kpDistance(kpDiameter(0,radius,pen[17]),brushSpacing()); }
     [pen] if (pen[11]==6) {

@@ -2,17 +2,17 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.380
-CL_REV := 810f5bd7fa08713388a9182ba1c5026145a4d764
-CL_SOURCE_SHA := dd4ff7ef96b8923be0c8c5e24b81b69be469eed4265ccb61ed3ae0e4646c1eca
-CL_STOCK_SHA := bfc8cb36e1b16df59c4860e9e0e087419ecca690fbbc3b4078233e6a8bcc75b9
+CL_VERSION := 1.381
+CL_REV := e315dbe2826cfef0845c69e1eef3ca21fc108263
+CL_SOURCE_SHA := 42e115d400bc5cf93a31af0f2c8e1ee161dee4dc5d41a9c884f2bbd62ab3c24d
+CL_STOCK_SHA := e1434af5516ab815e464618040c0f92e2b0ea869c789dff80433002a084dcd3b
 # Stock still emits a two-bank publisher. The first pass builds the
 # compiler that can emit a four-bank publisher for the next two passes.
-CL_DESKTOP_SEED_SHA := d08b1c96f02862deb8b7614668d2b8b217edae003a866d4ea4522cc2a9db84e8
-CL_DESKTOP_SHA := 042fc3da3788a58df15cf4f51c5eb4389f62b5f0e01070bdf61fbd0fea03fee4
+CL_DESKTOP_SEED_SHA := 918a9d2334f5caff4e9cfa00f525bdd4b804b580b8713c606c1d60d2956902fa
+CL_DESKTOP_SHA := 479b5e3355437dba0838a0ec9782cc542cf291ffb7ae3f0f1aad75cf53b1b3ac
 
 # The published Apple Silicon seed exhausts its expression table while
-# compiling v1.380 directly. Bootstrap the last pinned Mac compiler first.
+# compiling v1.381 directly. Bootstrap the last pinned Mac compiler first.
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_RELEASE := codelang-1.245.1-macos-arm64
@@ -31,10 +31,10 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # Raw procedures may extend the expression graph to 262143 nodes.
 # Native images, including signatures, have four 1 MiB banks.
 # The token and literal data limits stay fixed.
-CL_UPSTREAM_CONTRACTS_SHA := d57f2bd338543727400f19b98cbdf72c60f09a80d8c0ce9fbdf161157b52c51b
-CL_CONTRACTS_SHA := 3ce45d6e0a79c7375e028a78c66c24421b5141b124591281fa98baab2d47237d
+CL_UPSTREAM_CONTRACTS_SHA := 0a5152a09996eb6f0b51b88b7d2fbf0da2f76567da2697c943e65b111d83fed7
+CL_CONTRACTS_SHA := 896b7d2f8a7c528401e42c2d546ae1910c7e482467d6b9937a35d4c53fee5c84
 CL_EFFECTS_SHA := 1ac8619470eb70b6a485b5d37b544f5416b605474bf73f5f756e3ef41acbf704
-CL_LIMITS_SHA := 04debff269eadd3239e8621c4021ae51233255b11ba13f1e6f25bc70157501f0
+CL_LIMITS_SHA := 1e27e10ecc27f713f5765b261dc84faeed561342ae8ab17ca3c9f1d117575d44
 
 build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/expressions.patch toolchain/native.patch toolchain/definitions.patch toolchain/abi.cl toolchain/capacity.cl
 	@set -eu; \

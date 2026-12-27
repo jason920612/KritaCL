@@ -46,20 +46,22 @@ unverified proc restoreEffectProfile(packed) uses [applyEffectSettings] {
 }
 // Layout and gradients are independent of the active brush. A missing
 // or invalid tip must not block restoration or saving of either one.
-unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,rampLoadBank,restoreBrushProfile,restoreEngineProfile,restoreEffectProfile,installBrushProgram,kpRestoreChoice,dynLoad] {
+unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,rampLoadBank,restoreBrushProfile,restoreEngineProfile,restoreEffectProfile,installBrushProgram,kpRestoreChoice,dynLoad,artLoad,artActive] {
     [dynLoad,defaults] dynLoad(defaults);
     [restoreDockProfile,msg1,defaults,ns] restoreDockProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Dock.v1")));
     [rampLoadBank,defaults] rampLoadBank(defaults);
+    // A saved but inactive ART1 bank restores its controls only.
     [restoreBrushProfile,defaults,msg1,ns] if (!restoreBrushProfile(defaults,
-        msg1(defaults,"integerForKey:",ns("KritaCL.Brush.v1")))) { [] return 0; }
+        msg1(defaults,"integerForKey:",ns("KritaCL.Brush.v1")))) { [artLoad,defaults,artActive] return artLoad(defaults) && artActive(); }
     [restoreEngineProfile,msg1,defaults,ns] restoreEngineProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Engines.v1")));
     [restoreEffectProfile,msg1,defaults,ns] restoreEffectProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Effects.v1")));
     [msg1,defaults,ns] var formula = msg1(defaults,"objectForKey:",ns("KritaCL.Formula.v1"));
     [formula] if (formula) { [installBrushProgram,formula] installBrushProgram(formula,0); }
     [kpRestoreChoice,defaults] kpRestoreChoice(defaults);
+    [artLoad,defaults] artLoad(defaults);
     [] return 1;
 }
-unverified proc storeBrushSettings(defaults) uses [dockProfile,rampSaveBank,effectProfile,brushSource,msg1,msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore,kpSaveChoice,dynSave] {
+unverified proc storeBrushSettings(defaults) uses [dockProfile,rampSaveBank,effectProfile,brushSource,msg1,msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore,kpSaveChoice,dynSave,artSave] {
     [defaults] if (!defaults) { [] return 0; }
     [msg2,defaults,dockProfile,ns] msg2(defaults,"setInteger:forKey:",dockProfile(),ns("KritaCL.Dock.v1"));
     [rampSaveBank,defaults] var saved = rampSaveBank(defaults);
@@ -71,6 +73,7 @@ unverified proc storeBrushSettings(defaults) uses [dockProfile,rampSaveBank,effe
     [msg2,defaults,engineProfile,ns] msg2(defaults,"setInteger:forKey:",engineProfile(),ns("KritaCL.Engines.v1"));
     [msg2,defaults,encodeBrushProfile,ns] msg2(defaults,"setInteger:forKey:",encodeBrushProfile(),ns("KritaCL.Brush.v1"));
     [kpSaveChoice,defaults] kpSaveChoice(defaults);
+    [defaults,saved,artSave] saved = artSave(defaults) && saved;
     [dynSave,defaults,saved] return dynSave(defaults) && saved;
 }
 unverified proc loadBrushProfile() uses [msg,classOf,readBrushSettings,kpShelfLoad,kpShelfURL] {

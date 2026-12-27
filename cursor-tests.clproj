@@ -2,5 +2,6 @@ project ["src/language.cl","src/extent.cl",
     "src/angle.cl",
     "src/dock.cl",
     "src/view_geometry.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/brush.cl",
-    "src/special_state.cl","src/view_render.cl",
+    "src/special_state.cl",
+    "src/natural_state.cl","src/view_render.cl",
     "src/cursor.cl","tests/cursor.cl"];

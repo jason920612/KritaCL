@@ -30,6 +30,15 @@ interop-kpp: build/clself
 	$(CL) build kpp-tests.clproj checkLocalKpp --allow-procedures -o "$$stage/test"; \
 	"$$stage/test" "$$stage/temporary.plist" build/kpp-results.txt "$$root"/paintoppresets/*.kpp "$$root"/bundles/*.bundle
 
+.PHONY: example-natural
+example-natural: build/natural.png
+
+build/natural.png: build/clself natural-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/natural.cl
+	@set -eu; \
+	$(CL) build natural-example.clproj naturalExample --allow-procedures -o build/natural-example-$$$$; \
+	mv build/natural-example-$$$$ build/natural-example; \
+	build/natural-example
+
 .PHONY: example-special
 example-special: build/special.png
 
@@ -213,7 +222,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -245,6 +254,7 @@ check: build/clself
 	    if test "$$name" = kpp; then entry=testKpp; fi; \
 	    if test "$$name" = dynamics; then entry=testDynamics; fi; \
 	    if test "$$name" = special; then entry=testSpecial; fi; \
+	    if test "$$name" = natural; then entry=testNatural; fi; \
 	    if test "$$name" = layers; then entry=testManyLayers; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \

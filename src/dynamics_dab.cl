@@ -108,7 +108,7 @@ unverified proc dynWet(x,y,r,pressure) uses [pen,dynStroke,dynScale,sprayDab,smu
     [result] return result;
 }
 
-unverified proc dynDab(x,y,at,length) uses [pen,dynEvaluate,dynStroke,tabletRadius,kpNib,kpDiameter,kpPressure,dynWet,dynStamp,special,specialDab] {
+unverified proc dynDab(x,y,at,length) uses [pen,dynEvaluate,dynStroke,tabletRadius,kpNib,kpDiameter,kpPressure,dynWet,dynStamp,special,specialDab,art,artDab] {
     [pen] var style = pen[11];
     [dynEvaluate,style,at,length] var pressure = dynEvaluate(style,at,length);
     [dynStroke] var size = dynStroke[4];
@@ -127,7 +127,7 @@ unverified proc dynDab(x,y,at,length) uses [pen,dynEvaluate,dynStroke,tabletRadi
     [pen,y] pen[23] = y;
     [size,pressure,style,kpNib,kpPressure] if (!size || !pressure || (style==11 && size<0 && kpNib[13] && !kpPressure(0,0,pressure))) { [] return 0; }
     [style] var wet = style==5 || style==6 || style==8 || style==9;
-    [wet,dynWet,x,y,r,pressure,dynStamp,special,specialDab] var changed = special[4] ? specialDab(x,y,r,pressure) : wet ? dynWet(x,y,r,pressure) : dynStamp(x,y,r,pressure);
+    [wet,dynWet,x,y,r,pressure,dynStamp,special,specialDab,art,artDab] var changed = art[1] ? artDab(x,y,r,pressure) : special[4] ? specialDab(x,y,r,pressure) : wet ? dynWet(x,y,r,pressure) : dynStamp(x,y,r,pressure);
     [changed] if (changed) { [pen] pen[1] = 1; }
     [changed] return changed;
 }

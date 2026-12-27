@@ -8,6 +8,14 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `e734ce756d843240d1282d92cdd3c7b2c02c9cf3b911b0896ebd06f480955514`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
+## 用素描筆畫出陰影
+
+開啟「筆刷 → 自然與幾何筆刷…」，選「素描」再按「套用」。不抬筆畫幾圈相疊的橢圓，線條靠近時會自動連成陰影。把「連線率」降到 0%，用同一個手勢比較輪廓。想畫剪影，改選「形狀」，沿著外緣畫一圈，抬筆就會閉合填色。
+
+![鬃毛、排線、素描、曲線、動態、方格、形狀和速繪的實際筆跡](docs/natural.png)
+
+[八種筆刷的設定與範例](docs/NaturalBrushes.md)列出每支筆的三個參數、試畫動作與原版差異。執行 `make example-natural` 可用筆刷引擎重畫上圖。
+
 ## 在新圖層仿製圖樣
 
 選來源圖層，開啟「筆刷 → 專用筆刷…」，選「仿製」並套用。按住 **Option** 點一下圖樣中心，新增透明圖層，再到目標位置畫。每一筆都會保持第一次落筆時的取樣偏移。想在別處重複同一圖樣，重新按住 Option 點選來源。
@@ -170,11 +178,11 @@ make package
 make run
 ```
 
-KritaCL 使用 [Codelang 1.380](https://github.com/jason920612/codelang/tree/810f5bd7fa08713388a9182ba1c5026145a4d764)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
+KritaCL 使用 [Codelang 1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
 
-首次建置時，Mac 1.245.1 種子無法直接容納新版編譯器的運算式，建置流程會先編譯一個[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)，再用它重建 1.380。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.380/bootstrap/macos-arm64.sha256)，套用 KritaCL 的 Darwin 擴充後還會比對兩代自舉結果、簽章與容量測試。
+首次建置時，Mac 1.245.1 種子無法直接容納新版編譯器的運算式，建置流程會先編譯一個[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)，再用它重建 1.381。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.381/bootstrap/macos-arm64.sha256)，套用 KritaCL 的 Darwin 擴充後還會比對兩代自舉結果、簽章與容量測試。
 
-若現有 Codelang 工作區已包含 v1.380 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
+若現有 Codelang 工作區已包含 v1.381 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
 
 ## 自由變形
 
