@@ -159,7 +159,8 @@ unverified proc canvasReviewText(w,h,op,param) uses [putPrintSize,tr,capture,num
         [num,bottom] num(bottom>0 ? bottom : 0);
         [tr,put] put(tr(" 像素。畫布外的向量物件仍會保留。"," px at the bottom. Vector objects outside the canvas are preserved."));
     }
-    [tr,put] put(tr("\n套用後會解除選取，可用 ⌘Z 復原。","\nApplying clears the selection. Press ⌘Z to undo."));
+    [tr,put] put(tr("\n套用後會解除選取。若本次變更超出復原預算，將無法復原。",
+        "\nApplying clears the selection. Changes larger than the undo budget cannot be undone."));
     [finish] return finish();
 }
 
@@ -293,12 +294,11 @@ unverified proc printPanel() uses [paintUp,dismissPickers,state,cursorHide,msg,m
 
 // A canvas operation owns its own alternate directory for each layer.
 // Only include committed rows, never an in-progress transform.
-unverified proc canvasSavedTiles() uses [canvasBook,canvasDirectory,tileTally] {
+unverified proc canvasSavedTiles() uses [canvasHistoryTiles] {
     [] var n = 0;
     [] var i = 0;
-    [i] while (i<12) {
-        [canvasBook,i] var row = canvasBook[i];
-        [row] if (row) { [n,tileTally,canvasDirectory,row] n = n+tileTally(canvasDirectory(row,0),29184); }
+    [i] while (i<100) {
+        [n,canvasHistoryTiles,i] n = n+canvasHistoryTiles(i);
         [i] i = i+1;
     }
     [n] return n;
@@ -313,7 +313,7 @@ unverified proc putTileAmount(count) uses [num,put,tr] {
     [] return 1;
 }
 
-unverified proc memoryReport() uses [tileCount,tileHistoryCount,canvasSavedTiles,tileTally,tileState,layerSlot,layerActive,tileProcessBytes,capture,put,num,tr,docWidth,docHeight,docTiles,putTileAmount,finish] {
+unverified proc memoryReport() uses [putHistoryStatus,tileCount,tileHistoryCount,canvasSavedTiles,tileTally,tileState,layerSlot,layerActive,tileProcessBytes,capture,put,num,tr,docWidth,docHeight,docTiles,putTileAmount,finish] {
     [tileCount] var live = tileCount();
     [tileHistoryCount,canvasSavedTiles] var saved = tileHistoryCount()+canvasSavedTiles();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -333,6 +333,8 @@ unverified proc memoryReport() uses [tileCount,tileHistoryCount,canvasSavedTiles
     [putTileAmount,saved] putTileAmount(saved);
     [put,tr] put(tr("圖塊合計   ","All tiles   "));
     [putTileAmount,live,saved] putTileAmount(live+saved);
+    [put] put("\n");
+    [putHistoryStatus] putHistoryStatus();
     [bytes] if (bytes) {
         [put,tr] put(tr("\nKritaCL 記憶體用量   ","\nKritaCL footprint   "));
         [num,bytes] num((bytes+524288)/1048576);

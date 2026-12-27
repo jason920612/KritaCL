@@ -68,7 +68,7 @@ unverified proc checkRampRoundTrip(kind,work) uses [ramp,rampPreset,rampAlpha,do
         historyCursor[0]!=head || paintDirty() || rampPaintEqual(proof,work+2*bytes)) { [] return 2801; }
     [copyMem,work,proof,bytes] copyMem(work+3*bytes,proof,bytes);
     [rampFill,paintDirty,historyCursor,head,rampPaintEqual,work,bytes,framePixels,layerPointer,index,ptr] if (
-        rampFill(25,39,63,18,67)!=2 || !paintDirty() || historyCursor[0]!=(head+1)%12 ||
+        rampFill(25,39,63,18,67)!=2 || !paintDirty() || historyCursor[0]!=(head+1)%100 ||
         historyCursor[2] || layerPointer(index)!=ptr || !rampPaintEqual(framePixels(),work+3*bytes)) { [] return 2802; }
     [checkRampPixels,work,ptr,layerLock,index] if (!checkRampPixels(work,ptr,layerLock(index))) { [] return 2803; }
     [paintUndo,paintDirty,historyCursor,head,rampPaintEqual,framePixels,work,ptr,bytes,paper] if (!paintUndo() ||

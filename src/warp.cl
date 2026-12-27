@@ -274,7 +274,7 @@ unverified proc warpIsIdentity() uses [warp] {
         warp[3]==warp[7] && warp[4]==warp[8] && !warp[9] && !warp[11] && !warp[12];
 }
 
-unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyCursor,editBegin,opacityAdopt,stackInfo,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit,installMovedSelection] {
+unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyMove,editBegin,opacityAdopt,stackInfo,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit] {
     [warpCurrent] if (!warpCurrent()) { [] return 0; }
     [warpIsIdentity] if (warpIsIdentity()) { [warpCancel] return warpCancel(); }
     [warpRefresh] if (!warpRefresh()) { [] return 0; }
@@ -288,8 +288,7 @@ unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCan
         }
         [warpCancel] return warpCancel();
     }
-    [warpJob,opacityState] if (warpJob[12] && opacityState[4]>=168) { [] return 0; }
-    [historyCursor] var next = historyCursor[0];
+    [warpJob,opacityState] if (warpJob[12] && opacityState[4]>=1224) { [] return 0; }
     [editBegin,p,warpJob] editBegin(warpJob[11] ? p : -1);
     [warpJob] if (warpJob[12]) {
         [opacityAdopt,p,warpJob,stackInfo] if (!opacityAdopt(p,warpJob[9],stackInfo[2480+p])) { [] return 0; }
@@ -307,12 +306,12 @@ unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCan
         [i] i = i+1;
     }
     // Selection ownership follows the successful history entry only.
+    [historyMove,ptr] historyMove[0] = ptr;
     [editCommit] if (!editCommit(1)) {
         [warpJob] warpJob[13] = 0;
         [] return 0;
     }
     [ptr] if (ptr) {
-        [installMovedSelection,next,ptr] installMovedSelection(next,ptr);
         [warpJob] warpJob[7] = 0;
     }
     [warpCancel] return warpCancel();

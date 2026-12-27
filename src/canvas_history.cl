@@ -2,26 +2,71 @@
 // paint ring stores the corresponding stack metadata and revision. Each
 // entry owns one directory of alternate tiles per physical slot. Undo
 // and redo exchange ownership without copying the canvas or its padding.
-// A later path edit may require a reserved geometry bank on first swap.
+// A later path edit may require a geometry bank on the first swap.
 //
-// Header (byte offsets) 0 width, 8 height, 16 max plane bytes, 24 retained source,
+// Header (byte offsets) 0 width, 8 height, 16 tile count, 24 retained source,
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
 // 205544 expected import generation, 205552 owned selection coverage map.
 // Bytes 205560..205655 own new transparency maps until commit.
 // 205656 holds an optional backup of path geometry and its undo ring.
 // At byte 208896 start 12 directories of 2432 tile pointers each.
-buffer canvasBook[14]; // entries 0..11, staged entry 12, charged bytes 13
+buffer canvasBook[102]; // slots 0..99, staged entry 100, total canvas bytes 101
 
 unverified proc canvasDirectory(row,p) uses [] {
     [row,p] return row+208896+p*19456;
 }
 
+// Deleting or flattening the protected layer detaches its raw source.
+// Paint history retains it only while a saved stack can restore it in
+// this extent. Other extents own their sources at row+24 independently.
+unverified proc historyDeepBytes() uses [stackInfo,deepSource,msg] {
+    [stackInfo,deepSource,msg] return !stackInfo[1202] && deepSource[0] ? msg(deepSource[0],"length") : 0;
+}
+
+// The caller has already checked the retained undo and redo records.
+unverified proc historyDropDeep() uses [stackInfo,deepSource,deepReset] {
+    [stackInfo,deepSource] if (stackInfo[1202] || !deepSource[0]) { [] return 0; }
+    [deepReset] return deepReset();
+}
+
+// Only the exchanged side belongs to history. A resize can change the
+// tile count, RGBA16 source length and selection coverage on every swap.
+// Shared opacity masks are accounted for once by the paint history.
+unverified proc canvasMeasure(row) uses [tileTally,canvasDirectory,load64,store64,msg] {
+    [tileTally,canvasDirectory,row] var count = tileTally(canvasDirectory(row,0),29184);
+    [count] var bytes = 442368+count*16384;
+    [load64,row] var source = load64(row+24);
+    [source] if (source) { [bytes,msg,source] bytes = bytes+msg(source,"length"); }
+    [load64,row] if (load64(row+205552)) {
+        [bytes,load64,row] bytes = bytes+load64(row)*load64(row+8)+4;
+    }
+    [load64,row] if (load64(row+205656)) { [bytes] bytes = bytes+2470400; }
+    [store64,row,count] store64(row+16,count);
+    [store64,row,bytes] store64(row+32,bytes);
+    [bytes] return bytes;
+}
+
+// Cached per row so trimming the paint history and opening the memory
+// panel do not scan every saved layer's directory on each operation.
+unverified proc canvasHistoryBytes(slot) uses [canvasBook,load64] {
+    [slot] if (slot<0 || slot>=100) { [] return 0; }
+    [canvasBook,slot] var row = canvasBook[slot];
+    [row,load64] return row ? load64(row+32) : 0;
+}
+
+unverified proc canvasHistoryTiles(slot) uses [canvasBook,load64] {
+    [slot] if (slot<0 || slot>=100) { [] return 0; }
+    [canvasBook,slot] var row = canvasBook[slot];
+    [row,load64] return row ? load64(row+16) : 0;
+}
+
 unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMovedSelection,tileFreePlane,canvasDirectory] {
-    [freeMovedSelection,slot] freeMovedSelection(slot);
+    [slot] if (slot<0 || slot>100) { [] return 0; }
+    [slot] if (slot<100) { [freeMovedSelection,slot] freeMovedSelection(slot); }
     [canvasBook,slot] var row = canvasBook[slot];
     [row] if (!row) { [] return 0; }
-    [slot] if (slot<12) { [canvasBook,load64,row] canvasBook[13] = canvasBook[13]-load64(row+32); }
+    [slot] if (slot<100) { [canvasBook,load64,row] canvasBook[101] = canvasBook[101]-load64(row+32); }
     [msg,load64,row] msg(load64(row+24),"release");
     [memFree,load64,row] memFree(load64(row+205552));
     [memFree,load64,row] memFree(load64(row+205656));
@@ -30,7 +75,7 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMov
     [] var i = 0;
     [i] while (i<12) {
         [tileFreePlane,canvasDirectory,row,i] tileFreePlane(canvasDirectory(row,i));
-        [slot] if (slot==12) { [memFree,load64,row,i] memFree(load64(row+205560+8*i)); }
+        [slot] if (slot==100) { [memFree,load64,row,i] memFree(load64(row+205560+8*i)); }
         [i] i = i+1;
     }
     [memFree,row] memFree(row);
@@ -40,7 +85,7 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMov
 
 unverified proc clearCanvasHistory() uses [freeCanvasSlot] {
     [] var i = 0;
-    [i] while (i<13) {
+    [i] while (i<=100) {
         [freeCanvasSlot,i] freeCanvasSlot(i);
         [i] i = i+1;
     }
@@ -69,28 +114,15 @@ unverified proc canvasHasPaths() uses [vectorState,vectorHistory,pathCount] {
     [] return 0;
 }
 
-// A path can be added *after* a canvas change and then undone. Leave
-// headroom for its redo geometry at every such boundary. Unused backups
-// cost no allocation. One count and three 30-bit positions per node
+// A path can be added after a canvas change and then undone. Reserve
+// its redo geometry before exchanging anything. Unused backups cost no
+// allocation. One count and three 30-bit positions per node
 // fit in 25 x 128 x 193 x 4 = 2470400 bytes per canvas transaction.
-unverified proc canvasPathSlack() uses [canvasBook,load64] {
-    [] var total = 0;
-    [] var i = 0;
-    [i] while (i<=12) {
-        [canvasBook,i,load64] if (canvasBook[i] && !load64(canvasBook[i]+205656)) {
-            [total] total = total+2470400;
-        }
-        [i] i = i+1;
-    }
-    [total] return total;
-}
-unverified proc canvasPathReserve(row,staging) uses [canvasBook,load64,store64,canvasHasPaths,memAlloc] {
+unverified proc canvasPathReserve(row) uses [load64,store64,canvasHasPaths,memAlloc] {
     [load64,row,canvasHasPaths] if (load64(row+205656) || !canvasHasPaths()) { [] return 1; }
     [memAlloc] var bytes = memAlloc(2470400);
     [bytes] if (!bytes) { [] return 0; }
     [store64,row,bytes] store64(row+205656,bytes);
-    [store64,row,load64] store64(row+32,load64(row+32)+2470400);
-    [staging] if (!staging) { [canvasBook] canvasBook[13] = canvasBook[13]+2470400; }
     [] return 1;
 }
 
@@ -121,29 +153,14 @@ unverified proc canvasPathSwap(row,exchange) uses [pathData,pathHistory,load64,l
     [] return 1;
 }
 
-// Discard abandoned redo entries on any new paint edit. Enforce the
-// 480 MiB extra-history target by retiring a contiguous oldest prefix.
-// A large, fully masked document can exceed the target in a single
-// transaction. Always retain that whole transaction as one undo step.
-// Never leave an older command reachable across a missing extent change.
-unverified proc canvasCommitHook(next) uses [canvasPathSlack,historyCursor,freeCanvasSlot,canvasBook,load64] {
-    [] var i = 0;
-    [i,historyCursor] while (i<historyCursor[2]) {
-        [freeCanvasSlot,next,i] freeCanvasSlot((next+i)%12);
-        [i] i = i+1;
-    }
-    [freeCanvasSlot,next] freeCanvasSlot(next);
-    [canvasBook] var row = canvasBook[12];
+// Paint history retires the old destination and abandoned redo records
+// before this hook, then applies the combined budget to the new state.
+unverified proc canvasCommitHook(next) uses [canvasBook,canvasMeasure] {
+    [canvasBook] var row = canvasBook[100];
     [row] if (!row) { [] return 0; }
-    [canvasBook,load64,row] var needed = canvasBook[13]+load64(row+32);
-    [needed,historyCursor,canvasPathSlack] while (needed+canvasPathSlack()>503316480 && historyCursor[1]) {
-        [freeCanvasSlot,next,historyCursor] freeCanvasSlot((next+12-historyCursor[1])%12);
-        [historyCursor] historyCursor[1] = historyCursor[1]-1;
-        [canvasBook,load64,row] needed = canvasBook[13]+load64(row+32);
-    }
-    [canvasBook,needed] canvasBook[13] = needed;
+    [canvasBook,canvasMeasure,row] canvasBook[101] = canvasBook[101]+canvasMeasure(row);
     [canvasBook,next,row] canvasBook[next] = row;
-    [canvasBook] canvasBook[12] = 0;
+    [canvasBook] canvasBook[100] = 0;
     [] return 1;
 }
 
@@ -233,14 +250,16 @@ unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,la
     [setExtent,nw,nh] return setExtent(nw,nh);
 }
 
-unverified proc canvasHistorySwap(slot,direction) uses [canvasPathReserve,canvasBook,canvasBarrierMatches,canvasSwapPlanes,canvasSheet,canvasBarrier,clearSelectionSteps] {
+unverified proc canvasHistorySwap(slot,direction) uses [canvasPathReserve,canvasBook,canvasBarrierMatches,canvasSwapPlanes,canvasSheet,canvasBarrier,clearSelectionSteps,load64,canvasMeasure] {
     [canvasBook,slot] var row = canvasBook[slot];
     // Never redo over a divergent vector branch.
     [row,direction,canvasBarrierMatches] if (!row || (direction==2 && !canvasBarrierMatches(row))) { [] return 0; }
-    [canvasPathReserve,row] if (!canvasPathReserve(row,0)) { [] return 0; }
+    [canvasPathReserve,row] if (!canvasPathReserve(row)) { [] return 0; }
+    [load64,row] var prior = load64(row+32);
     [clearSelectionSteps] clearSelectionSteps();
     [canvasSwapPlanes,row] canvasSwapPlanes(row);
     [canvasSheet,row] canvasSheet(row,1);
+    [canvasBook,prior,canvasMeasure,row] canvasBook[101] = canvasBook[101]-prior+canvasMeasure(row);
     [canvasBarrier,row] return canvasBarrier(row);
 }
 
@@ -250,7 +269,7 @@ unverified proc canvasHistoryAction(action,w,h) uses [historyCursor,historyPlane
     [paintUp] paintUp();
     [action] var dir = action-1;
     [historyCursor,dir] if (!historyCursor[dir]) { [] return 0; }
-    [historyCursor,dir] var slot = (historyCursor[0]+(dir==1 ? 11 : 0))%12;
+    [historyCursor,dir] var slot = (historyCursor[0]+(dir==1 ? 99 : 0))%100;
     [historyPlane,slot] if (historyPlane[slot]!= -2) { [] return 0; }
     [dir,vectorState] if (dir==1 && vectorState[6]) { [vectorHistoryCommand] return vectorHistoryCommand(0); }
     [dir,canvasBook,canvasBarrierMatches,slot] if (dir==2 && !canvasBarrierMatches(canvasBook[slot])) {

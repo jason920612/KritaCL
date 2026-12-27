@@ -10,23 +10,25 @@
 // all payloads for an edit have been acquired.
 buffer tileState[10];
 buffer tileSize[12];       // physical slot width*8192 + height
-buffer tilePriorSize[12];  // may differ for an inactive slot after resize
+buffer tilePriorSize[100];  // may differ for an inactive slot after resize
 buffer tileResident[12];   // 0 cold, 1 borrowed, 2 writable external alias
 buffer tileHome[12];
+buffer tileSaved[100];     // positive tile payloads per history entry
 
 // Reserve stable virtual addresses for native row-major operations, not
 // a dense before-image for every history slot. Private anonymous pages
 // stay demand-zero until written. All window boundaries are page aligned.
 unverified proc tileInit() uses [abiCall,symbol,load32,tileState,memAlloc,memFree] {
-    [memAlloc] var dirs = memAlloc(27*19456);
+    [memAlloc] var dirs = memAlloc(15*19456);
     [dirs] if (!dirs) { [] return 0; }
-    [abiCall,symbol] var base = abiCall(symbol("mmap"),0,16*37748736,3,4098,-1,0,0);
+    // Reserve 100 independent, page-aligned undo rows after the native windows.
+    [abiCall,symbol] var base = abiCall(symbol("mmap"),0,16*37748736+100*65536,3,4098,-1,0,0);
     [base] if (base<=0) { [memFree,dirs] memFree(dirs); [] return 0; }
     [tileState,dirs] tileState[0] = dirs;
-    [tileState,dirs] tileState[1] = dirs+12*19456;
-    [tileState,dirs] tileState[2] = dirs+24*19456;
-    [tileState,dirs] tileState[3] = dirs+25*19456;
-    [tileState,dirs] tileState[8] = dirs+26*19456;
+    [tileState,base] tileState[1] = base+16*37748736;
+    [tileState,dirs] tileState[2] = dirs+12*19456;
+    [tileState,dirs] tileState[3] = dirs+13*19456;
+    [tileState,dirs] tileState[8] = dirs+14*19456;
     [tileState,load32,symbol] tileState[4] = load32(symbol("mach_task_self_"),0);
     [tileState,symbol] tileState[5] = symbol("mach_vm_copy");
     [tileState,symbol] tileState[6] = symbol("memcmp");
@@ -75,8 +77,14 @@ unverified proc tileTally(dir,n) uses [load64] {
 unverified proc tileCount() uses [tileTally,tileState] {
     [tileTally,tileState] return tileState[0] ? tileTally(tileState[0],29184) : 0;
 }
-unverified proc tileHistoryCount() uses [tileTally,tileState] {
-    [tileTally,tileState] return tileState[1] ? tileTally(tileState[1],29184) : 0;
+unverified proc tileHistoryCount() uses [tileSaved] {
+    [] var sum = 0;
+    [] var i = 0;
+    [i] while (i<100) {
+        [sum,tileSaved,i] sum = sum+tileSaved[i];
+        [i] i = i+1;
+    }
+    [sum] return sum;
 }
 
 // Gather one tile. Read only the valid part of each scanline, even on
@@ -245,9 +253,10 @@ unverified proc tilePrepare(p) uses [docWidth,docHeight,tileState,tileSize,editT
     [] return 1;
 }
 
-unverified proc tileCommit(p,slot) uses [tileState,tileResident,tilePriorSize,tileSize,docWidth,docHeight,memFree,store64,load64] {
+unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tileResident,tilePriorSize,tileSize,docWidth,docHeight,memFree,store64,load64] {
     [tileState,p] var live = tileState[0]+19456*p;
-    [tileState,slot] var history = tileState[1]+19456*slot;
+    [tileState,slot] var history = tileState[1]+65536*slot;
+    [tileSaved,slot] tileSaved[slot] = 0;
     [tileState] var incoming = tileState[2];
     [tileState] var prior = tileState[3];
     [tilePriorSize,slot,tileSize,p] tilePriorSize[slot] = tileSize[p];
@@ -262,6 +271,7 @@ unverified proc tileCommit(p,slot) uses [tileState,tileResident,tilePriorSize,ti
                 [load64,prior,at] before = load64(prior+at);
                 [store64,prior,at] store64(prior+at,0);
             }
+            [before] if (before) { [tileSaved,slot] tileSaved[slot] = tileSaved[slot]+1; }
             [store64,history,at,before] store64(history+at,before ? before : -1);
             [store64,live,at,after] store64(live+at,after>0 ? after : 0);
             [store64,incoming,at] store64(incoming+at,0);
@@ -273,9 +283,10 @@ unverified proc tileCommit(p,slot) uses [tileState,tileResident,tilePriorSize,ti
 
 // Exchange saved blocks in-place. Hot views only need dirty rows.
 // Neither Undo nor Redo allocates pixel blocks.
-unverified proc tileExchange(p,slot) uses [tileState,tileSize,tilePriorSize,tileResident,tileHome,tileScatter,tileUnpack,store64,load64] {
+unverified proc tileExchange(p,slot) uses [tileSaved,tileState,tileSize,tilePriorSize,tileResident,tileHome,tileScatter,tileUnpack,store64,load64] {
     [tileState,p] var live = tileState[0]+19456*p;
-    [tileState,slot] var history = tileState[1]+19456*slot;
+    [tileState,slot] var history = tileState[1]+65536*slot;
+    [tileSaved,slot] tileSaved[slot] = 0;
     [tileSize,p] var old = tileSize[p];
     [tilePriorSize,slot] var size = tilePriorSize[slot];
     [tileSize,p,size] tileSize[p] = size;
@@ -285,6 +296,7 @@ unverified proc tileExchange(p,slot) uses [tileState,tileSize,tilePriorSize,tile
         [load64,history,at] var ptr = load64(history+at);
         [ptr] if (ptr) {
             [load64,live,at] var current = load64(live+at);
+            [current] if (current) { [tileSaved,slot] tileSaved[slot] = tileSaved[slot]+1; }
             [store64,history,at,current] store64(history+at,current ? current : -1);
             [ptr] if (ptr<0) { [] ptr = 0; }
             [store64,live,at,ptr] store64(live+at,ptr);
@@ -298,21 +310,14 @@ unverified proc tileExchange(p,slot) uses [tileState,tileSize,tilePriorSize,tile
     [] return 1;
 }
 
-unverified proc tileEvictHistory(slot) uses [tileFreePlane,tileState] {
-    [tileFreePlane,tileState,slot] return tileFreePlane(tileState[1]+19456*slot);
-}
-
-// The canvas hook may additionally retire the oldest contiguous prefix.
-unverified proc tilePrune(next,prior,redo) uses [historyCursor,tileEvictHistory] {
-    [tileEvictHistory,next] tileEvictHistory(next);
-    [] var i = 1;
-    [i,redo] while (i<redo) {
-        [tileEvictHistory,next,i] tileEvictHistory((next+i)%12);
-        [i] i = i+1;
-    }
-    [prior,historyCursor] while (prior>historyCursor[1]) {
-        [tileEvictHistory,next,prior] tileEvictHistory((next+12-prior)%12);
-        [prior] prior = prior-1;
+// Retire owned blocks and replace the entire row with demand-zero pages.
+// The fallback still clears the directory if VM copy is unavailable.
+unverified proc tileEvictHistory(slot) uses [tileState,tileSaved,tileFreePlane,blankPlanes,abiCall,copyMem] {
+    [tileState,slot] var row = tileState[1]+65536*slot;
+    [tileSaved,slot] if (tileSaved[slot]) { [tileFreePlane,row] tileFreePlane(row); }
+    [tileSaved,slot] tileSaved[slot] = 0;
+    [abiCall,tileState,blankPlanes,row] if (abiCall(tileState[5],tileState[4],blankPlanes[0],65536,row,0,0,0)) {
+        [copyMem,row,blankPlanes] copyMem(row,blankPlanes[0],65536);
     }
     [] return 1;
 }
@@ -333,7 +338,7 @@ unverified proc tileRollback(p) uses [tileClone,planes,original,tileState,editSt
 
 // Stage all incoming directories before dropping any old document data.
 // The decoder owns pixels. A zero source is reserved for New Canvas.
-unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,docWidth,docHeight,docBytes,tileState,tileSize,tileResident,tilePark,tileFreePlane,tileEvictHistory,copyMem,blankPlanes,original,tileClone] {
+unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,docWidth,docHeight,docBytes,tileState,tileSize,tileResident,tilePark,tileFreePlane,copyMem,blankPlanes,original,tileClone] {
     [memAlloc] var dirs = memAlloc(12*19456);
     [dirs] if (!dirs) { [] return 0; }
     [] var p = 0;
@@ -347,7 +352,6 @@ unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,
     }
     [] p = 0;
     [p] while (p<12) {
-        [tileEvictHistory,p] tileEvictHistory(p);
         [tileFreePlane,tileState,p] tileFreePlane(tileState[0]+19456*p);
         [tileResident,p] tileResident[p] = 1;
         [tilePark,p] tilePark(p);

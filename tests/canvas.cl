@@ -78,7 +78,7 @@ unverified proc checkCanvasStack(url) uses [canvasFixture,canvasMatches,paintSav
     [canvasTransform] var duplicate = canvasTransform(7);
     [stackInfo,second] stackInfo[3] = second;
     [duplicate] if (duplicate) { [] return 322; }
-    [invalid,canvasBook,projectDirty,historyCursor,head,revision,before,canvasMatches] if (invalid || canvasBook[12] || canvasBook[13] ||
+    [invalid,canvasBook,projectDirty,historyCursor,head,revision,before,canvasMatches] if (invalid || canvasBook[100] || canvasBook[101] ||
         projectDirty() || historyCursor[0]!=head || revision[0]!=before || !canvasMatches(0)) { [] return 322; }
     [selectEllipse,cropCanvas,selection,projectDirty,canvasMatches] if (!selectEllipse(75,55,9,5) || !cropCanvas() ||
         selection[0] || !projectDirty() || !canvasMatches(1)) { [] return 323; }
@@ -93,7 +93,7 @@ unverified proc checkCanvasStack(url) uses [canvasFixture,canvasMatches,paintSav
         !canvasMatches(2) || !paintRedo() || !paintRedo() || !paintUndo() || !paintUndo() ||
         !paintUndo() || !canvasMatches(1)) { [] return 327; }
     [saveORA,loadORA,url,canvasMatches,canvasBook,paintUndo,projectDirty] if (!saveORA(url) || !loadORA(url) ||
-        !canvasMatches(1) || canvasBook[13] || paintUndo() || projectDirty()) { [] return 328; }
+        !canvasMatches(1) || canvasBook[101] || paintUndo() || projectDirty()) { [] return 328; }
     [] return 0;
 }
 
@@ -109,7 +109,7 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
         !controlAction(3,960,620) || vectorGet(0,1)!=11) { [] return 333; }
     [controlAction,vectorMove,paintRedo,docWidth,vectorGet] if (!controlAction(2,960,620) || !controlAction(2,960,620) ||
         !vectorMove(2,0) || paintRedo() || docWidth()!=21 || vectorGet(0,1)!=6) { [] return 334; }
-    [paintDown,paintUp,canvasBook,paintRedo] if (!paintDown(3,4,1,16711680,100,0) || !paintUp() || canvasBook[13] || paintRedo()) { [] return 335; }
+    [paintDown,paintUp,canvasBook,paintRedo] if (!paintDown(3,4,1,16711680,100,0) || !paintUp() || canvasBook[101] || paintRedo()) { [] return 335; }
     [createCanvas] if (createCanvas(65,3,1)!=1) { [] return 336; }
     [afterOpen] afterOpen(9,960,620);
     [layerCount] while (layerCount()<12) {
@@ -121,9 +121,9 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
         [canvasTransform] if (!canvasTransform(3)) { [] return 339; }
         [i] i = i+1;
     }
-    // Twelve directories, space charged for two padded tiles per layer
-    // in either orientation and one full selection coverage map.
-    [canvasBook,historyCursor,docWidth] if (canvasBook[13]!=12*(442368+12*2*16384+65*3+4) || historyCursor[1]!=12 || docWidth()!=3) { [] return 340; }
+    // The stroke occupies one tile at 0° and 90°, two at 180° and 270°
+    // where it reaches coordinate 64. Blank layers add no pixel payload.
+    [canvasBook,historyCursor,docWidth] if (canvasBook[101]!=12*442368+18*16384 || historyCursor[1]!=12 || docWidth()!=3) { [] return 340; }
     [] i = 0;
     [i] while (i<12) {
         [paintUndo] if (!paintUndo()) { [] return 341; }
@@ -132,8 +132,8 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
     [paintUndo,layerPointer,load32,docWidth,docHeight] if (paintUndo() || docWidth()!=3 || docHeight()!=65 ||
         load32(layerPointer(11),16)!=4294901760) { [] return 342; }
     [paintRedo,paintDown,paintUp,canvasBook] if (!paintRedo() || !paintDown(4,1,1,255,100,0) ||
-        !paintUp() || canvasBook[13]!=442368+12*2*16384+65*3+4 || paintRedo()) { [] return 343; }
-    [createCanvas,canvasBook] if (createCanvas(4096,1024,1)!=1 || canvasBook[13]) { [] return 344; }
+        !paintUp() || canvasBook[101]!=442368+16384 || paintRedo()) { [] return 343; }
+    [createCanvas,canvasBook] if (createCanvas(4096,1024,1)!=1 || canvasBook[101]) { [] return 344; }
     [afterOpen] afterOpen(9,960,620);
     [paintDown,paintUp,canvasTransform,load32,layerPointer,paintUndo] if (!paintDown(4095,1023,1,255,100,0) ||
         !paintUp() || !canvasTransform(3) || load32(layerPointer(0),4095*1024*4)!=4278190335 ||
@@ -144,7 +144,7 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
 // The first transformed layer and part of the second are already owned
 // by the private row when tile allocation fails. The mask, selection,
 // redo branch and existing document must all survive that rejection.
-unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opacityCommand,opacityExit,selectBox,selectFeather,paintSaved,layerSetOpacity,paintUndo,paintRedo,layerSlot,selectMap,stackInfo,opacityState,historyCursor,revision,tileFailAfter,canvasTransform,canvasBook,docWidth,docHeight,load32,paper,tileCount,paintDirty,layerOpacity] {
+unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opacityCommand,opacityExit,selectBox,selectFeather,paintSaved,layerSetOpacity,paintUndo,paintRedo,layerSlot,selectMap,stackInfo,opacityState,historyCursor,revision,tileFailAfter,canvasTransform,canvasBook,docWidth,docHeight,load32,paper,tileCount,paintDirty,layerOpacity,canvasHistoryTiles,canvasHistoryBytes] {
     [createCanvas,bucket,layerAdd,opacityCommand,opacityExit] if (createCanvas(65,67,1)!=1 ||
         !bucket(0,0,16711680,100) || !layerAdd() || !bucket(0,0,255,100) ||
         !opacityCommand(0) || !opacityExit()) { [] return 350; }
@@ -160,23 +160,29 @@ unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opa
     [canvasTransform] var applied = canvasTransform(3);
     [tileFailAfter] tileFailAfter(-1);
     [applied,canvasBook,docWidth,docHeight,historyCursor,cursor,revision,before,paintDirty] if (applied ||
-        canvasBook[12] || canvasBook[13] || docWidth()!=65 || docHeight()!=67 ||
+        canvasBook[100] || canvasBook[101] || docWidth()!=65 || docHeight()!=67 ||
         historyCursor[0]!=cursor || historyCursor[2]!=1 || revision[0]!=before || paintDirty()) { [] return 352; }
     [tileCount,load32,paper,selected,selectMap,mask,stackInfo,p,opacityState,retained] if (tileCount()!=8 ||
         load32(paper[0],4*(65*67-1))!=4278190335 || !selected || selectMap[0]!=selected ||
         !mask || stackInfo[2468+p]!=mask || opacityState[4]!=retained) { [] return 353; }
     [paintRedo,layerOpacity,paintUndo,canvasTransform,docWidth,docHeight] if (!paintRedo() ||
         layerOpacity(1)!=70 || !paintUndo() || !canvasTransform(3) || docWidth()!=67 || docHeight()!=65) { [] return 354; }
+    // The canvas entry owns only the displaced coverage map. The layer
+    // mask's separate allocation belongs to the shared paint mask pool.
+    [] var withMap = 442368+8*16384+65*67+4;
+    [canvasHistoryTiles,cursor,canvasHistoryBytes,withMap] if (canvasHistoryTiles(cursor)!=8 ||
+        canvasHistoryBytes(cursor)!=withMap) { [] return 355; }
     // A committed size change can exchange its directories even when
     // further tile allocation would fail.
     [tileFailAfter] tileFailAfter(0);
-    [paintUndo,stackInfo,p,mask,selectMap,selected,docWidth,paintRedo] var exchanged = paintUndo() &&
-        stackInfo[2468+p]==mask && selectMap[0]==selected && docWidth()==65 && paintRedo() && docWidth()==67;
+    [paintUndo,stackInfo,p,mask,selectMap,selected,docWidth,paintRedo,canvasHistoryBytes,cursor,withMap] var exchanged = paintUndo() &&
+        stackInfo[2468+p]==mask && selectMap[0]==selected && docWidth()==65 && canvasHistoryBytes(cursor)==442368+8*16384 &&
+        paintRedo() && docWidth()==67 && canvasHistoryBytes(cursor)==withMap;
     [tileFailAfter] tileFailAfter(-1);
     [exchanged] return exchanged ? 0 : 355;
 }
 
-unverified proc testCanvas() uses [checkCanvasBudget,checkCanvasTileRollback,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,msg1,msg2,ns,checkCanvasPixels,checkCanvasPanel,checkCanvasVectors,checkCanvasDeep,checkCanvasStack,checkCanvasUndo,put,num] {
+unverified proc testCanvas() uses [checkCanvasBudget,checkCanvasCharges,checkCanvasWrap,checkCanvasTileRollback,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,msg1,msg2,ns,checkCanvasPixels,checkCanvasPanel,checkCanvasVectors,checkCanvasDeep,checkCanvasStack,checkCanvasUndo,put,num] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -193,6 +199,8 @@ unverified proc testCanvas() uses [checkCanvasBudget,checkCanvasTileRollback,coc
     [status] if (!status) { [checkCanvasUndo] status = checkCanvasUndo(); }
     [status] if (!status) { [checkCanvasBudget] status = checkCanvasBudget(); }
     [status] if (!status) { [checkCanvasTileRollback] status = checkCanvasTileRollback(); }
+    [status] if (!status) { [checkCanvasCharges] status = checkCanvasCharges(); }
+    [status] if (!status) { [checkCanvasWrap] status = checkCanvasWrap(); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("Canvas transforms, raw 16-bit, vectors, history and project round trip OK\n"); }
@@ -200,21 +208,96 @@ unverified proc testCanvas() uses [checkCanvasBudget,checkCanvasTileRollback,coc
     [status] return status;
 }
 
-// Account for a large oldest row without allocating hundreds of MiB in
-// the test process. A preceding paint edit must be retired with that row.
-unverified proc checkCanvasBudget() uses [createCanvas,afterOpen,paintDown,paintUp,canvasTransform,canvasBook,store64,historyCursor,paintUndo,paintRedo,docWidth,docHeight,layerPointer,load32] {
+// The two rotations, two brush edits and their metadata exceed one MiB.
+// A smaller budget must retire both the first rotation and the preceding
+// stroke without changing the current image or crossing the missing row.
+unverified proc checkCanvasBudget() uses [createCanvas,afterOpen,paintDown,paintUp,canvasTransform,canvasBook,historyCursor,paintUndo,paintRedo,docWidth,docHeight,layerPointer,load32,historyBytes,historyConfigure,paintSaved,paintDirty,bucket,canvasChange,paper,selectBox,selectFeather,selectMap] {
     [createCanvas] if (createCanvas(31,9,1)!=1) { [] return 346; }
     [afterOpen] afterOpen(9,960,620);
     [paintDown,paintUp,canvasTransform,canvasBook] if (!paintDown(3,2,1,255,100,0) || !paintUp() ||
         !canvasTransform(3) || !canvasBook[1]) { [] return 347; }
-    [canvasBook,store64] store64(canvasBook[1]+32,503316480);
-    [canvasBook] canvasBook[13] = 503316480;
-    [paintDown,paintUp,canvasTransform,historyCursor,canvasBook] if (!paintDown(2,20,1,16711680,100,0) ||
-        !paintUp() || !canvasTransform(4) || historyCursor[1]!=2 || canvasBook[1] ||
-        canvasBook[13]!=442368+16384+31*9+4) { [] return 348; }
-    [paintUndo,paintRedo,docWidth,docHeight,load32,layerPointer] if (!paintUndo() || !paintUndo() || paintUndo() ||
+    [paintDown,paintUp,canvasTransform,historyCursor,historyBytes,paintSaved] if (!paintDown(2,20,1,16711680,100,0) ||
+        !paintUp() || !canvasTransform(4) || historyCursor[1]!=4 || historyBytes()<=1048576 || !paintSaved()) { [] return 348; }
+    [historyConfigure,historyBytes,historyCursor,canvasBook,paintDirty,load32,paper] if (!historyConfigure(12,1) ||
+        historyBytes()>1048576 || historyCursor[1]!=2 || canvasBook[1] || canvasBook[101]!=442368+16384 ||
+        paintDirty() || load32(paper[0],(6*31+20)*4)!=4294901760) { [] return 348; }
+    [paintUndo,paintRedo,docWidth,docHeight,load32,layerPointer,paintDirty] if (!paintUndo() || !paintUndo() || paintUndo() ||
         docWidth()!=9 || docHeight()!=31 || load32(layerPointer(0),(3*9+6)*4)!=4278190335 ||
-        !paintRedo() || !paintRedo() || docWidth()!=31 || docHeight()!=9) { [] return 349; }
+        !paintDirty() || !paintRedo() || !paintRedo() || docWidth()!=31 || docHeight()!=9 || paintDirty()) { [] return 349; }
+    // An individual snapshot of this full 10 × 7 tile grid cannot fit.
+    // Its inverse and every older step must disappear together.
+    [createCanvas,bucket,canvasChange,paintUndo,paintRedo,canvasBook,historyBytes,docWidth,load32,paper] if (
+        createCanvas(600,400,1)!=1 || !bucket(0,0,255,100) || !canvasChange(2,2,1,0) ||
+        docWidth()!=2 || load32(paper[0],12)!=4278190335 || paintUndo() || paintRedo() ||
+        canvasBook[100] || canvasBook[101] || historyBytes()) { [] return 356; }
+    // Two empty canvas records leave 32 KiB. Undoing with a new feathered
+    // selection transfers 33,157 bytes to redo, pushing the oldest row out.
+    [createCanvas,canvasTransform,historyBytes,selectBox,selectFeather] if (createCanvas(257,129,1)!=1 ||
+        !canvasTransform(3) || !canvasTransform(4) || historyBytes()!=2*(442368+65536) ||
+        !selectBox(2,4,240,118) || !selectFeather(2)) { [] return 373; }
+    [selectMap] var map = selectMap[0];
+    [map,paintUndo,selectMap,historyCursor,docWidth,historyBytes] if (!map || !paintUndo() || selectMap[0] ||
+        historyCursor[1] || historyCursor[2]!=1 || docWidth()!=129 ||
+        historyBytes()!=442368+65536+257*129+4) { [] return 374; }
+    [paintRedo,selectMap,map,docWidth,historyBytes] if (!paintRedo() || selectMap[0]!=map ||
+        docWidth()!=257 || historyBytes()!=442368+65536) { [] return 375; }
+    [historyConfigure] if (!historyConfigure(12,480)) { [] return 357; }
+    [] return 0;
+}
+
+// Resize a raw RGBA16 source with a sparse disposable preview. Only the
+// older extent's source and tile count belong to history at each point.
+unverified proc checkCanvasCharges() uses [createCanvas,msg1,msg,classOf,store32,deepBind,canvasChange,canvasHistoryBytes,canvasHistoryTiles,historyBytes,paintUndo,paintRedo,canvasBook] {
+    [createCanvas] if (createCanvas(130,83,1)!=1) { [] return 358; }
+    [msg1,classOf] var raw = msg1(classOf("NSMutableData"),"dataWithLength:",130*83*8);
+    [msg,raw] var ptr = msg(raw,"mutableBytes");
+    [ptr] if (!ptr) { [] return 359; }
+    [store32,ptr] store32(ptr,130*83*8-4,4294967295);
+    [deepBind,raw,canvasChange] if (!deepBind(raw,0,100,100,100) || !canvasChange(7,5,1,0)) { [] return 360; }
+    [] var big = 442368+130*83*8+16384;
+    [] var small = 442368+7*5*8;
+    [historyBytes] var before = historyBytes();
+    [canvasHistoryBytes,canvasHistoryTiles,canvasBook,big] if (canvasHistoryTiles(0)!=1 ||
+        canvasHistoryBytes(0)!=big || canvasBook[101]!=big) { [] return 361; }
+    [paintUndo,canvasHistoryBytes,canvasHistoryTiles,canvasBook,small,historyBytes,before,big] if (!paintUndo() ||
+        canvasHistoryTiles(0) || canvasHistoryBytes(0)!=small || canvasBook[101]!=small ||
+        historyBytes()!=before-big+small) { [] return 362; }
+    [paintRedo,canvasHistoryBytes,canvasHistoryTiles,big,historyBytes,before] if (!paintRedo() ||
+        canvasHistoryTiles(0)!=1 || canvasHistoryBytes(0)!=big || historyBytes()!=before) { [] return 363; }
+    [] return 0;
+}
+
+// Exercise the last physical slot, wrap, and use the actual command
+// dispatch so canvas undo cannot accidentally address a 12-slot ring.
+unverified proc checkCanvasWrap() uses [createCanvas,afterOpen,historyConfigure,canvasTransform,historyCursor,canvasBook,docWidth,controlAction,paintUndo,paintRedo,historyBytes,canvasHistoryAction] {
+    [createCanvas,historyConfigure] if (createCanvas(31,9,1)!=1 || !historyConfigure(100,128)) { [] return 364; }
+    [afterOpen] afterOpen(9,960,620);
+    [] var i = 0;
+    [i] while (i<101) {
+        [canvasTransform] if (!canvasTransform(3)) { [] return 365; }
+        [i] i = i+1;
+    }
+    [canvasBook,historyCursor,docWidth] if (canvasBook[100] || canvasBook[101]!=100*442368 ||
+        !canvasBook[99] || historyCursor[1]!=100 || docWidth()!=9) { [] return 366; }
+    [] i = 0;
+    [i] while (i<100) {
+        [controlAction,docWidth,i] if (!controlAction(2,960,620) || docWidth()!=(i%2 ? 9 : 31)) { [] return 367; }
+        [i] i = i+1;
+    }
+    [paintUndo,historyCursor,canvasBook] if (paintUndo() || historyCursor[2]!=100 ||
+        canvasBook[101]!=100*442368) { [] return 368; }
+    [i] while (i>0) {
+        [controlAction,docWidth,i] if (!controlAction(3,960,620) || docWidth()!=(i%2 ? 9 : 31)) { [] return 369; }
+        [i] i = i-1;
+    }
+    [paintRedo,historyConfigure,historyCursor,canvasBook,docWidth] if (paintRedo() || !historyConfigure(12,480) ||
+        historyCursor[1]!=12 || canvasBook[101]!=12*442368 || docWidth()!=9) { [] return 370; }
+    // Slots 1..88 have gone. Test the canvas command itself at 0/99,
+    // without the controller's ordinary paintUndo fallback.
+    [canvasHistoryAction,historyCursor,docWidth] if (!canvasHistoryAction(2,960,620) ||
+        !canvasHistoryAction(2,960,620) || historyCursor[0]!=99 || docWidth()!=9 ||
+        !canvasHistoryAction(3,960,620) || historyCursor[0] || docWidth()!=31) { [] return 372; }
+    [createCanvas,historyBytes,canvasBook] if (createCanvas(1,1,1)!=1 || historyBytes() || canvasBook[101]) { [] return 371; }
     [] return 0;
 }
 

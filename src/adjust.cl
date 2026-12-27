@@ -21,7 +21,7 @@ unverified proc adjustAddMix(kind,a,b,c,mix) uses [adjustValid,layerCount,paintU
     [paintUp] paintUp();
     [] var map = 0;
     [selection] if (selection[0]) {
-        [opacityState] if (opacityState[4]>=168) { [] return 0; }
+        [opacityState] if (opacityState[4]>=1224) { [] return 0; }
         [opacityBuild] map = opacityBuild(2,0);
         [map] if (!map) { [] return 0; }
     }

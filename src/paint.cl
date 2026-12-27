@@ -5,7 +5,7 @@ buffer paper[1];
 buffer original[1];
 buffer historyCursor[3]; // insertion point, undo count, redo count
 buffer revision[3];      // current, saved, last assigned ID
-buffer snapshotVersion[12];
+buffer snapshotVersion[100];
 
 // Optional alternate view of one dense layer before its visibility change.
 // [memory, current revision, opposite revision, physical slot + 1,
@@ -17,9 +17,7 @@ buffer alternate[7];
 buffer editPlane[1];
 buffer editStack[32234];
 buffer editTiles[2432];
-buffer historyPlane[12];
-buffer historyStack[386808];
-buffer historyTiles[29184];
+buffer historyPlane[100];
 
 // Pen state = down, changed, last X/Y, radius, premultiplied ink, opacity,
 // epoch, effective radius, last unfiltered X/Y, nib style, symmetry,
@@ -89,7 +87,9 @@ unverified proc paintInit() uses [memAlloc,memFree,paper,original,coverageStamp,
     [start] return start;
 }
 
-unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,tileBegin] {
+unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,tileBegin,historyStartSize,docBytes,historyMove] {
+    [historyStartSize,docBytes] historyStartSize[0] = docBytes()/4+4;
+    [historyMove] historyMove[0] = 0;
     [editPlane,p] editPlane[0] = p;
     [tileBegin,p] tileBegin(p);
     [] var i = 0;
@@ -106,36 +106,35 @@ unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,tileB
 }
 
 // Nonnegative slots store one plane. -1 stores metadata, -2 the whole canvas.
-unverified proc editCommit(redraw) uses [tileCollectOrphans,tileReleaseViews,tileClone,original,blankPlanes,opacityCollect,canvasCommitHook,historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,tilePrepare,tileRollback,tilePrune,tileCommit,revision,snapshotVersion,docTiles] {
+unverified proc editCommit(redraw) uses [tileReleaseViews,tileClone,original,blankPlanes,canvasCommitHook,historyCursor,historyPlane,editPlane,editTiles,layerTile,tilePrepare,tileRollback,tileCommit,revision,snapshotVersion,docTiles,historyMove,installMovedSelection,historyReserve,historyStore,historyTrim,historyWarning] {
     [historyCursor] var next = historyCursor[0];
     [editPlane] var slot = editPlane[0];
-    [slot,tilePrepare] if (slot>=0 && !tilePrepare(slot)) { [tileRollback,slot] return tileRollback(slot); }
-    [historyCursor] var undo = historyCursor[1];
-    [historyCursor] var redo = historyCursor[2];
+    [slot,tilePrepare] if (slot>=0 && !tilePrepare(slot)) {
+        [historyMove] historyMove[0] = 0;
+        [tileRollback,slot] return tileRollback(slot);
+    }
+    [historyReserve] historyReserve();
     [canvasCommitHook,next] canvasCommitHook(next);
-    [tilePrune,next,undo,redo] tilePrune(next,undo,redo);
     [snapshotVersion,next,revision] snapshotVersion[next] = revision[0];
     [revision] revision[2] = revision[2]+1;
     [revision] revision[0] = revision[2];
-    [historyPlane,next,editPlane] historyPlane[next] = editPlane[0];
+    [historyPlane,next,slot] historyPlane[next] = slot;
     [slot] if (slot>=0) { [tileCommit,slot,next] tileCommit(slot,next); }
+    [historyStore,next] historyStore(next);
+    [historyMove] if (historyMove[0]) {
+        [installMovedSelection,next,historyMove] installMovedSelection(next,historyMove[0]);
+        [historyMove] historyMove[0] = 0;
+    }
     [] var i = 0;
-    [i] while (i<32234) {
-        [historyStack,next,i,editStack] historyStack[next*32234+i] = editStack[i];
-        [i] i = i+1;
-    }
-    [] i = 0;
     [docTiles] var count = docTiles();
-    [i,count] while (i<count) {
-        [historyTiles,next,i,editTiles] historyTiles[next*2432+i] = editTiles[i];
-        [redraw,editTiles,i] if (redraw && editTiles[i]) { [layerTile,i] layerTile(i); }
+    [redraw,i,count] while (redraw && i<count) {
+        [editTiles,i] if (editTiles[i]) { [layerTile,i] layerTile(i); }
         [i] i = i+1;
     }
-    [historyCursor,next] historyCursor[0] = (next+1)%12;
-    [historyCursor] if (historyCursor[1]<12) { [historyCursor] historyCursor[1] = historyCursor[1]+1; }
-    [historyCursor] historyCursor[2] = 0;
-    [opacityCollect] opacityCollect(0);
-    [undo,historyCursor,redo] if (redo || undo>=historyCursor[1]) { [tileCollectOrphans] tileCollectOrphans(); }
+    [historyCursor,next] historyCursor[0] = (next+1)%100;
+    [historyCursor] historyCursor[1] = historyCursor[1]+1;
+    [historyTrim] historyTrim();
+    [historyCursor] if (!historyCursor[1]) { [historyWarning] historyWarning[0] = 1; }
     [tileReleaseViews,slot,redraw] tileReleaseViews(redraw ? -1 : slot);
     [tileClone,original,blankPlanes] tileClone(original[0],blankPlanes[0]);
     [] return 1;
@@ -218,10 +217,11 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
     [result] return result;
 }
 
-unverified proc paintHistory(direction) uses [tileReleaseViews,swapMovedSelection,opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,tileExchange,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docTiles] {
+unverified proc paintHistory(direction) uses [tileReleaseViews,swapMovedSelection,opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,tileExchange,revision,snapshotVersion,historyPlane,historySwap,historyAfterSwap,docBytes,load32,layerTile,docTiles] {
     [paintUp] paintUp();
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
-    [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 11 : 0))%12;
+    [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 99 : 0))%100;
+    [docBytes] var outgoing = docBytes()/4+4;
     [historyPlane,chosen,canvasHistorySwap,direction] if (historyPlane[chosen]== -2 && !canvasHistorySwap(chosen,direction)) { [] return 0; }
     [tileReleaseViews] tileReleaseViews(-1);
     [swapMovedSelection,chosen] swapMovedSelection(chosen);
@@ -230,27 +230,22 @@ unverified proc paintHistory(direction) uses [tileReleaseViews,swapMovedSelectio
     [snapshotVersion,chosen,current] snapshotVersion[chosen] = current;
     [historyPlane,chosen] var p = historyPlane[chosen];
     [p] if (p>=0) { [tileExchange,p,chosen] tileExchange(p,chosen); }
-    [] var i = 0;
-    [i] while (i<32234) {
-        [stackInfo,i] var tmp = stackInfo[i];
-        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*32234+i];
-        [historyStack,chosen,i,tmp] historyStack[chosen*32234+i] = tmp;
-        [i] i = i+1;
-    }
+    [historySwap,chosen,outgoing] var row = historySwap(chosen,outgoing);
     [opacityEditing] if (!opacityEditing()) { [opacityState] opacityState[0] = 0; [opacityState] opacityState[5] = 0; }
     [p,alternateMatches,current,alternate,revision] if (p== -1 && alternateMatches(current) && alternate[2]==revision[0]) {
         [swapAlternate] swapAlternate();
     } else {
-        [] i = 0;
+        [] var i = 0;
         [docTiles] var count = docTiles();
         [i,count] while (i<count) {
-            [historyTiles,chosen,i,p] if (p== -2 || historyTiles[chosen*2432+i]) { [layerTile,i] layerTile(i); }
+            [load32,row,i,p] if (p== -2 || load32(row,43856+4*i)%2) { [layerTile,i] layerTile(i); }
             [i] i = i+1;
         }
     }
-    [historyCursor,direction,chosen] historyCursor[0] = direction==1 ? chosen : (chosen+1)%12;
+    [historyCursor,direction,chosen] historyCursor[0] = direction==1 ? chosen : (chosen+1)%100;
     [historyCursor,direction] historyCursor[direction] = historyCursor[direction]-1;
     [historyCursor,direction] historyCursor[3-direction] = historyCursor[3-direction]+1;
+    [historyAfterSwap,direction] historyAfterSwap(direction);
     [] return 1;
 }
 

@@ -318,7 +318,7 @@ unverified proc switchLanguage(tag,defaults) uses [uiLanguage,english,installMen
     [] return 1;
 }
 
-unverified proc runWindow(smoke) uses [tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+unverified proc runWindow(smoke) uses [readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -327,6 +327,7 @@ unverified proc runWindow(smoke) uses [tileState,statusTitle,rampEdit,rampKey,ra
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
     [installCursorTracking,host] installCursorTracking(host[2]);
     [smoke] if (!smoke) {
+        [readHistorySettings,msg,classOf] readHistorySettings(msg(classOf("NSUserDefaults"),"standardUserDefaults"));
         [loadBrushProfile] loadBrushProfile();
         [controlResize,w,h] controlResize(w,h);
     }
@@ -473,6 +474,16 @@ unverified proc runWindow(smoke) uses [tileState,statusTitle,rampEdit,rampKey,ra
         [timeline] if (timeline[1]) {
             [advanceFrame,clockNow] var tick = advanceFrame(clockNow());
             [tick,action] if (tick==1 || (tick && !action)) { [tick] action = tick; }
+        }
+        [historyWarning] if (historyWarning[0]) {
+            [historyWarning] var lostRedo = historyWarning[0]==2;
+            [historyWarning] historyWarning[0] = 0;
+            [msg1,host,statusTitle,lostRedo] msg1(host[1],"setTitle:",lostRedo ?
+                statusTitle("KritaCL   ·   已復原，但重做所需的記憶體超出預算，無法重做",
+                    "KritaCL   ·   Undone. This operation exceeds the history budget and cannot be redone.") :
+                statusTitle("KritaCL   ·   本次變更超出復原預算，無法復原",
+                    "KritaCL   ·   This change exceeded the undo budget and cannot be undone."));
+            [] action = 1;
         }
         [tileState] if (tileState[9]) {
             [tileState] tileState[9] = 0;

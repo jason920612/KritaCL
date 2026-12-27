@@ -58,7 +58,7 @@ unverified proc pathModelEdit() uses [createCanvas,vectorReset,pathPoint,pathX,p
 
 // Exercise signed coordinates through every image operation and swap
 // full history rings across changes of coordinate space.
-unverified proc pathModelCanvas() uses [vectorReset,createCanvas,pathModelSeed,pathCommit,canvasTransform,canvasChange,vectorGet,pathGet,pathPoint,vectorUndo,vectorRedo,paintUndo,paintRedo,vectorCount,vectorMove,vectorStyle,pathWork,canvasBook,vectorState,docWidth,docHeight,canvasVectors] {
+unverified proc pathModelCanvas() uses [vectorReset,createCanvas,pathModelSeed,pathCommit,canvasTransform,canvasChange,vectorGet,pathGet,pathPoint,vectorUndo,vectorRedo,paintUndo,paintRedo,vectorCount,vectorMove,vectorStyle,pathWork,canvasBook,vectorState,docWidth,docHeight,canvasVectors,historyBytes] {
     [vectorReset] vectorReset();
     [createCanvas,pathModelSeed,pathCommit,vectorStyle] if (createCanvas(17,9,1)!=1 ||
         !pathModelSeed() || !pathCommit(-1,20,1,255,100) || !vectorStyle(2,0,80)) { [] return 2411; }
@@ -91,11 +91,13 @@ unverified proc pathModelCanvas() uses [vectorReset,createCanvas,pathModelSeed,p
     // has editable redo geometry, even when there are no live paths.
     [vectorReset] vectorReset();
     [createCanvas,canvasBook,canvasTransform] if (createCanvas(31,19,1)!=1 ||
-        canvasBook[13] || !canvasTransform(3)) { [] return 2418; }
-    [canvasBook] var bytes = canvasBook[13];
-    [pathModelSeed,pathCommit,vectorUndo,vectorCount,paintUndo,canvasBook,bytes,docWidth,docHeight] if (
+        canvasBook[101] || !canvasTransform(3)) { [] return 2418; }
+    [canvasBook] var bytes = canvasBook[101];
+    [historyBytes] var before = historyBytes();
+    [pathModelSeed,pathCommit,vectorUndo,vectorCount,paintUndo,canvasBook,bytes,docWidth,docHeight,historyBytes,before] if (
         !pathModelSeed() || !pathCommit(-1,20,1,1,85) || !vectorUndo() || vectorCount() ||
-        !paintUndo() || canvasBook[13]!=bytes+2470400 || docWidth()!=31 || docHeight()!=19) { [] return 2419; }
+        !paintUndo() || canvasBook[101]!=bytes+2470400 || historyBytes()!=before+2470400 ||
+        docWidth()!=31 || docHeight()!=19) { [] return 2419; }
     [paintRedo,vectorRedo,pathGet,pathPoint,vectorUndo,paintUndo,pathCommit] if (!paintRedo() ||
         !vectorRedo() || pathGet(0,0,2)!=pathPoint(9,4) || !vectorUndo() || !paintUndo() ||
         !pathCommit(-1,20,1,255,100) || paintRedo()) { [] return 2420; }
@@ -134,7 +136,7 @@ unverified proc pathModelCapacity() uses [createCanvas,vectorReset,pathPoint,pat
     [paintRedo,vectorClear,vectorUndo,pathCount,pathGet,pathPoint] if (!paintRedo() || !vectorClear() ||
         pathCount(127) || !vectorUndo() || pathGet(127,63,2)!=pathPoint(256,319)) { [] return 2428; }
     [vectorReset] vectorReset();
-    [createCanvas,canvasBook] return createCanvas(1,1,1)==1 && !canvasBook[13] ? 0 : 2429;
+    [createCanvas,canvasBook] return createCanvas(1,1,1)==1 && !canvasBook[101] ? 0 : 2429;
 }
 
 unverified proc pathModelTest() uses [pathModelEdit,pathModelCanvas,pathModelCapacity] {

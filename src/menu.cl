@@ -157,6 +157,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuGroup,bar,tr] var edit = menuGroup(bar,tr("編輯","Edit"));
     [menuItem,edit,tr] menuItem(edit,tr("復原","Undo"),"z",1048576,12);
     [menuItem,edit,tr] menuItem(edit,tr("重做","Redo"),"z",1179648,13);
+    [menuItem,edit,tr] menuItem(edit,tr("復原紀錄…","Undo History…"),"",0,472);
     [menuItem,edit,tr] menuItem(edit,tr("剪下","Cut"),"x",1048576,121);
     [menuItem,edit,tr] menuItem(edit,tr("拷貝","Copy"),"c",1048576,120);
     [menuItem,edit,tr] menuItem(edit,tr("貼為新圖層","Paste as New Layer"),"v",1048576,122);
@@ -433,7 +434,7 @@ unverified proc eventAction(w,h) uses [rampEdit,fxState,warp,takeAction,state,bl
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result,wasTransforming,warp,fxState,rampEdit] return (redraw || wasTransforming!=warp[0]+fxState[0]+rampEdit[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [rampEdit] if (rampEdit[0]) {
         [rampRelease] rampRelease();
         [tag] if (tag==470) { [] return 2; }
@@ -468,6 +469,7 @@ unverified proc menuCommand(tag,w,h) uses [memoryPanel,printPanel,rampEdit,rampR
     [tag] if (tag==329 || tag==330) { [brushFilePanel,tag] return brushFilePanel(tag==330); }
     [tag] if (tag>=310 && tag<=312) { [turnView,tag,w,h] return turnView(tag==310 ? -15 : tag==311 ? 15 : 0,w,h); }
     [tag] if (tag==313) { [viewAnglePanel,w,h] return viewAnglePanel(w,h); }
+    [tag] if (tag==472) { [historyPanel] return historyPanel(); }
     [tag] if (tag==309) { [memoryPanel] return memoryPanel(); }
     [tag] if (tag==308) { [printPanel] return printPanel(); }
     [tag] if (tag>=300 && tag<=307) { [canvasCommand,tag,w,h] return canvasCommand(tag-300,w,h); }

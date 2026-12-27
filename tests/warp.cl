@@ -70,7 +70,7 @@ unverified proc warpPlaneTest(visible) uses [createCanvas,controlResize,warpBegi
     [check,image] if (!check || !image) { [] return 2163; }
     [copyMem,check,image,docBytes] copyMem(check,image,docBytes());
     [warpClickButton,warp,paintDirty,historyCursor,next,abiCall,symbol,check,state,docBytes] if (!warpClickButton(2) ||
-        warp[0] || !paintDirty() || historyCursor[0]!=(next+1)%12 ||
+        warp[0] || !paintDirty() || historyCursor[0]!=(next+1)%100 ||
         abiCall(symbol("memcmp"),check,state[9],docBytes(),0,0,0,0)) { [] return 2164; }
     [paintUndo,paintDirty,warpAt,state,paintRedo,check,docBytes,symbol,abiCall] if (!paintUndo() || paintDirty() ||
         warpAt(state[9],24,18)!=4294901760 || !paintRedo() ||

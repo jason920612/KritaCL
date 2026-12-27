@@ -91,10 +91,10 @@ unverified proc selectRedo() uses [selectionSwap] { [selectionSwap] return selec
 // alternative selection in the matching paint-history slot, separate
 // from the selection-only undo ring. The pointers have a single owner.
 // Each row holds presence, six selection fields and the padded mask.
-buffer movedSelection[96];
+buffer movedSelection[800];
 
 unverified proc freeMovedSelection(slot) uses [movedSelection,memFree] {
-    [slot] if (slot<0 || slot>=12) { [] return 0; }
+    [slot] if (slot<0 || slot>=100) { [] return 0; }
     [slot] var k = slot*8;
     [movedSelection,k] if (!movedSelection[k]) { [] return 0; }
     [memFree,movedSelection,k] memFree(movedSelection[k+7]);

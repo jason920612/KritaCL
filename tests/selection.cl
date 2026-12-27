@@ -131,7 +131,7 @@ unverified proc checkSelectionHistory() uses [createCanvas,testConcavePath,cropC
         [i] i = i+1;
     }
     [paintUndo,paintDown,paintUp,paintRedo,canvasBook,selectMap,first] if (!paintUndo() ||
-        !paintDown(6,10,5,255,100,0) || !paintUp() || paintRedo() || canvasBook[13] || selectMap[0]!=first) { [] return 1135; }
+        !paintDown(6,10,5,255,100,0) || !paintUp() || paintRedo() || canvasBook[101] || selectMap[0]!=first) { [] return 1135; }
     [layerPointer] var src = layerPointer(0);
     [src,load32,clearSelected] if (!load32(src,4*176) || load32(src,4*177) || !clearSelected() ||
         load32(src,4*176)) { [] return 1136; }

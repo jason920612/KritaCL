@@ -5,7 +5,7 @@
 // A paint history entry already owns its stack metadata. Share unchanged
 // masks with those snapshots and duplicate layers until the next edit.
 // At most 12 live maps, 12 per undo/redo step, and 12 staged canvas maps.
-buffer opacityPool[168];
+buffer opacityPool[1224];
 buffer opacityState[6]; // edit slot + 1, wet map, gray surface, surface key, pool size, solo
 
 unverified proc opacityEditing() uses [opacityState,stackInfo] {
@@ -20,41 +20,29 @@ unverified proc opacityExit() uses [paintUp,opacityState] {
     [changed] return changed;
 }
 unverified proc opacityAdopt(p,ptr,disabled) uses [stackInfo,opacityState,opacityPool] {
-    [p,ptr,disabled,opacityState] if (p<0 || p>=12 || !ptr || disabled<0 || disabled>1 || opacityState[4]>=168) { [] return 0; }
+    [p,ptr,disabled,opacityState] if (p<0 || p>=12 || !ptr || disabled<0 || disabled>1 || opacityState[4]>=1224) { [] return 0; }
     [opacityPool,opacityState,ptr] opacityPool[opacityState[4]] = ptr;
     [opacityState] opacityState[4] = opacityState[4]+1;
     [stackInfo,p,ptr] stackInfo[2468+p] = ptr;
     [stackInfo,p,disabled] stackInfo[2480+p] = disabled;
     [] return 1;
 }
-unverified proc opacityRetained(ptr) uses [stackInfo,historyCursor,historyStack] {
-    [] var p = 0;
-    [p] while (p<12) {
-        [stackInfo,p,ptr] if (stackInfo[2468+p]==ptr) { [] return 1; }
-        [p] p = p+1;
-    }
-    [historyCursor] var i = 12-historyCursor[1];
-    [i,historyCursor] while (i<12+historyCursor[2]) {
-        [historyCursor,i] var row = ((historyCursor[0]+i)%12)*32234+2468;
-        [] p = 0;
-        [p] while (p<12) {
-            [historyStack,row,p,ptr] if (historyStack[row+p]==ptr) { [] return 1; }
-            [p] p = p+1;
-        }
-        [i] i = i+1;
-    }
-    [] return 0;
+// Accounting already visited the current stack and every retained stack.
+// The same set protects shared masks when a branch or its prefix retires.
+unverified proc opacityCollect(reset) uses [historyPreview,opacitySweep] {
+    [reset] if (!reset) { [historyPreview] historyPreview(100,4096); }
+    [opacitySweep,reset] return opacitySweep(reset);
 }
 
 // Call after publishing the new stack and undo counts. An abandoned
 // redo branch, an evicted snapshot and a flattened stack are all handled.
-unverified proc opacityCollect(reset) uses [opacityState,opacityPool,opacityRetained,opacityEditing,memFree] {
+unverified proc opacitySweep(reset) uses [opacityState,opacityPool,historyHasMask,opacityEditing,memFree] {
     [reset,opacityEditing] if (reset || !opacityEditing()) { [opacityState] opacityState[0] = 0; [opacityState] opacityState[5] = 0; }
     [] var kept = 0;
     [] var i = 0;
     [i,opacityState] while (i<opacityState[4]) {
         [opacityPool,i] var ptr = opacityPool[i];
-        [reset,opacityRetained,ptr] if (!reset && opacityRetained(ptr)) {
+        [reset,historyHasMask,ptr] if (!reset && historyHasMask(ptr,0)) {
             [opacityPool,kept,ptr] opacityPool[kept] = ptr;
             [kept] kept = kept+1;
         } else {
@@ -102,7 +90,7 @@ unverified proc opacityPixels() uses [opacitySolo,opacityExpand,layerSlot,layerA
     [opacitySolo,opacityExpand,layerSlot,layerActive] return opacitySolo() ? opacityExpand(layerSlot(layerActive())) : 0;
 }
 unverified proc opacityDown(p) uses [opacityState,opacityExpand,memAlloc,docBytes,copyMem,stackInfo,editBegin,editPlane,original] {
-    [opacityExpand,p,opacityState] if (!opacityExpand(p) || opacityState[4]>=168) { [] return 0; }
+    [opacityExpand,p,opacityState] if (!opacityExpand(p) || opacityState[4]>=1224) { [] return 0; }
     [docBytes] var n = docBytes()/4;
     [memAlloc,n] var ptr = memAlloc(n+4);
     [ptr] if (!ptr) { [] return 0; }
@@ -211,7 +199,7 @@ unverified proc opacityCommand(id) uses [opacityEditing,opacityExpand,paintUp,la
         [markLayer,p] markLayer(p);
         [editCommit] return editCommit(1);
     }
-    [id,stackInfo,p,opacityState] if ((id>=10 && stackInfo[2480+p]) || opacityState[4]>=168) { [] return 0; }
+    [id,stackInfo,p,opacityState] if ((id>=10 && stackInfo[2480+p]) || opacityState[4]>=1224) { [] return 0; }
     [opacityBuild,id,old] var ptr = opacityBuild(id,old);
     [ptr] if (!ptr) { [] return 0; }
     [old,abiCall,symbol,ptr,docBytes] if (old && !abiCall(symbol("memcmp"),ptr,old,docBytes()/4,0,0,0,0)) {

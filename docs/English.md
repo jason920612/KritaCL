@@ -15,6 +15,14 @@ KritaCL is an independent painting app written in Codelang. It runs on **Apple S
 
 The [A4 test](https://github.com/jason920612/KritaCL/issues/1) covers sRGB RGBA8, two paint layers and one raster transparency mask. In both orientations, the bottom layer occupies all 2,145 tiles. `make interop` checks two native Krita saves, crossing a tile boundary with the brush and mask, undo and redo, every byte of both layers and the mask, layer names, order and both resolution values. Tested with Krita 5.3.5.
 
+## Choose how much history to keep
+
+In **Edit → Undo History…**, enter **50** steps and leave the budget at **480 MiB** to try a longer history. The defaults are 12 steps and 480 MiB. Choose 1–100 steps and 1–4096 MiB. Both limits apply to the combined undo and redo records for paint, layers, masks and canvas changes. The dialog shows the current counts and how many steps a smaller budget would retain. Cancel to keep the current history.
+
+Press **⌘Z** to undo and **⇧⌘Z** to redo. A new edit after undo replaces the redo branch. Selection-only edits have their own 12 steps, and vector edits have 24. A selection moved together with paint and a vector sheet saved with a canvas resize count toward the paint budget.
+
+**A change that cannot fit on its own clears the paint history and cannot be undone.** Save a copy before a major resize or merge. If a redo alone would exceed the budget after an undo, the app drops that redo branch and keeps the undo steps that still fit. The title bar reports either case. The limits persist across documents. Reopening a file starts a fresh history.
+
 ## Check paint and undo memory
 
 Open **Image → Memory Usage** to see how many tiles the active layer uses, how much paint data the layers and history hold, and the app’s total physical footprint. An empty A4 layer starts at 0 of 2,145 tiles. Paint a line and press **⌘Z**. Its tiles now belong to the redo history.
@@ -122,7 +130,7 @@ KritaCL writes a separate recovery copy about once a minute when you have unsave
 
 Documents support 12 layers shared between paint and filters, plus 12 groups. Each side can be up to 4,096 pixels, with a total limit of 9,437,184 pixels. Both 3,072 × 3,072 and 4,096 × 2,304 fit.
 
-Run `make bench` for memory and brush timings. With the v0.30.0 commit available locally, `make bench-compare` alternates three runs of each engine and `make compare-tiles` compares the complete pixel output at 27 checkpoints.
+Run `make bench-history` to measure 100 strokes, undo and redo on A4. Run `make bench` for the full set of memory and brush timings. With the v0.30.0 commit available locally, `make bench-compare` alternates three runs of each engine and `make compare-tiles` compares the complete pixel output at 27 checkpoints.
 
 With Apple’s Command Line Tools installed, run these commands from the repository root.
 
