@@ -1,1 +1,4 @@
-project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/brush.cl","src/cursor.cl","tests/cursor.cl"];
+project ["src/extent.cl",
+    "src/angle.cl",
+    "src/view_geometry.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/brush.cl","src/view_render.cl",
+    "src/cursor.cl","tests/cursor.cl"];

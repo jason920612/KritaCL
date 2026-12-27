@@ -330,7 +330,16 @@ unverified proc uiSlider(x,width,pct) uses [rect,disk] {
 }
 
 unverified proc uiSaveX(w) uses [] { [w] return w-(w<1200 ? 92 : 119); }
-unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,ellipseTool,uiSaveX,mirroredView] {
+// A scaled vector's real stroke may exceed the slider's editable range.
+// Show it here as well as in the optional wide-window vector readout.
+unverified proc uiDiameter() uses [state,vectorEditing,vectorGet,vectorSelected] {
+    [state,vectorEditing] if (state[0]==100 && vectorEditing()) {
+        [vectorGet,vectorSelected] var radius = vectorGet(vectorSelected(),5);
+        [radius] if (radius>100) { [radius] return radius*2; }
+    }
+    [state] return state[0]*2;
+}
+unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,ellipseTool,uiSaveX,mirroredView,uiDiameter] {
     [rect,w] rect(0,0,w,56,2434600);
     [rect,w] rect(0,55,w,1,4671823);
     [uiHistoryIcon] uiHistoryIcon(26,28,1,14935786);
@@ -338,10 +347,13 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [rect] rect(94,12,1,32,4671823);
     [uiToolKind] var kind = uiToolKind();
     [uiToolIcon,state] uiToolIcon(126,28,state[3],state[19] ? 7715308 : 14935786);
-    [label,kind,uiNibName,ellipseTool] label(150,18,15,16053750,kind==0 ? uiNibName() : kind==1 ? "橡皮擦" :
+    [label,kind,uiNibName,ellipseTool] label(150,kind<=1 ? 8 : 18,15,16053750,kind==0 ? uiNibName() : kind==1 ? "橡皮擦" :
         kind==2 ? "滴管" : kind==3 ? "平移" : kind==4 ? "填色" : kind==5 ? "線性漸層" :
         kind==6 ? (ellipseTool() ? "橢圓選取" : "矩形選取") : kind==7 ? "直線" : kind==8 ? "矩形" : kind==9 ? "橢圓" :
         kind==11 ? "文字" : "編輯物件");
+    [kind] if (kind<=1) {
+        [label] label(150,30,11,12041670,"⇧ 拖曳調筆徑");
+    }
     [kind] if (kind==8 || kind==9) {
         [uiRound,state] uiRound(185,14,38,28,state[15] ? 2513283 : 3750462);
         [label,state] label(191,19,13,16053750,state[15] ? "實心" : "外框");
@@ -354,9 +366,9 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [kind,state] if (kind<=1 || kind==7 || ((kind==8 || kind==9) && !state[15])) {
         [label,kind] label(300,18,14,14935786,kind>=7 ? "線寬" : "大小");
         [uiSlider,sw,state] uiSlider(348,sw,(state[0]-1)*100/99);
-        [label,sw,uiValue,state] label(363+sw,18,14,16053750,uiValue(state[0]*2," px"));
+        [label,sw,uiValue,uiDiameter] label(363+sw,18,14,16053750,uiValue(uiDiameter()," px"));
     } else {
-        [label,kind,layerCount,state] label(306,18,14,14935786,kind==2 ? "點選畫布取樣合成顏色" :
+        [label,kind,layerCount,state] label(306,kind==3 ? 8 : 18,14,14935786,kind==2 ? "點選畫布取樣合成顏色" :
             kind==3 ? "拖曳平移    滾輪縮放    0 符合視窗" :
             kind==4 ? "填滿相連的同色區域" :
             kind==5 ? "前景色 → 背景色    X 交換" :
@@ -365,6 +377,9 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
                 !state[2] ? "請提高文字不透明度" : "點選畫布以新增文字圖層") :
             kind>=8 ? "Y   切換外框與實心" :
             "拖曳選取    ⌘A 全選    ⌘D 取消選取    Delete 清除");
+        [kind] if (kind==3) {
+            [label] label(306,29,12,12041670,"⇧ + 空白鍵拖曳旋轉    4 / 6 每次旋轉 15°    5 歸零");
+        }
     }
     [kind] if (kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind==11) {
         [label,sw] label(430+sw,18,14,14935786,"不透明度");
@@ -747,26 +762,54 @@ unverified proc uiPaperButton(x,y) uses [transparentPaper,uiRound,rect,label] {
     [label,x,y,clear] return label(x+24,y+5,12,16053750,clear ? "透明" : "白底");
 }
 
-unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize,stackInfo,uiPaperButton] {
+unverified proc uiAngleText(degrees) uses [capture,put,num,finish] {
+    [capture] capture();
+    [degrees] if (degrees) { [put,degrees] put(degrees<0 ? "−" : "+"); }
+    [num,degrees] num(degrees<0 ? -degrees : degrees);
+    [put] put("°");
+    [finish] return finish();
+}
+
+// 70 pt accommodates the icon and either signed three-digit extreme.
+unverified proc uiAngleButton(x,y) uses [viewAngle,uiRound,disk,rect,line,label,uiAngleText] {
+    [viewAngle] var angle = viewAngle();
+    [angle] var bg = angle ? 2513283 : 3750462;
+    [angle] var fg = angle ? 16777215 : 14935786;
+    [uiRound,x,y,bg] uiRound(x,y+3,70,20,bg);
+    [disk,x,y,fg] disk(x+14,y+13,6,fg);
+    [disk,x,y,bg] disk(x+14,y+13,4,bg);
+    [rect,x,y,bg] rect(x+14,y+6,7,8,bg);
+    [line,x,y,fg] line(x+14,y+8,x+17,y+8,2,fg);
+    [line,x,y,fg] line(x+15,y+6,x+17,y+8,2,fg);
+    [line,x,y,fg] line(x+15,y+10,x+17,y+8,2,fg);
+    [angle] var magnitude = angle<0 ? -angle : angle;
+    [magnitude] var inset = !magnitude ? 37 : magnitude<10 ? 32 : magnitude<100 ? 29 : 25;
+    [label,x,inset,y,fg,uiAngleText,angle] return label(x+inset,y+5,12,fg,uiAngleText(angle));
+}
+
+// Keep the first 250 pt free for cursorStatus and the following 125 pt
+// for vector controls, even at the minimum window width of 900 pt.
+unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize,stackInfo,uiPaperButton,uiAngleButton] {
     [h] var y = h-26;
     [rect,w,y] rect(0,y,w,26,2434600);
     [rect,w,y] rect(0,y,w,1,4671823);
     [label,y,uiDocumentSize] label(16,y+5,12,14935786,uiDocumentSize());
     [label,y,stackInfo] label(138,y+5,12,12041670,stackInfo[1202] ? "RGBA16+8 / sRGB" : "RGBA8    /    sRGB");
     [uiVectorStatus,w,y] uiVectorStatus(w,y);
-    [uiRound,w,y] uiRound(w-514,y+3,73,20,3750462);
-    [uiRound,w,y] uiRound(w-435,y+3,80,20,3750462);
-    [uiRound,w,y] uiRound(w-349,y+3,80,20,3750462);
-    [label,w,y] label(w-501,y+5,12,14935786,"匯入圖片");
-    [label,w,y] label(w-425,y+5,12,14935786,"匯出 JPEG");
-    [label,w,y] label(w-336,y+5,12,14935786,"匯出 PNG");
-    [uiPaperButton,w,y] uiPaperButton(w-263,y);
-    [label,w,y] label(w-198,y+5,12,14935786,"符合視窗");
-    [rect,w,y] rect(w-138,y+5,1,16,4671823);
-    [rect,w,y] rect(w-115,y+13,11,2,14935786);
-    [label,w,y,state,uiValue] label(w-83,y+5,12,16053750,uiValue(state[4],"%"));
-    [rect,w,y] rect(w-31,y+13,11,2,14935786);
-    [rect,w,y] return rect(w-27,y+9,2,10,14935786);
+    [uiRound,w,y] uiRound(w-514,y+3,60,20,3750462);
+    [uiRound,w,y] uiRound(w-448,y+3,66,20,3750462);
+    [uiRound,w,y] uiRound(w-376,y+3,66,20,3750462);
+    [label,w,y] label(w-508,y+5,12,14935786,"匯入圖片");
+    [label,w,y] label(w-443,y+5,12,14935786,"匯出 JPEG");
+    [label,w,y] label(w-369,y+5,12,14935786,"匯出 PNG");
+    [uiPaperButton,w,y] uiPaperButton(w-304,y);
+    [uiAngleButton,w,y] uiAngleButton(w-243,y);
+    [label,w,y] label(w-163,y+5,12,14935786,"符合視窗");
+    [rect,w,y] rect(w-105,y+5,1,16,4671823);
+    [rect,w,y] rect(w-92,y+13,11,2,14935786);
+    [label,w,y,state,uiValue] label(w-(state[4]<10 ? 60 : state[4]<100 ? 64 : 68),y+5,12,16053750,uiValue(state[4],"%"));
+    [rect,w,y] rect(w-24,y+13,10,2,14935786);
+    [rect,w,y] return rect(w-20,y+9,2,10,14935786);
 }
 
 unverified proc drawUI(w,h) uses [rect,uiToolbar,uiRail,uiDock,uiStatus,state] {
@@ -865,7 +908,8 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
 }
 
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
-// 9 drag, 10 import image, 11 export JPEG, 12 save, 13 color, 14 mirror view.
+// 9 drag, 10 import image, 11 export JPEG, 12 save, 13 color, 14 mirror view,
+// 15 exact angle.
 unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,useSavedTip,togglePaper,uiSaveX] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
@@ -894,11 +938,12 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
     [y,h] if (y>=h-26) {
         [x] if (x>=255 && x<312) { [vectorToggleMode] return vectorToggleMode(); }
         [x] if (x>=318 && x<375) { [enterVectorEdit] return enterVectorEdit(); }
-        [x,w] if (x>=w-514 && x<w-441) { [] return 10; }
-        [x,w] if (x>=w-435 && x<w-355) { [] return 11; }
-        [x,w] if (x>=w-349 && x<w-269) { [] return 5; }
-        [x,w] if (x>=w-263 && x<w-208) { [togglePaper] togglePaper(); [] return 1; }
-        [x,w] return x<w-208 ? 1 : x<w-138 ? 7 : x<w-92 ? 6 : x>=w-44 ? 8 : 1;
+        [x,w] if (x>=w-514 && x<w-454) { [] return 10; }
+        [x,w] if (x>=w-448 && x<w-382) { [] return 11; }
+        [x,w] if (x>=w-376 && x<w-310) { [] return 5; }
+        [x,w] if (x>=w-304 && x<w-249) { [togglePaper] togglePaper(); [] return 1; }
+        [x,w] if (x>=w-243 && x<w-173) { [] return 15; }
+        [x,w] return x<w-173 ? 1 : x<w-105 ? 7 : x<w-72 ? 6 : x>=w-33 ? 8 : 1;
     }
     [x] if (x<52) {
         [uiPitch,h] var pitch = uiPitch(h);

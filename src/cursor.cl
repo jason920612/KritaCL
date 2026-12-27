@@ -14,18 +14,19 @@ unverified proc installCursorTracking(view) uses [msgV,msg,classOf,vec,msg1] {
     [] return 1;
 }
 
-unverified proc cursorInside(x,y,w,h) uses [state,timeline,popupOpen,blendPopup,stripX,stripY,stripWidth] {
+unverified proc cursorInside(x,y,w,h) uses [viewContains,state,timeline,popupOpen,blendPopup,stripX,stripY,stripWidth] {
     [state,timeline,popupOpen,blendPopup] if (state[4]<1 || (state[14] && state[3]>1) ||
-        (state[10]>=2 && state[10]<=4) || timeline[1] || popupOpen() || blendPopup[0]) { [] return 0; }
+        (state[10]>=2 && state[10]<=4) || state[10]==8 || timeline[1] || popupOpen() || blendPopup[0]) { [] return 0; }
     [state] var border = 1-state[14];
-    [x,y,w,h,border,state] if (x<52*border || x>=w-248*border || y<56*border || y>=h-26*border ||
-        x<state[5] || y<state[6] || x>=state[5]+state[7] || y>=state[6]+state[8]) { [] return 0; }
+    [x,y,w,h,border,viewContains] if (x<52*border || x>=w-248*border || y<56*border || y>=h-26*border ||
+        !viewContains(x,y)) { [] return 0; }
     [timeline,x,y,w,h,stripX,stripY,stripWidth] if (timeline[0] && x>=stripX(w) && x<stripX(w)+stripWidth(w)
         && y>=stripY(h) && y<stripY(h)+51) { [] return 0; }
     [] return 1;
 }
 
-unverified proc cursorOpen(w,h) uses [hoverPoint,cursorInside] {
+unverified proc cursorOpen(w,h) uses [state,hoverPoint,cursorInside] {
+    [state] if (state[10]==7) { [cursorInside,state,w,h] return cursorInside(state[22],state[23],w,h); }
     [hoverPoint,cursorInside,w,h] return hoverPoint[0] && cursorInside(hoverPoint[1],hoverPoint[2],w,h);
 }
 
@@ -37,15 +38,15 @@ unverified proc cursorHide() uses [hoverPoint] {
 
 // Suppress duplicate motion events, including movement within a single
 // zoomed-in pixel. The event loop can sleep when the pointer is stationary.
-unverified proc cursorMove(x,y,w,h) uses [cursorInside,cursorHide,state,hoverPoint,canvasColumn] {
+unverified proc cursorMove(x,y,w,h) uses [cursorInside,cursorHide,hoverPoint,viewSample] {
     [cursorInside,x,y,w,h] if (!cursorInside(x,y,w,h)) { [cursorHide] return cursorHide(); }
-    [x,canvasColumn] var col = canvasColumn(x);
-    [y,state] var row = (y-state[6])*100/state[4];
+    [x,y,viewSample] var col = viewSample(x,y,0);
+    [x,y,viewSample] var row = viewSample(x,y,1);
     // A replacement document or zoom may have moved the same pixel to a
     // new screen position. Compare against the current transform as well.
-    [hoverPoint,col,row,state,cursorInside,w,h,canvasColumn] var same = hoverPoint[0] && col==hoverPoint[3] && row==hoverPoint[4] &&
+    [hoverPoint,col,row,cursorInside,w,h,viewSample] var same = hoverPoint[0] && col==hoverPoint[3] && row==hoverPoint[4] &&
         cursorInside(hoverPoint[1],hoverPoint[2],w,h) &&
-        col==canvasColumn(hoverPoint[1]) && row==(hoverPoint[2]-state[6])*100/state[4];
+        col==viewSample(hoverPoint[1],hoverPoint[2],0) && row==viewSample(hoverPoint[1],hoverPoint[2],1);
     [hoverPoint,x] hoverPoint[1] = x;
     [hoverPoint,y] hoverPoint[2] = y;
     [same] if (same) { [] return 0; }
@@ -125,10 +126,12 @@ unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,ui
     [label,y,uiValue,radius] return label(175,y,12,16053750,uiValue(radius*2," px"));
 }
 
-unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,uiClamp,docWidth,docHeight,canvasColumn] {
+unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,docWidth,docHeight,viewSample,concatView] {
     [cursorOpen,w,h] if (!cursorOpen(w,h)) { [] return 0; }
-    [canvasColumn,hoverPoint] var col = canvasColumn(hoverPoint[1]);
-    [state,hoverPoint] var row = (hoverPoint[2]-state[6])*100/state[4];
+    [state,hoverPoint] var px = state[10]==7 ? state[22] : hoverPoint[1];
+    [state,hoverPoint] var py = state[10]==7 ? state[23] : hoverPoint[2];
+    [viewSample,px,py] var col = viewSample(px,py,0);
+    [viewSample,px,py] var row = viewSample(px,py,1);
     [state,pen] var down = state[10]==1 && pen[0];
     [state,pen,down] var radius = down ? pen[8] : state[0];
     [state] if (!state[14]) { [cursorStatus,col,row,radius,h] cursorStatus(col,row,radius,h); }
@@ -136,17 +139,18 @@ unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStat
     [state,pen,down,brushStyle] var nib = down ? pen[11] : state[3]==1 ? 0 : brushStyle();
     [pen,down,brushSymmetry] var mirror = down ? pen[12] : brushSymmetry();
     [state] var border = 1-state[14];
-    [uiClamp,state,border,w] var left = uiClamp(state[5],52*border,w-248*border);
-    [uiClamp,state,border,w] var right = uiClamp(state[5]+state[7],52*border,w-248*border);
-    [uiClamp,state,border,h] var top = uiClamp(state[6],56*border,h-26*border);
-    [uiClamp,state,border,h] var bottom = uiClamp(state[6]+state[8],56*border,h-26*border);
-    [beginOverlayClip,left,h,bottom,right,top] beginOverlayClip(left,h-bottom,right-left,bottom-top);
+    // Keep the status line and viewport in screen space, then clip the
+    // nib and every symmetry copy to the actual rotated canvas.
+    [beginOverlayClip,border,w,h] beginOverlayClip(52*border,26*border,w-300*border,h-82*border);
+    [concatView,h] concatView(h);
+    [beginOverlayClip,state,h] beginOverlayClip(state[5],h-state[6]-state[8],state[7],state[8]);
     [docWidth,col] var reflectedX = docWidth()-1-col;
     [docHeight,row] var reflectedY = docHeight()-1-row;
     [mirror] if (mirror%2) { [cursorFootprint,reflectedX,row,radius,nib] cursorFootprint(reflectedX,row,radius,nib,1); }
     [mirror] if (mirror>=2) { [cursorFootprint,col,reflectedY,radius,nib] cursorFootprint(col,reflectedY,radius,nib,2); }
     [mirror] if (mirror==3) { [cursorFootprint,reflectedX,reflectedY,radius,nib] cursorFootprint(reflectedX,reflectedY,radius,nib,3); }
     [cursorFootprint,col,row,radius,nib] cursorFootprint(col,row,radius,nib,0);
+    [endOverlayClip] endOverlayClip();
     [endOverlayClip] endOverlayClip();
     [] return 1;
 }

@@ -103,6 +103,10 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,view] menuItem(view,"縮小","-",0,16);
     [menuItem,view] menuItem(view,"僅顯示畫布","",0,19);
     [menuItem,view,paperMenu] paperMenu[1] = menuItem(view,"水平鏡像檢視","m",131072,195);
+    [menuItem,view] menuItem(view,"檢視向左旋轉 15°","4",0,310);
+    [menuItem,view] menuItem(view,"檢視向右旋轉 15°","6",0,311);
+    [menuItem,view] menuItem(view,"重設檢視角度","5",0,312);
+    [menuItem,view] menuItem(view,"設定檢視角度…","",0,313);
     [menuGroup,bar] var tools = menuGroup(bar,"工具");
     [menuItem,tools] menuItem(tools,"圓筆","b",0,31);
     [menuItem,tools] menuItem(tools,"橡皮擦","e",0,34);
@@ -200,13 +204,17 @@ unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
     [darwinIntrinsics] darwinIntrinsics[4] = 0;
     [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
 }
-unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditing,vectorNudge,mirroredView] {
-    [direction,mirroredView] if (direction<2 && mirroredView()) { [direction] direction = 1-direction; }
-    [vectorEditing] if (vectorEditing()) { [vectorNudge,direction,step] return vectorNudge(direction,step); }
+unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditing,vectorSelected,vectorMove,viewNudge] {
+    [state] if (state[10]==7 || state[10]==8) { [] return 0; }
+    [viewNudge,direction,step] var dx = viewNudge(direction,step,0);
+    [viewNudge,direction,step] var dy = viewNudge(direction,step,1);
+    [vectorEditing] if (vectorEditing()) {
+        [vectorSelected,state] if (vectorSelected()<0 || state[10]) { [] return 0; }
+        [vectorMove,dx,dy] return vectorMove(dx,dy);
+    }
     [paintUp] paintUp();
     [state] state[10] = 0;
-    [moveLayer,direction,step] return moveLayer(direction==0 ? -step : direction==1 ? step : 0,
-        direction==2 ? step : direction==3 ? -step : 0);
+    [moveLayer,dx,dy] return moveLayer(dx,dy);
 }
 unverified proc boardEvent(id) uses [paintUp,state,clipboardAction,dismissPickers] {
     [paintUp] paintUp();
@@ -254,11 +262,13 @@ unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [canvasCommand,takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc eventAction(w,h) uses [turnView,viewAnglePanel,canvasCommand,takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [takeAction] var tag = takeAction();
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
+    [tag] if (tag>=310 && tag<=312) { [turnView,tag,w,h] return turnView(tag==310 ? -15 : tag==311 ? 15 : 0,w,h); }
+    [tag] if (tag==313) { [viewAnglePanel,w,h] return viewAnglePanel(w,h); }
     [tag] if (tag>=300 && tag<=307) { [canvasCommand,tag,w,h] return canvasCommand(tag-300,w,h); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
     [tag] if (tag==188) { [msg1,host] msg1(host[0],"orderFrontStandardAboutPanel:",0); [] return 1; }

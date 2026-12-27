@@ -72,7 +72,7 @@ unverified proc uiDashes(x,y,length,vertical) uses [rect] {
 unverified proc uiSelection(w,h,x1,y1,x2,y2) uses [selectionGuide] {
     [selectionGuide,w,h,x1,y1,x2,y2] return selectionGuide(w,h,x1,y1,x2,y2,0);
 }
-unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClamp,beginOverlayClip,endOverlayClip,marqueeOutline,viewColumn] {
+unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClamp,beginOverlayClip,endOverlayClip,marqueeOutline,viewColumn,viewAngle] {
     [state] var b = 1-state[14];
     [viewColumn,x1] x1 = viewColumn(x1);
     [viewColumn,x2] x2 = viewColumn(x2);
@@ -80,13 +80,20 @@ unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClam
     [state,y1,y2] var y = state[6]+(y1<y2 ? y1 : y2)*state[4]/100;
     [state,x1,x2] var r = state[5]+((x1>x2 ? x1+1 : x2+1)*state[4]+99)/100-1;
     [state,y1,y2] var d = state[6]+((y1>y2 ? y1+1 : y2+1)*state[4]+99)/100-1;
-    [uiClamp,x,w,b] var left = uiClamp(x,52*b,w-248*b-1);
-    [uiClamp,y,h,b] var top = uiClamp(y,56*b,h-26*b-1);
-    [uiClamp,r,w,b] var right = uiClamp(r,52*b,w-248*b-1);
-    [uiClamp,d,h,b] var bottom = uiClamp(d,56*b,h-26*b-1);
+    // In a rotated context the screen clip is already installed. Cropping
+    // to the old screen bounds would drop visible dashes on a long edge.
+    [viewAngle] var turned = viewAngle()!=0;
+    [turned,state,b] var minX = turned ? state[5] : 52*b;
+    [turned,state,b] var minY = turned ? state[6] : 56*b;
+    [turned,state,w,b] var maxX = turned ? state[5]+state[7]-1 : w-248*b-1;
+    [turned,state,h,b] var maxY = turned ? state[6]+state[8]-1 : h-26*b-1;
+    [uiClamp,x,minX,maxX] var left = uiClamp(x,minX,maxX);
+    [uiClamp,y,minY,maxY] var top = uiClamp(y,minY,maxY);
+    [uiClamp,r,minX,maxX] var right = uiClamp(r,minX,maxX);
+    [uiClamp,d,minY,maxY] var bottom = uiClamp(d,minY,maxY);
     [x,right,r,left,y,bottom,d,top] if (x>right || r<left || y>bottom || d<top) { [] return 0; }
     [oval] if (oval) {
-        [beginOverlayClip,b,w,h] beginOverlayClip(52*b,26*b,w-300*b,h-82*b);
+        [beginOverlayClip,minX,minY,maxX,maxY,h] beginOverlayClip(minX,h-maxY-1,maxX-minX+1,maxY-minY+1);
         [marqueeOutline,x,h,d,r,y] marqueeOutline(x,h-d-1,r-x+1,d-y+1);
         [endOverlayClip] return endOverlayClip();
     }

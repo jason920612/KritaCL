@@ -1,3 +1,6 @@
+// System panel and hover gating are covered by the native view suite.
+unverified proc viewAnglePanel(w,h) uses [] { [] return 1; }
+unverified proc cursorInside(x,y,w,h) uses [viewContains] { [viewContains,x,y] return viewContains(x,y); }
 // Headless input replay. A separate preview can stand in for the timeline.
 buffer frameOverride[1];
 unverified proc framePixels() uses [frameOverride,state] {

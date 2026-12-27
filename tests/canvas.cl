@@ -184,7 +184,7 @@ unverified proc clickCanvasMenu(title,tag) uses [msg,msg1,host,ns,eventAction] {
     [eventAction] return eventAction(960,620)==1;
 }
 
-unverified proc smokeCanvas() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
+unverified proc smokeCanvas() uses [viewAngle,keyEvent,keyReleased,workspacePointer,cursorMove,state,cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [createWindow,graphicsInit,paintInit] if (!createWindow(960,620) || !graphicsInit() || !paintInit()) { [] return 2; }
@@ -197,8 +197,19 @@ unverified proc smokeCanvas() uses [cocoaInit,msg,classOf,createWindow,graphicsI
     [clickCanvasMenu,canvasMatches,present,scale] if (!clickCanvasMenu("編輯",12) || !canvasMatches(1) ||
         !clickCanvasMenu("編輯",12) || !canvasMatches(0) || !clickCanvasMenu("編輯",13) ||
         !canvasMatches(1) || !present(960,620,scale,1)) { [] return 5; }
+    [clickCanvasMenu,viewAngle,canvasMatches,scale,present] if (!clickCanvasMenu("檢視",311) || viewAngle()!=15 ||
+        !canvasMatches(1) || !present(960,620,scale,1) || !clickCanvasMenu("檢視",312) || viewAngle()) { [] return 6; }
+    [keyEvent,workspacePointer,viewAngle,present,scale,keyReleased] if (!keyEvent(49,131072,960,620) ||
+        !workspacePointer(1,131072,482,325,960,620,256) || !workspacePointer(6,131072,462,385,960,620,256) ||
+        viewAngle()!=37 || !present(960,620,scale,1) || !workspacePointer(2,0,462,385,960,620,256) ||
+        !keyReleased(49)) { [] return 7; }
+    [keyEvent] keyEvent(11,0,960,620);
+    [cursorMove] cursorMove(382,325,960,620);
+    [workspacePointer,state,present,scale,canvasMatches] if (!workspacePointer(1,131072,382,325,960,620,256) ||
+        !workspacePointer(6,0,452,325,960,620,256) || state[10]!=7 || !present(960,620,scale,1) ||
+        !workspacePointer(2,0,452,325,960,620,256) || !canvasMatches(1)) { [] return 8; }
     [msg,host] msg(host[1],"close");
     [msg,pool] msg(pool,"drain");
-    [put] put("AppKit canvas menu, crop, rotation, undo, redo and Metal OK\n");
+    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures and Metal OK\n");
     [] return 0;
 }

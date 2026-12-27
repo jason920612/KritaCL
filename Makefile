@@ -54,7 +54,7 @@ check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -63,6 +63,7 @@ check: build/clself
 	    if test "$$name" = export; then entry=testExport; fi; \
 	    if test "$$name" = document; then entry=testDocument; fi; \
 	    if test "$$name" = canvas; then entry=testCanvas; fi; \
+	    if test "$$name" = view; then entry=testView; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \

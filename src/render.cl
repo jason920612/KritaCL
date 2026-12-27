@@ -39,9 +39,26 @@ unverified proc checkerImage(h,scale) uses [checkerView,state,docWidth,docHeight
     [image] return image;
 }
 
+unverified proc transformViewImage(image,transform) uses [msg2,classOf,ns] {
+    [msg2,classOf,transform,ns] var params = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",transform,ns("inputTransform"));
+    [msg2,image,ns,params] return msg2(image,"imageByApplyingFilter:withInputParameters:",ns("CIAffineTransform"),params);
+}
+
+// Crop the clamped artwork and checker as one surface before rotation.
+// Their shared edge is sampled once, without a checker-colored halo.
+unverified proc rotateViewImage(image,h,scale) uses [state,docWidth,docHeight,msgV,qvec,transformViewImage,viewRotation] {
+    [state,scale] var left = state[5]*scale*256;
+    [h,state,scale] var top = (h-state[6])*scale*256;
+    [docWidth,state,scale] var width = (docWidth()*state[4]*scale*256+50)/100;
+    [docHeight,state,scale] var height = (docHeight()*state[4]*scale*256+50)/100;
+    [msgV,image,qvec,left,top,width,height] var bounded = msgV(image,"imageByCroppingToRect:",0,0,0,0,
+        qvec(left,top-height,width,height));
+    [transformViewImage,bounded,viewRotation,h,scale] return transformViewImage(bounded,viewRotation(h,scale));
+}
+
 // Canvas pixels stay in document space. Only the composited presentation
 // follows pan, zoom and backing scale. The same Metal queue owns both passes.
-unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface,docWidth,docHeight,transparentPaper,checkerImage,mirroredView] {
+unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,surface,docWidth,docHeight,transparentPaper,checkerImage,mirroredView,viewAngle,transformViewImage,rotateViewImage] {
     [framePixels,vectorComposite] var pixels = vectorComposite(framePixels());
     [pixels] if (!pixels) { [] return 0; }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
@@ -60,32 +77,37 @@ unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComp
         vec(origin*scale,((h-state[6])*100-docHeight()*state[4])*scale,0,0));
     [msgV,transform,vec,state,scale,flip] msgV(transform,"scaleXBy:yBy:",0,0,0,0,
         vec((flip ? -1 : 1)*state[4]*scale,state[4]*scale,0,0));
-    [msg2,classOf,transform,ns] var params = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",transform,ns("inputTransform"));
-    [msg2,source,ns,params] var placed = msg2(source,"imageByApplyingFilter:withInputParameters:",ns("CIAffineTransform"),params);
+    [viewAngle] var rotating = viewAngle()!=0;
+    [rotating] if (rotating) { [msg,source] source = msg(source,"imageByClampingToExtent"); }
+    [transformViewImage,source,transform] var placed = transformViewImage(source,transform);
     [transparentPaper] if (transparentPaper()) {
         [checkerImage,h,scale] var mat = checkerImage(h,scale);
         [mat] if (mat) { [msg1,placed,mat] placed = msg1(placed,"imageByCompositingOverImage:",mat); }
     }
+    [rotating] if (rotating) { [rotateViewImage,placed,h,scale] placed = rotateViewImage(placed,h,scale); }
     [msgV,placed,vec,scale,w,h,state] var clipped = msgV(placed,"imageByCroppingToRect:",0,0,0,0,
         vec(state[14] ? 0 : 52*scale,state[14] ? 0 : 26*scale,(state[14] ? w : w-300)*scale,(state[14] ? h : h-82)*scale));
     [msg1,clipped,surface] return msg1(clipped,"imageByCompositingOverImage:",surface[2]);
 }
-unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen,cursorOpen,drawCursor] {
+unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen,cursorOpen,drawCursor,concatView,drawViewFeedback] {
     [w,h,scale] if (w<301 || h<83 || scale<1 || scale>4 || w*h*scale*scale>67108864) { [] return 0; }
     [surface,refresh] if (refresh || !surface[2]) {
         [msgV,host,vec,w,h,scale] msgV(host[3],"setDrawableSize:",0,0,0,0,vec(w*scale,h*scale,0,0));
         [interfaceLayer,w,h,scale] if (!interfaceLayer(w,h,scale)) { [] return 0; }
     }
     [composite,w,h,scale] var result = composite(w,h,scale);
-    [popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline,mirrorOpen,cursorOpen] if ((cursorOpen(w,h) || popupOpen() || toolOverlayOpen() || timeline[0] || mirrorOpen()) && beginUI(w,h,scale)) {
+    [state] var feedback = state[10]==7 || state[10]==8;
+    [popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline,mirrorOpen,cursorOpen,feedback] if ((feedback || cursorOpen(w,h) || popupOpen() || toolOverlayOpen() || timeline[0] || mirrorOpen()) && beginUI(w,h,scale)) {
         [toolOverlayOpen,mirrorOpen] if (toolOverlayOpen() || mirrorOpen()) {
             [state] var border = 1-state[14];
             [beginOverlayClip,border,w,h] beginOverlayClip(52*border,26*border,w-300*border,h-82*border);
+            [concatView,h] concatView(h);
             [mirrorOpen] if (mirrorOpen()) { [mirrorGuide] mirrorGuide(); }
             [toolOverlayOpen] if (toolOverlayOpen()) { [drawToolOverlay,w,h] drawToolOverlay(w,h); }
             [endOverlayClip] endOverlayClip();
         }
         [cursorOpen,w,h] if (cursorOpen(w,h)) { [drawCursor,w,h] drawCursor(w,h); }
+        [feedback] if (feedback) { [drawViewFeedback,w,h] drawViewFeedback(w,h); }
         [timeline] if (timeline[0]) { [drawTimeline,w,h] drawTimeline(w,h); }
         [popupOpen] if (popupOpen()) { [drawPopup,w,h] drawPopup(w,h); }
         [msg1,finishUI,result] result = msg1(finishUI(),"imageByCompositingOverImage:",result);

@@ -32,7 +32,7 @@ unverified proc checkProjectFile(dir) uses [newCanvas,afterOpen,msg,msg1,msg2,ns
     [] return 0;
 }
 
-unverified proc checkMirrorView(url) uses [newCanvas,afterOpen,shapeDraw,saveORA,loadORA,toggleMirrorView,mirroredView,nudge,paintUndo,projectDirty,load32,layerPointer,rasterOffset,exportImage,loadImageDocument,enterVectorEdit,vectorAdd,vectorGet] {
+unverified proc checkMirrorView(url) uses [setViewAngle,viewAngle,docWidth,docHeight,newCanvas,afterOpen,shapeDraw,saveORA,loadORA,toggleMirrorView,mirroredView,nudge,paintUndo,projectDirty,load32,layerPointer,rasterOffset,exportImage,loadImageDocument,enterVectorEdit,vectorAdd,vectorGet] {
     [newCanvas] if (newCanvas(27,18)!=1) { [] return 11; }
     [afterOpen] afterOpen(9,900,580);
     [shapeDraw,saveORA,loadORA,url] if (!shapeDraw(8,4,2,6,4,0,255,100) ||
@@ -42,9 +42,16 @@ unverified proc checkMirrorView(url) uses [newCanvas,afterOpen,shapeDraw,saveORA
     [nudge,load32,layerPointer,rasterOffset,paintUndo,projectDirty] if (!nudge(0,3) ||
         load32(layerPointer(0),rasterOffset(8,3))!=4278190335 || load32(layerPointer(0),rasterOffset(5,3)) ||
         !paintUndo() || projectDirty()) { [] return 14; }
-    [exportImage,loadImageDocument,url,load32,layerPointer,rasterOffset] if (!exportImage(url,0,100) ||
-        !loadImageDocument(url,0) || load32(layerPointer(0),rasterOffset(5,3))!=4278190335 ||
+    // A tilted, mirrored view must never become a destructive transform
+    // when exporting, writing an ORA or handing a new file to the app.
+    [setViewAngle,viewAngle,projectDirty,saveORA,loadORA,url,load32,layerPointer,rasterOffset] if (!setViewAngle(-37,900,580) ||
+        viewAngle()!= -37 || projectDirty() || !saveORA(url) || !loadORA(url) ||
+        load32(layerPointer(0),rasterOffset(5,3))!=4278190335) { [] return 18; }
+    [exportImage,loadImageDocument,url,load32,layerPointer,rasterOffset,docWidth,docHeight] if (!exportImage(url,0,100) ||
+        !loadImageDocument(url,0) || docWidth()!=27 || docHeight()!=18 || load32(layerPointer(0),rasterOffset(5,3))!=4278190335 ||
         load32(layerPointer(0),rasterOffset(21,3))!=4294967295) { [] return 15; }
+    [afterOpen] afterOpen(16,900,580);
+    [viewAngle] if (viewAngle()) { [] return 19; }
     [enterVectorEdit,vectorAdd,nudge,vectorGet] if (!enterVectorEdit() ||
         !vectorAdd(8,10,3,15,6,0,65280,100) || !nudge(1,3) || vectorGet(0,1)!=7) { [] return 16; }
     [toggleMirrorView,mirroredView] if (!toggleMirrorView() || mirroredView()) { [] return 17; }
