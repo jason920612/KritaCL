@@ -116,6 +116,10 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [rasterRejecte
         total+bytes>(kra==1 ? rasterFileLimit()+8388608 : projectFileLimit())) { [] return -1; }
     [kra,bytes,msg1,key,ns] if (!kra && bytes<36 &&
         msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [] return -1; }
+    // A colorize record contains five framing words and at least one
+    // pixel. Reject impossible lengths before allocating an inflate buffer.
+    [kra,bytes,msg1,key,ns] if (!kra && (bytes<24 || bytes%4) &&
+        msg1(key,"hasPrefix:",ns("KritaCL/colorize/"))) { [] return -1; }
     // Read one byte beyond the reported length to detect size mismatches
     // and give libarchive the chance to report a failed CRC.
     [msg1,classOf,bytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",bytes+1);
@@ -504,7 +508,8 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [rasterRejected,or
     [deep,count,planes] if (deep<0 || deep>count || planes<0) { [] return 0; }
     [xmlFolders] var groups = xmlFolders[0];
     [planes,memAlloc,count,groups] var table = planes ? memAlloc(8*(count+groups+1)) : 0;
-    [planes,table,oraMatteRead,stack,count,members,installMaskedStack,active,pixels,metadata,transparent,deep] var ok = (!planes || (table && oraMatteRead(stack,count,members,table,planes))) &&
+    [planes,table,oraMatteRead,stack,count,members,installMaskedStack,active,pixels,metadata,transparent,deep] var ok = (!planes || table) &&
+        oraMatteRead(stack,count,members,table,planes) &&
         installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members,deep);
     [table] if (table) { [oraMatteFinish,table,count,groups,ok] oraMatteFinish(table,count,groups,ok); }
     [ok] if (!ok) { [] return 0; }

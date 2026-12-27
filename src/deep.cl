@@ -82,16 +82,40 @@ unverified proc deepMatteRange(list,index,k,end) uses [deepInk,matteRow,load64,l
 
 // A tap below the transform reads the full paint plane. Only the original
 // span path (including a group's scratch plane) needs a relative offset.
-unverified proc deepMatteTap(src,raw,list,index,offset,end) uses [load32,deepInk,deepMatteRange] {
+unverified proc deepMatteTap(src,raw,list,index,offset,end) uses [load32,deepInk,deepMatteRange,matteTintOn,load64,matteTintBase] {
     [raw,load32,offset,src] var ba = raw ? load32(raw,8*offset+4) : load32(src,4*offset);
     [raw,ba] var a = raw ? ba/65536 : ba/16777216*257;
-    [a] if (!a) { [] return 0; }
+    [end,matteTintOn,list] var tint = end ? matteTintOn(list) : 0;
+    [a,tint] if (!a && !tint) { [] return 0; }
     [raw,load32,offset,ba] var rg = raw ? load32(raw,8*offset) : ba;
-    [deepInk,raw,rg] deepInk[0] = raw ? rg%65536 : rg/65536%256*257;
-    [deepInk,raw,rg] deepInk[1] = raw ? rg/65536 : rg/256%256*257;
-    [deepInk,raw,ba] deepInk[2] = raw ? ba%65536 : ba%256*257;
+    [raw,rg] var r = raw ? rg%65536 : rg/65536%256*257;
+    [raw,rg] var g = raw ? rg/65536 : rg/256%256*257;
+    [raw,ba] var b = raw ? ba%65536 : ba%256*257;
+    [tint] if (tint) {
+        // Colorization is always first, including for a tap below a
+        // transform. Subtract white at full source precision. Only the
+        // generated underpaint is 8-bit. Composite each lane just once.
+        [load64,tint] if (load64(tint+152)) {
+            [r,g] var m = r<g ? r : g;
+            [b,m] if (b<m) { [b] m = b; }
+            [r,m] r = r-m;
+            [g,m] g = g-m;
+            [b,m] b = b-m;
+            [a,m] a = a-m;
+        }
+        [load32,matteTintBase,tint,index] var base = load32(matteTintBase(tint),4*index);
+        [a] var inv = 65535-a;
+        [r,inv,base] r = r+(inv*(base/65536%256)+127)/255;
+        [g,inv,base] g = g+(inv*(base/256%256)+127)/255;
+        [b,inv,base] b = b+(inv*(base%256)+127)/255;
+        [a,inv,base] a = a+(inv*(base/16777216)+127)/255;
+    }
+    [deepInk,r] deepInk[0] = r;
+    [deepInk,g] deepInk[1] = g;
+    [deepInk,b] deepInk[2] = b;
     [deepInk,a] deepInk[3] = a;
-    [end,deepMatteRange,list,index,a] return end ? deepMatteRange(list,index,0,end) : a;
+    [tint] var first = tint ? 1 : 0;
+    [first,end,deepMatteRange,list,index,a] return first<end ? deepMatteRange(list,index,first,end) : a;
 }
 
 // Nearest taps have weight 2^32. Bilinear taps have the same total,

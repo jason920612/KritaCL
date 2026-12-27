@@ -18,6 +18,7 @@ unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,op
     [opacityBadge,i] var badge = opacityBadge(i);
     [badge] if (!badge) { [id,selection] return id<=1 || (id==2 && selection[0]); }
     [layerSlot,i] var p = layerSlot(i);
+    [matteEffectKind,p,matteActive] if (matteEffectKind(p,matteActive(p))==3) { [id] return id==4 || id==8; }
     [matteEffectKind,p,matteActive] if (matteEffectKind(p,matteActive(p))==2) {
         [id,badge,mattePivot,matteList,p] return id==8 || (id==4 && (badge==1 || !mattePivot(matteList(p))));
     }
@@ -109,7 +110,7 @@ unverified proc drawOpacityBadge(x,cy,badge,editing,plane) uses [uiRound,opacity
     [matteCount,p] var n = matteCount(p);
     [matteEffectKind,p,matteActive] var kind = matteEffectKind(p,matteActive(p));
     [kind,n] if (kind && n==1) {
-        [label,x,cy,badge,kind] return label(x+204,cy-7,11,badge==2 ? 12041670 : 16777215,kind==1 ? "ƒx" : "↗");
+        [label,x,cy,badge,kind] return label(x+204,cy-7,11,badge==2 ? 12041670 : 16777215,kind==3 ? "◈" : kind==1 ? "ƒx" : "↗");
     }
     [n] if (n>1) { [label,x,n,cy,uiValue] return label(x+(n<10 ? 209 : n<100 ? 206 : 203),cy-7,11,16777215,uiValue(n,"")); }
     [label,x,cy,badge,editing,english,tr] return label(x+202,cy-7,english() ? 9 : 11,badge==2 ? 12041670 : 16777215,

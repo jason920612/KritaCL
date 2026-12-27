@@ -22,6 +22,7 @@ unverified proc rasterZipLimit(key,kra) uses [msg1,ns,oraStackLimit,maxPlaneByte
     [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("stack.xml"))) { [oraStackLimit] return oraStackLimit(); }
     [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("KritaCL/source.rgba16"))) { [maxPlaneBytes] return 2*maxPlaneBytes(); }
     [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [maxPlaneBytes] return maxPlaneBytes()/4+36; }
+    [kra,msg1,key,ns] if (!kra && msg1(key,"hasPrefix:",ns("KritaCL/colorize/"))) { [maxPlaneBytes] return maxPlaneBytes()+20; }
     [msg1,key,ns] if (msg1(key,"hasPrefix:",ns("KritaCL/opacity/"))) { [zipMaskLimit] return zipMaskLimit(); }
     [msg1,key,ns] if (msg1(key,"hasSuffix:",ns(".pixelselection"))) { [zipKraMaskLimit] return zipKraMaskLimit(); }
     [kra,msg1,key,ns] if (kra==1 && !msg1(key,"isEqualToString:",ns("mergedimage.png"))) { [] return 8388608; }

@@ -40,6 +40,8 @@ project ["src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/g
     "src/adjust.cl",
     "src/adjust_valid.cl",
     "src/opacity.cl",
+    "src/colorize.cl",
+    "src/colorize_brush.cl",
     "src/matte.cl",
     "src/affine_blend.cl",
     "src/matte_geometry.cl",

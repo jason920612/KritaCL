@@ -125,8 +125,8 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
         [w,h] var bytes = w*h*4;
         [pos,bytes] while (pos<bytes) {
             [pivot,matteProjected,p,pos,load32,src] var color = pivot ? matteProjected(p,pos/4,pivot) : load32(src,pos);
+            [map,pivot] if (map<0 && !pivot) { [matteColor,color,map,pos] color = matteColor(color,-map,pos/4); }
             [color] if (color) {
-                [map,pivot] if (map<0 && !pivot) { [matteColor,color,map,pos] color = matteColor(color,-map,pos/4); }
                 [renderCoverage,link,map,pos] var weight = renderCoverage(link,map,pos);
                 [weight] if (weight<255) { [weight,brushMix,color] color = weight ? brushMix(0,color,weight) : 0; }
                 [] var j = 0;

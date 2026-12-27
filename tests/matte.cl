@@ -79,7 +79,7 @@ unverified proc checkMatteStack() uses [createCanvas,setBrushStyle,layerSlot,edi
     [layerFlatten,matteAdvanced,paintUndo,matteScan] if (!layerFlatten() || matteAdvanced() || !paintUndo() || !matteScan(3) || !matteAdvanced()) { [] return 13; }
     [] return 0;
 }
-unverified proc testMatte() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,checkMatteStack,put,num,checkMattePanel,checkMatteGeometry,checkMatteLifetime,checkMatteProjection,checkMatteBounds,checkMatteFilterMask,checkMatteTransformMask,checkMatteOutput,checkMatteLive,checkMatteCanvasGuard,checkMatteClipboard,testMatteGeometry] {
+unverified proc testMatte() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,checkMatteStack,put,num,checkMattePanel,checkMatteGeometry,checkMatteLifetime,checkMatteProjection,checkMatteBounds,checkMatteFilterMask,checkMatteTransformMask,checkMatteOutput,checkMatteLive,checkMatteCanvasGuard,checkMatteClipboard,testMatteGeometry,checkTintMask,checkTintOutput,checkTintPanel] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -97,6 +97,9 @@ unverified proc testMatte() uses [cocoaInit,msg,classOf,host,installMenu,graphic
     [status] if (!status) { [checkMatteClipboard] status = checkMatteClipboard(); }
     [status] if (!status) { [checkMatteLive] status = checkMatteLive(); }
     [status] if (!status) { [checkMatteOutput] status = checkMatteOutput(); }
+    [status] if (!status) { [checkTintMask] status = checkTintMask(); }
+    [status] if (!status) { [checkTintOutput] status = checkTintOutput(); }
+    [status] if (!status) { [checkTintPanel] status = checkTintPanel(); }
     [status] if (!status) { [checkMattePanel] status = checkMattePanel(); }
     [status] if (!status) { [put] put("Ordered RGBA8, nested masks, painting, duplication and history OK\n"); }
     else { [put] put("Mask stack failure "); [num,status] num(status); [put] put("\n"); }

@@ -8,6 +8,14 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `1d29899d4986e5836d501c196be3e612463682b3abb6380c007e58814db3b8ea`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
+## 用幾筆提示為線稿上色
+
+![彗星信差，髮頂有一處小缺口，線稿、髮色和透明背景可分開修改](docs/courier.png)
+
+選「**檔案 → 開啟上色遮罩範例『彗星信差』**」，或開啟 `courier.ora`。在「圖層 → 上色遮罩…」切到「原稿」，選珊瑚色色票和「換色」，點髮頂那一小筆青色。按「更新預覽」看看瀏海變色，眼睛、髮飾和透明背景維持原樣。
+
+改完線稿後，選「圖層 → 更新上色遮罩」。可以把底色轉成獨立繪圖層，保留原來的提示。續編請存成**完整 ORA 專案**。[提示筆、補缺口與轉出底色](docs/ColorizeMasks.md) · 執行 `make example-courier` 可重建範例。
+
 ## 換個角度看明信片
 
 ![旅行手札，斜放在航空信上的燈塔明信片](docs/postcard-small.png)
@@ -202,11 +210,11 @@ make package
 make run
 ```
 
-KritaCL 使用 [Codelang 1.384](https://github.com/jason920612/codelang/tree/91eefa8668bf5d526d8790a0566b3ad255786a9a)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
+KritaCL 使用 [Codelang 1.386](https://github.com/jason920612/codelang/tree/49841dafb5595e9110eff3c3feeba11d5ee9da6b)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
 
-首次建置會從 Mac 1.245.1 種子開始。為配合運算式數量和驗證上限，建置流程會依序編譯[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)、[1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263) 及 1.384。由於 Mac 執行階段已更新，會再用 1.384 重編一次，再比對官方版本。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.384/bootstrap/macos-arm64.sha256)。套用 KritaCL 的 Darwin 擴充後，還會比對兩代自舉結果、檢查簽章並執行容量與[整數向量測試](toolchain/lanes.cl)。
+首次建置會從 Mac 1.245.1 種子開始。為配合運算式數量和驗證上限，建置流程會依序編譯[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)、[1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263) 及 1.386。由於 Mac 執行階段已更新，會再用 1.386 重編一次，再比對官方版本。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.386/bootstrap/macos-arm64.sha256)。套用 KritaCL 的 Darwin 擴充後，還會比對兩代自舉結果、檢查簽章並執行容量與[整數向量測試](toolchain/lanes.cl)。
 
-若現有 Codelang 工作區已包含 v1.384 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
+若現有 Codelang 工作區已包含 v1.386 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
 
 ## 自由變形
 
@@ -453,9 +461,9 @@ OpenRaster 支援上述尺寸內、每色頻最多 8 位元的點陣圖層與隔
 
 ## 架構與驗證
 
-應用程式、自繪控制項和編譯器擴充皆以 Codelang 撰寫。Makefile 負責下載、編譯、簽章及測試。Mac 後端在明確選用的原始程序中產生 arm64 呼叫指令並綁定 libSystem。AppKit 管理視窗及事件，Core Graphics 繪製控制項，Core Image 透過 Metal 變換、裁切及合成畫布。像素筆刷在 CPU 運算。本專案的編譯器擴充支援每個專案最多 240 份來源檔，單檔上限 1 MiB，總量上限 4 MiB。函數與程序合計最多 4,096 個，其中受驗證函數最多 1,024 個。整個專案最多 32,767 條敘述，其中受驗證部分仍以 16,383 條為限。依賴項目連同結束標記合計最多 131,071 個，其中受驗證部分最多 65,535 個。運算式最多 262,143 個，其中受驗證部分最多 131,071 個。原生映像上限為 4 MiB。
+應用程式、自繪控制項和編譯器擴充皆以 Codelang 撰寫。Makefile 負責下載、編譯、簽章及測試。Mac 後端在明確選用的原始程序中產生 arm64 呼叫指令並綁定 libSystem。AppKit 管理視窗及事件，Core Graphics 繪製控制項，Core Image 透過 Metal 變換、裁切及合成畫布。像素筆刷在 CPU 運算。本專案的編譯器擴充支援每個專案最多 240 份來源檔，單檔上限 1 MiB，總量上限 4 MiB。函數與程序合計最多 4,096 個，其中受驗證函數最多 1,024 個。整個專案最多 65,535 條敘述，其中受驗證部分仍以 16,383 條為限。依賴項目連同結束標記合計最多 131,071 個，其中受驗證部分最多 65,535 個。運算式最多 262,143 個，其中受驗證部分最多 131,071 個。原生映像上限為 4 MiB。
 
-`make check-toolchain` 會在第 240 個來源檔執行[動態陣列測試](toolchain/heap.cl)，比對長度為 0、1 和 1,048,576 的結果。另會執行由 [Codelang 測試程式](toolchain/capacity.cl) 產生的邊界案例。測試會編譯、執行恰達上限的專案，檢查最後一個程序與受驗證函數之間的呼叫，也會確認多一份檔案、多一個位元組、多一個定義、多一個依賴項目或多一條敘述時能回報錯誤。另會從原始碼與圖形表示重建同一份 32,767 條敘述的測試程式，比對兩份執行檔並檢查陣列參數讀取。首次建置在安裝編譯器前會自動執行同一套檢查。
+`make check-toolchain` 會在第 240 個來源檔執行[動態陣列測試](toolchain/heap.cl)，比對長度為 0、1 和 1,048,576 的結果。用 `move` 轉移陣列後，會確認新名稱保留原資料，並檢查編譯器能拒絕讀取舊名稱的程式。另會執行由 [Codelang 測試程式](toolchain/capacity.cl) 產生的邊界案例。測試會編譯、執行恰達上限的專案，檢查最後一個程序與受驗證函數之間的呼叫，也會確認多一份檔案、多一個位元組、多一個定義、多一個依賴項目或多一條敘述時能回報錯誤。另會從原始碼與圖形表示重建同一份 60,000 條敘述的測試程式，比對兩份執行檔並檢查陣列參數讀取。首次建置在安裝編譯器前會自動執行同一套檢查。
 
 可選用 `make interop` 驗證與原版 Krita 的互通性。測試使用暫存的個人目錄與離屏模式。預設執行檔為 `/Applications/Krita.app/Contents/MacOS/krita`，也可用 `KRITA_BIN` 指定位置。以下結果使用 Krita 5.3.5。
 

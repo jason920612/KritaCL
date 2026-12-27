@@ -333,10 +333,19 @@ unverified proc kraMatteBoundary(url) uses [createCanvas,selectBox,ns,matteActio
     [] return 0;
 }
 
+unverified proc kraColorizeEffect(owner) uses [tintOpen,layerRead,revision,store32,tintHints,tintUpdate,tintCommit,tintDrop] {
+    [tintOpen,layerRead,revision] var draft = tintOpen(layerRead(0),13,9,0,96,2,revision[0]);
+    [draft] if (!draft) { [] return 0; }
+    [store32,tintHints,draft] store32(tintHints(draft),0,4278190080);
+    [tintUpdate,draft,revision,tintCommit,owner] if (tintUpdate(draft,revision[0],0) && tintCommit(owner,draft)) { [] return 1; }
+    [tintDrop,draft] tintDrop(draft);
+    [] return 0;
+}
+
 // Recheck eligibility after every edit. Even a disabled effect must
 // block both export and Save. Undoing its creation restores safe Save.
-unverified proc kraEffectProtection(url,kind) uses [createCanvas,bucket,renameLayer,ns,saveKRA,loadKRA,kraBound,kraProtected,kraEditRisks,readProjectFile,msg,msg1,classOf,store64,layerSlot,matteEffectCommit,kraMaskDevices,kraArchivePass,updateSavedProject,matteAction,matteList,matteEnabled,kraCheckArchive,writeKraVerified,projectFile,uiLanguage,kraSaveWarnings,projectDirty,savedFileMatches,paintUndo] {
-    [createCanvas,bucket,renameLayer,ns,saveKRA,url,loadKRA,kraBound,kraProtected,kraEditRisks] if (createCanvas(13,9,1)!=1 || !bucket(0,0,255,100) || !renameLayer(ns("Cobalt")) ||
+unverified proc kraEffectProtection(url,kind) uses [createCanvas,bucket,renameLayer,ns,saveKRA,loadKRA,kraBound,kraProtected,kraEditRisks,readProjectFile,msg,msg1,classOf,store64,layerSlot,matteEffectCommit,kraMaskDevices,kraArchivePass,updateSavedProject,matteAction,matteList,matteEnabled,kraCheckArchive,writeKraVerified,projectFile,uiLanguage,kraSaveWarnings,projectDirty,savedFileMatches,paintUndo,kraColorizeEffect] {
+    [createCanvas,bucket,kind,renameLayer,ns,saveKRA,url,loadKRA,kraBound,kraProtected,kraEditRisks] if (createCanvas(13,9,1)!=1 || !bucket(0,0,kind==3 ? 16777215 : 255,100) || !renameLayer(ns("Cobalt")) ||
         !saveKRA(url) || !loadKRA(url) || !kraBound() || kraProtected() || kraEditRisks()) { [] return 1922; }
     [readProjectFile,url] var data = readProjectFile(url);
     [msg,msg1,classOf] var spec = msg(msg1(classOf("NSMutableData"),"dataWithLength:",96),"mutableBytes");
@@ -350,7 +359,8 @@ unverified proc kraEffectProtection(url,kind) uses [createCanvas,bucket,renameLa
         [store64,spec] store64(spec+32,95);
     }
     [layerSlot] var p = layerSlot(0);
-    [matteEffectCommit,p,spec,ns,kraMaskDevices,kraArchivePass,updateSavedProject,matteAction] if (!matteEffectCommit(p,-1,spec,ns("Effect"),1) || kraMaskDevices(0,0)!= -2 ||
+    [kind,kraColorizeEffect,p,matteEffectCommit,spec,ns] var added = kind==3 ? kraColorizeEffect(p) : matteEffectCommit(p,-1,spec,ns("Effect"),1);
+    [added,kraMaskDevices,kraArchivePass,updateSavedProject,matteAction,p] if (!added || kraMaskDevices(0,0)!= -2 ||
         kraArchivePass(2) || updateSavedProject()!= -3 || !matteAction(p,0,4,0)) { [] return 1924; }
     [matteList,p] var old = matteList(p);
     [matteEnabled,p,kraMaskDevices,kraArchivePass,saveKRA,url,updateSavedProject,kraCheckArchive,data,writeKraVerified,projectFile] if (matteEnabled(p,0) || kraMaskDevices(0,0)!= -2 || kraArchivePass(0) || kraArchivePass(1) ||
@@ -362,7 +372,8 @@ unverified proc kraEffectProtection(url,kind) uses [createCanvas,bucket,renameLa
     [uiLanguage] uiLanguage[0] = 1;
     [kraSaveWarnings] var en = kraSaveWarnings(-3);
     [uiLanguage,language] uiLanguage[0] = language;
-    [msg1,zh,ns,en] if (!msg1(zh,"containsString:",ns("濾鏡遮罩")) || !msg1(zh,"containsString:",ns("變形遮罩")) ||
+    [msg1,zh,ns,en] if (!msg1(zh,"containsString:",ns("上色遮罩")) || !msg1(en,"containsString:",ns("colorize")) ||
+        !msg1(zh,"containsString:",ns("濾鏡遮罩")) || !msg1(zh,"containsString:",ns("變形遮罩")) ||
         !msg1(en,"containsString:",ns("filter or transform masks")) || !msg1(en,"containsString:",ns("Cobalt")) ||
         msg1(en,"containsString:",ns("256")) || msg1(zh,"containsString:",ns("256"))) { [] return 1926; }
     [matteList,p,old,projectDirty,savedFileMatches,msg1,data,readProjectFile,url,paintUndo,kraEditRisks,updateSavedProject] if (matteList(p)!=old || !projectDirty() || !savedFileMatches() || !msg1(data,"isEqualToData:",readProjectFile(url)) ||
@@ -389,6 +400,7 @@ unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,grap
     [status] if (!status) { [kraMatteBoundary,url] status = kraMatteBoundary(url); }
     [status] if (!status) { [kraEffectProtection,url] status = kraEffectProtection(url,1); }
     [status] if (!status) { [kraEffectProtection,url] status = kraEffectProtection(url,2); }
+    [status] if (!status) { [kraEffectProtection,url] status = kraEffectProtection(url,3); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("KRA ALPHA8, nested masks, named selections, rollback and verified save OK\n"); }

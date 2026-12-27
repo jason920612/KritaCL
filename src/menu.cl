@@ -120,6 +120,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("開啟羽化範例「星環夜色」","Open Feathering Example “Night Halo”"),"",0,198);
     [menuItem,file,tr] menuItem(file,tr("開啟遮罩範例「星海破曉」","Open Mask Example “Starlit Dawn”"),"",0,199);
     [menuItem,file,tr] menuItem(file,tr("開啟效果遮罩範例「旅行手札」","Open Effect Mask Example “Postcard”"),"",0,491);
+    [menuItem,file,tr] menuItem(file,tr("開啟上色遮罩範例「彗星信差」","Open Colorize Mask Example “Comet Courier”"),"",0,495);
     [menuItem,file,tr] menuItem(file,tr("開啟漸層範例「極光之夜」","Open Gradient Example “Northern Lights”"),"",0,471);
     [menuItem,file,tr] menuItem(file,tr("開啟貝茲曲線範例「雲間鶴影」","Open Bézier Example “Crane at Dawn”"),"",0,466);
     [menuItem,file,tr] menuItem(file,tr("開啟濾鏡圖層範例「暮色雙調」","Open Filter Example “Two-Tone Dusk”"),"",0,442);
@@ -270,6 +271,9 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,layers,tr] menuItem(layers,tr("刪除目前圖層","Delete Current Layer"),"",0,136);
     [installFolderMenu,layers] installFolderMenu(layers);
     [menuItem,layers,tr] menuItem(layers,tr("管理遮罩與選區…","Manage Masks & Selections…"),"",0,490);
+    [menuItem,layers,tr] menuItem(layers,tr("上色遮罩…","Colorize Mask…"),"",0,492);
+    [menuItem,layers,tr] menuItem(layers,tr("更新上色遮罩","Update Colorize Mask"),"",0,493);
+    [menuItem,layers,tr] menuItem(layers,tr("將底色轉成繪圖層","Convert Base Colors to Paint Layer"),"",0,494);
     [installOpacityMenu,layers] installOpacityMenu(layers);
     [menuItem,layers,tr] menuItem(layers,tr("以下一層的 Alpha 遮罩目前圖層","Mask with Alpha of Layer Below"),"",0,150);
     [menuItem,layers,tr] menuItem(layers,tr("解除下層 Alpha 遮罩連結","Unlink Alpha Mask from Layer Below"),"",0,151);
@@ -448,7 +452,7 @@ unverified proc eventAction(w,h) uses [rampEdit,fxState,warp,takeAction,state,bl
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result,wasTransforming,warp,fxState,rampEdit] return (redraw || wasTransforming!=warp[0]+fxState[0]+rampEdit[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend,kpPanel,dynPanel,specialPanel,artPanel,mybPanel,mattePanel] {
+unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend,kpPanel,dynPanel,specialPanel,artPanel,mybPanel,mattePanel,tintCommand] {
     [finishStroke] if (!finishStroke()) { [state] state[10] = 0; [] return 1; }
     [rampEdit] if (rampEdit[0]) {
         [rampRelease] rampRelease();
@@ -470,6 +474,7 @@ unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,m
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(-1); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [pauseFrames] pauseFrames();
+    [tag] if (tag>=492 && tag<=494) { [tintCommand,tag] return tintCommand(tag-492); }
     [tag] if (tag==490) { [mattePanel] return mattePanel(); }
     [tag] if (tag>=390 && tag<=402) { [opacityUI,tag] return opacityUI(tag-390); }
     [tag,opacityEditing] if (opacityEditing() && (tag==5 || tag==110 || tag==160 || tag==162 || tag==186 ||
@@ -507,6 +512,7 @@ unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,m
     [tag] if (tag==442) { [] return 48; }
     [tag] if (tag==470) { [rampOpen] return rampOpen(); }
     [tag] if (tag==491) { [] return 51; }
+    [tag] if (tag==495) { [] return 52; }
     [tag] if (tag==471) { [] return 50; }
     [tag] if (tag==466) { [] return 49; }
     [tag] if (tag==421) { [] return 44; }

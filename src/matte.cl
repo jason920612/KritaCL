@@ -6,7 +6,8 @@
 // List: count, current index, history epoch, next tracked list,
 // then a lazily derived projection index and trigonometric coefficients.
 // Row: 128 bytes of mask metadata, then 96 bytes of effect parameters.
-// Plane owner: padded bytes, list references, history epoch.
+// Plane owner: padded bytes, list references, history epoch, optional
+// BGRA hints and generated base. Lists share immutable planes as a unit.
 buffer matteState[5]; // pool head, owner being painted, pending edit, prior list, pool count
 
 unverified proc matteWord(owner) uses [] {
@@ -44,10 +45,11 @@ unverified proc matteEnabled(owner,i) uses [matteCount,matteList,load64,matteRow
 // One byte of coverage per pixel and at least the original KCM1 header
 // for each plane. Shared planes have separate entries when saved.
 // Check this lower bound before edits. The writer still checks all data.
-unverified proc matteFits(w,h,extra) uses [matteCount,layerCount,orderSlot,layerCapacity,folderExists,projectFileLimit] {
+unverified proc matteCapacity(w,h,extra,tints) uses [matteCount,layerCount,orderSlot,layerCapacity,folderExists,projectFileLimit,matteTint,matteList] {
     [extra,matteCount] var n = extra+matteCount(-1000000);
     [] var i = 0;
     [i,layerCount] while (i<layerCount()) {
+        [matteTint,matteList,orderSlot,i] if (matteTint(matteList(orderSlot(i)))) { [tints] tints = tints+1; }
         [n,matteCount,orderSlot,i] n = n+matteCount(orderSlot(i));
         [i] i = i+1;
     }
@@ -56,7 +58,35 @@ unverified proc matteFits(w,h,extra) uses [matteCount,layerCount,orderSlot,layer
         [folderExists,i] if (folderExists(i)) { [n,matteCount,i] n = n+matteCount(-i); }
         [i] i = i+1;
     }
-    [n,projectFileLimit,w,h] return n<=projectFileLimit()/(28+w*h);
+    [tints,w,h] var planes = tints*(8*w*h+40);
+    [planes,projectFileLimit,n,tints,w,h] return planes<=projectFileLimit()-67108864 && n<=(projectFileLimit()-planes-116*tints)/(28+w*h);
+}
+unverified proc matteFits(w,h,extra) uses [matteCapacity] {
+    [matteCapacity,w,h,extra] return matteCapacity(w,h,extra,0);
+}
+unverified proc matteTintFits(w,h,extra) uses [matteCapacity] {
+    [matteCapacity,w,h,extra] return matteCapacity(w,h,extra,1);
+}
+unverified proc matteTint(list) uses [load64,matteRow] {
+    [list,load64,matteRow] return list && load64(matteRow(list,0)+128)==3 ? matteRow(list,0) : 0;
+}
+unverified proc matteTintOn(list) uses [matteTint,load64] {
+    [matteTint,list] var row = matteTint(list);
+    [row,load64] return row && load64(row+8) ? row : 0;
+}
+unverified proc matteTintHints(row) uses [load64] {
+    [load64,row] return load64(load64(row)+24);
+}
+unverified proc matteTintBase(row) uses [load64] {
+    [load64,row] return load64(load64(row)+32);
+}
+unverified proc matteTintAdopt(row,hints,base) uses [load64,store64] {
+    [row,hints,base] if (!row || !hints || !base || hints==base) { [] return 0; }
+    [load64,row] var ref = load64(row);
+    [ref,load64] if (!ref || load64(ref+8)!=1 || load64(ref+24) || load64(ref+32)) { [] return 0; }
+    [store64,ref,hints] store64(ref+24,hints);
+    [store64,ref,base] store64(ref+32,base);
+    [] return 1;
 }
 unverified proc matteAdvanced() uses [matteList,layerCount,orderSlot,layerCapacity,folderExists] {
     [matteList] if (matteList(-1000000)) { [] return 1; }
@@ -91,6 +121,7 @@ unverified proc matteDropRef(ref) uses [load64,opacityState,memFree,store64] {
         [load64,ref] var ptr = load64(ref);
         [opacityState,ptr] if (opacityState[3]==ptr) { [opacityState] opacityState[3] = 0; }
         [memFree,ptr] memFree(ptr);
+        [load64,ref] if (load64(ref+24)) { [memFree,load64,ref] memFree(load64(ref+24)); [memFree,load64,ref] memFree(load64(ref+32)); }
         [memFree,ref] memFree(ref);
     }
     [] return 1;
@@ -106,7 +137,7 @@ unverified proc matteDiscard(list) uses [load64,matteDropRef,matteRow,memFree] {
     [] return 1;
 }
 unverified proc matteBind(row,plane) uses [memAlloc,matteDropRef,load64,store64] {
-    [memAlloc] var ref = memAlloc(24);
+    [memAlloc] var ref = memAlloc(40);
     [ref] if (!ref) { [] return 0; }
     [store64,ref,plane] store64(ref,plane);
     [store64,ref] store64(ref+8,1);
@@ -149,7 +180,8 @@ unverified proc matteCost(list,size) uses [load64,historyEpoch,matteRow,store64]
         [i] i = i-1;
         [load64,matteRow,list,i] var ref = load64(matteRow(list,i));
         [load64,ref,historyEpoch] if (load64(ref+16)!=historyEpoch[0]) {
-            [cost,size] cost = cost+size+24;
+            [cost,size] cost = cost+size+40;
+            [load64,ref] if (load64(ref+24)) { [cost,size] cost = cost+size*8; }
             [store64,ref,historyEpoch] store64(ref+16,historyEpoch[0]);
         }
     }
@@ -179,7 +211,15 @@ unverified proc matteSweep(reset) uses [matteState,load64,historyEpoch,matteDisc
 unverified proc matteColor(pixel,list,index) uses [matteRange,load64] {
     [matteRange,pixel,list,index,load64] return matteRange(pixel,list,index,0,load64(list));
 }
-unverified proc matteRange(pixel,list,index,i,count) uses [load64,matteRow,load32,matteAt,adjustPixel,brushMix] {
+unverified proc matteRange(pixel,list,index,i,count) uses [load64,matteRow,load32,matteAt,adjustPixel,brushMix,colorizePreviewPixel,matteTintBase] {
+    // The underpainting contributes even when the source tile is blank.
+    [i,count,load64,matteRow,list] if (!i && count && load64(matteRow(list,0)+128)==3) {
+        [matteRow,list] var row = matteRow(list,0);
+        [load64,row] if (load64(row+8)) {
+            [colorizePreviewPixel,pixel,load32,matteTintBase,row,index,load64] pixel = colorizePreviewPixel(pixel,load32(matteTintBase(row),4*index),load64(row+152));
+        }
+        [] i = 1;
+    }
     [pixel,i,count] while (pixel && i<count) {
         [load64,matteRow,list,i] if (load64(matteRow(list,i)+8)) {
             [load32,matteAt,list,i,index] var weight = load32(matteAt(list,i),index)%256;
@@ -252,6 +292,7 @@ unverified proc matteSpatialValid(list) uses [load64,matteRow] {
     [i] while (i) {
         [i] i = i-1;
         [matteRow,list,i] var row = matteRow(list,i);
+        [i,load64,row] if (i && load64(row+128)==3) { [] return 0; }
         [load64,row] if (load64(row+128)==2 && load64(row+8)) { [n] n = n+1; }
     }
     [n] return n<=1;

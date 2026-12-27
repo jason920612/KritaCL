@@ -93,17 +93,20 @@ unverified proc oraMaskWrite(archive,dir,i,device,bake) uses [layerSlot,docWidth
     [zipEntry,archive,dir,oraMaskPath,i,data] return zipEntry(archive,dir,oraMaskPath(i),data);
 }
 
-unverified proc oraMaskMembers(members) uses [msg,msg1,ns] {
+unverified proc oraMembersUnder(members,prefix) uses [msg,msg1] {
     [msg,members] var keys = msg(members,"allKeys");
     [msg,keys] var i = msg(keys,"count");
     [] var count = 0;
     [i] while (i) {
         [i] i = i-1;
-        [msg1,keys,i,ns] if (msg1(msg1(keys,"objectAtIndex:",i),"hasPrefix:",ns("KritaCL/opacity/"))) {
+        [msg1,keys,i,prefix] if (msg1(msg1(keys,"objectAtIndex:",i),"hasPrefix:",prefix)) {
             [count] count = count+1;
         }
     }
     [count] return count;
+}
+unverified proc oraMaskMembers(members) uses [oraMembersUnder,ns] {
+    [oraMembersUnder,members,ns] return oraMembersUnder(members,ns("KritaCL/opacity/"));
 }
 
 // Refuse malformed premultiplied originals or previews that have been

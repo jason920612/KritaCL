@@ -1,0 +1,10 @@
+project [
+    "src/native.cl",
+    "src/extent.cl",
+    "src/colorize.cl",
+    "src/colorize_brush.cl",
+    "src/colorize_draft.cl",
+    "tests/colorize.cl",
+    "tests/colorize_brush.cl",
+    "tests/colorize_draft.cl"
+];

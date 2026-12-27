@@ -6,6 +6,18 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Color a drawing with a few strokes
+
+![Comet Courier with turquoise hair, a red scarf and a transparent background](courier.png)
+
+Choose **File → Open Colorize Mask Example “Comet Courier”** or open `courier.ora`. Choose **Layer → Colorize Mask…**, switch to **Source** and leave **Show hints** on. Pick the coral swatch (`#FF7971`), choose **Recolor** and click the short turquoise stroke at the crown. Click **Update preview**. The other turquoise marks, eyes and transparent background stay in place. Set **Gap px** to 0, preview the break at the top of the hair, then restore it to 2.
+
+On your own paint layer, use **Draw** for color, **Clear** for transparent areas and **Erase** to remove a hint. Enable **Remove white paper** for dark lines on white. **Apply** recalculates pending changes. **Cancel** discards the draft. After changing the ink, run **Layer → Update Colorize Mask**.
+
+Each paint layer holds one colorize mask. **Layer → Convert Base Colors to Paint Layer** keeps the hints on a disabled mask. The new layer contains the last calculated colors, before filters and transforms. It sits below transparent ink or uses Multiply above white paper. In the latter case the original white background becomes visible again.
+
+Save a **full ORA project** to keep editable hints. Other apps may discard them. Layered KRA and PSD export are unavailable even if the mask is disabled. Export a merged PNG to share the result. [View the line art, hints and result side by side](ColorizeMasks.md).
+
 ## Change the angle of a postcard
 
 ![A sunset postcard on an airmail envelope with a pencil and eucalyptus leaves](postcard-small.png)
@@ -238,4 +250,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.384](https://github.com/jason920612/codelang/tree/91eefa8668bf5d526d8790a0566b3ad255786a9a). The first build verifies two intermediate compilers, including 1.381, then rebuilds the new Mac runtime with 1.384 and checks the upstream digest. Run `make check-toolchain` to test the compiler limits and [integer vector evaluation order](../toolchain/lanes.cl). The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.386](https://github.com/jason920612/codelang/tree/49841dafb5595e9110eff3c3feeba11d5ee9da6b). The first build verifies two intermediate compilers, including 1.381, then rebuilds the new Mac runtime with 1.386 and checks the upstream digest. Run `make check-toolchain` to test the compiler limits, [heap ownership transfer](../toolchain/heap.cl) and [integer vector evaluation order](../toolchain/lanes.cl). The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

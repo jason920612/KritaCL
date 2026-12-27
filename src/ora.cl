@@ -232,7 +232,7 @@ unverified proc oraDeviceTiles(p,pixels) uses [tileDirBytes,pen,planeState,plane
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBudget,oraDeviceTiles,docTiles,layerCapacity,folderDepth,folderOf,layerSlot,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout,slotFilter,oraMatteTotal,oraSelectionCRC,matteList,oraMatteWrite,slotMap,oraMatteTail,oraStackXML] {
+unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBudget,oraDeviceTiles,docTiles,layerCapacity,folderDepth,folderOf,layerSlot,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout,slotFilter,oraMatteTotal,oraSelectionCRC,matteList,oraMatteWrite,slotMap,oraMatteTail,oraStackXML,oraHintPairs,oraHintFits] {
     [layerCount] var total = layerCount();
     [oraTileBudget,total] var budget = oraTileBudget(total);
     [budget] if (budget<0) { [rasterRejected] return rasterRejected(3); }
@@ -245,6 +245,10 @@ unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBu
     [msg1,ns] var mime = msg1(ns("image/openraster"),"dataUsingEncoding:",4);
     [zipEntry,archive,directory,mime] if (!zipEntry(archive,directory,"mimetype",mime)) { [] return 0; }
     [oraMatteTotal,total] var planes = oraMatteTotal(total);
+    [planes,oraHintPairs,total] var pairs = planes>0 ? oraHintPairs(total) : 0;
+    [pairs,oraHintFits,planes,docWidth,docHeight] if (pairs && !oraHintFits(pairs,planes,docWidth(),docHeight())) {
+        [rasterRejected] return rasterRejected(4);
+    }
     [oraStackXML,total,planes] var xml = oraStackXML(total,planes);
     [xml,zipEntry,archive,directory] if (!xml || !zipEntry(archive,directory,"stack.xml",xml)) { [] return 0; }
     [planes,oraSelectionCRC,msg,xml] var xmlCRC = planes ? oraSelectionCRC(msg(xml,"bytes"),msg(xml,"length")) : 0;
@@ -304,8 +308,8 @@ unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBu
     [extra] if (extra<0) { [] return 0; }
     [oraSelectionEntry,archive,directory] var selected = oraSelectionEntry(archive,directory);
     [planes] if (planes) { [oraMatteTail,archive,directory,total,next,xmlCRC] next = oraMatteTail(archive,directory,total,next,xmlCRC); }
-    [selected,next,planes,zipFinish,archive,directory,total,extra,masks] if (selected<0 || next!=planes ||
-        !zipFinish(archive,directory,total+5+extra+selected+masks+planes)) { [] return 0; }
+    [selected,next,planes,zipFinish,archive,directory,total,extra,masks,pairs] if (selected<0 || next!=planes ||
+        !zipFinish(archive,directory,total+5+extra+selected+masks+planes+2*pairs)) { [] return 0; }
     // Match the reader's limits on both encoded and expanded data.
     [archive,oraZipLayout] return oraZipLayout(archive,0) ? archive : 0;
 }

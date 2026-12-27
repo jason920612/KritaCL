@@ -14,7 +14,7 @@ unverified proc opacityEditing() uses [opacityState,stackInfo,orderSlot,slotMap,
         [folderContains,group,layerActive,matteEnabled,matteActive] return folderContains(-group,layerActive()) && matteEnabled(group,matteActive(group));
     }
     [stackInfo,orderSlot] var p = orderSlot(stackInfo[1]);
-    [opacityState,p,slotMap,slotDisabled,matteEffectKind,matteActive] return opacityState[0]==p+1 && slotMap(p) && !slotDisabled(p) && matteEffectKind(p,matteActive(p))!=2;
+    [opacityState,p,slotMap,slotDisabled,matteEffectKind,matteActive] return opacityState[0]==p+1 && slotMap(p) && !slotDisabled(p) && matteEffectKind(p,matteActive(p))<2;
 }
 unverified proc opacityExit() uses [finishStroke,opacityState] {
     [finishStroke] if (!finishStroke()) { [] return 0; }

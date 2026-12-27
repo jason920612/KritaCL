@@ -12,28 +12,28 @@
 -buffer after[16384];
 -buffer variable[16384];
 -buffer varLine[16384];
-+buffer action[32768];
-+buffer stLine[32768];
-+buffer deps[32768];
-+buffer lhs[32768];
-+buffer rhs[32768];
-+buffer yes[32768];
-+buffer no[32768];
-+buffer after[32768];
-+buffer variable[32768];
-+buffer varLine[32768];
++buffer action[65536];
++buffer stLine[65536];
++buffer deps[65536];
++buffer lhs[65536];
++buffer rhs[65536];
++buffer yes[65536];
++buffer no[65536];
++buffer after[65536];
++buffer variable[65536];
++buffer varLine[65536];
 
 @@ -232,3 +232,3 @@
  buffer loanTerms[16];
 -buffer guardPairs[16384];
-+buffer guardPairs[32768];
++buffer guardPairs[65536];
  buffer lastGuard[2049];
 --- a/compiler/bookkeeping.cl
 +++ b/compiler/bookkeeping.cl
 @@ -659,3 +659,3 @@
  // result is the exclusive end. Read only one next start at each step.
 -intent BodyStop(cursorId: 1..2048, total: 1..2048, following: 0..16383, rowTotal: 0..16383) -> -2048..16384 {
-+intent BodyStop(cursorId: 1..2048, total: 1..2048, following: 0..32767, rowTotal: 0..32767) -> -2048..32768 {
++intent BodyStop(cursorId: 1..2048, total: 1..2048, following: 0..65535, rowTotal: 0..65535) -> -2048..65536 {
      uses [];
 --- a/compiler/addresses.cl
 +++ b/compiler/addresses.cl
@@ -41,26 +41,49 @@
  // and never shorten the scan if declarations are visited out of order.
 -intent PublishGuards(siteCell[1]: 0..16383, pairCell[1]: 0..268435455,
 -                     lastCell[1]: 0..16383, site: 1..16383, mask: 0..268435455) -> 0..16383 {
-+intent PublishGuards(siteCell[1]: 0..32767, pairCell[1]: 0..268435455,
-+                     lastCell[1]: 0..32767, site: 1..32767, mask: 0..268435455) -> 0..32767 {
++intent PublishGuards(siteCell[1]: 0..65535, pairCell[1]: 0..268435455,
++                     lastCell[1]: 0..65535, site: 1..65535, mask: 0..268435455) -> 0..65535 {
      uses [];
 @@ -135,3 +135,3 @@
  proc publishGuards implements PublishGuards {
 -    [mask,site] var entry: 0..16383 = mask > 0 ? site : 0;
-+    [mask,site] var entry: 0..32767 = mask > 0 ? site : 0;
++    [mask,site] var entry: 0..65535 = mask > 0 ? site : 0;
      [entry,siteCell] siteCell[0] = entry;
 --- a/compiler/checked.cl
 +++ b/compiler/checked.cl
 @@ -282,3 +282,3 @@
  // Raw procedures additionally accept a standalone call.
 -intent WriteGate(root[1]: 0..16383, site: 1..16383, k: string,
-+intent WriteGate(root[1]: 0..32767, site: 1..32767, k: string,
++intent WriteGate(root[1]: 0..65535, site: 1..65535, k: string,
                   width: 0..1024, direct: 0..1, raw: 0..1) -> 0..1 {
 @@ -297,3 +297,3 @@
  // a negative result rejects before any writable arguments are recorded.
 -intent WriteContext(writes: 0..8, site: 0..16383, rootId: 0..131071, expr: 1..131071) -> -1..16383 {
-+intent WriteContext(writes: 0..8, site: 0..32767, rootId: 0..131071, expr: 1..131071) -> -1..32767 {
++intent WriteContext(writes: 0..8, site: 0..65535, rootId: 0..131071, expr: 1..131071) -> -1..65535 {
      uses [];
+@@ -726,4 +726,20 @@
+
+-// Source and graph statements, proof rows and store versions each
+-// have a dedicated cursor. The caller supplies the last usable index.
++// Source and graph share one statement cursor. Only the raw suffix
++// can exceed the checked descriptor boundary. A failed claim has
++// no side effects. Proof and store indices keep their own limits.
++intent ClaimStatement(cursorCell[1]: 0..65535, checkedMode: 0..1) -> 0..65535 {
++    uses [];
++    updates cursorCell[0] = cursorCell[0] < (checkedMode == 1 ? 16383 : 65535) ? cursorCell[0]+1 : cursorCell[0];
++    ensures result == (cursorCell[0] < (checkedMode == 1 ? 16383 : 65535) ? cursorCell[0]+1 : 0)
++        && (checkedMode == 0 || result <= 16383);
++}
++proc claimStatement implements ClaimStatement {
++    [checkedMode] var limit: 16383..65535 = checkedMode == 1 ? 16383 : 65535;
++    [cursorCell,limit] var next: 0..65535 = cursorCell[0] >= limit ? 0 : cursorCell[0]+1;
++    [cursorCell,next] cursorCell[0] = next == 0 ? cursorCell[0] : next;
++    [next] return next;
++}
++
++// Proof rows and store versions each have a dedicated cursor.
++// The caller supplies the last usable index.
+ // A failed reservation must leave the cursor unchanged.
 --- a/compiler/graph.cl
 +++ b/compiler/graph.cl
 @@ -60,3 +60,4 @@
@@ -89,10 +112,13 @@
                  [n,k] n = n+(k==2);
 --- a/compiler/macos/parser.cl
 +++ b/compiler/macos/parser.cl
-@@ -126,3 +126,5 @@
+@@ -124,5 +124,7 @@
+ // so its first expression is an assignment target or the complete call.
+-unverified proc procBlock(safe,json) uses [armStart,wire,need,storeRow,stTop,error,stLine,row,currentToken,deps,edges,readWord,tokens,nextToken,cursor,armHead,armSymbol,armTarget,graphExpr,action,varLine,variable,readRange,op,lhs,rhs,actionError] {
++unverified proc procBlock(safe,json) uses [armStart,wire,need,claimStatement,stTop,error,stLine,row,currentToken,deps,edges,readWord,tokens,nextToken,cursor,armHead,armSymbol,armTarget,graphExpr,action,varLine,variable,readRange,op,lhs,rhs,actionError] {
      [json] if (json) { [need] need("["); }
 -    [storeRow,stTop] var i = storeRow(stTop,16383);
 +    // Only checked declarations use row IDs as descriptors.
 +    // IDs starting at 16384 in those descriptors refer to formal parameters.
-+    [storeRow,stTop,safe] var i = storeRow(stTop,safe ? 16383 : 32767);
++    [claimStatement,stTop,safe] var i = claimStatement(stTop,safe);
      [stLine,i,wire,row,currentToken,error] stLine[i] = i ? (wire[1] ? stLine[i-1] : row(currentToken)) : error("limit");

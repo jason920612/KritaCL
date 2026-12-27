@@ -18,8 +18,8 @@
 +++ b/compiler/checked.cl
 @@ -297,3 +297,3 @@
  // a negative result rejects before any writable arguments are recorded.
--intent WriteContext(writes: 0..8, site: 0..32767, rootId: 0..131071, expr: 1..131071) -> -1..32767 {
-+intent WriteContext(writes: 0..8, site: 0..32767, rootId: 0..262143, expr: 1..262143) -> -1..32767 {
+-intent WriteContext(writes: 0..8, site: 0..65535, rootId: 0..131071, expr: 1..131071) -> -1..65535 {
++intent WriteContext(writes: 0..8, site: 0..65535, rootId: 0..262143, expr: 1..262143) -> -1..65535 {
      uses [];
 --- a/compiler/emit.cl
 +++ b/compiler/emit.cl

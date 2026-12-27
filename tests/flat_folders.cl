@@ -64,6 +64,11 @@ unverified proc matteHasEffects(list) uses [] { [] return 0; }
 unverified proc matteRow(list,i) uses [] { [] return 0; }
 unverified proc matteEffectValid(effect) uses [] { [] return 0; }
 unverified proc matteSpatialValid(list) uses [] { [] return 0; }
+unverified proc matteTint(list) uses [] { [] return 0; }
+unverified proc matteTintOn(list) uses [] { [] return 0; }
+unverified proc matteTintHints(row) uses [] { [] return 0; }
+unverified proc matteTintBase(row) uses [] { [] return 0; }
+unverified proc matteTintAdopt(row,hints,base) uses [] { [] return 0; }
 unverified proc matteCount(owner) uses [] { [] return 0; }
 unverified proc matteActive(owner) uses [] { [] return 0; }
 unverified proc mattePixels(owner,i) uses [] { [] return 0; }

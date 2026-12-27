@@ -296,8 +296,8 @@ unverified proc copyLimitAlert(psd) uses [layeredCopyLimit,msg,classOf,msg1,ns,t
         tr("無法匯出分層 PSD","Cannot export layered PSD") :
         tr("無法匯出分層 KRA","Cannot export layered KRA")));
     [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==5 ?
-        tr("KritaCL 無法將濾鏡遮罩或變形遮罩寫入分層 KRA。請儲存完整 ORA 專案，以保留所有遮罩，包含已停用的遮罩。",
-           "KritaCL cannot write filter or transform masks to a layered KRA. Save an ORA project to keep all masks, including disabled ones.") :
+        tr("KritaCL 無法將上色遮罩、濾鏡遮罩或變形遮罩寫入分層 KRA。請儲存 ORA 專案，以保留上色提示、底色及所有遮罩，包含已停用的遮罩。",
+           "KritaCL cannot write colorize, filter or transform masks to a layered KRA. Save an ORA project to keep color hints, base colors and all masks, including disabled ones.") :
         reason==4 ?
         tr("分層 KRA 的透明度與選取遮罩合計最多 256 張，展開後最多 480 MiB。請先存成 ORA，再減少遮罩或縮小畫布。",
            "Layered KRA copies support up to 256 transparency and selection masks and 480 MiB of expanded mask pixels. Save an ORA before reducing the mask count or canvas size.") :

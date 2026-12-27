@@ -44,7 +44,7 @@ unverified proc matteIsolatePivot(list,i) uses [mattePivot,store64,matteRow] {
 unverified proc matteDraftBegin(p,i,create) uses [matteDraft,layerSlot,layerActive,slotFilter,matteCount,matteEffectKind,matteFits,docWidth,docHeight,mattePivot,matteList,matteRevise,selection,revision,selectMap,matteDraftSpec,matteDraftSet,matteEffectValid,matteDraftClose,load64,matteIsolatePivot] {
     [matteDraft,p,layerSlot,layerActive,slotFilter,create] if (matteDraft[0] || p<0 || p!=layerSlot(layerActive()) || slotFilter(p) || create<0 || create>2) { [] return 0; }
     [matteCount,p] var n = matteCount(p);
-    [i,n,create,matteEffectKind,p,matteFits,docWidth,docHeight,mattePivot,matteList] if (i< -1 || i>=n || (!create && !matteEffectKind(p,i)) ||
+    [i,n,create,matteEffectKind,p,matteFits,docWidth,docHeight,mattePivot,matteList] if (i< -1 || i>=n || (!create && (!matteEffectKind(p,i) || matteEffectKind(p,i)>2)) ||
         (create && (n>=256 || !matteFits(docWidth(),docHeight(),1))) ||
         (create==2 && mattePivot(matteList(p)))) { [] return 0; }
     [matteRevise,p,i,create,selection] var list = matteRevise(p,i,create ? (create==1 && selection[0] ? 2 : 0) : 11,0);

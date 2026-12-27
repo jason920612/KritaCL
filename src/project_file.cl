@@ -254,8 +254,8 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
         [kraRiskLine,list,tr,filterName,filters] kraRiskLine(list,tr("可編輯的濾鏡圖層","Editable filter layers"),filterName,filters-1);
     }
     [effects] if (effects) {
-        [kraRiskLine,list,tr,effectName,effects] kraRiskLine(list,tr("KritaCL 無法在 KRA 保留濾鏡遮罩或變形遮罩，包含已停用的遮罩",
-            "KritaCL cannot preserve filter or transform masks in KRA, including disabled masks"),effectName,effects-1);
+        [kraRiskLine,list,tr,effectName,effects] kraRiskLine(list,tr("KritaCL 無法在 KRA 保留上色遮罩、濾鏡遮罩或變形遮罩，包含已停用的遮罩",
+            "KritaCL cannot preserve colorize, filter or transform masks in KRA, including disabled masks"),effectName,effects-1);
     }
     [holds] if (holds) {
         [kraRiskLine,list,tr,holdName,holds] kraRiskLine(list,tr("動畫逐格停留時間","Animation frame holds"),holdName,holds-1);

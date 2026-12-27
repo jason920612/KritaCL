@@ -43,6 +43,8 @@
 - **續編請存完整 ORA 專案**。KritaCL 在擴充資料中保留原圖、灰階、順序、啟用狀態與效果設定。自動復原使用相同格式。舊版 KritaCL 不支援新的 KCM3 效果資料。其他編輯器可能只顯示原稿，重存時也可能移除設定。
 - **交付外觀請另匯出合成 PNG**。即使效果已停用，含效果遮罩的文件也無法直接儲存或匯出分層 [KRA](KRA.md) 或分層 PSD。
 
+同一繪圖層也可加一張[上色遮罩](ColorizeMasks.md)。它固定在濾鏡與變形之前，更新底色時不會改寫效果設定。
+
 ## 從原始碼驗證
 
 執行 `make example-postcard` 會用 [Codelang 範例程式](../examples/postcard.cl)產生 `build/postcard.ora`、`build/postcard.png` 和縮圖。程式重新開檔後比對明信片原稿、整幅合成圖、遮罩參數與灰階取樣。

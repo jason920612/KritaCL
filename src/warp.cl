@@ -343,7 +343,7 @@ unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpI
 
 // A layer move includes every attached map, including disabled rows.
 // A stroke in mask-only mode instead changes just the active row.
-unverified proc warpMattePreview(compare) uses [warpJob,matteDiscard,matteCopy,matteWithPlane,memFree,load64,docBytes,mattePixels,warpMaskSource,warpRaster,memAlloc,matteBind,matteRow,warpUnpackMask,docTiles,warpTileChanged,warpTiles,warpMaskInput,matteReused,matteList] {
+unverified proc warpMattePreview(compare) uses [warpJob,matteDiscard,matteCopy,matteWithPlane,memFree,load64,docBytes,mattePixels,warpMaskSource,warpRaster,memAlloc,matteBind,matteRow,warpUnpackMask,docTiles,warpTileChanged,warpTiles,warpMaskInput,matteReused,matteList,matteTint,warpTintPlanes] {
     [warpJob] var owner = warpJob[28];
     [matteDiscard,warpJob] matteDiscard(warpJob[29]);
     [warpJob] warpJob[29] = 0;
@@ -352,7 +352,7 @@ unverified proc warpMattePreview(compare) uses [warpJob,matteDiscard,matteCopy,m
     [matteWithPlane,owner,plane] var list = matteWithPlane(owner,plane);
     [list] if (!list) { [memFree,plane] memFree(plane); [] return 0; }
     [warpJob,list] warpJob[29] = list;
-    [warpJob,load64,list] if (warpJob[4]==2 || load64(list)==1) { [] return 1; }
+    [warpJob,load64,list,matteTint] if (warpJob[4]==2 || (load64(list)==1 && !matteTint(list))) { [] return 1; }
     [] var ok = 1;
     [docBytes] var n = docBytes()/4;
     [] var i = 0;
@@ -381,5 +381,32 @@ unverified proc warpMattePreview(compare) uses [warpJob,matteDiscard,matteCopy,m
         [i] i = i+1;
     }
     [warpMaskSource,warpMaskInput,n] warpMaskSource(warpMaskInput(),1,n);
+    [ok,matteTint,list,warpTintPlanes,owner,compare] return ok && (!matteTint(list) || warpTintPlanes(owner,list,compare));
+}
+
+// Free Transform of an entire layer carries both hint and base planes,
+// even when the colorize mask is disabled. Label values are categorical.
+unverified proc warpTintPlanes(owner,list,compare) uses [matteTint,matteList,memAlloc,docBytes,matteTintAdopt,memFree,warp,warpRaster,matteTintHints,matteTintBase,docTiles,warpTileChanged,warpTiles,warpJob] {
+    [matteTint,matteList,owner] var old = matteTint(matteList(owner));
+    [memAlloc,docBytes] var hints = memAlloc(docBytes());
+    [memAlloc,docBytes] var base = memAlloc(docBytes());
+    [matteTintAdopt,matteTint,list,hints,base] if (!matteTintAdopt(matteTint(list),hints,base)) {
+        [hints] if (hints) { [memFree,hints] memFree(hints); }
+        [base] if (base) { [memFree,base] memFree(base); }
+        [] return 0;
+    }
+    [warp] var mode = warp[10];
+    [warp] warp[10] = 0;
+    [warpRaster,matteTintHints,old,hints,matteTintBase,base] var ok = warpRaster(matteTintHints(old),hints,0) && warpRaster(matteTintBase(old),base,0);
+    [warp,mode] warp[10] = mode;
+    [docTiles] var t = docTiles();
+    [ok,t] while (ok && t) {
+        [t] t = t-1;
+        [warpTileChanged,t,matteTintHints,old,hints,compare,matteTintBase,base] if (warpTileChanged(t,matteTintHints(old),hints,compare,4) ||
+            warpTileChanged(t,matteTintBase(old),base,compare,4)) {
+            [warpTiles,t] warpTiles[t] = 1;
+            [warpJob] warpJob[12] = 1;
+        }
+    }
     [ok] return ok;
 }

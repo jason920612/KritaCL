@@ -117,20 +117,44 @@ unverified proc declarations(checked) uses [put,num] {
 // The first checked array parameter is descriptor 16392. Give a raw
 // local that exact row number, then cross the end of the descriptor
 // table with a branch. Compiling both graph and source must agree.
-unverified proc statementFixture(overflow) uses [put] {
+unverified proc statementFixture() uses [put] {
     [put] put("intent Sample(data[1]: 0..11) -> 0..11 { uses []; ensures result==data[0]; }\n");
     [put] put("proc grab implements Sample { [data] return data[0]; }\n");
     [put] put("buffer ink[1];\nunverified proc rowProbe() uses [grab,ink] { [] var v = 0;\n");
     [] var i = 3;
-    [i,overflow] while (i<32766+overflow) {
+    [i] while (i<59999) {
         [i] if (i==16392) { [put] put("[] var shadow = 8;\n"); }
         else {
             [i] if (i==24584) { [put] put("[shadow] if (shadow==8) { [] shadow=9; }\n"); [i] i = i+1; }
-            else { [put] put("[] v=0;\n"); }
+            else {
+                [i] if (i==32768) { [put] put("[shadow] var upper = shadow+1;\n"); }
+                else { [put] put("[] v=0;\n"); }
+            }
         }
         [i] i = i+1;
     }
-    [put] return put("[ink,shadow] ink[0] = shadow;\n[grab,ink] return grab(ink)==9 ? 0 : 2;\n}\n");
+    [put] return put("[ink,upper] ink[0] = upper;\n[grab,ink] return grab(ink)==10 ? 0 : 2;\n}\n");
+}
+
+// Leave enough bytes for the 60000-row graph above to fit in one
+// source file. Exercise row 65535 separately: a writable checked call
+// needs the last guard slot, and the exclusive body end must be 65536.
+unverified proc lastStatement(mode) uses [put] {
+    [put] put("intent Transfer(a[1]:0..7,b[1]:0..7) -> 0..7 { uses []; updates a[0]=b[0]; ensures result==b[0]; }\n");
+    [put] put("proc send implements Transfer { [a,b] a[0]=b[0]; [b] return b[0]; }\n");
+    [put] put("buffer pair[2];\nunverified proc lastRow() uses [pair,nargs,send] {\n[] var v=0;\n");
+    [] var i = 4;
+    [i] while (i<65530) {
+        [put] put("[] v=0;\n");
+        [i] i = i+1;
+    }
+    [put] put("[nargs] var side=nargs()==1;\n[] var x=0;\n");
+    [put] put("[x] while (x<1) { [x] x=x+1; }\n");
+    [put] put("[x,pair] pair[0]=x;\n");
+    [mode] if (mode==1) { [put] put("[] v=0;\n"); }
+    [mode] if (mode==2) { [put] return put("[pair,send] return send(pair[0,1],pair[0,1]);\n}\n"); }
+    [mode] if (mode==3) { [put] return put("[pair,send,side] return send(pair[0,1],pair[side,1])+0;\n}\n"); }
+    [put] return put("[pair,send,side] return send(pair[0,1],pair[side,1]);\n}\n");
 }
 
 // A dense series of nine-name statements crosses the old boundary and
@@ -248,7 +272,7 @@ unverified proc checkedExpressions(overflow) uses [put,num] {
     [] return 0;
 }
 
-// At 14418 rows __text is exactly 0x3f2fec bytes. Including the 4 KiB
+// At 14417 rows __text is exactly 0x3f2ef0 bytes. Including the 4 KiB
 // header, one 16 KiB data page and the signature gives 4194176 bytes.
 // One more row needs a new text page. The loop exercises both directions
 // of a long branch and the per-row buffer references require relocations
@@ -257,7 +281,7 @@ unverified proc imageFixture(overflow) uses [put,num] {
     [put] put("buffer ink[1];\nunverified proc imageProbe() uses [ink] {\n[] var run=1;\n[run] while(run) {\n");
     [] var i = 0;
     [] var expected = 0;
-    [i,overflow] while (i<14418+overflow) {
+    [i,overflow] while (i<14417+overflow) {
         [put] put("[ink] ink[0]=(ink[0]+1)%97+(ink[0]+1)%13;\n");
         [expected] expected = (expected+1)%97+(expected+1)%13;
         [i] i = i+1;
@@ -267,7 +291,7 @@ unverified proc imageFixture(overflow) uses [put,num] {
     [put] return put(" ? 0 : 2;\n}\n");
 }
 
-unverified proc capacity() uses [imageFixture,expressionFixture,checkedExpressions,dependencyFixture,checkedDependencies,statementFixture,nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
+unverified proc capacity() uses [imageFixture,expressionFixture,checkedExpressions,dependencyFixture,checkedDependencies,statementFixture,lastStatement,nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
     [nargs] if (nargs()!=2) { [] return 2; }
     [arg] var key = arg(1);
     [key] if (key=="image" || key=="image-overflow") {
@@ -288,8 +312,9 @@ unverified proc capacity() uses [imageFixture,expressionFixture,checkedExpressio
     [key] if (key=="checked-edges" || key=="checked-edge-overflow") {
         [checkedDependencies,key] return checkedDependencies(key=="checked-edge-overflow");
     }
-    [key] if (key=="rows" || key=="overflow") {
-        [statementFixture,key] return statementFixture(key=="overflow");
+    [key] if (key=="rows") { [statementFixture] return statementFixture(); }
+    [key] if (key=="high-rows" || key=="overflow" || key=="row-alias" || key=="row-context") {
+        [lastStatement,key] return lastStatement(key=="overflow" ? 1 : key=="row-alias" ? 2 : key=="row-context" ? 3 : 0);
     }
     [key] if (key=="checked-rows") {
         [put] put("intent Check() -> 0..0 { uses []; ensures result==0; }\nproc valid implements Check {\n");

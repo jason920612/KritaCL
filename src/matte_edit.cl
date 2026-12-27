@@ -100,7 +100,7 @@ unverified proc matteAction(owner,i,op,name) uses [finishStroke,matteValid,matte
     [owner,op] if (owner== -1000000 && (op<2 || op==4 || op==10)) { [] return 0; }
     [op,selection,i,n] if ((op==2 && !selection[0]) || (op==6 && i+1>=n) || (op==7 && !i)) { [] return 0; }
     [op,matteFits,docWidth,docHeight] if ((op<=2 || op==5) && !matteFits(docWidth(),docHeight(),1)) { [] return 0; }
-    [op,matteEffectKind,owner,i] if ((op==9 || op==10) && matteEffectKind(owner,i)==2) { [] return 0; }
+    [op,matteEffectKind,owner,i] if ((op==9 || op==10) && matteEffectKind(owner,i)>=2) { [] return 0; }
     [op] if (op==9) { [matteSelect,owner,i] return matteSelect(owner,i); }
     [op,matteEnabled,owner,i,layerSlot,layerActive,folderContains] if (op==10 && (!matteEnabled(owner,i) ||
         (owner>=0 ? layerSlot(layerActive())!=owner : !folderContains(-owner,layerActive())))) { [] return 0; }
@@ -176,7 +176,7 @@ unverified proc matteUp(changed) uses [matteState,matteAt,load64,opacityState,ed
 unverified proc matteCommand(owner,id) uses [selection,matteActive,opacityEditing,opacityExit,matteAction,matteSelect,matteCount,opacityBake,opacityExpand,layerSlot,layerActive,opacityState,matteEnabled,mattePixels,opacityBuild,abiCall,symbol,docBytes,memFree,matteWithPlane,editBegin,matteInstall,markStack,editCommit,matteHasEffects,matteList,matteEffectKind] {
     [id,selection] if (id<3 || (id==9 && !selection[0])) { [] return 0; }
     [matteActive,owner] var i = matteActive(owner);
-    [matteEffectKind,owner,i,id] if (matteEffectKind(owner,i)==2 && id!=4 && id!=8) { [] return 0; }
+    [matteEffectKind,owner,i,id] if (matteEffectKind(owner,i)>=2 && id!=4 && id!=8) { [] return 0; }
     [id] if (id==3) {
         [opacityEditing] if (opacityEditing()) { [opacityExit] return opacityExit(); }
         [matteAction,owner,i] return matteAction(owner,i,10,0);
@@ -207,6 +207,15 @@ unverified proc matteCommand(owner,id) uses [selection,matteActive,opacityEditin
 // blend mode, strength and trailing zero. Owner must be a paint layer.
 unverified proc matteEffectValid(spec) uses [load64,adjustValid,matteProjectValid] {
     [spec,load64] if (!spec || load64(spec+88)) { [] return 0; }
+    [load64,spec] if (load64(spec)==3) {
+        [] var k = 32;
+        [k] while (k<96) {
+            [load64,spec,k] if (load64(spec+k)) { [] return 0; }
+            [k] k = k+8;
+        }
+        [load64,spec] return load64(spec+8)>=1 && load64(spec+8)<=255 && load64(spec+16)>=0 &&
+            load64(spec+16)<=32 && (load64(spec+24)==0 || load64(spec+24)==1);
+    }
     [load64,spec] if (load64(spec)==2) {
         [matteProjectValid,spec,load64] return matteProjectValid(spec+8) && (load64(spec+72)==0 || load64(spec+72)==1) && !load64(spec+80);
     }
@@ -219,8 +228,8 @@ unverified proc matteEffectValid(spec) uses [load64,adjustValid,matteProjectVali
 }
 
 unverified proc matteEffectCommit(owner,i,spec,name,create) uses [finishStroke,matteValid,slotFilter,matteEffectValid,matteList,matteCount,load64,matteRow,matteFits,docWidth,docHeight,matteRevise,selection,copyMem,opacityExit,editBegin,matteInstall,markStack,editCommit,matteSpatialValid,matteDiscard,abiCall,symbol] {
-    [finishStroke,matteValid,owner,slotFilter,matteEffectValid,spec] if (!finishStroke() || !matteValid(owner) || owner<0 || slotFilter(owner) ||
-        !matteEffectValid(spec)) { [] return 0; }
+    [finishStroke,matteValid,owner,slotFilter,matteEffectValid,spec,load64] if (!finishStroke() || !matteValid(owner) || owner<0 || slotFilter(owner) ||
+        !matteEffectValid(spec) || load64(spec)==3) { [] return 0; }
     [matteList,owner] var old = matteList(owner);
     [matteCount,owner] var n = matteCount(owner);
     [i,n,create,old,load64,matteRow,spec] if (i< -1 || i>=n || (!create && (i<0 || !old || load64(matteRow(old,i)+128)!=load64(spec)))) { [] return 0; }

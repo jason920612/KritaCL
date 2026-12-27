@@ -9,9 +9,9 @@
 // and a byte map or negative ordered mask list, including for groups.
 buffer folderStroke[3]; // cached pen epoch, tile, instruction limit
 
-unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord,mattePivot,matteList] {
-    [p,tile,slotVisible,slotOpacity,slotFilter,slotTag,mattePivot,matteList] if (!slotVisible(p) || !slotOpacity(p) ||
-        (tile>=0 && !slotFilter(p) && !slotTag(p,tile) && !mattePivot(matteList(p)))) { [] return 0; }
+unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord,layerGenerated] {
+    [p,tile,slotVisible,slotOpacity,slotFilter,slotTag,layerGenerated] if (!slotVisible(p) || !slotOpacity(p) ||
+        (tile>=0 && !slotFilter(p) && !slotTag(p,tile) && !layerGenerated(p))) { [] return 0; }
     [p,slotParent] var id = slotParent(p);
     [] var hops = 0;
     [id] while (id) {
@@ -92,17 +92,17 @@ unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,
         } else {
             // Each touched group is consumed once, leaving a zero accumulator
             // ready for the next pixel, even if every child was transparent.
-            [key,layerCapacity,renderOp,i,mattePivot] var pivot = key<=layerCapacity() && renderOp(i+5)<0 ? mattePivot(-renderOp(i+5)) : 0;
+            [renderOp,i] var map = renderOp(i+5);
+            [key,layerCapacity,map,mattePivot] var pivot = key<=layerCapacity() && map<0 ? mattePivot(-map) : 0;
             [key,layerCapacity,renderInk,pivot,matteProjected,pos,tilePixel] var fg = key>layerCapacity() ? renderInk(key-layerCapacity()) :
                 pivot ? matteProjected(key-1,pos/4,pivot) : tilePixel(key-1,pos);
             [key,layerCapacity] if (key>layerCapacity()) { [key,putRenderInk,layerCapacity] putRenderInk(key-layerCapacity(),0); }
+            [map,pivot] if (map<0 && !pivot) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
             [fg] if (fg) {
                 [i,renderOp] var id = renderOp(i+1);
                 [i,renderOp] var pct = renderOp(i+2);
                 [i,renderOp] var mode = renderOp(i+3);
                 [i,renderOp] var source = renderOp(i+4);
-                [i,renderOp] var map = renderOp(i+5);
-                [map,pivot] if (map<0 && !pivot) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
                 [source,map,tileCoverage,pos] var coverage = source || map>0 ? tileCoverage(source,map,pos) : 255;
                 [id] if (id) {
                     [id,transparentOver,fg,pct,coverage,mode,putRenderInk,renderInk]

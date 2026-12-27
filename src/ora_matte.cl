@@ -11,6 +11,7 @@
 // row-major 8-bit coverage follow. Only effect rows use KCM3 and append
 // twelve little-endian signed 64-bit words after the coverage. Both formats
 // end with a CRC over all prior bytes. Mixed lists keep KCM2 for plain masks.
+// Kind 3 adds HINT and BASE sidecars bound to this record in ora_hint.cl.
 unverified proc oraMattePath(index) uses [capture,put,num,finish] {
     [capture] capture();
     [put] put("KritaCL/opacity/v2/");
@@ -42,12 +43,12 @@ unverified proc oraMatteTotal(total) uses [matteAdvanced,matteCount,matteList,la
     [n] return n>0 && n<65535 ? n : -1;
 }
 
-// Transform masks apply to the whole layer. Verify even disabled rows
+// Transform and colorize masks apply to the whole layer. Check disabled rows
 // so a partial coverage map can never be silently ignored. One white
 // byte and equality with a one-byte shift prove all n samples are white.
 unverified proc oraMatteEffectValid(effect,coverage) uses [matteEffectValid,load64,docWidth,docHeight,load32,abiCall,symbol] {
     [matteEffectValid,effect] if (!matteEffectValid(effect)) { [] return 0; }
-    [load64,effect] if (load64(effect)!=2) { [] return 1; }
+    [load64,effect] if (load64(effect)==1) { [] return 1; }
     [docWidth,docHeight] var n = docWidth()*docHeight();
     [coverage,n,load32,abiCall,symbol] return coverage && n>0 && load32(coverage,0)%256==255 &&
         (n==1 || !abiCall(symbol("memcmp"),coverage,coverage+1,n-1,0,0,0,0));
@@ -88,7 +89,7 @@ unverified proc oraMatteRecord(owner,rank,i,xmlCRC,deviceCRC,effect) uses [matte
 
 // Drain each coverage plane before allocating the next one, even for
 // very compressible masks. Return the next archive ordinal, or -1.
-unverified proc oraMatteWrite(archive,directory,owner,rank,next,xmlCRC,device) uses [matteCount,matteActive,oraSelectionCRC,msg,classOf,oraMatteRecord,zipEntry,oraMattePath,matteList,matteRow,load64,slotFilter,oraMatteEffectValid,mattePixels,matteSpatialValid] {
+unverified proc oraMatteWrite(archive,directory,owner,rank,next,xmlCRC,device) uses [matteCount,matteActive,oraSelectionCRC,msg,classOf,oraMatteRecord,zipEntry,oraMattePath,matteList,matteRow,load64,slotFilter,oraMatteEffectValid,mattePixels,matteSpatialValid,load32,oraHintWrite] {
     [matteCount,owner] var count = matteCount(owner);
     [matteActive,owner] var active = matteActive(owner);
     [device,oraSelectionCRC,msg] var crc = device ? oraSelectionCRC(msg(device,"bytes"),msg(device,"length")) : 0;
@@ -99,13 +100,16 @@ unverified proc oraMatteWrite(archive,directory,owner,rank,next,xmlCRC,device) u
     [i,count] while (i<count) {
         [matteRow,list,i] var effect = matteRow(list,i)+128;
         [load64,effect] var kind = load64(effect);
-        [kind,owner,slotFilter,oraMatteEffectValid,effect,mattePixels,i] if (kind && (owner<0 || slotFilter(owner) ||
+        [kind,owner,slotFilter,oraMatteEffectValid,effect,mattePixels,i] if (kind && (owner<0 || slotFilter(owner) || (kind==3 && i) ||
             !oraMatteEffectValid(effect,mattePixels(owner,i)))) { [] return -1; }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
         [oraMatteRecord,owner,rank,i,xmlCRC,crc,kind,effect] var data = oraMatteRecord(owner,rank,i,xmlCRC,crc,kind ? effect : 0);
         [data,zipEntry,archive,directory,oraMattePath,next,i] var ok = data && zipEntry(archive,directory,oraMattePath(next+i),data);
+        [ok,kind,load32,msg,data] var binding = ok && kind==3 ? load32(msg(data,"bytes"),msg(data,"length")-4) : 0;
         [msg,pool] msg(pool,"drain");
         [ok] if (!ok) { [] return -1; }
+        [kind,oraHintWrite,archive,directory,next,i,matteRow,list,binding] if (kind==3 &&
+            !oraHintWrite(archive,directory,next+i,matteRow(list,i),binding)) { [] return -1; }
         [i] i = i+1;
     }
     [next,count] return next+count;
@@ -178,7 +182,13 @@ unverified proc oraMatteFill(list,i,p,titleBytes) uses [msg,msg3,classOf,abiCall
 // Read only generated member paths. Strictly increasing ranks and
 // contiguous zero-based indices exclude duplicate, sparse or split lists.
 // Ownership remains with the staging table until the whole stack commits.
-unverified proc oraMatteRead(stack,count,members,table,total) uses [msg1,ns,msg,oraSelectionCRC,oraMattePath,load32,docWidth,docHeight,xmlFolders,oraMatteDevice,matteMake,store64,oraMatteFill,oraAdjustRef,matteRow,copyMem,oraMatteEffectValid,matteSpatialValid] {
+unverified proc oraMatteRead(stack,count,members,table,total) uses [msg1,ns,msg,oraSelectionCRC,oraMattePath,load32,docWidth,docHeight,xmlFolders,oraMatteDevice,matteMake,store64,oraMatteFill,oraAdjustRef,matteRow,copyMem,oraMatteEffectValid,matteSpatialValid,oraHintMembers,oraHintFits,rasterRejected,load64,oraHintRead] {
+    [oraHintMembers,members] var pending = oraHintMembers(members);
+    [total] if (!total) { [pending] return !pending; }
+    [pending,count,total] if (pending%2 || pending>2*count || pending>2*total) { [] return 0; }
+    [pending,oraHintFits,total,docWidth,docHeight] if (pending && !oraHintFits(pending/2,total,docWidth(),docHeight())) {
+        [rasterRejected] return rasterRejected(4);
+    }
     [msg1,members,ns] var xml = msg1(members,"objectForKey:",ns("stack.xml"));
     [xml,total,msg,members] if (!xml || total>msg(members,"count")) { [] return 0; }
     [oraSelectionCRC,msg,xml] var xmlCRC = oraSelectionCRC(msg(xml,"bytes"),msg(xml,"length"));
@@ -222,11 +232,16 @@ unverified proc oraMatteRead(stack,count,members,table,total) uses [msg1,ns,msg,
             [oraMatteEffectValid,effect,p,titleBytes] if (!oraMatteEffectValid(effect,p+44+titleBytes)) { [] return 0; }
         }
         [oraMatteFill,list,i,p,titleBytes] if (!oraMatteFill(list,i,p,titleBytes)) { [] return 0; }
+        [extra,load64,matteRow,list,i] if (extra && load64(matteRow(list,i)+128)==3) {
+            [i,pending,oraHintRead,members,next,matteRow,list,load32,p,size] if (i || pending<2 ||
+                !oraHintRead(members,next,matteRow(list,i),load32(p,size-4))) { [] return 0; }
+            [pending] pending = pending-2;
+        }
         [i] i = i+1;
         [i,length,matteSpatialValid,list] if (i==length && !matteSpatialValid(list)) { [] return 0; }
         [next] next = next+1;
     }
-    [i,length] return i==length;
+    [i,length,pending] return i==length && !pending;
 }
 
 unverified proc oraMatteFinish(table,count,groups,installed) uses [load64,layerSlot,matteInstall,matteDiscard,memFree] {

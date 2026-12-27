@@ -38,8 +38,9 @@ unverified proc matteTargets(root,initial) uses [msg1,msg,layerActive,layerSlot,
 
 // Sample at four stratified positions per image pixel. Cost depends on
 // the preview dimensions, never the document area. Snapshot owns its copy.
-unverified proc matteThumb(owner,i,width,height) uses [mattePixels,docWidth,docHeight,memAlloc,load32,store32,snapshot,memFree,msgV,msg,classOf,vec,releaseImage] {
+unverified proc matteThumb(owner,i,width,height) uses [mattePixels,docWidth,docHeight,memAlloc,load32,store32,snapshot,memFree,msgV,msg,classOf,vec,releaseImage,matteEffectKind,matteTint,matteList,fxPaper,matteTintBase] {
     [mattePixels,owner,i] var map = mattePixels(owner,i);
+    [matteEffectKind,owner,i,matteTint,matteList] var tint = matteEffectKind(owner,i)==3 ? matteTint(matteList(owner)) : 0;
     [docWidth] var cols = docWidth();
     [docHeight] var rows = docHeight();
     [map,cols,rows,width,height] if (!map || cols<1 || rows<1 || width<1 || height<1 || width>640 || height>400) { [] return 0; }
@@ -59,8 +60,12 @@ unverified proc matteThumb(owner,i,width,height) uses [mattePixels,docWidth,docH
         [x,w] while (x<w) {
             [x,cols,w] var u = (4*x+1)*cols/(4*w);
             [x,cols,w] var v = (4*x+3)*cols/(4*w);
-            [load32,map,a,u,b,v] var sum = load32(map,a+u)%256+load32(map,b+u)%256+load32(map,a+v)%256+load32(map,b+v)%256;
-            [store32,pixels,y,w,x,sum] store32(pixels,4*(y*w+x),4278190080+(sum+2)/4*65793);
+            [tint] if (tint) {
+                [store32,pixels,y,w,x,fxPaper,load32,matteTintBase,tint,a,u] store32(pixels,4*(y*w+x),fxPaper(load32(matteTintBase(tint),4*(a+u)),x,y));
+            } else {
+                [load32,map,a,u,b,v] var sum = load32(map,a+u)%256+load32(map,b+u)%256+load32(map,a+v)%256+load32(map,b+v)%256;
+                [store32,pixels,y,w,x,sum] store32(pixels,4*(y*w+x),4278190080+(sum+2)/4*65793);
+            }
             [x] x = x+1;
         }
         [y] y = y+1;
@@ -132,9 +137,12 @@ unverified proc matteBuild(root) uses [dynCaption,tr,msg,msgV,classOf,vec,dynCon
     [dynCaption,root] dynCaption(root,27,36,250,308,1,"");
     [dynCaption,root] dynCaption(root,28,394,287,330,1,"");
     [dynCaption,root] dynCaption(root,29,22,65,710,0,"");
-    [dynCaption,root,tr] dynCaption(root,30,21,431,709,0,tr("僅可在繪圖層新增濾鏡與變形遮罩。","Choose a paint layer to add filter and transform masks."));
+    [dynCaption,root,tr] dynCaption(root,30,21,431,709,0,tr("請選擇繪圖層以新增濾鏡、變形或上色遮罩。","Choose a paint layer to add filter, transform or colorize masks."));
     [matteButton,root,tr] return matteButton(root,-100,14,424,180,tr("濾鏡遮罩…","Filter Mask…")) &&
         matteButton(root,-101,194,424,180,tr("變形遮罩…","Transform Mask…")) &&
+        matteButton(root,-103,375,424,182,tr("上色遮罩…","Colorize Mask…")) &&
+        matteButton(root,-104,379,100,179,tr("更新底色","Update Colors")) &&
+        matteButton(root,-105,558,100,181,tr("轉成繪圖層","To Paint Layer")) &&
         matteButton(root,-102,558,424,181,tr("調整效果…","Edit Effect…")) &&
         matteButton(root,10,14,100,83,tr("上移","Up")) &&
         matteButton(root,11,95,100,79,tr("下移","Down")) &&
@@ -171,7 +179,7 @@ unverified proc matteRows(root,owner,n,active,refresh) uses [msg,msg1,msgV,vec,m
                 [msg1,row,thumb] msg1(row,"setImage:",thumb);
                 [ns,enabled,tr] var prefix = ns(enabled ? "   " : tr("   停用  ·  ","   Off  ·  "));
                 [kind,msg1,title,ns,tr] if (kind && !(kind==2 && msg1(title,"hasPrefix:",ns(tr("變形 ","Transform "))))) {
-                    [msg1,prefix,ns,kind,tr] prefix = msg1(prefix,"stringByAppendingString:",ns(kind==1 ? tr("濾鏡  ·  ","Filter  ·  ") : tr("變形  ·  ","Transform  ·  ")));
+                    [msg1,prefix,ns,kind,tr] prefix = msg1(prefix,"stringByAppendingString:",ns(kind==3 ? tr("底色  ·  ","Color  ·  ") : kind==1 ? tr("濾鏡  ·  ","Filter  ·  ") : tr("變形  ·  ","Transform  ·  ")));
                 }
                 [msg1,row,prefix,title] msg1(row,"setTitle:",msg1(prefix,"stringByAppendingString:",title));
                 [msg1,row,msg] msg1(row,"setAccessibilityLabel:",msg(row,"title"));
@@ -199,7 +207,7 @@ unverified proc matteNotice(root,text,error) uses [msg1,msg,classOf,ns] {
     [msg1,field,ns,text] msg1(field,"setStringValue:",ns(text));
     [] return 0;
 }
-unverified proc matteRefresh(root,refresh) uses [matteOwner,matteCount,matteActive,matteRows,matteEnabled,msg,msg1,classOf,ns,tr,matteEditOwner,matteThumb,matteTitle,msgV,vec,selection,matteNotice,matteEffectKind,slotFilter,mattePivot,matteList,matteTransformThumb] {
+unverified proc matteRefresh(root,refresh) uses [matteOwner,matteCount,matteActive,matteRows,matteEnabled,msg,msg1,classOf,ns,tr,matteEditOwner,matteThumb,matteTitle,msgV,vec,selection,matteNotice,matteEffectKind,slotFilter,mattePivot,matteList,matteTransformThumb,matteTint] {
     [matteOwner,root] var owner = matteOwner(root);
     [owner] var saved = owner== -1000000;
     [matteCount,owner] var n = matteCount(owner);
@@ -216,6 +224,15 @@ unverified proc matteRefresh(root,refresh) uses [matteOwner,matteCount,matteActi
     [msg1,flag,msg,classOf,active] msg1(flag,"setTextColor:",msg(classOf("NSColor"),active ? "systemTealColor" : "secondaryLabelColor"));
     [matteEffectKind,owner,i] var kind = matteEffectKind(owner,i);
     [owner,slotFilter] var paint = owner>=0 && !slotFilter(owner);
+    [paint,matteTint,matteList,owner] var tint = paint ? matteTint(matteList(owner)) : 0;
+    [msg1,root] var tintButton = msg1(root,"viewWithTag:",-103);
+    [msg1,tintButton,paint] msg1(tintButton,"setHidden:",!paint);
+    [msg1,tintButton,paint,tint,n] msg1(tintButton,"setEnabled:",paint && (tint || n<256));
+    [msg1,tintButton,ns,tint,tr] msg1(tintButton,"setTitle:",ns(tint ? tr("編輯上色…","Edit Colors…") : tr("上色遮罩…","Colorize Mask…")));
+    [msg1,tintButton,msg] msg1(tintButton,"setAccessibilityLabel:",msg(tintButton,"title"));
+    [msg1,root,kind] msg1(msg1(root,"viewWithTag:",-104),"setHidden:",kind!=3);
+    [msg1,root,kind] msg1(msg1(root,"viewWithTag:",-105),"setHidden:",kind!=3);
+    [msg1,root,kind] msg1(msg1(root,"viewWithTag:",13),"setHidden:",kind==3);
     [paint,mattePivot,matteList,owner] var pivot = paint ? mattePivot(matteList(owner)) : 0;
     [kind,pivot,i] var conflict = kind==2 && pivot && pivot!=i+1;
     [msg1,root,paint] msg1(msg1(root,"viewWithTag:",30),"setHidden:",paint);
@@ -227,8 +244,8 @@ unverified proc matteRefresh(root,refresh) uses [matteOwner,matteCount,matteActi
     [msg1,root,ns,pivot,tr] msg1(msg1(root,"viewWithTag:",-101),"setToolTip:",ns(pivot ?
         tr("請先停用目前的變形遮罩。","Disable the active transform mask first.") :
         tr("變形作用於整張繪圖層。","Transform the whole paint layer.")));
-    [msg1,root,paint,kind] msg1(msg1(root,"viewWithTag:",-102),"setEnabled:",paint && kind!=0);
-    [msg1,root,ns,kind,tr] msg1(msg1(root,"viewWithTag:",23),"setStringValue:",ns(kind==2 ? tr("變形預覽","Transform preview") :
+    [msg1,root,paint,kind] msg1(msg1(root,"viewWithTag:",-102),"setEnabled:",paint && kind!=0 && kind!=3);
+    [msg1,root,ns,kind,tr] msg1(msg1(root,"viewWithTag:",23),"setStringValue:",ns(kind==3 ? tr("底色預覽","Base colors") : kind==2 ? tr("變形預覽","Transform preview") :
         kind==1 ? tr("濾鏡範圍","Filter coverage") : tr("灰階預覽","Grayscale preview")));
     [msg1,root,msg] msg1(msg1(root,"viewWithTag:",25),"setAccessibilityLabel:",msg(msg1(root,"viewWithTag:",23),"stringValue"));
     [kind,matteTransformThumb,owner,i,n,matteThumb] var preview = kind==2 ? matteTransformThumb(owner,i) : n ? matteThumb(owner,i,336,165) : 0;
@@ -253,23 +270,24 @@ unverified proc matteRefresh(root,refresh) uses [matteOwner,matteCount,matteActi
     [msg1,add,msg] msg1(add,"setAccessibilityLabel:",msg(add,"title"));
     [msg1,add,n,selection] msg1(add,"setEnabled:",n<256 && selection[0]);
     [msg1,root,n] msg1(msg1(root,"viewWithTag:",5),"setEnabled:",n>0);
-    [msg1,root,active,kind] msg1(msg1(root,"viewWithTag:",7),"setEnabled:",active && kind!=2);
-    [msg1,root,saved] msg1(msg1(root,"viewWithTag:",7),"setHidden:",saved);
+    [msg1,root,active,kind] msg1(msg1(root,"viewWithTag:",7),"setEnabled:",active && kind<2);
+    [msg1,root,saved,kind] msg1(msg1(root,"viewWithTag:",7),"setHidden:",saved || kind==3);
     [msg1,root] var toggle = msg1(root,"viewWithTag:",8);
     [msg1,toggle,ns,active,n,tr] msg1(toggle,"setTitle:",ns(active || !n ? tr("停用","Disable") : tr("啟用","Enable")));
     [msg1,toggle,msg] msg1(toggle,"setAccessibilityLabel:",msg(toggle,"title"));
     [msg1,toggle,saved,n,conflict] msg1(toggle,"setEnabled:",!saved && n>0 && !conflict);
     [msg1,toggle,saved] msg1(toggle,"setHidden:",saved);
-    [msg1,root,n,kind,active] msg1(msg1(root,"viewWithTag:",9),"setEnabled:",n>0 && n<256 && !(kind==2 && active));
-    [msg1,root,i,n] msg1(msg1(root,"viewWithTag:",10),"setEnabled:",i>=0 && i+1<n);
-    [msg1,root,i] msg1(msg1(root,"viewWithTag:",11),"setEnabled:",i>0);
+    [msg1,root,n,kind,active] msg1(msg1(root,"viewWithTag:",9),"setEnabled:",n>0 && n<256 && kind!=3 && !(kind==2 && active));
+    [msg1,root,i,n,kind] msg1(msg1(root,"viewWithTag:",10),"setEnabled:",i>=0 && i+1<n && kind!=3);
+    [msg1,root,i,tint] msg1(msg1(root,"viewWithTag:",11),"setEnabled:",i>0 && (!tint || i>1));
     [msg1,root,n] msg1(msg1(root,"viewWithTag:",12),"setEnabled:",n>0);
-    [msg1,root,n,kind] msg1(msg1(root,"viewWithTag:",13),"setEnabled:",n>0 && kind!=2);
+    [msg1,root,n,kind] msg1(msg1(root,"viewWithTag:",13),"setEnabled:",n>0 && kind<2);
     [msgV,msg1,root,vec,saved] msgV(msg1(root,"viewWithTag:",5),"setFrame:",0,0,0,0,vec(379,143,saved ? 360 : 179,32));
     [msgV,msg1,root,vec,saved] msgV(msg1(root,"viewWithTag:",13),"setFrame:",0,0,0,0,vec(379,100,saved ? 360 : 179,32));
     [matteNotice,root,n,tr,saved,selection,active,conflict,kind] matteNotice(root,n>=256 ? tr("已達 256 張上限。請先刪除不需要的項目。","Limit reached. Delete an item before adding another.") :
         saved ? (selection[0] ? tr("選區會隨文件保存。載入時會取代目前選區。","Saved selections belong to this document. Loading replaces the current selection.") :
         tr("請先在畫布建立選區，或從遮罩載入選區。","Create a selection on the canvas or load one from a mask.")) :
+        kind==3 ? tr("修改線稿後按「更新底色」。轉成繪圖層會保留提示，並停用上色遮罩。","Update after changing the ink. Converting keeps the hints and disables this mask.") :
         conflict ? tr("同一圖層只能啟用一張變形遮罩。請先停用另一張，再啟用這張。","Only one transform can be active per layer. Disable the other transform before enabling this one.") :
         kind==2 ? (active ? tr("變形作用於整張圖層。請先停用，再複製或新增變形。","This transform affects the whole layer. Disable it before duplicating or adding another.") :
             tr("變形已停用。預覽顯示啟用後的結果。","This transform is disabled. The preview shows how it would look when enabled.")) :
@@ -357,7 +375,7 @@ unverified proc mattePerform(root,i,op,name) uses [matteOwner,cleanLayerName,msg
     [] return 1;
 }
 
-unverified proc matteRespond(root,code) uses [matteRefresh,matteOwner,matteCount,matteActive,mattePerform,msg1,msg,mattePrompt,ns,tr,matteTitle,fitLayerName,classOf,matteInspector] {
+unverified proc matteRespond(root,code) uses [matteRefresh,matteOwner,matteCount,matteActive,mattePerform,msg1,msg,mattePrompt,ns,tr,matteTitle,fitLayerName,classOf,matteInspector,tintEditable,matteNotice,tintPanel,tintConvert,tintRebuild] {
     [code] if (code==1) { [matteRefresh,root] return matteRefresh(root,1); }
     [matteOwner,root] var owner = matteOwner(root);
     [matteCount,owner,matteActive] var i = matteCount(owner) ? matteActive(owner) : -1;
@@ -366,10 +384,23 @@ unverified proc matteRespond(root,code) uses [matteRefresh,matteOwner,matteCount
         [row,i,matteCount,owner] if (row!=i && row<matteCount(owner)) { [mattePerform,root,row] mattePerform(root,row,11,0); }
         [] return 1;
     }
-    [code] var effect = code>= -102 && code<= -100;
+    [code] var effect = code>= -105 && code<= -100;
     [effect,code] if (!effect && (code<2 || code>13 || code==6)) { [] return 0; }
     [msg1,root,code] var button = msg1(root,"viewWithTag:",code);
     [msg,button] if (!msg(button,"isEnabled") || msg(button,"isHidden")) { [] return 1; }
+    [code] if (code<= -103) {
+        [code] if (code== -103) {
+            [tintEditable,owner] if (!tintEditable(owner)) { [matteNotice,root,tr] matteNotice(root,tr("無法新增上色遮罩，請檢查專案容量。","Cannot add a colorize mask. Check project size."),1); [] return 1; }
+            [tintPanel,root,owner] if (tintPanel(root,owner)) { [matteRefresh,root] matteRefresh(root,1); }
+            [] return 1;
+        }
+        [code,tintConvert,owner] if (code== -105 && tintConvert(owner)) { [] return 0; }
+        [code,tintRebuild,owner] if (code== -104 && tintRebuild(owner)) {
+            [matteRefresh,root] matteRefresh(root,1);
+            [matteNotice,root,tr] matteNotice(root,tr("已依目前線稿更新底色。","Updated colors from the current line art."),0); [] return 1;
+        }
+        [matteNotice,root,tr] matteNotice(root,tr("無法處理底色，請檢查可用記憶體。","Could not process base colors. Check available memory."),1); [] return 1;
+    }
     [effect] if (effect) {
         [matteInspector,root,owner,i,code] matteInspector(root,owner,i,code== -102 ? 0 : -code-99);
         [] return 1;
@@ -417,5 +448,26 @@ unverified proc mattePanel() uses [finishStroke,cancelSelectionGesture,dismissPi
         [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     }
     [msg,pool] msg(pool,"drain");
+    [] return 1;
+}
+
+unverified proc tintCommand(action) uses [finishStroke,cancelSelectionGesture,dismissPickers,state,cursorHide,layerSlot,layerActive,tintEditable,matteTint,matteList,tintPanel,tintRebuild,tintConvert,folderReveal,folderOf,msg1,host,statusTitle] {
+    [finishStroke] if (!finishStroke()) { [] return 1; }
+    [cancelSelectionGesture] cancelSelectionGesture();
+    [dismissPickers] dismissPickers();
+    [state] state[10] = 0;
+    [cursorHide] cursorHide();
+    [layerSlot,layerActive] var owner = layerSlot(layerActive());
+    [tintEditable,owner,action,matteTint,matteList] if (tintEditable(owner) && (!action || matteTint(matteList(owner)))) {
+        [action] if (!action) { [tintPanel,owner] tintPanel(0,owner); [] return 1; }
+        [action,tintRebuild,owner,tintConvert] if (action==1 ? tintRebuild(owner) : tintConvert(owner)) {
+            [folderReveal,folderOf,layerActive] folderReveal(folderOf(layerActive()));
+            [msg1,host,action,statusTitle] msg1(host[1],"setTitle:",action==1 ? statusTitle("KritaCL   ·   已更新底色","KritaCL   ·   Base colors updated") :
+                statusTitle("KritaCL   ·   已建立底色圖層並保留上色提示","KritaCL   ·   Created a paint layer and kept the color hints"));
+            [] return 1;
+        }
+    }
+    [msg1,host,action,statusTitle] msg1(host[1],"setTitle:",action ? statusTitle("KritaCL   ·   請選取含上色遮罩的繪圖層","KritaCL   ·   Select a paint layer with a colorize mask") :
+        statusTitle("KritaCL   ·   請選取繪圖層並確認專案容量","KritaCL   ·   Select a paint layer and check the project size"));
     [] return 1;
 }

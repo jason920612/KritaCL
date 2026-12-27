@@ -314,19 +314,27 @@ unverified proc layerBlend(bg,fg,pct,mode,coverage) uses [layerChannel,stackInfo
     [red,green,blue] return 4278190080+65536*red+256*green+blue;
 }
 
+// Sparse tags describe only stored paint. Projection and colorization
+// can contribute pixels in tiles that have no stored paint at all.
+unverified proc layerGenerated(p) uses [matteList,mattePivot,matteTintOn,matteState] {
+    [matteState] if (!matteState[0]) { [] return 0; }
+    [matteList,p] var list = matteList(p);
+    [list,mattePivot,matteTintOn] return list && (mattePivot(list) || matteTintOn(list));
+}
+
 // Called only for pixels actually touched by the brush.
-unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,layerBlend,store32,paper,tilePixel,folderPixel,load32,orderSlot,slotVisible,slotOpacity,slotTag,planeState,planeAt,slotLink,slotMode,matteColor,matteTouch] {
+unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,layerBlend,store32,paper,tilePixel,folderPixel,load32,orderSlot,slotVisible,slotOpacity,slotTag,planeState,planeAt,slotLink,slotMode,matteColor,matteTouch,layerGenerated] {
     [stackInfo,matteTouch,pos] if (matteTouch(pos) || stackInfo[7] || stackInfo[8]) { [store32,paper,pos,tile,folderPixel] return store32(paper[0],pos,folderPixel(pos,tile)); }
     [stackInfo] var rgb = stackInfo[6] ? 0 : 4294967295;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,orderSlot] var p = orderSlot(i);
-        [p,tile,slotVisible,slotOpacity,slotTag] if (slotVisible(p) && slotOpacity(p) && slotTag(p,tile)) {
+        [p,tile,slotVisible,slotOpacity,slotTag,layerGenerated] if (slotVisible(p) && slotOpacity(p) && (slotTag(p,tile) || layerGenerated(p))) {
             [p,load32,pos,tilePixel,planeState,planeAt] var fg = planeState(p) ? load32(planeAt(p),pos) : tilePixel(p,pos);
+            [renderMaskMap,p] var map = renderMaskMap(p);
+            [map] if (map<0) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
             [fg] if (fg) {
-                [p,slotLink] var mask = slotLink(p);
-                [renderMaskMap,p] var map = renderMaskMap(p);
-                [map] if (map<0) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
+                [slotLink,p] var mask = slotLink(p);
                 [mask,map,tileCoverage,pos] var coverage = mask || map>0 ? tileCoverage(mask,map,pos) : 255;
                 [layerBlend,rgb,fg,p,coverage,slotOpacity,slotMode] rgb = layerBlend(rgb,fg,slotOpacity(p),slotMode(p),coverage);
             }
@@ -338,7 +346,7 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,
 
 // History and layer operations redraw only marked tiles. First copy the
 // highest fully opaque source (or paper), then blend nonempty layers above.
-unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome,tileDirBytes,matteColor,matteSpatial] {
+unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome,tileDirBytes,matteColor,matteSpatial,layerGenerated,matteTintOn] {
     [stackInfo,matteSpatial] if (stackInfo[7] || stackInfo[8] || matteSpatial()) { [folderTile,tile] return folderTile(tile); }
     [tile,docColumns] var left = tile%docColumns()*64;
     [tile,docColumns] var top = tile/docColumns()*64;
@@ -372,11 +380,17 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,pape
         [i,orderSlot] var p = orderSlot(i);
         [p,slotOpacity] var pct = slotOpacity(p);
         [p,slotMode] var mode = slotMode(p);
-        [p,pct,tile,slotVisible,slotTag] if (slotVisible(p) && pct && slotTag(p,tile)) {
+        [p,pct,tile,slotVisible,slotTag,layerGenerated] if (slotVisible(p) && pct && (slotTag(p,tile) || layerGenerated(p))) {
             [p,planeState,planeAt,planeHome] packed = !planeState(p) && planeAt(p)==planeHome(p);
             [packed,load64,tileState,p,tile,planeAt,tileDirBytes] var src = packed ? load64(tileState[0]+tileDirBytes()*p+8*tile) : planeAt(p);
             [p,slotLink] var mask = slotLink(p);
             [renderMaskMap,p] var map = renderMaskMap(p);
+            // A missing packed tile is a transparent input. Keep its
+            // directory entry empty and sample the shared clear plane.
+            [src,map,matteTintOn] if (!src && map<0 && matteTintOn(-map)) {
+                [blankPlanes] src = blankPlanes[0];
+                [] packed = 0;
+            }
             [top] y = top;
             [src,y,bottom] while (src && y<bottom) {
                 [y,left,docWidth] var offset = (y*docWidth()+left)*4;
@@ -384,8 +398,8 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,pape
                 [packed,y,top,offset] var delta = packed ? 256*(y-top)-offset : 0;
                 [offset,end] while (offset<end) {
                     [load32,src,offset,delta] var fg = load32(src,offset+delta);
+                    [map] if (map<0) { [matteColor,fg,map,offset] fg = matteColor(fg,-map,offset/4); }
                     [fg] if (fg) {
-                        [map] if (map<0) { [matteColor,fg,map,offset] fg = matteColor(fg,-map,offset/4); }
                         [mask,map,tileCoverage,offset] var coverage = mask || map>0 ? tileCoverage(mask,map,offset) : 255;
                         [store32,dst,offset,layerBlend,load32,fg,pct,mode,coverage]
                             store32(dst,offset,layerBlend(load32(dst,offset),fg,pct,mode,coverage));
@@ -400,8 +414,8 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,pape
     [] return 0;
 }
 
-unverified proc markLayer(p) uses [editTiles,docTiles,slotFilter,slotTag,mattePivot,matteList,markStack] {
-    [mattePivot,matteList,p] if (mattePivot(matteList(p))) { [markStack] return markStack(); }
+unverified proc markLayer(p) uses [editTiles,docTiles,slotFilter,slotTag,markStack,layerGenerated] {
+    [p,layerGenerated] if (layerGenerated(p)) { [markStack] return markStack(); }
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
         [editTiles,t,p,slotFilter,slotTag] editTiles[t] = slotFilter(p) ? 1 : slotTag(p,t);
@@ -556,9 +570,10 @@ unverified proc paintClear() uses [opacityEditing,finishStroke,layerSlot,layerAc
     [editCommit] return editCommit(1);
 }
 
-// Import accepts a full-size opaque image from the raster decoder.
+// Import accepts a full-size premultiplied plane. Derive each tile tag
+// from alpha so ink above a new color layer never hides the background.
 // Its pointer must refer to a separate live allocation for the entire call.
-unverified proc layerImport(ptr) uses [opacityEditing,finishStroke,layerSlot,layerActive,copyMem,editBegin,stackInfo,editTiles,editCommit,docBytes,docTiles,planeAt,slotFilter,slotLock,putSlotTag] {
+unverified proc layerImport(ptr) uses [opacityEditing,finishStroke,layerSlot,layerActive,copyMem,editBegin,stackInfo,editTiles,editCommit,docBytes,docTiles,planeAt,slotFilter,slotLock,putSlotTag,flattenedTag] {
     [opacityEditing] if (opacityEditing()) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -567,7 +582,7 @@ unverified proc layerImport(ptr) uses [opacityEditing,finishStroke,layerSlot,lay
     [copyMem,p,ptr,docBytes,planeAt] copyMem(planeAt(p),ptr,docBytes());
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [p,t,putSlotTag] putSlotTag(p,t,2);
+        [p,t,putSlotTag,flattenedTag,ptr] putSlotTag(p,t,flattenedTag(ptr,t));
         [editTiles,t] editTiles[t] = 1;
         [t] t = t+1;
     }
@@ -576,10 +591,13 @@ unverified proc layerImport(ptr) uses [opacityEditing,finishStroke,layerSlot,lay
 
 // These commands keep inactive slot data untouched until a later insert
 // explicitly snapshots and clears it. No additional history plane needed.
-unverified proc layerDuplicate() uses [swapVerifyLayers,adjustSet,layerSlot,layerActive,layerInsert,tileClone,tileView,stackInfo,editTiles,editCommit,docTiles,copyLayerName,planeAt,slotFilter,slotFirst,slotSecond,slotThird,putSlotMap,slotMap,putSlotDisabled,slotDisabled,putSlotHold,slotHold,putSlotVisible,slotVisible,putSlotOpacity,slotOpacity,putSlotMode,slotMode,putSlotLock,slotLock,putSlotLink,slotLink,putSlotGroup,slotGroup,putSlotTag,slotTag,putRecordWord,matteWord,matteList,matteCount,matteFits,docWidth,docHeight] {
+unverified proc layerDuplicate() uses [swapVerifyLayers,adjustSet,layerSlot,layerActive,layerInsert,tileClone,tileView,stackInfo,editCommit,docTiles,copyLayerName,planeAt,slotFilter,slotFirst,slotSecond,slotThird,putSlotMap,slotMap,putSlotDisabled,slotDisabled,putSlotHold,slotHold,putSlotVisible,slotVisible,putSlotOpacity,slotOpacity,putSlotMode,slotMode,putSlotLock,slotLock,putSlotLink,slotLink,putSlotGroup,slotGroup,putSlotTag,slotTag,putRecordWord,matteWord,matteList,matteCount,matteFits,docWidth,docHeight,matteTint,matteTintFits,markLayer] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [layerSlot,layerActive] var src = layerSlot(layerActive());
-    [src,matteCount,matteFits,docWidth,docHeight] if (src<0 || (matteCount(src) && !matteFits(docWidth(),docHeight(),matteCount(src)))) { [] return 0; }
+    [src] if (src<0) { [] return 0; }
+    [matteCount,src] var count = matteCount(src);
+    [count,matteFits,docWidth,docHeight,matteTint,matteList,src,matteTintFits] if (count && (matteTint(matteList(src)) ?
+        !matteTintFits(docWidth(),docHeight(),count) : !matteFits(docWidth(),docHeight(),count))) { [] return 0; }
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
     [tileClone,p,src,tileView,planeAt] tileClone(planeAt(p),tileView(src));
@@ -601,9 +619,9 @@ unverified proc layerDuplicate() uses [swapVerifyLayers,adjustSet,layerSlot,laye
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
         [p,t,src,putSlotTag,slotTag] putSlotTag(p,t,slotTag(src,t));
-        [editTiles,t,p,slotFilter,slotTag] editTiles[t] = slotFilter(p) ? 1 : slotTag(p,t);
         [t] t = t+1;
     }
+    [markLayer,p] markLayer(p);
     [editCommit] return editCommit(1);
 }
 

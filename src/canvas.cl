@@ -239,7 +239,7 @@ unverified proc canvasMatteMap(src,dst,nw,nh,op,param,reveal) uses [docWidth,doc
     [op] if (op>=3) { [turnCanvasPlane,src,dst,w,h,op] return turnCanvasPlane(src,dst,w,h,op,1); }
     [op,nearestCanvasPlane,src,dst,w,h,nw,nh,linearCanvasPlane] return op==1 ? nearestCanvasPlane(src,dst,w,h,nw,nh,1) : linearCanvasPlane(src,dst,w,h,nw,nh,1);
 }
-unverified proc canvasMatteList(owner,nw,nh,op,param) uses [matteList,load64,matteMake,matteRow,memAlloc,matteBind,memFree,matteDiscard,copyMem,canvasMatteMap,matteAt,matteReused] {
+unverified proc canvasMatteList(owner,nw,nh,op,param) uses [matteList,load64,matteMake,matteRow,memAlloc,matteBind,memFree,matteDiscard,copyMem,canvasMatteMap,matteAt,matteReused,canvasTintPlanes] {
     [matteList,owner] var src = matteList(owner);
     [load64,src] var n = load64(src);
     [matteMake,n,load64,src] var list = matteMake(n,load64(src+8));
@@ -255,7 +255,8 @@ unverified proc canvasMatteList(owner,nw,nh,op,param) uses [matteList,load64,mat
                 [] return 0;
             }
             [copyMem,row,matteRow,src,i] copyMem(row+8,matteRow(src,i)+8,216);
-            [canvasMatteMap,matteAt,src,i,dst,nw,nh,op,param,owner] if (!canvasMatteMap(matteAt(src,i),dst,nw,nh,op,param,owner!= -1000000)) {
+            [canvasMatteMap,matteAt,src,i,dst,nw,nh,op,param,owner,load64,row,canvasTintPlanes,matteRow] if (!canvasMatteMap(matteAt(src,i),dst,nw,nh,op,param,owner!= -1000000) ||
+                (load64(row+128)==3 && !canvasTintPlanes(matteRow(src,i),row,nw,nh,op,param))) {
                 [matteDiscard,list] matteDiscard(list);
                 [] return 0;
             }
@@ -298,4 +299,19 @@ unverified proc canvasMatteStage(nw,nh,op,param) uses [layerCapacity,memAlloc,ma
         [k] k = k+1;
     }
     [stage] return stage;
+}
+
+// A label must stay a label. Interpolation can turn the transparent hint
+// (word 1) into a different, invalid color, so use nearest for both maps.
+unverified proc canvasTintPlanes(source,row,nw,nh,op,param) uses [memAlloc,matteTintAdopt,memFree,canvasPlane,matteTintHints,docWidth,docHeight,matteTintBase] {
+    [memAlloc,nw,nh] var hints = memAlloc(nw*nh*4);
+    [memAlloc,nw,nh] var base = memAlloc(nw*nh*4);
+    [matteTintAdopt,row,hints,base] if (!matteTintAdopt(row,hints,base)) {
+        [hints] if (hints) { [memFree,hints] memFree(hints); }
+        [base] if (base) { [memFree,base] memFree(base); }
+        [] return 0;
+    }
+    [op] var method = op==2 ? 1 : op;
+    [canvasPlane,matteTintHints,source,hints,docWidth,docHeight,nw,nh,method,param,matteTintBase,base] return canvasPlane(matteTintHints(source),hints,docWidth(),docHeight(),nw,nh,method,param) &&
+        canvasPlane(matteTintBase(source),base,docWidth(),docHeight(),nw,nh,method,param);
 }

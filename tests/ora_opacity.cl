@@ -463,7 +463,7 @@ unverified proc oraEffectBad(files,index,mode) uses [msg1,classOf,ns,oraMattePat
     [mode] if (mode==1) { [store64,e] store64(e+24,0); }
     [mode] if (mode==2) { [store64,e] store64(e+88,1); }
     [mode] if (mode==3) { [store64,e] store64(e,0); }
-    [mode] if (mode==4) { [store64,e] store64(e,3); }
+    [mode] if (mode==4) { [store64,e] store64(e,4); }
     [mode] if (mode==5) { [store32,p] store32(p,0,843924299); }
     [mode] if (mode==6) { [maskByte,e] maskByte(e-1,0,254); }
     [mode] if (mode==7) { [abiCall,symbol,e,coverage] abiCall(symbol("memset"),coverage,0,e-coverage,0,0,0,0); }
@@ -533,7 +533,7 @@ unverified proc oraEffectFixture(url,manager) uses [msg,msg1,classOf,oraEffectSc
     [ok,oraEffectRollback,files] return ok ? oraEffectRollback(files) : 2314;
 }
 
-unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,msg1,msg2,classOf,ns,fixtureMaskRoundTrip,oraMatteFixture,oraEffectFixture] {
+unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,msg1,msg2,classOf,ns,fixtureMaskRoundTrip,oraMatteFixture,oraEffectFixture,oraColorizeFixture] {
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
     [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
@@ -551,6 +551,7 @@ unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,
     [status] if (!status) { [fixtureMaskDraft,manager] status = fixtureMaskDraft(manager); }
     [status] if (!status) { [oraMatteFixture,ora,manager] status = oraMatteFixture(ora,manager); }
     [status] if (!status) { [oraEffectFixture,ora,manager] status = oraEffectFixture(ora,manager); }
+    [status] if (!status) { [oraColorizeFixture,ora,manager] status = oraColorizeFixture(ora,manager); }
     [msg2,manager,ora] msg2(manager,"removeItemAtURL:error:",ora,0);
     [msg2,manager,kra] msg2(manager,"removeItemAtURL:error:",kra,0);
     [msg,pool] msg(pool,"drain");

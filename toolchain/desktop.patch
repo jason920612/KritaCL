@@ -400,19 +400,19 @@
 -intent AdvanceTemp(priorSlot: 0..64, identifier: 0..1, binding: 0..1024) -> 0..64 {
 +intent AdvanceTemp(priorSlot: 0..64, identifier: 0..1, binding: 0..2048) -> 0..64 {
      uses [];
---- a/compiler/format.cl
-+++ b/compiler/format.cl
+--- a/compiler/format_source.cl
++++ b/compiler/format_source.cl
 @@ -2,3 +2,3 @@
  // the missing-function sentinel. Raw procedures follow the checked set.
 -intent StreamTarget(callee: 0..1024, limit: 0..1024, skipped: 0..1,
 +intent StreamTarget(callee: 0..2048, limit: 0..1024, skipped: 0..1,
                      relationOnly: 0..1, textResult: 0..1) -> 0..1 {
-@@ -291,3 +291,3 @@
+@@ -172,3 +172,3 @@
  // A program with a raw tail always has a procedure, but may have no buffers.
 -intent RawSummary<i64>(digits: string, raw: 0..1024, buffers: 0..512, mode: 0..3) -> string {
 +intent RawSummary<i64>(digits: string, raw: 0..2048, buffers: 0..512, mode: 0..3) -> string {
      uses [WidthText];
-@@ -295,4 +295,5 @@
+@@ -176,4 +176,5 @@
      ensures result == (mode == 3 ? "]}" : mode == 1 ? "\n]}\n" : mode != 2 || raw == 0 ? "" :
 -        "EXEMPT " + (digits[1:1+raw/1000] + digits[raw/100%10:raw/100%10+(raw+924)/1024] +
 -        digits[raw/10%10:raw/10%10+(raw+1014)/1024] + digits[raw%10:raw%10+1]) +
@@ -420,7 +420,7 @@
 +        digits[raw/100%10:raw/100%10+(raw+1948)/2048] +
 +        digits[raw/10%10:raw/10%10+(raw+2038)/2048] + digits[raw%10:raw%10+1]) +
          " procedures, " + (digits[buffers/100:buffers/100+(buffers+924)/1024] +
-@@ -305,3 +306,8 @@
+@@ -186,3 +187,8 @@
      [mode,raw] if (mode != 2 || raw == 0) { [] return ""; }
 -    [widthText,digits,raw,buffers] return "EXEMPT " + widthText(digits,raw) + " procedures, " +
 +    // Include each leading position exactly when the count reaches
@@ -430,18 +430,18 @@
 +        digits[raw/10%10:raw/10%10+(raw+2038)/2048] + digits[raw%10:raw%10+1];
 +    [widthText,digits,decimal,buffers] return "EXEMPT " + decimal + " procedures, " +
          widthText(digits,buffers) + " buffers; dependencies checked\n";
---- a/compiler/format_source.cl
-+++ b/compiler/format_source.cl
-@@ -91,3 +91,3 @@
+@@ -331,3 +337,3 @@
  // The scheduled prefix includes every definition before the raw procedures.
 -intent ReportIndex(i: 0..1023, prefixCount: 0..1024, definitionId: 0..1024) -> 1..1024 {
 +intent ReportIndex(i: 0..2047, prefixCount: 0..1024, definitionId: 0..1024) -> 1..2048 {
      uses [];
-@@ -101,2 +101,2 @@
+@@ -340,3 +346,3 @@
+
 -intent ReportSeparator(layout: 0..3, i: 0..1023, prefixCount: 0..1024, raw: 0..1024) -> string {
 +intent ReportSeparator(layout: 0..3, i: 0..2047, prefixCount: 0..1024, raw: 0..2048) -> string {
      uses [];
-@@ -115,2 +115,2 @@
+@@ -354,3 +360,3 @@
+
 -intent ReportOpening(mode: 0..3, raw: 0..1024) -> string {
 +intent ReportOpening(mode: 0..3, raw: 0..2048) -> string {
      uses [];
@@ -603,14 +603,22 @@
      uses [EncodeToken];
 --- a/compiler/macos/heap.cl
 +++ b/compiler/macos/heap.cl
-@@ -3,4 +3,4 @@
- // consumed through the ordinary checked identifier path.
--intent ArmWidthName<i64>(position[1]:0..1048575, token[1]:524288..67658620665855, width[1]:-1..0,
--        words[4]:0..67658620665855, mode:0..2, marker:1..65535, bracket:1..65535, comma:1..65535) -> 0..4 {
-+intent ArmWidthName<i64>(position[1]:0..1048575, token[1]:524288..138961788665855, width[1]:-1..0,
-+        words[4]:0..138961788665855, mode:0..2, marker:1..65535, bracket:1..65535, comma:1..65535) -> 0..4 {
+@@ -4,4 +4,4 @@
+ // bit that distinguishes the extra brackets in a graph. Move negates it.
+-intent ArmWidthForm<i64>(words[4]:0..67658620665855, mode:0..2, heapId:1..65535,
+-                         moveId:1..65535, bracket:1..65535, comma:1..65535) -> -135317241331711..135317241331711 {
++intent ArmWidthForm<i64>(words[4]:0..138961788665855, mode:0..2, heapId:1..65535,
++                         moveId:1..65535, bracket:1..65535, comma:1..65535) -> -277923577331711..277923577331711 {
      uses [];
-@@ -55,2 +55,2 @@
+@@ -35,4 +35,4 @@
+ // A truncated lookahead never advances or designates a transfer.
+-intent ArmWidthName<i64>(position[1]:0..1048575, token[1]:524288..67658620665855,
+-        width[1]:-1048577..0, form:-135317241331711..135317241331711) -> 0..4 {
++intent ArmWidthName<i64>(position[1]:0..1048575, token[1]:524288..138961788665855,
++        width[1]:-1048577..0, form:-277923577331711..277923577331711) -> 0..4 {
+     uses [];
+@@ -53,3 +53,3 @@
+
 -intent ArmTextType<i64>(current[1]:524288..67658620665855, mode:0..2, name:1..65535) -> 0..1 {
 +intent ArmTextType<i64>(current[1]:524288..138961788665855, mode:0..2, name:1..65535) -> 0..1 {
      uses [];

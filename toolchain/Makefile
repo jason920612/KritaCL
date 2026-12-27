@@ -2,20 +2,20 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.384
-CL_REV := 91eefa8668bf5d526d8790a0566b3ad255786a9a
-CL_SOURCE_SHA := f55052cb3f0f07135db58720b542ca8fe9b0084a62595fed7f16a860a46724bd
-CL_STOCK_SHA := bb32dc01015767e3cfe271cfd939bc8d5f5f85c2541e8b35cebe882f89e0f87d
+CL_VERSION := 1.386
+CL_REV := 49841dafb5595e9110eff3c3feeba11d5ee9da6b
+CL_SOURCE_SHA := 8213469a49d64dee55aba392d60c5c074a6620bbcb594f0e33835322840729ea
+CL_STOCK_SHA := b2d0f20dec7ae3fe923c8f10d6d959805fb90d67d83a628fcf646da90ad354cd
 # Stock still emits a two-bank publisher. The first pass builds the
 # compiler that can emit a four-bank publisher for the next two passes.
-CL_DESKTOP_SEED_SHA := f15b71040938164e57a5119aabccf7e96571ded103f37f127303ed08e962bae2
-CL_DESKTOP_SHA := 2984962879e6a109b016d808c2c4cdbb91f30f3a2233c6ac894e7415baa15cd5
+CL_DESKTOP_SEED_SHA := 2360099d2c28e5bd0978d1d2f8d2803b288614f981db868ef17f8c4d1a1de527
+CL_DESKTOP_SHA := 3cb774c124c338387dbe853d12d115ee1e8ebdec7fd0d7bdef941c52fa53c413
 
 # The published Apple Silicon seed exhausts its expression table while
 # compiling the current compiler. The first bridge lacks the proof budget
-# for 1.384. Verified 1.381 compiles the first pass. The new Mac runtime
+# for 1.386. Verified 1.381 compiles the first pass. The new Mac runtime
 # requires a second pass to match the upstream bootstrap digest.
-CL_STOCK_SEED_SHA := 24ed4a360df4c4b6b58d713eda901943c5196038f98eeaf867c8297376cc211b
+CL_STOCK_SEED_SHA := a0f363b451df97768b3bfc190faf1e64477428b643f0f4edffde7a18680d9d4a
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_PROOF_REV := e315dbe2826cfef0845c69e1eef3ca21fc108263
@@ -30,17 +30,17 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # At most 240 members, 1 MiB each, 4 MiB aggregate. Even the last EOF
 # (240 * 1100000 + 1048577) has an i32 token header (position * 8 + 4).
 # The 4096 definition rows include a checked prefix of at most 1024.
-# Raw statements extend the table to 32767 entries. Checked statements
+# Raw statements extend the table to 65535 entries. Checked statements
 # keep their 16383-row limit so array descriptors never alias parameters.
 # Dependency lists, including their terminators, share 131071 slots.
 # The checked prefix still fits in 65535 slots and 131071 expressions.
 # Raw procedures may extend the expression graph to 262143 nodes.
 # Native images, including signatures, have four 1 MiB banks.
 # The token and literal data limits stay fixed.
-CL_UPSTREAM_CONTRACTS_SHA := 673b33a8511ee2f14cad4079bbfe8effe9ce066e7c28b954a9e0b3fdc9b7e651
-CL_CONTRACTS_SHA := 167d13eab81a61380d1f775c6b812466c697fd65c48e8f308d5750c75542bc92
-CL_EFFECTS_SHA := 281519ff34c41ddf5bee7e0a32a4a336f6c30b7d21c4351173cd538d020b030f
-CL_LIMITS_SHA := 1c47d7fc7ef1b7fc8df0e41c89b202911d308472ccc0ae731f797e27471c9edd
+CL_UPSTREAM_CONTRACTS_SHA := bab8f0d2eea46fad6c7af9bfb4500f207f5bc238c04753430bf613321f3c2862
+CL_CONTRACTS_SHA := 6771c6d3c54957f1e14568908446ee23a55e4a36f38359d8cdb2b289df1d3194
+CL_EFFECTS_SHA := b3fe2f5fe826d059cb65764a803d2889c113ce3b1de4f3d630a86a3da875a39f
+CL_LIMITS_SHA := 7eef3d1642eb3ec4edc22fc83766022fcb0dec1838c812fc86665b826b0efb91
 
 # Upstream has filled all 64 members accepted by its stock compiler.
 # Append the Darwin procedures to the final lowering unit in staging.
@@ -188,8 +188,11 @@ define verify_capacity
 	test "$$(./heapProbe 1)" = 7; \
 	test "$$(./heapProbe 1048576)" = 7; \
 	"$$compiler" graph limit.clproj --strict > heap.json; \
+	grep -Fq '["move","n"]' heap.json; \
 	"$$compiler" build heap.json farHeap --strict -o heapGraph; \
 	cmp heapProbe heapGraph; \
+	sed '/var tail/s/owned/samples/g' "$(CURDIR)/toolchain/heap.cl" > last.cl; \
+	reject limit.clproj 'last.cl:12: released samples' --strict; \
 	"$$compiler" check raw.cl > out; \
 	grep -Fqx 'EXEMPT 4096 procedures, 0 buffers; dependencies checked' out; \
 	head -n 2048 raw.cl > half.cl; \
@@ -216,8 +219,24 @@ define verify_capacity
 	"$$compiler" build rows.json rowProbe --allow-procedures -o rowGraph; \
 	cmp rowSource rowGraph; \
 	./rowSource; \
+	./capacity high-rows > high-rows.cl; \
+	"$$compiler" exemptions high-rows.cl > counts; \
+	grep -Fq '"lastRow":{"statements":65533,"expressions":131074,"dependencySlots":65545}' counts; \
+	"$$compiler" source high-rows.cl > normalized.cl; \
+	"$$compiler" build high-rows.cl lastRow --allow-procedures -o highRows; \
+	"$$compiler" build normalized.cl lastRow --allow-procedures -o highAfterPrint; \
+	cmp highRows highAfterPrint; \
+	./highRows; \
+	if ./highRows overlap >out 2>err; then \
+	    echo 'Expected runtime to reject overlapping updates' >&2; exit 1; \
+	else status=$$?; fi; \
+	test "$$status" -eq 1 && grep -Fqx 'runtime: update-alias' err || { cat err >&2; exit 1; }; \
+	./capacity row-alias > rows.cl; \
+	reject rows.cl 'rows.cl:65536: update-alias send'; \
+	./capacity row-context > rows.cl; \
+	reject rows.cl 'rows.cl:65536: update-context send'; \
 	./capacity overflow > rows.cl; \
-	reject rows.cl ': limit'; \
+	reject rows.cl 'rows.cl:65537: limit ['; \
 	./capacity checked-rows > checked-rows.cl; \
 	reject checked-rows.cl 'checked-rows.cl:16386: limit' --strict; \
 	./capacity edges > edges.cl; \

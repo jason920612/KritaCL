@@ -70,7 +70,7 @@ unverified proc smokeKraSave(w,h,scale) uses [msg,msg1,msg2,msg3,msg4,classOf,ns
     [msg2,files,dir,ok] return msg2(files,"removeItemAtURL:error:",dir,0) && ok;
 }
 
-unverified proc runWindow(smoke) uses [smokeKraSave,smokeUHD,nargs,arg,readSwapSettings,swapTakeError,reportSwapError,readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf,kpSmoke,mybSmoke,docWidth,docHeight,projectFile,layerSlot,matteCount,matteEffectKind,matteDraftBegin,matteDraftIsCurrent,matteEffectValid,matteDraftSpec,matteDraftClose,matteAction,matteEnabled,put] {
+unverified proc runWindow(smoke) uses [smokeKraSave,smokeUHD,nargs,arg,readSwapSettings,swapTakeError,reportSwapError,readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf,kpSmoke,mybSmoke,docWidth,docHeight,projectFile,layerSlot,matteCount,matteEffectKind,matteDraftBegin,matteDraftIsCurrent,matteEffectValid,matteDraftSpec,matteDraftClose,matteAction,matteEnabled,put,matteTintOn,matteList,tintBeginEdit,tintRecolor,tintUpdate,revision,tintCommit,load32,paper] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -78,6 +78,21 @@ unverified proc runWindow(smoke) uses [smokeKraSave,smokeUHD,nargs,arg,readSwapS
     [canvas] if (!canvas) { [] return 3; }
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
     [installCursorTracking,host] installCursorTracking(host[2]);
+    [smoke] if (smoke==15) {
+        [menuCommand,w,h] var courier = menuCommand(495,w,h);
+        [courier,openExample,w,h,docWidth,docHeight,layerCount,layerActive,projectFile,projectDirty,present,scale] if (courier!=52 || !openExample(courier,w,h) || docWidth()!=800 || docHeight()!=600 ||
+            layerCount()!=1 || layerActive()!=0 || projectFile[0] || projectDirty() || !present(w,h,scale,1)) { [] return 64; }
+        [layerSlot] var ink = layerSlot(0);
+        [matteTintOn,matteList,ink] if (!matteTintOn(matteList(ink))) { [] return 65; }
+        [tintBeginEdit,ink] var colors = tintBeginEdit(ink);
+        [colors,tintRecolor,tintUpdate,revision,tintCommit,ink,projectDirty,load32,paper,paintUndo] if (!colors || tintRecolor(colors,368,91,4294932849,0)<=0 || !tintUpdate(colors,revision[0],0) ||
+            !tintCommit(ink,colors) || !projectDirty() || load32(paper[0],4*(127*800+300))!=4294932849 ||
+            !paintUndo() || projectDirty()) { [] return 66; }
+        [menuCommand,w,h,layerCount,projectDirty,paintUndo,matteTintOn,matteList,layerSlot,projectFile] if (!menuCommand(494,w,h) || layerCount()!=2 || !projectDirty() || !paintUndo() ||
+            layerCount()!=1 || !matteTintOn(matteList(layerSlot(0))) || projectDirty() || projectFile[0]) { [] return 67; }
+        [put] put("Comet Courier, recolor, convert and undo OK\n");
+        [] return 0;
+    }
     [smoke] if (smoke==14) {
         [menuCommand,w,h] var postcard = menuCommand(491,w,h);
         [postcard,openExample,w,h,docWidth,docHeight,layerCount,layerActive,projectFile,projectDirty,present,scale] if (postcard!=51 || !openExample(postcard,w,h) || docWidth()!=1536 || docHeight()!=1080 ||
@@ -194,7 +209,7 @@ unverified proc runWindow(smoke) uses [smokeKraSave,smokeUHD,nargs,arg,readSwapS
             [switchLanguage,action,smoke,msg,classOf] switchLanguage(action,smoke ? 0 : msg(classOf("NSUserDefaults"),"standardUserDefaults"));
             [] action = 1;
         }
-        [action] if (action==19 || action==39 || action==42 || action==43 || action==44 || action==48 || action==49 || action==50 || action==51) {
+        [action] if (action==19 || action==39 || action==42 || action==43 || action==44 || action==48 || action==49 || action==50 || action==51 || action==52) {
             [openExample,action,w,h] openExample(action,w,h);
             [] action = 1;
         }
@@ -295,6 +310,7 @@ unverified proc main() uses [swapShutdown,readLanguage,cocoaInit,msg,classOf,cre
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-english") { [] smoke = 6; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-kra-save") { [] smoke = 11; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-kpp") { [] smoke = 12; }
+    [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-courier") { [] smoke = 15; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-postcard") { [] smoke = 14; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-myb") { [] smoke = 13; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-gradient") { [] smoke = 10; }
