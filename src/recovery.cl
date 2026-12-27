@@ -2,7 +2,8 @@
 // The editor never writes to a user's source URL on a timer. Drafts are
 // full ORA snapshots; creating one does not set the saved revision.
 // URL, deadline (ns), paint / vector revisions, rate and sheet visibility.
-buffer recovery[8]; // sheet generation and retained draft identity in [6..7]
+// [6..8] sheet generation, retained draft identity, selection revision.
+buffer recovery[9];
 
 // A project includes more than painting history. Saving just the SVG
 // must not clear the pending changes to the complete project.
@@ -127,7 +128,7 @@ unverified proc draftEnd() uses [recovery,draftMatches,abiCall,symbol,msg,draftR
     }
     [draftRelease] return draftRelease();
 }
-unverified proc draftWrite(dir) uses [recovery,draftName,saveORA,msg,revision,vectorState,frameRate,vectorMode,draftMarker,draftEnd,projectBaseline] {
+unverified proc draftWrite(dir) uses [recovery,draftName,saveORA,msg,revision,vectorState,frameRate,vectorMode,draftMarker,draftEnd,projectBaseline,selectMap] {
     // Publish a fresh copy before retiring the previous one. A slow
     // encode cannot overwrite a replacement at the old path.
     [draftName,dir] var url = draftName(dir);
@@ -144,10 +145,11 @@ unverified proc draftWrite(dir) uses [recovery,draftName,saveORA,msg,revision,ve
     [recovery,vectorState] recovery[3] = vectorState[2];
     [recovery,frameRate] recovery[4] = frameRate();
     [recovery,vectorMode] recovery[5] = vectorMode();
+    [recovery,selectMap] recovery[8] = selectMap[1];
     [] return 1;
 }
 
-unverified proc draftTickAt(now,dir) uses [state,timeline,projectDirty,projectBaseline,recovery,revision,vectorState,frameRate,vectorMode,draftDirectory,draftWrite,draftEnd,draftMatches,host,msg1,ns] {
+unverified proc draftTickAt(now,dir) uses [state,timeline,projectDirty,projectBaseline,recovery,revision,vectorState,frameRate,vectorMode,draftDirectory,draftWrite,draftEnd,draftMatches,host,msg1,ns,selectMap] {
     [state,timeline] if (state[10] || timeline[1]) { [] return 0; }
     [projectDirty] if (!projectDirty()) {
         [recovery] if (recovery[0] || recovery[1]) { [draftEnd] draftEnd(); }
@@ -156,8 +158,12 @@ unverified proc draftTickAt(now,dir) uses [state,timeline,projectDirty,projectBa
     [recovery] if (!recovery[1]) { [recovery,now] recovery[1] = now+60000000000; }
     [recovery,now] if (now<recovery[1]) { [] return 0; }
     [recovery,now] recovery[1] = now+60000000000;
-    [recovery,revision,vectorState,frameRate,vectorMode,projectBaseline,draftMatches] if (recovery[0] && recovery[6]==projectBaseline[4] && recovery[2]==revision[0] &&
-        recovery[3]==vectorState[2] && recovery[4]==frameRate() && recovery[5]==vectorMode() && draftMatches(recovery[0])) { [] return 0; }
+    // A selection change refreshes an already dirty project's snapshot.
+    // It never schedules a draft on its own.
+    [recovery,revision,vectorState,frameRate,vectorMode,projectBaseline,selectMap,draftMatches] if (
+        recovery[0] && recovery[6]==projectBaseline[4] && recovery[2]==revision[0] &&
+        recovery[3]==vectorState[2] && recovery[4]==frameRate() && recovery[5]==vectorMode() &&
+        recovery[8]==selectMap[1] && draftMatches(recovery[0])) { [] return 0; }
     [dir] if (!dir) { [draftDirectory] dir = draftDirectory(1); }
     [dir,draftWrite] if (dir && draftWrite(dir)) { [] return 1; }
     [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   自動復原副本寫入失敗，請手動儲存"));

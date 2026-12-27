@@ -225,7 +225,7 @@ unverified proc smokeDock(scale) uses [workspacePointer,present,state,dockSide,t
     [paintDirty,dockCommand,present,scale] return !paintDirty() && dockCommand(336,960,620) && present(960,620,scale,1);
 }
 
-unverified proc smokeSelection(scale) uses [clickCanvasMenu,workspacePointer,selection,selectionContains,viewSample,present,keyEvent,paintDirty] {
+unverified proc smokeSelection(scale) uses [selectFeather,selectionWeight,refreshSelectionMenu,clickCanvasMenu,workspacePointer,selection,selectionContains,viewSample,present,keyEvent,paintDirty] {
     // The previous test left an empty 400 x 300 canvas. Select its whole
     // connected component, subtract a triangle, then inspect its inverse.
     [clickCanvasMenu,workspacePointer,selection,present,scale] if (!clickCanvasMenu("選取",373) ||
@@ -237,9 +237,16 @@ unverified proc smokeSelection(scale) uses [clickCanvasMenu,workspacePointer,sel
         !present(960,620,scale,1) || !workspacePointer(2,0,330,390,960,620,256)) { [] return 0; }
     [viewSample] var x = viewSample(355,295,0);
     [viewSample] var y = viewSample(355,295,1);
-    [selectionContains,x,y,clickCanvasMenu,present,scale,keyEvent,paintDirty] return !selectionContains(x,y) &&
-        !paintDirty() && present(960,620,scale,1) && clickCanvasMenu("選取",380) && selectionContains(x,y) &&
-        keyEvent(11,0,960,620) && present(960,620,scale,1);
+    [selectionContains,x,y,clickCanvasMenu,present,scale,selectFeather] if (selectionContains(x,y) ||
+        !present(960,620,scale,1) || !clickCanvasMenu("選取",380) || !selectionContains(x,y) ||
+        !selectFeather(65) || !present(960,620,scale,1)) { [] return 0; }
+    [selectionWeight,x,y] var soft = selectionWeight(x,y);
+    [refreshSelectionMenu] refreshSelectionMenu();
+    [soft,clickCanvasMenu,selectionWeight,x,y] if (soft<1 || soft>254 || !clickCanvasMenu("選取",386) ||
+        selectionWeight(x,y)!=255) { [] return 0; }
+    [refreshSelectionMenu] refreshSelectionMenu();
+    [soft,x,y,selectionWeight,clickCanvasMenu,paintDirty,keyEvent,present,scale] return clickCanvasMenu("選取",387) &&
+        selectionWeight(x,y)==soft && !paintDirty() && keyEvent(11,0,960,620) && present(960,620,scale,1);
 }
 
 unverified proc smokeCanvas() uses [smokeSelection,smokeDock,smokeBrushes,viewAngle,keyEvent,keyReleased,workspacePointer,cursorMove,state,cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
@@ -271,6 +278,6 @@ unverified proc smokeCanvas() uses [smokeSelection,smokeDock,smokeBrushes,viewAn
     [smokeSelection,scale] if (!smokeSelection(scale)) { [] return 11; }
     [msg,host] msg(host[1],"close");
     [msg,pool] msg(pool,"drain");
-    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, six brush engines, panel drag, wand, lasso and Metal OK\n");
+    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, six brush engines, panel drag, wand, lasso, feather, selection history and Metal OK\n");
     [] return 0;
 }

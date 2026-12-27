@@ -37,6 +37,8 @@ project [
     "src/folder_panel.cl",
     "src/tools.cl",
     "src/selection.cl",
+    "src/selection_history.cl",
+    "src/selection_adjust.cl",
     "src/shapes.cl",
     "src/filter_math.cl",
     "src/filters.cl",
@@ -66,6 +68,7 @@ project [
     "src/clipboard.cl",
     "src/zip.cl",
     "src/ora.cl",
+    "src/ora_selection.cl",
     "src/ora_folders.cl",
     "src/ora_read.cl",
     "src/kra.cl",
@@ -87,5 +90,6 @@ project [
     "src/menu.cl",
     "src/dock_gesture.cl",
     "src/main.cl",
-    "examples/landscape.cl"
+    "examples/landscape.cl",
+    "examples/halo.cl"
 ];

@@ -78,7 +78,7 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,layerPointer,docTiles,s
     [] return 1;
 }
 
-unverified proc canvasChange(nw,nh,op,param) uses [canvasBook,canvasValid,paintUp,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,deselect,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
+unverified proc canvasChange(nw,nh,op,param) uses [canvasBook,canvasValid,paintUp,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
     [canvasBook,canvasValid,nw,nh,op,param] if (canvasBook[12] || !canvasValid(nw,nh,op,param)) { [] return 0; }
     [paintUp] paintUp();
     [canvasStage,nw,nh,op,param] if (!canvasStage(nw,nh,op,param)) {
@@ -100,7 +100,7 @@ unverified proc canvasChange(nw,nh,op,param) uses [canvasBook,canvasValid,paintU
     [vectorState] vectorState[5] = 0;
     [vectorState] vectorState[6] = 0;
     [vectorState] vectorState[7] = 0;
-    [deselect] deselect();
+    [resetSelection] resetSelection();
     [canvasSwapPlanes,row] canvasSwapPlanes(row);
     [canvasBarrier,row] canvasBarrier(row);
     [canvasRetag] canvasRetag();

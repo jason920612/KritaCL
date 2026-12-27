@@ -1,2 +1,3 @@
 project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/png.cl","src/load.cl","src/zip.cl","src/ora.cl",
+    "src/ora_selection.cl",
     "src/ora_folders.cl","tests/flat_folders.cl","src/ora_read.cl","tests/ora.cl"];

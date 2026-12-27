@@ -30,8 +30,9 @@ buffer blurRows[12288];
 // For a mask, a horizontal sum alone cannot tell which taps were holes.
 // Use the fifth 12-bit lane to count the included kernel weights. After
 // combining three rows, every missing tap can be replaced by the output
-// pixel's own source color. Even 16 opaque white taps fit in each lane.
-unverified proc maskedBlurRow(src,y,left,right,row) uses [selection,selectionContains,docWidth,blurLanes,load32,blurRows] {
+// pixel's own source color. Add 16 to the count for each partial tap to
+// distinguish soft edges from the fast path (at most 16 binary taps).
+unverified proc maskedBlurRow(src,y,left,right,row) uses [selection,selectionWeight,docWidth,blurLanes,load32,blurRows] {
     [selection,y] var inside = y>=selection[2] && y<=selection[4];
     [docWidth,y,left] var pos = 4*(docWidth()*y+left);
     [] var previous = 0;
@@ -39,8 +40,9 @@ unverified proc maskedBlurRow(src,y,left,right,row) uses [selection,selectionCon
     [left] var x = left;
     [x,right] while (x<=right+1) {
         [] var next = 0;
-        [inside,x,right,selectionContains,y] if (inside && x<=right && selectionContains(x,y)) {
-            [blurLanes,load32,src,pos] next = 281474976710656+blurLanes(load32(src,pos));
+        [inside,x,right,selectionWeight,y] var weight = inside && x<=right ? selectionWeight(x,y) : 0;
+        [weight] if (weight) {
+            [weight,blurLanes,load32,src,pos] next = (weight<255 ? 17 : 1)*281474976710656+blurLanes(load32(src,pos));
         }
         [x,left] if (x>left) {
             [blurRows,row,x,previous,center,next] blurRows[row+x-1] = previous+2*center+next;
@@ -90,14 +92,12 @@ unverified proc blurRow(src,y,left,right,row) uses [maskedBlurRow,load32,blurLan
     [] return 0;
 }
 
-unverified proc blurResult(pixel,weighted,keepAlpha,sharpen) uses [filterBound] {
-    [weighted] var a = weighted/68719476736;
+unverified proc blurChannels(pixel,a,r,g,b,divisor,keepAlpha,sharpen) uses [filterBound] {
     [a] if (!a) { [] return 0; }
-    [weighted] var r = weighted/16777216%4096;
-    [weighted] var g = weighted/4096%4096;
-    [weighted] var b = weighted%4096;
     [keepAlpha] if (!keepAlpha) {
-        [a,r,g,b] return (a+8)/16*16777216+(r+8)/16*65536+(g+8)/16*256+(b+8)/16;
+        [divisor] var half = divisor/2;
+        [a,r,g,b,half,divisor] return (a+half)/divisor*16777216+(r+half)/divisor*65536+
+            (g+half)/divisor*256+(b+half)/divisor;
     }
     // The weighted color is premultiplied by the weighted alpha. Map it
     // back onto the original coverage before sharpening or locked blur.
@@ -114,8 +114,42 @@ unverified proc blurResult(pixel,weighted,keepAlpha,sharpen) uses [filterBound] 
     [alpha,r,g,b] return alpha*16777216+r*65536+g*256+b;
 }
 
+// A neighbor contributes only the coverage it shares with this pixel.
+// The center fills any missing weight. A uniform soft mask therefore
+// gives the ordinary blur followed by one destination blend, while a
+// zero-coverage tap cannot carry hidden colour across a hole.
+unverified proc softBlur(src,width,x,y,pixel,keepAlpha,sharpen) uses [selectionWeight,load32,blurChannels] {
+    [selectionWeight,x,y] var weight = selectionWeight(x,y);
+    [weight] var rest = 16*weight;
+    [] var a = 0;
+    [] var r = 0;
+    [] var g = 0;
+    [] var b = 0;
+    [] var dy = -1;
+    [dy] while (dy<=1) {
+        [] var dx = -1;
+        [dx] while (dx<=1) {
+            [dx,dy,selectionWeight,x,y] var tap = dx || dy ? selectionWeight(x+dx,y+dy) : 0;
+            [tap] if (tap) {
+                [tap,weight,dx,dy] tap = (tap<weight ? tap : weight)*(dx && dy ? 1 : 2);
+                [src,load32,x,dx,y,dy,width] var ink = load32(src,4*((y+dy)*width+x+dx));
+                [a,ink,tap] a = a+ink/16777216*tap;
+                [r,ink,tap] r = r+ink/65536%256*tap;
+                [g,ink,tap] g = g+ink/256%256*tap;
+                [b,ink,tap] b = b+ink%256*tap;
+                [rest,tap] rest = rest-tap;
+            }
+            [dx] dx = dx+1;
+        }
+        [dy] dy = dy+1;
+    }
+    [blurChannels,pixel,a,r,g,b,rest,weight,keepAlpha,sharpen] return blurChannels(pixel,
+        a+pixel/16777216*rest,r+pixel/65536%256*rest,g+pixel/256%256*rest,b+pixel%256*rest,
+        16*weight,keepAlpha,sharpen);
+}
+
 // 0 invert, 1 grayscale, 2 sepia, 3 brighten, 4 darken, 5 blur, 6 sharpen.
-unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,selectionRight,selectionContains,stackInfo,editBegin,original,blurRow,blurLanes,load32,blurRows,blurResult,colorFilter,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,selectionRight,selectionContains,stackInfo,editBegin,original,blurRow,blurLanes,load32,blurRows,softBlur,blurChannels,colorFilter,selectedWrite,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [id] if (id<0 || id>6) { [] return 0; }
@@ -150,18 +184,20 @@ unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,sele
                 [] var color = 0;
                 [id] if (id>=5) {
                     [blurRows,above,center,below,x] var weighted = blurRows[above+x]+2*blurRows[center+x]+blurRows[below+x];
-                    [masked] if (masked) {
-                        [weighted,blurLanes,base] weighted = weighted%281474976710656+
-                            (16-weighted/281474976710656)*blurLanes(base);
+                    [weighted] if (weighted/281474976710656>16) {
+                        [softBlur,src,width,x,y,base,keepAlpha,id] color = softBlur(src,width,x,y,base,keepAlpha,id==6);
+                    } else {
+                        [masked] if (masked) {
+                            [weighted,blurLanes,base] weighted = weighted%281474976710656+
+                                (16-weighted/281474976710656)*blurLanes(base);
+                        }
+                        [blurChannels,base,weighted,keepAlpha,id] color = blurChannels(base,weighted/68719476736,
+                            weighted/16777216%4096,weighted/4096%4096,weighted%4096,16,keepAlpha,id==6);
                     }
-                    [blurResult,base,weighted,keepAlpha,id] color = blurResult(base,weighted,keepAlpha,id==6);
                 } else {
                     [base,colorFilter,id] color = base ? colorFilter(id,base) : 0;
                 }
-                [base,color] if (base!=color) {
-                    [toolWrite,p,idx,color] toolWrite(p,idx,color);
-                    [] changed = 1;
-                }
+                [selectedWrite,p,idx,color] if (selectedWrite(p,idx,color)) { [] changed = 1; }
             }
             [x] x = x+1;
         }
@@ -179,7 +215,7 @@ unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,sele
 // Rotation about its center uses a consistent half-pixel tie break when
 // width and height have different parity. The inverse recovers unclipped
 // samples. A transform that changes coverage is blocked by alpha lock.
-unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,selectionLeft,selectionRight,selectionContains,stackInfo,editBegin,original,transformIndex,load32,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,selectionLeft,selectionRight,selectionWeight,selectedSample,stackInfo,editBegin,original,transformIndex,load32,selectedWrite,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
@@ -198,17 +234,17 @@ unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,selecti
         [selectionLeft,y] var x = selectionLeft(y);
         [selectionRight,y] var end = selectionRight(y);
         [x,end] while (x<=end) {
-            [selection,selectionContains,x,y] if (selection[5]!=2 || selectionContains(x,y)) {
+            [selection,selectionWeight,x,y] var weight = selection[5]==2 ? selectionWeight(x,y) : 255;
+            [weight] if (weight) {
                 [turn,y,diff,sum,x,dx] var sx = turn>0 ? y+diff : turn<0 ? sum-y : x-dx;
                 [turn,x,diff,sum,y,dy] var sy = turn>0 ? sum-x : turn<0 ? x-diff : y-dy;
                 [transformIndex,sx,sy,left,top,right,bottom,width] var from = transformIndex(sx,sy,left,top,right,bottom,width);
-                [from,src,load32,selection,selectionContains,sx,sy] var color =
-                    from<0 || (selection[5] && !selectionContains(sx,sy)) ? 0 : load32(src,from*4);
-                [x,y,width] var idx = width*y+x;
-                [src,load32,idx,color] if (load32(src,idx*4)!=color) {
-                    [toolWrite,p,idx,color] toolWrite(p,idx,color);
-                    [] changed = 1;
+                [from,src,load32] var color = from<0 ? 0 : load32(src,from*4);
+                [color,selection] if (color && selection[5]) {
+                    [selectedSample,color,sx,sy,weight] color = selectedSample(color,sx,sy,weight);
                 }
+                [x,y,width] var idx = width*y+x;
+                [selectedWrite,p,idx,color] if (selectedWrite(p,idx,color)) { [] changed = 1; }
             }
             [x] x = x+1;
         }

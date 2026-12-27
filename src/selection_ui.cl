@@ -1,8 +1,9 @@
 // The selection belongs to the workspace. Menu state and preview textures
 // stay separate from the document, layer undo history and exported pixels.
-buffer selectionItems[9];
+buffer selectionItems[17];
 unverified proc installSelectionMenu(bar) uses [menuGroup,menuItem,selectionItems,msg1,msg,classOf] {
     [menuGroup,bar] var group = menuGroup(bar,"選取");
+    [msg1,group] msg1(group,"setAutoenablesItems:",0);
     [selectionItems,menuItem,group] selectionItems[0] = menuItem(group,"矩形選取  Rectangle","r",0,370);
     [selectionItems,menuItem,group] selectionItems[1] = menuItem(group,"橢圓選取  Ellipse","r",131072,371);
     [selectionItems,menuItem,group] selectionItems[2] = menuItem(group,"套索選取  Lasso","a",0,372);
@@ -15,22 +16,38 @@ unverified proc installSelectionMenu(bar) uses [menuGroup,menuItem,selectionItem
     [selectionItems,menuItem,group] selectionItems[7] = menuItem(group,"減去選取範圍  Subtract","",0,377);
     [selectionItems,menuItem,group] selectionItems[8] = menuItem(group,"保留交集  Intersect","",0,378);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [menuItem,group] menuItem(group,"選取圖層非透明像素  Select Opaque","a",1179648,381);
-    [menuItem,group] menuItem(group,"反向選取  Invert","i",1179648,380);
+    [selectionItems,menuItem,group] selectionItems[10] = menuItem(group,"選取圖層非透明像素  Select Opaque","a",1179648,381);
+    [selectionItems,menuItem,group] selectionItems[9] = menuItem(group,"反向選取  Invert","i",1179648,380);
+    [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [selectionItems,menuItem,group] selectionItems[11] = menuItem(group,"羽化選區  Feather…","",0,382);
+    [selectionItems,menuItem,group] selectionItems[12] = menuItem(group,"擴大  Grow…","",0,383);
+    [selectionItems,menuItem,group] selectionItems[13] = menuItem(group,"縮小  Shrink…","",0,384);
+    [selectionItems,menuItem,group] selectionItems[14] = menuItem(group,"邊框  Border…","",0,385);
+    [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [selectionItems,menuItem,group] selectionItems[15] = menuItem(group,"復原選取  Undo Selection","z",1572864,386);
+    [selectionItems,menuItem,group] selectionItems[16] = menuItem(group,"重做選取  Redo Selection","z",1703936,387);
     [] return 1;
 }
 
-unverified proc refreshSelectionMenu() uses [selectionItems,marquee,state,msg1] {
+unverified proc refreshSelectionMenu() uses [selectionItems,marquee,state,msg1,selection,canSelectUndo,canSelectRedo] {
     [] var i = 0;
     [i] while (i<9) {
         [msg1,selectionItems,i,marquee,state] msg1(selectionItems[i],"setState:",
             i<5 ? state[3]==6 && marquee[0]==i : marquee[1]==i-5);
         [i] i = i+1;
     }
+    [state] var raster = !state[19];
+    [i] while (i<15) {
+        [msg1,selectionItems,i,raster,selection] msg1(selectionItems[i],"setEnabled:",raster && (i<11 || selection[0]));
+        [i] i = i+1;
+    }
+    [msg1,selectionItems,raster,canSelectUndo] msg1(selectionItems[15],"setEnabled:",raster && canSelectUndo());
+    [msg1,selectionItems,raster,canSelectRedo] msg1(selectionItems[16],"setEnabled:",raster && canSelectRedo());
     [] return 1;
 }
 
-unverified proc selectionCommand(tag,w,h) uses [keyEvent,marquee,msg,msg1,msgV,ns,classOf,vec,transformField,transformNumber,uiValue,selectionTolerance] {
+unverified proc selectionCommand(tag,w,h) uses [keyEvent,marquee,msg,msg1,msgV,ns,classOf,vec,transformField,transformNumber,uiValue,selectionTolerance,selectionAdjustCommand] {
+    [tag] if (tag>=382) { [selectionAdjustCommand,tag] return selectionAdjustCommand(tag); }
     [tag] if (tag<=374) {
         [keyEvent,tag,w,h] return keyEvent(tag<=371 ? 15 : tag==372 ? 0 : 13,
             tag==371 || tag==374 ? 131072 : 0,w,h);
@@ -50,6 +67,138 @@ unverified proc selectionCommand(tag,w,h) uses [keyEvent,marquee,msg,msg1,msgV,n
         [transformNumber,field] var value = transformNumber(field,0,255);
         [value] if (value<=255) { [marquee,value] marquee[2] = value+1; [] return 1; }
         [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 0 至 255 的整數。"));
+    }
+    [] return 1;
+}
+
+// Compare the original and staged selection over the same document crop.
+// The two 152-point panes are rendered at 2x. Area sampling preserves faint
+// edges when a large selection must be reduced to fit the preview.
+unverified proc selectionProofPixels(dst,map,radius) uses [selection,selectionWeight,docWidth,docHeight,uiClamp,load32,store32] {
+    [docWidth] var stride = docWidth();
+    [uiClamp,selection,radius,stride] var x0 = uiClamp(selection[1]-radius-3,0,stride-1);
+    [uiClamp,selection,radius,docHeight] var y0 = uiClamp(selection[2]-radius-3,0,docHeight()-1);
+    [uiClamp,selection,radius,stride,x0] var cols = uiClamp(selection[3]+radius+4,1,stride)-x0;
+    [uiClamp,selection,radius,docHeight,y0] var rows = uiClamp(selection[4]+radius+4,1,docHeight())-y0;
+    [cols,rows] var span = cols>rows ? cols : rows;
+    [uiClamp,cols,span] var w = uiClamp((304*cols+span/2)/span,1,304);
+    [uiClamp,rows,span] var h = uiClamp((304*rows+span/2)/span,1,304);
+    [w,h] var origin = (304-w)/2+(304-h)/2*640;
+    [] var any = 0;
+    [] var y = 0;
+    [y,h] while (y<h) {
+        [y0,y,rows,h] var top = y0+y*rows/h;
+        [y0,y,rows,h] var bottom = y0+(y+1)*rows/h;
+        [top,bottom] if (top==bottom) { [top] bottom = top+1; }
+        [] var x = 0;
+        [x,w] while (x<w) {
+            [x0,x,cols,w] var left = x0+x*cols/w;
+            [x0,x,cols,w] var right = x0+(x+1)*cols/w;
+            [left,right] if (left==right) { [left] right = left+1; }
+            [] var before = 0;
+            [] var after = 0;
+            [top] var row = top;
+            [row,bottom] while (row<bottom) {
+                [left] var col = left;
+                [col,right] while (col<right) {
+                    [before,selectionWeight,col,row] before = before+selectionWeight(col,row);
+                    [after,map,load32,row,stride,col] after = after+load32(map,row*stride+col)%256;
+                    [col] col = col+1;
+                }
+                [row] row = row+1;
+            }
+            [after] if (after) { [] any = 1; }
+            [right,left,bottom,top] var count = (right-left)*(bottom-top);
+            [origin,x,y] var offset = origin+640*y+x;
+            [store32,dst,offset,before,count] store32(dst,4*offset,4278190080+65793*((before+count/2)/count));
+            [store32,dst,offset,after,count] store32(dst,4*(offset+336),4278190080+65793*((after+count/2)/count));
+            [x] x = x+1;
+        }
+        [y] y = y+1;
+    }
+    [any] return any ? 1 : 2;
+}
+
+// The temporary map is owned by this preview only. No live mask, cache
+// revision, document pixels or history entries change before Apply.
+unverified proc selectionProof(view,kind,radius) uses [selectAdjustedMap,memAlloc,memFree,selectionProofPixels,snapshot,msg,msgV,msg1,classOf,vec,releaseImage] {
+    [selectAdjustedMap,kind,radius] var map = selectAdjustedMap(kind,radius);
+    [map] if (!map) { [] return 0; }
+    [memAlloc] var bytes = memAlloc(640*304*4);
+    [bytes] if (!bytes) { [memFree,map] memFree(map); [] return 0; }
+    [selectionProofPixels,bytes,map,radius] var result = selectionProofPixels(bytes,map,radius);
+    [memFree,map] memFree(map);
+    [snapshot,bytes] var ref = snapshot(bytes,640,304);
+    [ref] if (!ref) { [memFree,bytes] memFree(bytes); [] return 0; }
+    [msgV,msg,classOf,ref,vec] var image = msgV(msg(classOf("NSImage"),"alloc"),"initWithCGImage:size:",ref,0,0,0,vec(320,152,0,0));
+    [msg1,view,image] msg1(view,"setImage:",image);
+    [msg,image] msg(image,"release");
+    [releaseImage,ref] releaseImage(ref);
+    [memFree,bytes] memFree(bytes);
+    [image,result] return image ? result : 0;
+}
+
+buffer selectionRadius[1]; // last applied pixel radius, zero means the initial 8
+unverified proc selectionAdjustCommand(tag) uses [state,selection,paintUp,cancelSelectionGesture,dismissPickers,selectUndo,selectRedo,selectionRadius,msg,msg1,msgV,ns,classOf,vec,transformField,transformNumber,uiValue,selectionProof,selectAdjust] {
+    [state,tag,selection] if (state[19] || tag<382 || tag>387 || (tag<386 && !selection[0])) { [] return 0; }
+    [paintUp] paintUp();
+    [cancelSelectionGesture] cancelSelectionGesture();
+    [dismissPickers] dismissPickers();
+    [state] state[10] = 0;
+    [tag] if (tag==386) { [selectUndo] return selectUndo(); }
+    [tag] if (tag==387) { [selectRedo] return selectRedo(); }
+    [tag] var kind = tag-382;
+    [selectionRadius] var radius = selectionRadius[0] ? selectionRadius[0] : 8;
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [msg1,alert,ns,kind] msg1(alert,"setMessageText:",ns(kind==0 ? "羽化選區  Feather" :
+        kind==1 ? "擴大選區  Grow" : kind==2 ? "縮小選區  Shrink" : "選取邊框  Border"));
+    [msg,msgV,classOf,vec] var panel = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,226)),"autorelease");
+    [msg,msgV,classOf,vec] var preview = msg(msgV(msg(classOf("NSImageView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,33,320,152)),"autorelease");
+    [msg1,preview,ns] msg1(preview,"setAccessibilityLabel:",ns("選區遮罩調整前後比較"));
+    [msg1,panel,preview] msg1(panel,"addSubview:",preview);
+    [msg1,classOf,ns] var before = msg1(classOf("NSTextField"),"labelWithString:",ns("目前選區"));
+    [msg1,classOf,ns] var after = msg1(classOf("NSTextField"),"labelWithString:",ns("預覽"));
+    [msgV,before,vec] msgV(before,"setFrame:",0,0,0,0,vec(0,4,152,22));
+    [msgV,after,vec] msgV(after,"setFrame:",0,0,0,0,vec(168,4,152,22));
+    [msg1,before] msg1(before,"setAlignment:",1);
+    [msg1,after] msg1(after,"setAlignment:",1);
+    [msg1,panel,before] msg1(panel,"addSubview:",before);
+    [msg1,panel,after] msg1(panel,"addSubview:",after);
+    [transformField,panel,uiValue,radius] var field = transformField(panel,197,"半徑  Radius（1–128 px）",uiValue(radius,""));
+    [msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns("選區半徑（像素）"));
+    [alert,panel,preview,field] if (!alert || !panel || !preview || !field) { [] return 1; }
+    [msg1,alert,panel] msg1(alert,"setAccessoryView:",panel);
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("預覽"));
+    [msg1,msg,alert,field] msg1(msg(alert,"window"),"setInitialFirstResponder:",field);
+    [] var update = 1;
+    [] var running = 1;
+    [running] while (running) {
+        [update] if (update) {
+            [selectionProof,preview,kind,radius] var proof = selectionProof(preview,kind,radius);
+            [msg1,after,ns,uiValue,radius] msg1(after,"setStringValue:",msg1(ns("預覽  ·  "),"stringByAppendingString:",ns(uiValue(radius," px"))));
+            [proof] if (!proof) { [msg1,preview] msg1(preview,"setImage:",0); }
+            [msg1,alert,ns,proof] msg1(alert,"setInformativeText:",ns(!proof ? "無法建立預覽，請調整半徑後再試。" :
+                proof==2 ? "調整後的選區為空白。套用後會取消選取。" :
+                "白色代表完全選取，灰色愈亮，選取強度愈高。變更半徑後，按「預覽」比較結果。"));
+            [] update = 0;
+        }
+        [msg,alert] var choice = msg(alert,"runModal");
+        [choice] if (choice!=1000 && choice!=1002) { [] return 1; }
+        [transformNumber,field] radius = transformNumber(field,1,128);
+        [radius] if (radius>128) {
+            [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 1 至 128 的整數像素。"));
+        } else {
+            [choice] if (choice==1002) { [] update = 1; } else {
+                [selectAdjust,kind,radius] if (selectAdjust(kind,radius)) {
+                    [selectionRadius,radius] selectionRadius[0] = radius;
+                    [] running = 0;
+                } else {
+                    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("無法套用調整。請變更半徑後再試。"));
+                }
+            }
+        }
     }
     [] return 1;
 }
@@ -77,8 +226,11 @@ unverified proc selectionImage(w,h,flip) uses [selectionTexture,selectMap,select
             [y,w] var dst = y*w;
             [] var x = 0;
             [x,w] while (x<w) {
-                [load32,map,src,x] var inside = load32(map,src+x)%256;
-                [store32,pixels,dst,flip,x,w,inside] store32(pixels,4*(dst+(flip ? w-1-x : x)),inside ? 4281570303 : 0);
+                // Premultiply the blue tint by the same coverage used for
+                // clipping. A full pixel is opaque RGB (51, 147, 255).
+                [load32,map,src,x] var a = load32(map,src+x)%256;
+                [a] var color = a*16777216+((a*51+127)/255)*65536+((a*147+127)/255)*256+a;
+                [store32,pixels,dst,flip,x,w,color] store32(pixels,4*(dst+(flip ? w-1-x : x)),color);
                 [x] x = x+1;
             }
             [y] y = y+1;
@@ -111,13 +263,17 @@ unverified proc maskStroke(pixels,stride,flip,x,y,count,vertical) uses [store32]
 // Rasterize at one sample per display point where possible. Project every
 // boundary pixel, even when zoomed far out, so thin islands cannot vanish.
 // Cap the cache at one document's worth of storage even at 800% zoom.
-unverified proc selectionOutline(cols,rows,flip) uses [selectionEdge,selectMap,state,selection,docWidth,newBitmap,abiCall,symbol,gfx,maskStroke,load32,releaseImage] {
+unverified proc selectionOutline(cols,rows,flip) uses [selectionEdge,selectMap,state,selection,docWidth,newBitmap,abiCall,symbol,gfx,maskStroke,load32,releaseImage,selectPeak] {
     [selectionEdge,selectMap,flip,state] if (selectionEdge[0] && selectionEdge[1]==selectMap[1] &&
         selectionEdge[2]==flip && selectionEdge[3]==state[4]) { [selectionEdge] return selectionEdge[0]; }
     [selectionEdge] if (selectionEdge[0]) {
         [releaseImage,selectionEdge] releaseImage(selectionEdge[0]);
         [selectionEdge] selectionEdge[0] = 0;
     }
+    // Outline the half-strength contour. A faint selection still needs
+    // a visible boundary even when no pixel reaches half strength.
+    [selectPeak] var peak = selectPeak();
+    [peak] var cut = peak<128 ? peak : 128;
     [state] var scale = state[4];
     [cols,scale] var w = (cols*scale+99)/100;
     [rows,scale] var h = (rows*scale+99)/100;
@@ -142,11 +298,11 @@ unverified proc selectionOutline(cols,rows,flip) uses [selectionEdge,selectMap,s
             [] var x = 0;
             [x,cols] while (x<cols) {
                 [src,x] var pos = src+x;
-                [load32,map,pos] if (load32(map,pos)%256) {
-                    [x,load32,map,pos] var l = !x || !(load32(map,pos-1)%256);
-                    [x,cols,load32,map,pos] var r = x+1==cols || !(load32(map,pos+1)%256);
-                    [y,load32,map,pos,stride] var t = !y || !(load32(map,pos-stride)%256);
-                    [y,rows,load32,map,pos,stride] var b = y+1==rows || !(load32(map,pos+stride)%256);
+                [load32,map,pos,cut] if (load32(map,pos)%256>=cut) {
+                    [x,load32,map,pos,cut] var l = !x || load32(map,pos-1)%256<cut;
+                    [x,cols,load32,map,pos,cut] var r = x+1==cols || load32(map,pos+1)%256<cut;
+                    [y,load32,map,pos,stride,cut] var t = !y || load32(map,pos-stride)%256<cut;
+                    [y,rows,load32,map,pos,stride,cut] var b = y+1==rows || load32(map,pos+stride)%256<cut;
                     [l,r,t,b] if (l || r || t || b) {
                         [x,w,cols] var left = x*w/cols;
                         [x,w,cols] var right = (x+1)*w/cols-1;

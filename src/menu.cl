@@ -56,6 +56,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,file] menuItem(file,"新增畫布…","n",1048576,9);
     [menuItem,file] menuItem(file,"開啟…","o",1048576,117);
     [menuItem,file] menuItem(file,"開啟範例「山湖暮色」","",0,189);
+    [menuItem,file] menuItem(file,"開啟羽化範例「星環夜色」","",0,198);
     [menuItem,file] menuItem(file,"開啟動畫範例「錦鯉躍水」","",0,193);
     [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
     [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
@@ -336,7 +337,7 @@ unverified proc menuCommand(tag,w,h) uses [selectionCommand,folderCommand,useEng
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [pauseFrames] pauseFrames();
-    [tag] if (tag>=370 && tag<=381) { [selectionCommand,tag,w,h] return selectionCommand(tag,w,h); }
+    [tag] if (tag>=370 && tag<=387) { [selectionCommand,tag,w,h] return selectionCommand(tag,w,h); }
     [tag] if (tag>=340 && tag<=354) { [folderCommand,tag] return folderCommand(tag); }
     [tag] if (tag>=331 && tag<=336) { [dockCommand,tag,w,h] return dockCommand(tag,w,h); }
     [tag] if (tag>=320 && tag<=322) { [useEnginePreset,tag] return useEnginePreset(tag-315); }
@@ -353,6 +354,7 @@ unverified proc menuCommand(tag,w,h) uses [selectionCommand,folderCommand,useEng
     [tag] if (tag==194) { [] return 41; }
     [tag] if (tag==196 || tag==197) { [cycleBlend,tag] return cycleBlend(tag==196 ? -1 : 1); }
     [tag] if (tag==195) { [toggleMirrorView] return toggleMirrorView(); }
+    [tag] if (tag==198) { [] return 42; }
     [tag] if (tag==193) { [] return 39; }
     [tag] if (tag==192) { [] return 38; }
     [tag] if (tag==191) { [holdPanel] holdPanel(); [] return 1; }

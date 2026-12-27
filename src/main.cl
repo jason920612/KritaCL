@@ -42,6 +42,11 @@ unverified proc dispatchInput(event,w,h) uses [menuCommand,cancelDock,cancelSele
             [mods,key] if (key==1 && mods/1048576%2 && mods/524288%2 && mods/131072%2) {
                 [msg,event] return msg(event,"isARepeat") ? 0 : 41;
             }
+            // Option distinguishes selection history from paint history.
+            [mods,key] if (key==6 && mods/131072%16>=12 && mods/131072%16<=13) {
+                [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
+                [menuCommand,mods,w,h] return menuCommand(mods/131072%2 ? 387 : 386,w,h);
+            }
             [mods,key] if (key==5 && mods/131072%16>=8 && mods/131072%16<=9) {
                 [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
                 [menuCommand,mods,w,h] return menuCommand(mods/131072%2 ? 345 : 340,w,h);
@@ -170,11 +175,19 @@ unverified proc idleUntil() uses [sprayActive,sprayState,clockNow,msgV,classOf,q
     // A Finder Apple Event can run the delegate without returning NSEvent.
     [msgV,classOf,qvec] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,qvec(64,0,0,0));
 }
-unverified proc exampleURL(animated) uses [msg,msg2,classOf,ns] {
-    [msg,msg2,classOf,ns,animated] return msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
-        ns(animated ? "motion" : "sample"),ns(animated ? "png" : "ora"));
+unverified proc openExample(action,w,h) uses [msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand] {
+    [msg,msg2,classOf,ns,action] var url = msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
+        ns(action==39 ? "motion" : action==42 ? "halo" : "sample"),ns(action==39 ? "png" : "ora"));
+    [acceptFile,url,w,h] if (acceptFile(url,w,h)!=1) { [] return 0; }
+    [msg1,host,ns,action] msg1(host[1],"setTitle:",ns(action==39 ? "KritaCL   ·   錦鯉躍水（按 P 播放）" :
+        action==42 ? "KritaCL   ·   星環夜色（羽化範例）" : "KritaCL   ·   山湖暮色（範例）"));
+    [action] if (action==42) {
+        [selectionCommand,w,h] selectionCommand(371,w,h);
+        [selectionCommand,w,h] selectionCommand(375,w,h);
+    }
+    [] return 1;
 }
-unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,folderCount,folderParent,folderOf,ns] {
+unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -194,12 +207,18 @@ unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCa
         [smoke,loaded] if (smoke && loaded!=1) { [] return 5; }
     }
     [smoke] if (smoke==2) {
-        [acceptFile,exampleURL,w,h,layerCount,folderCount,folderParent,folderOf] if (acceptFile(exampleURL(0),w,h)!=1 ||
+        [openExample,w,h,layerCount,folderCount,folderParent,folderOf] if (!openExample(19,w,h) ||
             layerCount()!=9 || folderCount()!=3 || folderParent(folderOf(2))!=folderOf(5) || !folderOf(5)) { [] return 6; }
     }
     [smoke] if (smoke==3) {
-        [acceptFile,exampleURL,w,h,layerCount,timeline,projectDirty] if (acceptFile(exampleURL(1),w,h)!=1 ||
+        [openExample,w,h,layerCount,timeline,projectDirty] if (!openExample(39,w,h) ||
             layerCount()!=12 || !timeline[0] || timeline[2]!=12 || projectDirty()) { [] return 7; }
+    }
+    [smoke] if (smoke==4) {
+        [menuCommand,w,h] var fixture = menuCommand(198,w,h);
+        [fixture,openExample,w,h,layerCount,selectionWeight,canSelectUndo,projectDirty] if (fixture!=42 || !openExample(fixture,w,h) ||
+            layerCount()!=8 || selectionWeight(600,400)!=0 || selectionWeight(600,175)<90 ||
+            selectionWeight(600,175)>150 || canSelectUndo() || projectDirty()) { [] return 8; }
     }
     [refreshBrushMenu] refreshBrushMenu();
     [present,w,h,scale] if (!present(w,h,scale,1)) { [warn] warn("Metal presentation failed.\n"); [] return 4; }
@@ -212,11 +231,8 @@ unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCa
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
-        [action] if (action==19 || action==39) {
-            [acceptFile,exampleURL,action,w,h] var opened = acceptFile(exampleURL(action==39),w,h);
-            [opened] if (opened==1) {
-                [msg1,host,ns,action] msg1(host[1],"setTitle:",ns(action==39 ? "KritaCL   ·   錦鯉躍水（按 P 播放）" : "KritaCL   ·   山湖暮色（範例）"));
-            }
+        [action] if (action==19 || action==39 || action==42) {
+            [openExample,action,w,h] openExample(action,w,h);
             [] action = 1;
         }
         [action] if (action==16) {
@@ -293,6 +309,7 @@ unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,run
     [nargs,arg] var smoke = nargs()>1 && (arg(1)=="--smoke" || arg(1)=="--smoke-open");
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-example") { [] smoke = 2; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-motion") { [] smoke = 3; }
+    [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-halo") { [] smoke = 4; }
     [smoke,arg] if (smoke && arg(1)=="--smoke-open") {
         [nargs] if (nargs()!=3) { [] return 5; }
         [msg1,classOf,ns,arg] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(arg(2)));

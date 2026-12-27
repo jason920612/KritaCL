@@ -44,7 +44,7 @@ unverified proc shapeSamples(kind,dx,dy,w,h,radius) uses [ellipseSamples] {
     [outer,ellipseSamples,dx,dy,w,h,thick] return outer-ellipseSamples(dx,dy,w-thick,h-thick);
 }
 
-unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,selectionLeft,selectionRight,selectionContains,editBegin,planes,stackInfo,shapeSamples,load32,toolColor,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,selectionLeft,selectionRight,editBegin,planes,stackInfo,shapeSamples,load32,toolColor,selectedWrite,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [kind,x0,x1,y0,y1,radius,rgb,opacity,width,height] if (kind<7 || kind>9 || x0<0 || x0>=width || x1<0 || x1>=width ||
@@ -88,15 +88,12 @@ unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,e
         [x,right,end] while (x<=right && x<=end) {
             [x,cx] var dx = x*2>cx ? x*2-cx : cx-x*2;
             [shapeSamples,kind,dx,dy,w,h,radius] var samples = shapeSamples(kind,dx,dy,w,h,radius);
-            [samples,selection,selectionContains,x,y] if (samples && (selection[5]!=2 || selectionContains(x,y))) {
+            [samples] if (samples) {
                 [samples,opacity] var alpha = (samples*255*opacity+800)/1600;
                 [y,x,width] var idx = y*width+x;
                 [load32,pixels,idx] var base = load32(pixels,4*idx);
                 [toolColor,base,ink,alpha,locked] var color = toolColor(base,ink,alpha,locked);
-                [color,base] if (color!=base) {
-                    [toolWrite,p,idx,color] toolWrite(p,idx,color);
-                    [] changed = 1;
-                }
+                [selectedWrite,p,idx,color] if (selectedWrite(p,idx,color)) { [] changed = 1; }
             }
             [x] x = x+1;
         }

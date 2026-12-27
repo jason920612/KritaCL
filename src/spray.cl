@@ -54,7 +54,7 @@ unverified proc sprayDab(cx,cy,radius,pressure) uses [sprayState,pen,editPlane,p
         [cy,my,top] if (2*cy>my && 2*top<my) { [my] top = (my+1)/2; }
     }
     [pen] var cap = (pen[6]*255*65536+50)/100;
-    [pen] var base = pen[7]*65536;
+    [pen] var base = pen[7]*16777216;
     [radius] var limit = (radius*2+1)*(radius*2+1);
     [sprayState,pressure] var flow = sprayState[0]*pressure;
     [] var changed = 0;

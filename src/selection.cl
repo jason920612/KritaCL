@@ -1,14 +1,20 @@
-// Active binary selections own one byte per pixel, plus four zero bytes
-// for unaligned 32-bit reads. The second word identifies the overlay cache.
-// A pending operation builds a new map without touching the current one.
-buffer selectMap[2];
-unverified proc releaseSelection() uses [selectMap,memFree] {
-    [selectMap] if (selectMap[0]) {
-        [memFree,selectMap] memFree(selectMap[0]);
-        [selectMap] selectMap[0] = 0;
+// One byte of coverage per pixel plus four zero bytes for unaligned reads.
+// Cache the peak per revision so even very light selections get a contour.
+buffer selectMap[3]; // owned bytes, overlay revision, cached peak
+unverified proc selectPeak() uses [selection,selectMap,load32,docWidth,docHeight] {
+    [selection] if (!selection[0]) { [] return 0; }
+    [selection] if (selection[5]!=2) { [] return 255; }
+    [selectMap] if (selectMap[2]) { [selectMap] return selectMap[2]; }
+    [docWidth,docHeight] var count = docWidth()*docHeight();
+    [] var i = 0;
+    [] var peak = 0;
+    [i,count,peak] while (i<count && peak<255) {
+        [load32,selectMap,i] var value = load32(selectMap[0],i)%256;
+        [peak,value] if (peak<value) { [value] peak = value; }
+        [i] i = i+1;
     }
-    [selectMap] selectMap[1] = selectMap[1]+1;
-    [] return 1;
+    [selectMap,peak] selectMap[2] = peak;
+    [peak] return peak;
 }
 unverified proc maskByte(ptr,i,value) uses [load32,store32] {
     [store32,load32,ptr,i,value] return store32(ptr,i,load32(ptr,i)/256*256+value);
@@ -46,30 +52,48 @@ unverified proc maskSpans() uses [selectMap,selection,ellipseLeft,ellipseRight,d
 }
 
 // op = 0 replace, 1 union, 2 difference, 3 intersection, 4 complement.
-// A first gesture always creates a region. An empty result clears it.
-unverified proc applyMask(ptr,op) uses [selection,selectMap,releaseSelection,selectionContains,docWidth,docHeight,maskSpans,deselect,load32,maskByte,memFree,maskCombine] {
+// Incoming owns a fresh allocation. Set operations read the old selection
+// in place and never irreversibly binarize its fractional coverage.
+unverified proc applyMask(ptr,op) uses [selection,selectMap,rememberSelection,selectionWeight,docWidth,docHeight,maskSpans,load32,maskByte,memFree,maskCombine,abiCall,symbol,paintUp] {
     [ptr] if (!ptr) { [] return 0; }
     [op] if (op<0 || op>4) { [memFree,ptr] memFree(ptr); [] return 0; }
+    [paintUp] paintUp();
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
     [op,selection] if (op && selection[0]) {
-        [docWidth] var w = docWidth();
-        [docHeight] var h = docHeight();
         [] var y = 0;
         [y,h] while (y<h) {
             [] var x = 0;
             [x,w] while (x<w) {
                 [y,w,x] var i = y*w+x;
-                [selectionContains,x,y] var a = selectionContains(x,y);
+                [selectionWeight,x,y] var a = selectionWeight(x,y);
                 [load32,ptr,i] var b = load32(ptr,i)%256;
-                [a,b,op,maskCombine] var inside = maskCombine(a,b!=0,op);
-                [inside,b] if (inside!=(b!=0)) { [maskByte,ptr,i,inside] maskByte(ptr,i,inside*255); }
+                [a,b,op,maskCombine] var inside = maskCombine(a,b,op);
+                [inside,b] if (inside!=b) { [maskByte,ptr,i,inside] maskByte(ptr,i,inside); }
                 [x] x = x+1;
             }
             [y] y = y+1;
         }
     }
-    [releaseSelection] releaseSelection();
+    [selection,selectMap,abiCall,symbol,ptr,w,h] if (selection[5]==2 &&
+        !abiCall(symbol("memcmp"),selectMap[0],ptr,w*h,0,0,0,0)) {
+        [memFree,ptr] memFree(ptr);
+        [] return 1;
+    }
+    [selection] if (!selection[0]) {
+        [] var first = 0;
+        [first,w,h,load32,ptr] while (first<w*h && !(load32(ptr,first)%256)) { [first] first = first+1; }
+        [first,w,h] if (first==w*h) { [memFree,ptr] memFree(ptr); [] return 0; }
+    }
+    [rememberSelection] rememberSelection();
     [selectMap,ptr] selectMap[0] = ptr;
-    [maskSpans] if (!maskSpans()) { [deselect] return deselect(); }
+    [maskSpans] if (!maskSpans()) {
+        [memFree,ptr] memFree(ptr);
+        [selectMap] selectMap[0] = 0;
+        [selection] selection[0] = 0;
+        [selection] selection[5] = 0;
+        [] return 1;
+    }
     [selection] selection[0] = 1;
     [selection] selection[5] = 2;
     [] return 1;
@@ -120,9 +144,9 @@ unverified proc selectCombine(x0,y0,x1,y1,ellipse,op) uses [paintUp,selection,se
     [applyMask,ptr,op] return applyMask(ptr,op);
 }
 
-// Copy a compact subrectangle into a zero-filled clipboard or export buffer.
-// Source coordinates are canvas-relative even when the selection is cropped.
-unverified proc selectionCopyRows(dst,src,left,top,w,h) uses [docWidth,selection,selectionLeft,selectionRight,selectionContains,copyMem] {
+// Source coordinates are canvas-relative, destination starts at (0,0).
+// Reuse the premultiplied interpolation used by the brush engines.
+unverified proc selectionCopyRows(dst,src,left,top,w,h) uses [docWidth,selection,selectionLeft,selectionRight,selectMap,copyMem,brushMix,store32,load32] {
     [docWidth] var stride = docWidth();
     [] var row = 0;
     [row,h] while (row<h) {
@@ -131,17 +155,22 @@ unverified proc selectionCopyRows(dst,src,left,top,w,h) uses [docWidth,selection
         [selectionRight,y] var last = selectionRight(y);
         [x,left] if (x<left) { [left] x = left; }
         [last,left,w] if (last>=left+w) { [left,w] last = left+w-1; }
-        [x,last] while (x<=last) {
-            [selection] if (selection[5]==2) {
-                [x,last,selectionContains,y] while (x<=last && !selectionContains(x,y)) { [x] x = x+1; }
-            }
-            [x] var start = x;
-            [selection] if (selection[5]==2) {
-                [x,last,selectionContains,y] while (x<=last && selectionContains(x,y)) { [x] x = x+1; }
-            } else { [last] x = last+1; }
-            [start,x] if (start<x) {
-                [copyMem,dst,row,w,start,left,src,y,stride,x] copyMem(dst+4*(row*w+start-left),
-                    src+4*(y*stride+start),4*(x-start));
+        [x,last] if (x<=last) {
+            [y,stride,x] var origin = y*stride+x;
+            [row,w,x,left] var dest = row*w+x-left;
+            [selection] if (selection[5]!=2) {
+                [copyMem,dst,dest,src,origin,last,x] copyMem(dst+4*dest,src+4*origin,4*(last-x+1));
+            } else {
+                [x,last] while (x<=last) {
+                    [load32,selectMap,origin] var weight = load32(selectMap[0],origin)%256;
+                    [weight] if (weight) {
+                        [load32,src,origin] var pixel = load32(src,4*origin);
+                        [store32,dst,dest,brushMix,weight,pixel] store32(dst,4*dest,weight==255 ? pixel : brushMix(0,pixel,weight));
+                    }
+                    [x] x = x+1;
+                    [origin] origin = origin+1;
+                    [dest] dest = dest+1;
+                }
             }
         }
         [row] row = row+1;
@@ -215,7 +244,7 @@ unverified proc layerSelection(x,y,tolerance,connected,op) uses [paintUp,layerPo
         [i,w,h] while (i<w*h) {
             [load32,src,i] var color = load32(src,i*4);
             [color,tolerance,seed,wandMatches] if (tolerance<0 ? color>=16777216 : wandMatches(color,seed,tolerance)) {
-                [maskByte,ptr,i] maskByte(ptr,i,255);
+                [maskByte,ptr,i,tolerance,color] maskByte(ptr,i,tolerance<0 ? color/16777216 : 255);
             }
             [i] i = i+1;
         }

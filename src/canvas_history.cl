@@ -6,7 +6,7 @@
 // Header (byte offsets) 0 width, 8 height, 16 stride, 24 retained source,
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
-// 205544 expected import generation, 205552 owned binary selection pointer.
+// 205544 expected import generation, 205552 owned selection coverage map.
 // Pixel planes begin at byte 208896.
 buffer canvasBook[14]; // entries 0..11, staged entry 12, charged bytes 13
 
@@ -83,6 +83,7 @@ unverified proc canvasSheet(row,exchange) uses [vectorState,vectorObjects,vector
     [store64,row,selectMap] store64(row+205552,selectMap[0]);
     [selectMap,map] selectMap[0] = map;
     [selectMap] selectMap[1] = selectMap[1]+1;
+    [selectMap] selectMap[2] = 0;
     [exchange,selection] if (exchange && selection[0] && selection[5]==1) {
         [ellipseSpans,selection] ellipseSpans(selection[1],selection[2],selection[3],selection[4]);
     }
@@ -143,10 +144,11 @@ unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,do
     [setExtent,nw,nh] return setExtent(nw,nh);
 }
 
-unverified proc canvasHistorySwap(slot,direction) uses [canvasBook,canvasBarrierMatches,canvasSwapPlanes,canvasSheet,canvasBarrier] {
+unverified proc canvasHistorySwap(slot,direction) uses [canvasBook,canvasBarrierMatches,canvasSwapPlanes,canvasSheet,canvasBarrier,clearSelectionSteps] {
     [canvasBook,slot] var row = canvasBook[slot];
     // Never redo over a divergent vector branch.
     [row,direction,canvasBarrierMatches] if (!row || (direction==2 && !canvasBarrierMatches(row))) { [] return 0; }
+    [clearSelectionSteps] clearSelectionSteps();
     [canvasSwapPlanes,row] canvasSwapPlanes(row);
     [canvasSheet,row] canvasSheet(row,1);
     [canvasBarrier,row] return canvasBarrier(row);

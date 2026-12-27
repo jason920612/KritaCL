@@ -86,7 +86,7 @@ unverified proc clipOver(dst,src) uses [] {
 // Pasting into a selection centers the source there, then clips both axes.
 // A floating paste keeps its source location and drops the existing mask
 // so moveLayer can translate the new plane freely across the canvas.
-unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,deselect,editCommit,docWidth,docHeight] {
+unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,selectedWrite,deselect,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [raw,w,h,left,top,width,height] if (!raw || w<1 || h<1 || w>width || h>height || left<0 || top<0 ||
@@ -127,8 +127,8 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,s
                 [load32,dst,idx] var base = load32(dst,4*idx);
                 [clipOver,base,ink] var color = clipOver(base,ink);
                 [color,base] if (color!=base) {
-                    [toolWrite,p,idx,color] toolWrite(p,idx,color);
-                    [] changed = 1;
+                    [floating,toolWrite,selectedWrite,p,idx,color] if (floating ?
+                        toolWrite(p,idx,color) : selectedWrite(p,idx,color)) { [] changed = 1; }
                 }
             }
             [x] x = x+1;

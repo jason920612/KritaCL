@@ -9,3 +9,11 @@ unverified proc folderMask(id) uses [] { [] return 0; }
 unverified proc folderName(id) uses [ns] { [ns] return ns("群組"); }
 unverified proc folderInstall(id,parent,pct,mode,visible,mask,name) uses [] { [] return 1; }
 unverified proc folderConnect(i,id) uses [] { [] return 1; }
+
+// The isolated archive tests have no workspace selection. Full ORA
+// selection round trips run with the production model and its history.
+buffer selection[6];
+buffer selectMap[3];
+unverified proc applyMask(ptr,op) uses [memFree] { [memFree,ptr] memFree(ptr); [] return 0; }
+unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [] { [] return 0; }
+unverified proc clearSelectionSteps() uses [] { [] return 0; }

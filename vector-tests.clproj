@@ -11,5 +11,7 @@ project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/p
     "tests/plane_history.cl","src/layers.cl",
     "src/folders.cl",
     "src/folder_render.cl","src/tools.cl",
-    "src/selection.cl","src/png.cl","src/load.cl",
+    "src/selection.cl",
+    "src/selection_history.cl",
+    "src/selection_adjust.cl","src/png.cl","src/load.cl",
     "src/vector.cl","src/vector_render.cl","src/svg.cl","tests/vector.cl"];

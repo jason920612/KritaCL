@@ -39,6 +39,24 @@ unverified proc checkDraftExplicit(dir) uses [draftWrite,recovery,msg,saveORA,dr
         !restoreDraft(opened) && readLocalFile(opened) ? 0 : 213;
 }
 
+// A workspace-only edit must leave a saved project clean. Once a paint
+// edit needs recovery, keep its draft current across selection changes.
+unverified proc checkDraftSelection(dir) uses [selectBox,projectDirty,draftTickAt,recovery,firstDraft,layerAdd,selectFeather,selectionWeight,draftRelease,restoreDraft,draftEnd] {
+    [selectBox,projectDirty,draftTickAt,dir,recovery,firstDraft] if (!selectBox(2,2,8,6) ||
+        projectDirty() || draftTickAt(1,dir) || draftTickAt(61000000001,dir) ||
+        recovery[0] || recovery[1] || firstDraft(dir)) { [] return 219; }
+    [layerAdd,projectDirty,draftTickAt,dir,recovery] if (!layerAdd() || !projectDirty() ||
+        draftTickAt(62000000000,dir) || draftTickAt(recovery[1],dir)!=1) { [] return 220; }
+    [selectFeather,draftTickAt,dir,recovery] if (!selectFeather(2) ||
+        draftTickAt(recovery[1],dir)!=1 || draftTickAt(recovery[1],dir)) { [] return 221; }
+    [selectionWeight] var edge = selectionWeight(2,2);
+    [draftRelease] draftRelease();
+    [edge,restoreDraft,firstDraft,dir,selectionWeight,projectDirty] var ok = edge>0 && edge<255 &&
+        restoreDraft(firstDraft(dir)) && selectionWeight(2,2)==edge && projectDirty();
+    [draftEnd] draftEnd();
+    [ok] return ok ? 0 : 222;
+}
+
 // Old versions used bare UUID names with no persistent marker. Recover
 // those as unsaved documents, never automatically overwrite or delete.
 unverified proc checkDraftLegacy(dir) uses [msg,msg1,classOf,ns,saveORA,readLocalFile,draftWrite,firstDraft,draftMatches,draftEnd,restoreDraft,recovery,projectDirty] {
@@ -57,11 +75,12 @@ unverified proc checkDraftLegacy(dir) uses [msg,msg1,classOf,ns,saveORA,readLoca
     [msg1,fixtureBytes,readLocalFile,legacy] return msg1(fixtureBytes,"isEqualToData:",readLocalFile(legacy)) ? 0 : 218;
 }
 
-unverified proc checkDraftSafety(dir) uses [newCanvas,afterOpen,layerAdd,projectDirty,checkDraftRefresh,checkDraftExplicit,checkDraftLegacy] {
+unverified proc checkDraftSafety(dir) uses [newCanvas,afterOpen,layerAdd,projectDirty,checkDraftRefresh,checkDraftExplicit,checkDraftSelection,checkDraftLegacy] {
     [dir,newCanvas] if (!dir || newCanvas(12,9)!=1) { [] return 200; }
     [afterOpen] afterOpen(9,1180,730);
     [layerAdd,projectDirty] if (!layerAdd() || !projectDirty()) { [] return 200; }
     [checkDraftRefresh,dir] var status = checkDraftRefresh(dir);
     [status] if (!status) { [checkDraftExplicit,dir] status = checkDraftExplicit(dir); }
+    [status] if (!status) { [checkDraftSelection,dir] status = checkDraftSelection(dir); }
     [status,checkDraftLegacy,dir] return status ? status : checkDraftLegacy(dir);
 }

@@ -47,10 +47,11 @@ unverified proc smudgeTransfer(base,held,amount,locked) uses [smudgeMix] {
     [smudgeMix,base,held,amount] return smudgeMix(base,held,amount);
 }
 
-unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHeight,selectionLeft,selectionRight,selection,selectionContains,pen,smudgeState,smudgeCells,smudgeChanges,load32,smudgeMix,smudgePickup,smudgeTransfer] {
+unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHeight,selectionLeft,selectionRight,selection,selectionContains,coverageStamp,load64,pen,smudgeState,smudgeCells,smudgeChanges,load32,smudgeMix,smudgePickup,smudgeTransfer] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [smudgeState] var stamp = smudgeState[0]*4294967296;
+    [pen] var inkEpoch = pen[7]*16777216;
     [smudgeState] var pigment = smudgeState[1];
     [pen] var strength = (pen[6]*255+50)/100;
     [r] var edge = (2*r+1)*(2*r+1);
@@ -78,6 +79,12 @@ unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHe
             [span,dx] var tail = span-4*dx*dx;
             [tail,selection,selectionContains,x,y] if (tail>0 && (selection[5]!=2 || selectionContains(x,y))) {
                 [load32,dst,y,w,x] var base = load32(dst,(y*w+x)*4);
+                // Partial pixels on the live layer already include the feather.
+                // Continue bristle mixing with their full-strength stroke result.
+                [selection] if (selection[5]==2) {
+                    [load64,coverageStamp,y,w,x] var saved = load64(coverageStamp[0]+(y*w+x)*8);
+                    [saved,inkEpoch] if (saved>=inkEpoch) { [saved,inkEpoch] base = saved-inkEpoch; }
+                }
                 [smudgeCells,cellRow,x] var cell = smudgeCells[cellRow+x];
                 [cell,stamp] var held = cell>=stamp-4294967296 ? cell%4294967296 : 0;
                 [held] if (!held) { [base] held = base; }

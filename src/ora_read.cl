@@ -68,6 +68,10 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbo
         msg1(key,"isEqualToString:",ns("preview.png")));
     [bytes,total,merged,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>(merged ? 100663296 : 33554432) ||
         total+bytes>(kra==1 ? 109051904 : 268435456)) { [] return -1; }
+    // No selection record can exceed a full 4096 × 1024 coverage map.
+    // Enforce the format-wide limit before inflating this optional member.
+    [kra,bytes,msg1,key,ns] if (!kra && (bytes<36 || bytes>4194340) &&
+        msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [] return -1; }
     // Read one byte beyond the reported length to detect size mismatches
     // and give libarchive the chance to report a failed CRC.
     [msg1,classOf,bytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",bytes+1);
@@ -385,18 +389,23 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [folderStageCheck,
     [] return 1;
 }
 
-unverified proc oraStage(root,members) uses [oraFlatRoot,memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes] {
+unverified proc oraStage(root,members) uses [oraFlatRoot,memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes,oraSelectionStage,oraSelectionFinish] {
     [oraFlatRoot,root] root = oraFlatRoot(root);
     [root] if (!root) { [] return 0; }
     [projectStage,root,members] var pending = projectStage(root,members);
     [pending] if (!pending) { [] return 0; }
-    // Twelve planes, a paper scratch plane, descriptors and staged holds.
+    // Stage the two selection pointers before reserving the large raster
+    // buffer. Release all planes before installing the deep source.
+    [memAlloc] var stage = memAlloc(16);
+    [stage] if (!stage) { [] return 0; }
     [docBytes] var bytes = 13*docBytes();
-    [memAlloc,bytes] var pixels = memAlloc(bytes+13*16+12*4);
-    [pixels] if (!pixels) { [] return 0; }
-    [oraInstall,root,members,pixels,bytes] var ok = oraInstall(root,members,pixels,pixels+bytes);
+    [oraSelectionStage,root,members,stage,memAlloc,bytes] var pixels =
+        oraSelectionStage(root,members,stage) ? memAlloc(bytes+13*16+12*4) : 0;
+    [pixels,oraInstall,root,members,bytes] var ok = pixels && oraInstall(root,members,pixels,pixels+bytes);
     [memFree,pixels] memFree(pixels);
     [ok] if (ok) { [projectInstall,pending] projectInstall(pending); }
+    [oraSelectionFinish,stage,ok] oraSelectionFinish(stage,ok);
+    [memFree,stage] memFree(stage);
     [ok] return ok;
 }
 

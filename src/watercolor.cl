@@ -34,7 +34,7 @@ unverified proc waterTexture() uses [waterState,waterPaper,waterCloud,pencilNois
 // Sample the actual layer before any path deposits this dab. Sum
 // premultiplied channels first, then normalize only the collected paint.
 // Bare paper supplies no pigment, even on an opaque white background.
-unverified proc waterDip(cx,cy,r,branch,dst) uses [docWidth,docHeight,waterState,pen,selectionContains,load32,smudgeMix] {
+unverified proc waterDip(cx,cy,r,branch,dst) uses [docWidth,docHeight,waterState,pen,selectionWeight,load32,smudgeMix] {
     [waterState] var wet = waterState[0];
     [wet] if (!wet) { [] return 0; }
     [docWidth] var w = docWidth();
@@ -52,9 +52,10 @@ unverified proc waterDip(cx,cy,r,branch,dst) uses [docWidth,docHeight,waterState
             [step] var dx = -2*step;
             [dx,step] while (dx<=2*step) {
                 [cx,dx] var x = cx+dx;
-                [x,w,dx,dy,r,selectionContains,y] if (x>=0 && x<w && dx*dx+dy*dy<=r*r && selectionContains(x,y)) {
+                [x,w,dx,dy,r,selectionWeight,y] var strength = x>=0 && x<w && dx*dx+dy*dy<=r*r ? selectionWeight(x,y) : 0;
+                [strength] if (strength) {
                     [load32,dst,y,w,x] var sample = load32(dst,(y*w+x)*4);
-                    [dx,dy] var weight = !dx && !dy ? 4 : 1;
+                    [dx,dy,strength] var weight = (!dx && !dy ? 4 : 1)*strength;
                     [total,weight] total = total+weight;
                     [red,sample,weight] red = red+sample/65536%256*weight;
                     [green,sample,weight] green = green+sample/256%256*weight;
@@ -99,7 +100,7 @@ unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeigh
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [pen] var mirror = pen[12];
-    [pen] var epoch = pen[7]*65536;
+    [pen] var epoch = pen[7]*16777216;
     [waterState] var wet = waterState[0];
     [waterState,branch] var pigment = waterState[4+branch];
     [waterState,pressure,pen] var strength = waterState[1]*pressure*pen[6];

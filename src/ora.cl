@@ -52,7 +52,7 @@ unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,fol
 }
 
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
+unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -63,6 +63,7 @@ unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,fin
     [put] put("' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='");
     [put,hidden] put(hidden ? "transparent'" : "white'");
     [projectAttributes] projectAttributes();
+    [selection] if (selection[0]) { [put] put(" kritacl:selection='KritaCL/selection.bin'"); }
     [put] put(">\n  <stack>\n");
     [total] var i = total;
     [] var parent = 0;
@@ -158,7 +159,7 @@ unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchive() uses [layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
+unverified proc oraArchive() uses [layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
     [layerCount] var total = layerCount();
     [state,total,layerActive] if (!state[9] ||
         total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
@@ -190,7 +191,10 @@ unverified proc oraArchive() uses [layerCount,layerActive,state,msg,msg1,classOf
     }
     [zipEntry,archive,directory,oraRender,w,h] if (!zipEntry(archive,directory,"data/paper.png",oraRender(0,w,h))) { [] return 0; }
     [projectSheet,archive,directory] var extra = projectSheet(archive,directory);
-    [extra,zipFinish,archive,directory,total] if (extra<0 || !zipFinish(archive,directory,total+5+extra)) { [] return 0; }
+    [extra] if (extra<0) { [] return 0; }
+    [oraSelectionEntry,archive,directory] var selected = oraSelectionEntry(archive,directory);
+    [selected,extra,zipFinish,archive,directory,total] if (selected<0 ||
+        !zipFinish(archive,directory,total+5+extra+selected)) { [] return 0; }
     // Match the reader's limits on both encoded and expanded data.
     [msg,archive,oraZipLayout] return msg(archive,"length")<=268435456 && oraZipLayout(archive,0) ? archive : 0;
 }

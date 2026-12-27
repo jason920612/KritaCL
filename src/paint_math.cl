@@ -125,16 +125,18 @@ fn sprayDeposit implements SprayDeposit {
     return [dose,remaining] = dose<remaining ? dose : remaining;
 }
 
-// Selection masks contain either zero or full coverage. Combining two
-// masks must never introduce an intermediate alpha by accident.
-intent MaskCombine(old:0..1,incoming:0..1,operation:1..4) -> 0..1 {
+// Union and intersection are idempotent for partially covered pixels.
+// Subtraction saturates at zero and a double inverse is lossless.
+intent MaskCombine(old:0..255,incoming:0..255,operation:1..4) -> 0..255 {
     uses [];
-    ensures result==((operation==1 ? old==1 || incoming==1 :
-        operation==2 ? old==1 && incoming==0 : operation==3 ? old==1 && incoming==1 : old==0) ? 1 : 0);
+    ensures result==(operation==1 ? (old>incoming ? old : incoming) :
+        operation==2 ? (old>incoming ? old-incoming : 0) :
+        operation==3 ? (old<incoming ? old : incoming) : 255-old);
 }
 fn maskCombine implements MaskCombine {
-    return [old,incoming,operation] = (operation==1 ? old==1 || incoming==1 :
-        operation==2 ? old==1 && incoming==0 : operation==3 ? old==1 && incoming==1 : old==0) ? 1 : 0;
+    return [old,incoming,operation] = operation==1 ? (old>incoming ? old : incoming) :
+        operation==2 ? (old>incoming ? old-incoming : 0) :
+        operation==3 ? (old<incoming ? old : incoming) : 255-old;
 }
 
 // The wand compares every component with the initial sample, including

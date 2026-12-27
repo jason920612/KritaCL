@@ -30,12 +30,14 @@ buffer historyTiles[13824];
 // [21] current stamp pressure, [22,23] last stamped point. Brush
 // parameters stay fixed until pen-up.
 buffer pen[24];
-buffer coverageStamp[1]; // persistent 64-bit epoch and strength per pixel
+// The high word is the stroke ID. The low word holds coverage, a spray
+// accumulator, or the unmasked BGRA pixel for a smudge on a soft edge.
+buffer coverageStamp[1];
 // Store inverse pressure so the zero-initialized default is a full mouse
 // stroke. Smoothing is opt-in and is applied before rasterization.
 buffer penSettings[2];
 // Optional selection [active, left, top, right, bottom, kind].
-// Bounds are inclusive. 0 rectangle, 1 ellipse, 2 binary mask.
+// Bounds are inclusive. 0 rectangle, 1 ellipse, 2 byte coverage mask.
 buffer selection[6];
 
 unverified proc setPenPressure(value) uses [penSettings] {
@@ -275,8 +277,9 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,sel
     [selection,selectionContains,x,y] if (selection[0] && !selectionContains(x,y)) { [] return 0; }
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [coverageStamp,pos] var stamp = coverageStamp[0]+2*pos;
-    [load64,stamp,epoch,alpha] if (load64(stamp)>=(epoch+alpha)*65536) { [] return 0; }
-    [store64,stamp,epoch,alpha] store64(stamp,(epoch+alpha)*65536);
+    [epoch,alpha] var score = epoch*16777216+alpha;
+    [load64,stamp,score] if (load64(stamp)>=score) { [] return 0; }
+    [store64,stamp,score] store64(stamp,score);
     [load32,original,pos] var before = load32(original[0],pos);
     // Alpha lock paints toward ink premultiplied by the old pixel alpha.
     [locked,brushMix,ink,before] var target = locked ? brushMix(0,ink,before/16777216) : ink;
@@ -284,10 +287,21 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,sel
     [wetWrite,p,dst,x,y,color] return wetWrite(p,dst,x,y,color);
 }
 
-// Final premultiplied write shared by dry and wet engines. The caller
-// handles selection, alpha lock and coverage before updating history.
-unverified proc wetWrite(p,dst,x,y,color) uses [rasterOffset,load32,store32,brushTile,editTiles,stackInfo,layerPixel] {
+// Mask a whole stroke once against its pre-stroke snapshot. Dabs can
+// increase brush coverage without repeatedly painting over the feather.
+// Smudge also needs the unmasked evolving pixel for the next contact.
+unverified proc wetWrite(p,dst,x,y,color) uses [rasterOffset,selection,selectionWeight,pen,coverageStamp,store64,brushMix,original,load32,store32,brushTile,editTiles,stackInfo,layerPixel] {
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
+    [pen,selection] if (pen[0] && selection[5]==2) {
+        [selectionWeight,x,y] var weight = selectionWeight(x,y);
+        [weight] if (!weight) { [] return 0; }
+        [weight] if (weight<255) {
+            [pen] if (pen[11]==6) {
+                [store64,coverageStamp,pos,pen,color] store64(coverageStamp[0]+2*pos,pen[7]*16777216+color);
+            }
+            [brushMix,load32,original,pos,color,weight] color = brushMix(load32(original[0],pos),color,weight);
+        }
+    }
     [load32,dst,pos,color] if (load32(dst,pos)==color) { [] return 0; }
     [store32,dst,pos,color] store32(dst,pos,color);
     [brushTile,x,y] var tile = brushTile(x,y);
@@ -437,7 +451,7 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [folderContribution,paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [abiCall,symbol,coverageStamp,folderContribution,paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -451,6 +465,12 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [folderCo
     [pen,radius] pen[4] = radius;
     [pen,erase,rgb] pen[5] = erase ? 0 : 4278190080+rgb%16777216;
     [pen,opacity] pen[6] = opacity;
+    // The stamp must stay positive in the signed 64-bit arena. Reset
+    // the complete cache on wrap, including pixels outside the document.
+    [pen] if (pen[7]>=549755813632) {
+        [abiCall,symbol,coverageStamp] abiCall(symbol("memset"),coverageStamp[0],0,33554432,0,0,0,0);
+        [pen] pen[7] = 0;
+    }
     [pen] pen[7] = pen[7]+256;
     [pen] pen[9] = pen[2];
     [pen] pen[10] = pen[3];
