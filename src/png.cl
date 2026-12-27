@@ -54,7 +54,7 @@ unverified proc closePrompt() uses [classOf,ns,msg,msg1] {
     [alert] if (!alert) { [] return 0; }
     [msg1,alert,ns] msg1(alert,"setMessageText:",ns("關閉前要儲存這張畫嗎？"));
     [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("捨棄後將無法復原尚未儲存的變更。"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("儲存 PNG"));
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("儲存 ORA"));
     [msg1,alert,ns] var cancelButton = msg1(alert,"addButtonWithTitle:",ns("取消"));
     [msg1,cancelButton,msg,ns] msg1(cancelButton,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
     [msg1,alert,ns] var discardButton = msg1(alert,"addButtonWithTitle:",ns("捨棄變更"));

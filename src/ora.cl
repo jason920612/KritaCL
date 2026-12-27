@@ -1,0 +1,108 @@
+// OpenRaster 0.0.6, flat normal-blend layers. Paths are logical indices
+// (bottom first). Display names preserve the layer IDs even after reordering.
+unverified proc oraPath(i) uses [] {
+    [i] return i==0 ? "data/layer0.png" : i==1 ? "data/layer1.png" :
+        i==2 ? "data/layer2.png" : "data/layer3.png";
+}
+
+// Only fixed text, numeric values and fixed paths enter this XML.
+// OpenRaster paints the first child on top, opposite our stack order.
+unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,oraPath,msg1,ns] {
+    [capture] capture();
+    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='1200' h='800'>\n  <stack>\n");
+    [total] var i = total;
+    [i] while (i>0) {
+        [i] i = i-1;
+        [put] put("    <layer name='圖層 ");
+        [num,layerId,i] num(layerId(i));
+        [put] put("' src='");
+        [put,oraPath,i] put(oraPath(i));
+        [put] put("' x='0' y='0' composite-op='svg:src-over' opacity='");
+        [layerOpacity,i] var percent = layerOpacity(i);
+        [put,percent] put(percent==100 ? "1." : "0.");
+        [num,percent] num(percent/10%10);
+        [num,percent] num(percent%10);
+        [put,layerVisible,i] put(layerVisible(i) ? "' visibility='visible'" : "' visibility='hidden'");
+        [layerActive,i] if (i==layerActive()) { [put] put(" selected='true'"); }
+        [put] put("/>\n");
+    }
+    // In the editor paper is always white below the transparent planes.
+    // Make it a separate layer so other editors reproduce that appearance.
+    [put] put("    <layer name='白紙' src='data/paper.png' x='0' y='0' opacity='1.00' visibility='visible'/>\n  </stack>\n</image>\n");
+    [msg1,ns,finish] return msg1(ns(finish()),"dataUsingEncoding:",4);
+}
+
+// Consumes the supplied CGImage reference. NSBitmapImageRep converts from
+// premultiplied BGRA into the straight alpha samples required by PNG.
+unverified proc oraPNG(image) uses [msg,msg1,msg2,classOf,releaseImage] {
+    [image] if (!image) { [] return 0; }
+    [msg,msg1,classOf,image] var bitmap = msg1(msg(classOf("NSBitmapImageRep"),"alloc"),"initWithCGImage:",image);
+    [releaseImage,image] releaseImage(image);
+    [bitmap] if (!bitmap) { [] return 0; }
+    [msg2,bitmap,msg,classOf] var data = msg2(bitmap,"representationUsingType:properties:",4,msg(classOf("NSDictionary"),"dictionary"));
+    [msg,bitmap] msg(bitmap,"release");
+    [data] return data;
+}
+
+// Produce the opaque paper plane or the scaled 3:2 preview in sRGB.
+unverified proc oraRender(merged,w,h) uses [newBitmap,abiVec,gfx,vec,rgba,abiCall,oraPNG] {
+    [newBitmap,w,h] var ctx = newBitmap(0,w,h);
+    [ctx] if (!ctx) { [] return 0; }
+    [merged] if (merged) {
+        [abiVec,gfx,ctx,merged,vec,w,h] abiVec(gfx[13],ctx,merged,0,0,0,0,vec(0,0,w,h));
+    } else {
+        [abiVec,gfx,ctx,rgba] abiVec(gfx[5],ctx,0,0,0,0,0,rgba(16777215));
+        [abiVec,gfx,ctx,vec,w,h] abiVec(gfx[6],ctx,0,0,0,0,0,vec(0,0,w,h));
+    }
+    [abiCall,gfx,ctx] var image = abiCall(gfx[3],ctx,0,0,0,0,0,0);
+    [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
+    [oraPNG,image] return oraPNG(image);
+}
+
+// Build the complete archive in memory before replacing a destination.
+// A missing layer or PNG encoding failure leaves the old file untouched.
+unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish] {
+    [layerCount] var total = layerCount();
+    [url,msg,state,total,layerActive] if (!url || !msg(url,"isFileURL") || !state[9] ||
+        total<1 || total>4 || layerActive()<0 || layerActive()>=total) { [] return 0; }
+    [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
+    [archive,directory] if (!archive || !directory) { [] return 0; }
+    [msg1,ns] var mime = msg1(ns("image/openraster"),"dataUsingEncoding:",4);
+    [zipEntry,archive,directory,mime] if (!zipEntry(archive,directory,"mimetype",mime)) { [] return 0; }
+    [zipEntry,archive,directory,oraStack,total] if (!zipEntry(archive,directory,"stack.xml",oraStack(total))) { [] return 0; }
+    [snapshot,state] var merged = snapshot(state[9],1200,800);
+    [merged] if (!merged) { [] return 0; }
+    [oraRender,merged] var preview = oraRender(merged,240,160);
+    [zipEntry,archive,directory,oraPNG,merged] if (!zipEntry(archive,directory,"mergedimage.png",oraPNG(merged))) { [] return 0; }
+    [zipEntry,archive,directory,preview] if (!zipEntry(archive,directory,"Thumbnails/thumbnail.png",preview)) { [] return 0; }
+    [] var i = 0;
+    [i,total] while (i<total) {
+        [layerPointer,i] var pixels = layerPointer(i);
+        [pixels] if (!pixels) { [] return 0; }
+        [oraPNG,snapshot,pixels] var data = oraPNG(snapshot(pixels,1200,800));
+        [zipEntry,archive,directory,oraPath,i,data] if (!zipEntry(archive,directory,oraPath(i),data)) { [] return 0; }
+        [i] i = i+1;
+    }
+    [zipEntry,archive,directory,oraRender] if (!zipEntry(archive,directory,"data/paper.png",oraRender(0,1200,800))) { [] return 0; }
+    [zipFinish,archive,directory,total] if (!zipFinish(archive,directory,total+5)) { [] return 0; }
+    [msg2,archive,url] return msg2(archive,"writeToURL:atomically:",url,1) ? 1 : 0;
+}
+
+unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA] {
+    [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
+    [panel] if (!panel) { [] return -1; }
+    [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.ora"));
+    [msg1,panel,ns] msg1(panel,"setPrompt:",ns("儲存"));
+    [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
+    [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
+    [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
+    [ora] if (ora) {
+        [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));
+    } else {
+        [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("ora")));
+    }
+    [msg,panel] var response = msg(panel,"runModal");
+    [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
+    [msg,panel,saveORA] return saveORA(msg(panel,"URL")) ? 1 : -1;
+}

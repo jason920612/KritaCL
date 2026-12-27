@@ -1,31 +1,18 @@
-unverified proc saveDocument() uses [paintUp,state,snapshot,savePanel,releaseImage,paintSaved,msg1,host,ns] {
-    [paintUp] paintUp();
-    [state] state[10] = 0;
-    [snapshot,state] var image = snapshot(state[9],1200,800);
-    [savePanel,image] var result = savePanel(image);
-    [image] if (image) { [releaseImage,image] releaseImage(image); }
-    [result] if (result==1) {
-        [paintSaved] paintSaved();
-        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   PNG 已儲存"));
-    }
-    [result] if (result<0) {
-        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   儲存失敗，請選擇其他位置"));
-    }
-    [result] return result==1;
-}
-unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,saveDocument] {
+unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,fileCommand] {
     [paintUp] paintUp();
     [paintDirty] if (!paintDirty()) { [] return 1; }
     [closePrompt] var choice = closePrompt();
-    [choice,saveDocument] return choice==1 || choice==2 && saveDocument();
+    [choice,fileCommand] return choice==1 || choice==2 && fileCommand(7);
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state] {
+unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
-            [keyEvent,msg,event,w,h] return keyEvent(msg(event,"keyCode"),msg(event,"modifierFlags"),w,h);
+            [msg,event] var key = msg(event,"keyCode");
+            [msg,event,key] if (msg(event,"isARepeat") && (key==48 || key==14 || key==9 || key==7)) { [] return 0; }
+            [keyEvent,key,msg,event,w,h] return keyEvent(key,msg(event,"modifierFlags"),w,h);
         }
         [kind] if (kind==11) { [keyReleased,msg,event] return keyReleased(msg(event,"keyCode")); }
         [kind] if (kind==1 || kind==2 || kind==6 || kind==22) {
@@ -35,6 +22,10 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
                 [scrollZoom,dimension,event,x,y,w,h] return scrollZoom(dimension(event,"scrollingDeltaY",0),x,y,w,h);
             }
             [state,x,y,w,h,kind] if (state[10] || kind==1 && x>=2 && x<w-2 && y>=0 && y<h-2) {
+                [kind] if (kind==1 || kind==6) {
+                    [setPenPressure,msg,event,abiPressure,cocoa,sel] setPenPressure(msg(event,"subtype")==1 ?
+                        abiPressure(cocoa[0],event,sel("pressure")) : 256);
+                }
                 [pointerEvent,kind,x,y,w,h] return pointerEvent(kind,x,y,w,h);
             }
         }
@@ -42,7 +33,7 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
     [msg1,host,event] msg1(host[0],"sendEvent:",event);
     [] return 0;
 }
-unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,saveDocument,allowClose,msg1,paintDirty,controlResize,warn,keyReleased] {
+unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -57,7 +48,9 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [msg4,host,future,smoke] var event = msg4(host[0],"nextEventMatchingMask:untilDate:inMode:dequeue:",-1,smoke ? 0 : future,host[7],1);
         [event,dispatchInput,w,h] var action = event ? dispatchInput(event,w,h) : 0;
         [msg,host] msg(host[0],"updateWindows");
-        [action] if (action==3) { [saveDocument] saveDocument(); [] action = 1; }
+        [eventAction,w,h] var menu = eventAction(w,h);
+        [menu] if (menu) { [menu] action = menu; }
+        [action] if (action==3 || action>=5) { [fileCommand,action] fileCommand(action); [] action = 1; }
         [msg,host,action] if (action==4 || !msg(host[1],"isVisible") && !msg(host[1],"isMiniaturized") && !msg(host[0],"isHidden")) {
             [allowClose] if (allowClose()) { [] done = 1; }
             else {
@@ -86,10 +79,10 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
     }
     [] return 0;
 }
-unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,runWindow,host,nargs,arg,warn] {
+unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,installMenu,runWindow,host,nargs,arg,warn] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [createWindow,graphicsInit] if (!createWindow(1180,730) || !graphicsInit()) {
+    [createWindow,graphicsInit,installMenu] if (!createWindow(1180,730) || !graphicsInit() || !installMenu()) {
         [warn] warn("Unable to initialize the Mac window and Metal device.\n");
         [] return 2;
     }

@@ -1,0 +1,1 @@
+project ["src/native.cl","src/cocoa.cl","src/graphics.cl","src/zip.cl","src/ora.cl","tests/ora.cl"];

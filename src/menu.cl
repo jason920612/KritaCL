@@ -1,0 +1,75 @@
+// AppKit actions run on the main thread. The short callback records only
+// the selector and sender. Our event loop dispatches after AppKit returns,
+// so modal dialogs never nest a document edit inside another transaction.
+buffer menuTarget[2];
+unverified proc installAction(cls,method,signature) uses [abiCall,symbol,sel,abiActionPtr,utf] {
+    [abiCall,symbol,cls,sel,method,abiActionPtr,utf,signature] return abiCall(symbol("class_addMethod"),cls,sel(method),abiActionPtr(),utf(signature),0,0,0);
+}
+unverified proc menuGroup(bar,title) uses [msg1,msg3,msg,classOf,ns] {
+    [msg3,bar,ns,title] var rootItem = msg3(bar,"addItemWithTitle:action:keyEquivalent:",ns(title),0,ns(""));
+    [msg1,msg,classOf,ns,title] var group = msg1(msg(classOf("NSMenu"),"alloc"),"initWithTitle:",ns(title));
+    [msg1,rootItem,group] msg1(rootItem,"setSubmenu:",group);
+    [msg,group] msg(group,"release");
+    [group] return group;
+}
+unverified proc item(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget] {
+    [msg3,group,ns,title,menuTarget,key] var entry = msg3(group,"addItemWithTitle:action:keyEquivalent:",ns(title),menuTarget[1],ns(key));
+    [msg1,entry,menuTarget] msg1(entry,"setTarget:",menuTarget[0]);
+    [msg1,entry,mods] msg1(entry,"setKeyEquivalentModifierMask:",mods);
+    [msg1,entry,tag] msg1(entry,"setTag:",tag);
+    [entry] return entry;
+}
+unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,item] {
+    [abiCall,symbol,classOf,utf] var cls = abiCall(symbol("objc_allocateClassPair"),classOf("NSObject"),utf("KritaCLDelegate"),0,0,0,0,0);
+    [cls,installAction] if (!cls || !installAction(cls,"kritaCommand:","v@:@") ||
+        !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@")) {
+        [] return 0;
+    }
+    [abiCall,symbol,cls] abiCall(symbol("objc_registerClassPair"),cls,0,0,0,0,0,0);
+    [menuTarget,msg,cls] menuTarget[0] = msg(cls,"new");
+    [menuTarget,sel] menuTarget[1] = sel("kritaCommand:");
+    [msg1,host,menuTarget] msg1(host[0],"setDelegate:",menuTarget[0]);
+    [msg1,host,menuTarget] msg1(host[1],"setDelegate:",menuTarget[0]);
+    [msg,classOf] var bar = msg(classOf("NSMenu"),"new");
+    [menuGroup,bar] var app = menuGroup(bar,"KritaCL");
+    [item,app] item(app,"結束 KritaCL","q",1048576,4);
+    [menuGroup,bar] var file = menuGroup(bar,"檔案");
+    [item,file] item(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);
+    [item,file] item(file,"儲存分層檔案…","s",1048576,7);
+    [item,file] item(file,"匯出 PNG…","s",1572864,3);
+    [item,file] item(file,"匯出 JPEG…","s",1179648,6);
+    [item,file] item(file,"關閉","w",1048576,4);
+    [menuGroup,bar] var edit = menuGroup(bar,"編輯");
+    [item,edit] item(edit,"復原","z",1048576,12);
+    [item,edit] item(edit,"重做","z",1179648,13);
+    [item,edit] item(edit,"清空目前圖層","",0,14);
+    [menuGroup,bar] var view = menuGroup(bar,"檢視");
+    [item,view] item(view,"符合視窗","0",0,17);
+    [item,view] item(view,"放大","+",0,18);
+    [item,view] item(view,"縮小","-",0,16);
+    [item,view] item(view,"僅顯示畫布","",0,19);
+    [menuGroup,bar] var tools = menuGroup(bar,"工具");
+    [item,tools] item(tools,"圓筆","b",0,31);
+    [item,tools] item(tools,"橡皮擦","e",0,34);
+    [item,tools] item(tools,"滴管","i",0,54);
+    [item,tools] item(tools,"平移","h",0,24);
+    [item,tools] item(tools,"筆跡平滑","v",0,29);
+    [msg1,host,bar] msg1(host[0],"setMainMenu:",bar);
+    [msg,bar] msg(bar,"release");
+    [] return 1;
+}
+unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
+    [darwinIntrinsics] var method = darwinIntrinsics[3];
+    [method] if (!method) { [] return 0; }
+    [darwinIntrinsics] var sender = darwinIntrinsics[4];
+    [darwinIntrinsics] darwinIntrinsics[3] = 0;
+    [darwinIntrinsics] darwinIntrinsics[4] = 0;
+    [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
+}
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction] {
+    [takeAction] var tag = takeAction();
+    [tag] if (tag>=20) { [keyEvent,tag,w,h] return keyEvent(tag-20,0,w,h); }
+    [tag] if (tag==19) { [keyEvent,w,h] return keyEvent(48,0,w,h); }
+    [tag] if (tag>=10) { [controlAction,tag,w,h] return controlAction(tag-10,w,h); }
+    [tag] return tag;
+}

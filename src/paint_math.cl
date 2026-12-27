@@ -39,3 +39,54 @@ fn brushCoverage implements BrushCoverage {
     let coverage [tail,radius] = (tail*255+4*radius)/(8*radius)>=255 ? 255 : (tail*255+4*radius)/(8*radius);
     return [coverage,opacity] = (coverage*opacity+50)/100;
 }
+
+// A 19 x 13 grid covers the canvas. The last strip in each direction
+// is clipped to the actual raster dimensions.
+intent BrushTile(x:0..1199,y:0..799) -> 0..246 {
+    uses [];
+    ensures result==y/64*19+x/64;
+}
+fn brushTile implements BrushTile {
+    return [x,y] = y/64*19+x/64;
+}
+
+intent TileEnd(start:0..1199,limit:800..1200) -> 0..1200 {
+    uses [];
+    requires start<limit;
+    ensures result==(start+64>limit ? limit : start+64);
+}
+fn tileEnd implements TileEnd {
+    return [start,limit] = start+64>limit ? limit : start+64;
+}
+
+// Source channels are premultiplied. Keep full precision until the final
+// division so a layer opacity change does not destroy faint edge details.
+intent CompositeChannel(bg:0..255,fg:0..255,alpha:1..255,pct:1..100) -> 0..255 {
+    uses [];
+    requires fg<=alpha && fg*(255*pct)+bg*(25500-alpha*pct)<=6502500;
+    ensures result==(fg*(255*pct)+bg*(25500-alpha*pct)+12750)/25500;
+}
+fn compositeChannel implements CompositeChannel {
+    return [bg,fg,alpha,pct] = (fg*(255*pct)+bg*(25500-alpha*pct)+12750)/25500;
+}
+
+// A mouse is always at full pressure. Keep a one-pixel radius for very
+// light tablet contact and round before interpolating along the segment.
+intent TabletRadius(radius:1..100,pressure:0..256) -> 1..100 {
+    uses [];
+    ensures result==1+((radius-1)*pressure+128)/256;
+}
+fn tabletRadius implements TabletRadius {
+    return [radius,pressure] = 1+((radius-1)*pressure+128)/256;
+}
+
+// Low-pass pen jitter but cap the lag to eight canvas pixels per axis.
+intent BrushSmooth(previous:-8192..8192,requested:-8192..8192) -> -8192..8192 {
+    uses [];
+    ensures result==(requested>previous+16 ? requested-8 :
+        previous>requested+16 ? requested+8 : (previous+requested)/2);
+}
+fn brushSmooth implements BrushSmooth {
+    return [previous,requested] = requested>previous+16 ? requested-8 :
+        previous>requested+16 ? requested+8 : (previous+requested)/2;
+}

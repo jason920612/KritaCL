@@ -1,6 +1,8 @@
 // Codelang's raw / Darwin boundary. Stock clself leaves the two entry
 // pointers zero so callers can report an unsupported compiler cleanly.
 buffer darwinIntrinsics[8];
+unverified proc abiActionPtr() uses [] { [] return 0; }
+unverified proc abiPressure(fnPtr,a,b) uses [] { [] return 0; }
 unverified proc abiOpenPtr() uses [] { [] return 0; }
 unverified proc abiSymPtr() uses [] { [] return 0; }
 unverified proc abiCall(fnPtr,a,b,c,d,e,f,g) uses [] { [] return 0; }

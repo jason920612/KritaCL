@@ -1,0 +1,74 @@
+// Install a fully decoded document in one step. Call only with distinct,
+// live staging allocations owned by the decoder. Do not reset history or
+// touch a pixel until the entire descriptor has been validated.
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,stackInfo,copyMem,planes,blankPlanes,layerTile,historyCursor,revision] {
+    [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>4 || active<0 || active>=count) { [] return 0; }
+    [] var i = 0;
+    [i,count] while (i<count) {
+        [load32,i,metadata] if (load32(metadata,i*8)>1 || load32(metadata,i*8+4)>100) { [] return 0; }
+        [i] i = i+1;
+    }
+    [paintUp] paintUp();
+    [stackInfo,count] stackInfo[0] = count;
+    [stackInfo,active] stackInfo[1] = active;
+    [] i = 0;
+    [i] while (i<4) {
+        [stackInfo,i] stackInfo[2+i] = i;
+        [stackInfo,i,count,load32,metadata] stackInfo[6+i] = i<count ? load32(metadata,8*i) : 1;
+        [stackInfo,i,count,load32,metadata] stackInfo[10+i] = i<count ? load32(metadata,8*i+4) : 100;
+        [copyMem,planes,i,count,pixels,blankPlanes] copyMem(planes[i],i<count ? pixels+3840000*i : blankPlanes[0],3840000);
+        [] var t = 0;
+        [t] while (t<247) {
+            [stackInfo,i,t,count] stackInfo[14+i*247+t] = i<count ? 1 : 0;
+            [t] t = t+1;
+        }
+        [i] i = i+1;
+    }
+    [] i = 0;
+    [i] while (i<247) {
+        [layerTile,i] layerTile(i);
+        [i] i = i+1;
+    }
+    [historyCursor] historyCursor[0] = 0;
+    [historyCursor] historyCursor[1] = 0;
+    [historyCursor] historyCursor[2] = 0;
+    [revision] revision[2] = revision[2]+1;
+    [revision] revision[0] = revision[2];
+    [revision] revision[1] = revision[2];
+    [] return 1;
+}
+
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,snapshot,savePanel,saveJpegPanel,releaseImage] {
+    [paintUp] paintUp();
+    [state] state[10] = 0;
+    [kind] if (kind==5) {
+        [memAlloc] var dst = memAlloc(3840000);
+        [dst] if (!dst) { [] return -1; }
+        [openPanel,dst] var readResult = openPanel(dst);
+        [readResult,layerImport,dst] if (readResult==1 && !layerImport(dst)) { [] readResult = -1; }
+        [memFree,dst] memFree(dst);
+        [readResult] return readResult;
+    }
+    [kind] if (kind==7) {
+        [saveOraPanel] var saved = saveOraPanel();
+        [saved] if (saved==1) { [paintSaved] paintSaved(); }
+        [saved] return saved;
+    }
+    [snapshot,state] var picture = snapshot(state[9],1200,800);
+    [picture] if (!picture) { [] return -1; }
+    [kind,savePanel,picture,saveJpegPanel] var result = kind==3 ? savePanel(picture) : saveJpegPanel(picture);
+    [releaseImage,picture] releaseImage(picture);
+    [result] return result;
+}
+
+unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns] {
+    [fileOperation,kind] var result = fileOperation(kind);
+    [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
+    [result] if (result) {
+        [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
+            kind==7 ? "KritaCL   ·   ORA 已儲存" : kind==5 ? "KritaCL   ·   已匯入目前圖層" :
+            kind==3 ? "KritaCL   ·   PNG 已匯出" : "KritaCL   ·   JPEG 已匯出";
+        [msg1,host,ns,title] msg1(host[1],"setTitle:",ns(title));
+    }
+    [result] return result==1;
+}

@@ -2,6 +2,18 @@
 // The ordinary Codelang frame has already saved FP/LR and copied arguments
 // into eight-byte slots. Keep system ABI calls isolated from checked code.
 unverified proc desktopABI(name,n) uses [mStream] {
+    [name,n] if (name=="abiActionPtr" && n==0) {
+        // adr x0,callback / b resume. An AppKit control can deliver a
+        // selector and sender without reentering a live Codelang frame.
+        // stp x1,x2,[x10,#24] ; return NO for close/quit until confirmed.
+        [mStream] mStream("hex 40000010 06000014;addr10@ darwinIntrinsics;hex 418901a9 000080d2 c0035fd6;");
+        [] return 1;
+    }
+    [name,n] if (name=="abiPressure" && n==3) {
+        // NSEvent.pressure returns a float in S0. fcvtzs x0,s0,#8.
+        [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 00023fd6 00e0189e;");
+        [] return 1;
+    }
     [name,n] if (name=="abiOpenPtr" && n==0) { [mStream] mStream("load0 krita_dlopen;"); [] return 1; }
     [name,n] if (name=="abiSymPtr" && n==0) { [mStream] mStream("load0 krita_dlsym;"); [] return 1; }
     [name,n] if (name=="utf" && n==1) { [mStream] mStream("hex a00340f9;bl ptr;"); [] return 1; }

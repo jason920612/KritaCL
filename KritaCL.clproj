@@ -6,8 +6,14 @@ project [
     "src/graphics.cl",
     "src/ui.cl",
     "src/paint.cl",
+    "src/layers.cl",
     "src/controller.cl",
     "src/render.cl",
     "src/png.cl",
+    "src/load.cl",
+    "src/zip.cl",
+    "src/ora.cl",
+    "src/document.cl",
+    "src/menu.cl",
     "src/main.cl"
 ];

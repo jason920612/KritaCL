@@ -14,8 +14,8 @@ unverified proc composite(w,h,scale) uses [snapshot,state,msg1,classOf,releaseIm
     [msgV,transform,vec,state,scale] msgV(transform,"scaleBy:",0,0,0,0,vec(state[4]*scale,0,0,0));
     [msg2,classOf,transform,ns] var params = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",transform,ns("inputTransform"));
     [msg2,source,ns,params] var placed = msg2(source,"imageByApplyingFilter:withInputParameters:",ns("CIAffineTransform"),params);
-    [msgV,placed,vec,scale,w,h] var clipped = msgV(placed,"imageByCroppingToRect:",0,0,0,0,
-        vec(52*scale,26*scale,(w-300)*scale,(h-82)*scale));
+    [msgV,placed,vec,scale,w,h,state] var clipped = msgV(placed,"imageByCroppingToRect:",0,0,0,0,
+        vec(state[14] ? 0 : 52*scale,state[14] ? 0 : 26*scale,(state[14] ? w : w-300)*scale,(state[14] ? h : h-82)*scale));
     [msg1,clipped,surface] return msg1(clipped,"imageByCompositingOverImage:",surface[2]);
 }
 unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1] {
