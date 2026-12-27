@@ -128,7 +128,7 @@ The reader accepts 8-bit RGB PSD v1 files up to 320 MiB with up to 12 paint laye
 
 ## Try a 100-layer painting
 
-Open `fireflies.ora` and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
+Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.34.0/fireflies.ora) and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
 
 ## Save and recover your work
 
