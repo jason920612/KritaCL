@@ -25,19 +25,36 @@ unverified proc framePixels() uses [timeline,animationPixels,displayedFrame,stat
 
 // Use one absolute clock for all deadlines. Drop late frames after a modal
 // panel or slow redraw. A tick never creates a document history record.
-unverified proc advanceFrame(now) uses [timeline,frameRate,layerCount,playbackStep,layerSelect] {
+unverified proc advanceFrame(now) uses [timeline,frameRate,layerCount,playbackPeriod,playbackStep,playbackCel,layerSelect,celHold] {
     [timeline,now] if (!timeline[1] || now<timeline[4]) { [] return 0; }
     [frameRate] var interval = 1000000000/frameRate();
-    [now,timeline,interval] var count = 1+(now-timeline[4])/interval;
-    [timeline,count,interval] timeline[4] = timeline[4]+count*interval;
-    [timeline,count,layerCount,playbackStep] var phase = playbackStep(layerCount(),timeline[7],timeline[8],timeline[3],count);
-    [phase] if (phase<0) {
-        [timeline] timeline[1] = 0;
-        [timeline] timeline[3] = 0;
-        [layerSelect,timeline,layerCount] layerSelect(timeline[7]==0 ? layerCount()-1 : 0);
-        [] return 1;
+    [layerCount] var count = layerCount();
+    [timeline] var mode = timeline[7];
+    // A long suspend can span thousands of frames. Skip full cycles
+    // before walking the remaining variable-length exposures.
+    [timeline] if (!timeline[8]) {
+        [playbackPeriod,count,mode] var phases = playbackPeriod(count,mode);
+        [now,timeline,interval,phases] if (now-timeline[4]>=interval*phases) {
+            [] var duration = 0;
+            [] var i = 0;
+            [i,phases] while (i<phases) {
+                [duration,interval,celHold,playbackCel,count,mode,i] duration = duration+interval*celHold(playbackCel(count,mode,i));
+                [i] i = i+1;
+            }
+            [timeline,now,duration] timeline[4] = timeline[4]+(now-timeline[4])/duration*duration;
+        }
     }
-    [timeline,phase] timeline[3] = phase;
+    [now,timeline] while (now>=timeline[4]) {
+        [timeline,count,mode,playbackStep] var phase = playbackStep(count,mode,timeline[8],timeline[3],1);
+        [phase] if (phase<0) {
+            [timeline] timeline[1] = 0;
+            [timeline] timeline[3] = 0;
+            [layerSelect,mode,count] layerSelect(mode==0 ? count-1 : 0);
+            [] return 1;
+        }
+        [timeline,phase] timeline[3] = phase;
+        [timeline,interval,celHold,playbackCel,count,mode,phase] timeline[4] = timeline[4]+interval*celHold(playbackCel(count,mode,phase));
+    }
     [] return 2;
 }
 unverified proc nextWake(future) uses [timeline,clockNow,msgV,classOf,qvec] {
@@ -54,7 +71,7 @@ unverified proc pauseFrames() uses [timeline,layerSelect,displayedFrame] {
     [timeline] timeline[1] = 0;
     [] return 1;
 }
-unverified proc startFrames() uses [timeline,layerCount,layerActive,playbackCel,clockNow,frameRate] {
+unverified proc startFrames() uses [timeline,layerCount,layerActive,playbackCel,clockNow,frameRate,celHold] {
     [layerCount] var count = layerCount();
     [count] if (count<2) { [] return 1; }
     [layerActive] var index = layerActive();
@@ -67,7 +84,7 @@ unverified proc startFrames() uses [timeline,layerCount,layerActive,playbackCel,
     [timeline,mode,phase,count] if (timeline[8] && mode!=2 && phase==count-1) { [] phase = 0; }
     [timeline,phase] timeline[3] = phase;
     [timeline] timeline[1] = 1;
-    [timeline,clockNow,frameRate] timeline[4] = clockNow()+1000000000/frameRate();
+    [timeline,clockNow,frameRate,celHold,playbackCel,count,mode,phase] timeline[4] = clockNow()+1000000000/frameRate()*celHold(playbackCel(count,mode,phase));
     [] return 1;
 }
 // 0 toggles the strip, 1 play/pause, 2/3 step, 4 cycles speed, 5..7
@@ -123,25 +140,46 @@ unverified proc stripClick(x,y,w,h) uses [timeline,stripX,stripY,stripWidth,laye
     [layerCount,i] if (i<layerCount()) { [timelineCommand,i] return timelineCommand(10+i); }
     [] return 1;
 }
-unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripWidth,uiRound,label,uiValue,frameRate,displayedFrame,layerCount,line,rect] {
+unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripWidth,uiRound,label,uiValue,frameRate,displayedFrame,layerCount,line,rect,celHold] {
     [stripX,w] var x = stripX(w);
     [stripY,h] var y = stripY(h);
     [stripWidth,w] var width = stripWidth(w);
     [uiRound,x,y,width] uiRound(x,y,width,49,2434600);
     [uiRound,x,y] uiRound(x+8,y+8,60,32,2773364);
     [label,x,y,timeline] label(x+25,y+14,14,16777215,timeline[1] ? "暫停" : "播放");
-    [label,x,y,uiValue,frameRate] label(x+84,y+15,13,16053750,uiValue(frameRate()," fps"));
     [width] var pitch = (width-339)/12;
     [displayedFrame] var selected = displayedFrame();
     [] var i = 0;
+    // Keep a single row for a normal sequence. Once any cel is held,
+    // align both rows throughout and identify their units at the left.
+    [i,layerCount,celHold] while (i<layerCount() && celHold(i)==1) { [i] i = i+1; }
+    [i,layerCount] var durations = i<layerCount();
+    [durations] if (durations) {
+        [label,x,y,uiValue,frameRate] label(x+76,y+15,12,16053750,uiValue(frameRate()," fps"));
+        [rect,x,y] rect(x+116,y+10,1,28,4605773);
+        [label,x,y] label(x+123,y+8,10,14935786,"序號");
+        [label,x,y] label(x+123,y+23,10,10807039,"格數");
+    } else {
+        [label,x,y,uiValue,frameRate] label(x+84,y+15,13,16053750,uiValue(frameRate()," fps"));
+    }
+    [pitch,durations] var card = pitch-(durations ? 2 : 3);
+    [] i = 0;
     [i] while (i<12) {
         [x,i,pitch] var pos = x+151+i*pitch;
         [layerCount,i] var valid = i<layerCount();
-        [uiRound,pos,y,pitch,selected,i,valid] uiRound(pos,y+8,pitch-3,32,selected==i ? 2641348 : valid ? 4605773 : 1710877);
+        [uiRound,pos,y,card,selected,i,valid,durations] uiRound(pos,y+(durations ? 5 : 8),card,durations ? 38 : 32,
+            selected==i ? 2641348 : valid ? 4605773 : 1710877);
         [valid] if (valid) {
-            [label,pos,pitch,i,y,uiValue] label(pos+(pitch-3)/2-(i>=9 ? 7 : 3),y+15,12,16777215,uiValue(i+1,""));
+            [pos,card] var center = pos+card/2;
+            [label,center,i,y,uiValue,durations] label(center-(i>=9 ? 7 : 3),y+(durations ? 7 : 15),12,16777215,uiValue(i+1,""));
+            [durations] if (durations) {
+                [celHold,i] var hold = celHold(i);
+                [card,hold] var narrow = card<21 && hold>=100;
+                [label,center,y,uiValue,hold,narrow,selected,i] label(center-(hold<10 ? 3 : hold<100 ? 6 : narrow ? 8 : 9),
+                    y+23,narrow ? 9 : 10,hold>1 || selected==i ? 10807039 : 12041670,uiValue(hold,""));
+            }
             [timeline,i,selected] if (timeline[6] && !timeline[1] && (i==selected-1 || i==selected+1)) {
-                [rect,pos,y,pitch,i,selected] rect(pos+3,y+35,pitch-9,2,i<selected ? 16743792 : 6470655);
+                [rect,pos,y,card,i,selected,durations] rect(pos+3,y+(durations ? 38 : 35),card-6,2,i<selected ? 16743792 : 6470655);
             }
         }
         [i] i = i+1;
@@ -155,4 +193,34 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripWidth,uiRoun
     [label,end,y,timeline] label(end-71,y+15,12,16053750,timeline[8] ? "單次" : "循環");
     [line,end,y] line(end-24,y+19,end-13,y+30,2,12041670);
     [line,end,y] return line(end-13,y+19,end-24,y+30,2,12041670);
+}
+
+unverified proc holdPanel() uses [paintUp,state,msg,msg1,msgV,vec,ns,classOf,transformField,transformNumber,uiValue,celHold,layerActive,changeCelHold,timeline,capture,put,num,finish,frameRate] {
+    [paintUp] paintUp();
+    [state] state[10] = 0;
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [capture] capture();
+    [put] put("動畫停留時間 · 序號 ");
+    [num,layerActive] num(layerActive()+1);
+    [msg1,alert,ns,finish] msg1(alert,"setMessageText:",ns(finish()));
+    [capture] capture();
+    [put] put("目前每秒播放 ");
+    [num,frameRate] num(frameRate());
+    [put] put(" 格。設定此圖層在預覽與匯出時持續顯示的格數。");
+    [msg1,alert,ns,finish] msg1(alert,"setInformativeText:",ns(finish()));
+    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,36)),"autorelease");
+    [transformField,view,uiValue,celHold,layerActive] var field = transformField(view,5,"持續格數（1–240）",uiValue(celHold(layerActive()),""));
+    [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,msg,alert,field] msg1(msg(alert,"window"),"setInitialFirstResponder:",field);
+    [msg,alert] while (msg(alert,"runModal")==1000) {
+        [transformNumber,field] var hold = transformNumber(field,1,240);
+        [hold] if (hold<=240) {
+            [timeline] timeline[0] = 1;
+            [changeCelHold,hold] return changeCelHold(hold);
+        }
+        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("格數必須是 1 到 240 的整數。"));
+    }
+    [] return 0;
 }

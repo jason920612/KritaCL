@@ -1,4 +1,7 @@
 buffer state[10];
+unverified proc transparentPaper() uses [] { [] return 0; }
+unverified proc visibleSheet() uses [] { [] return 0; }
+unverified proc vectorToContext(ctx,overrideIndex,x0,y0,x1,y1) uses [] { [] return 0; }
 // This isolated test exercises encoders. Document tests exercise the
 // actual high precision compositor and single-level color differences.
 unverified proc deepSnapshot(white) uses [abiCall,gfx,docWidth,docHeight,state,snapshot,abiVec,vec,releaseImage] {

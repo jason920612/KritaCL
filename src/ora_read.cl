@@ -195,6 +195,9 @@ unverified proc oraDecodePNG(data) uses [msg,completeRaster,load32,oraDimension,
     [n,completeRaster,data] if (n<45 || !completeRaster(data,n)) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
     [load32,p] if (load32(p,0)!=1196314761 || load32(p,8)!=218103808 || load32(p,12)!=1380206665) { [] return 0; }
+    // Layer planes are BGRA8. Reject higher precision before ImageIO
+    // can silently round it. Our own 16-bit source uses a separate member.
+    [load32,p] if (load32(p,24)%256>8) { [] return 0; }
     [oraDimension,load32,p] var w = oraDimension(load32(p,16));
     [oraDimension,load32,p] var h = oraDimension(load32(p,20));
     [w,h,docWidth,docHeight] if (w<1 || w>docWidth() || h<1 || h>docHeight()) { [] return 0; }
@@ -258,10 +261,11 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraIs,msg,msg1,ora
 }
 
 // Check both metadata and pixel content before removing a white sheet.
-unverified proc oraIsPaper(node,members,pixels,metadata) uses [oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes] {
-    [oraIs,oraAttr,node] if (!oraIs(oraAttr(node,"src",""),"data/paper.png")) { [] return 0; }
+unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes,oraNumber] {
+    [oraIs,oraAttr,node,oraNumber] if (!oraIs(oraAttr(node,"src",""),"data/paper.png") ||
+        oraNumber(oraAttr(node,"kritacl:hold","1"),0)!=1) { [] return 0; }
     [oraDecodeLayer,node,members,pixels,metadata] if (oraDecodeLayer(node,members,pixels,metadata)!=0) { [] return 0; }
-    [load32,metadata] if (load32(metadata,0)!=1 || load32(metadata,4)!=100 ||
+    [load32,metadata,hidden] if (load32(metadata,0)!=1-hidden || load32(metadata,4)!=100 ||
         load32(metadata,8) || load32(metadata,12)) { [] return 0; }
     // Adjacent words must all equal the first one.
     [load32,pixels,abiCall,symbol,docBytes] return load32(pixels,0)==4294967295 &&
@@ -287,9 +291,10 @@ unverified proc oraLegacyStack(stack,count) uses [msg1,oraIs,oraAttr,ns,oraPath]
 
 // Both external formats list layers from top to bottom. Apply their
 // names only after the complete staged stack has replaced the document.
-// A verified synthetic paper node lies after these count real layers.
-unverified proc installNamedStack(stack,count,active,pixels,metadata) uses [replaceDocument,msg1,oraAttr,installLayerName] {
+// A verified synthetic paper node, if any, follows the count real layers.
+unverified proc installNamedStack(stack,count,active,pixels,metadata,transparent) uses [replaceDocument,msg1,oraAttr,installLayerName,setPaperTransparent] {
     [replaceDocument,count,active,pixels,metadata] if (!replaceDocument(count,active,pixels,metadata)) { [] return 0; }
+    [setPaperTransparent,transparent] setPaperTransparent(transparent);
     [] var i = 0;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var layer = msg1(stack,"childAtIndex:",count-1-i);
@@ -299,7 +304,7 @@ unverified proc installNamedStack(stack,count,active,pixels,metadata) uses [repl
     [] return 1;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,deepPreviewMatches,installNamedStack,docBytes] {
+unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,deepPreviewMatches,installNamedStack,docBytes,store32,load32,installCelHold] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -307,33 +312,53 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
         !oraIs(oraAttr(stack,"x","0"),"0") || !oraIs(oraAttr(stack,"y","0"),"0")) { [] return 0; }
     [msg,stack] var count = msg(stack,"childCount");
     [count] if (count<1 || count>13) { [] return 0; }
-    [oraIs,oraAttr,root,oraLegacyStack,stack,count] var hasPaper =
-        oraIs(oraAttr(root,"kritacl:paper",""),"white") || oraLegacyStack(stack,count);
+    [oraAttr,root] var marker = oraAttr(root,"kritacl:paper","");
+    [oraIs,marker] var hidden = oraIs(marker,"transparent");
+    [oraIs,marker,hidden] var declared = hidden || oraIs(marker,"white");
     [docBytes] var stride = docBytes();
-    [hasPaper,oraIsPaper,msg1,stack,count,members,pixels,metadata,stride] if (hasPaper &&
-        oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels+12*stride,metadata+192)) {
-        [count] count = count-1;
+    // An external stack has no implicit backdrop. A declared synthetic
+    // plane must match the marker before interpreting bottom-up indices.
+    [] var transparent = 1;
+    [declared,oraIs,marker,oraLegacyStack,stack,count] if (declared || (oraIs(marker,"") && oraLegacyStack(stack,count))) {
+        [oraIsPaper,msg1,stack,count,members,pixels,stride,metadata,hidden] var verified =
+            oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels+12*stride,metadata+192,hidden);
+        [declared,verified] if (declared && !verified) { [] return 0; }
+        [verified] if (verified) {
+            [hidden] transparent = hidden;
+            [count] count = count-1;
+        }
     }
     [count] if (count<1 || count>12) { [] return 0; }
+    [metadata] var holds = metadata+13*16;
     [] var active = -1;
     [] var i = 0;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
+        [oraNumber,oraAttr,node] var duration = oraNumber(oraAttr(node,"kritacl:hold","1"),0);
+        [duration] if (duration<1 || duration>240) { [] return 0; }
+        [store32,holds,i,duration] store32(holds,4*i,duration);
         [oraDecodeLayer,node,members,pixels,i,metadata,stride] var selected = oraDecodeLayer(node,members,pixels+i*stride,metadata+i*16);
         [selected,active] if (selected<0 || (selected && active>=0)) { [] return 0; }
         [selected] if (selected) { [i] active = i; }
         [i] i = i+1;
     }
     [deepPreviewMatches,stack,count,pixels,stride] if (!deepPreviewMatches(stack,count,pixels,pixels+12*stride)) { [] return 0; }
-    [installNamedStack,stack,count,active,pixels,metadata] return installNamedStack(stack,count,active<0 ? count-1 : active,pixels,metadata);
+    [installNamedStack,stack,count,active,pixels,metadata,transparent] if (
+        !installNamedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent)) { [] return 0; }
+    [] i = 0;
+    [i,count] while (i<count) {
+        [installCelHold,i,load32,holds] installCelHold(i,load32(holds,4*i));
+        [i] i = i+1;
+    }
+    [] return 1;
 }
 
 unverified proc oraStage(root,members) uses [memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes] {
     [projectStage,root,members] var pending = projectStage(root,members);
     [pending] if (!pending) { [] return 0; }
-    // Twelve planes, one scratch plane for the paper, thirteen descriptors.
+    // Twelve planes, a paper scratch plane, descriptors and staged holds.
     [docBytes] var bytes = 13*docBytes();
-    [memAlloc,bytes] var pixels = memAlloc(bytes+208);
+    [memAlloc,bytes] var pixels = memAlloc(bytes+13*16+12*4);
     [pixels] if (!pixels) { [] return 0; }
     [oraInstall,root,members,pixels,bytes] var ok = oraInstall(root,members,pixels,pixels+bytes);
     [memFree,pixels] memFree(pixels);

@@ -37,8 +37,8 @@ unverified proc ellipseImage(pixels) uses [exportSize,memAlloc,memFree,copyMem,s
     [result] return result;
 }
 
-unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,ellipseImage,deepSnapshot] {
-    [kind] if (kind==2 || kind==5) { [deepSnapshot,kind] return deepSnapshot(kind==2); }
+unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,ellipseImage,deepSnapshot,transparentPaper] {
+    [kind] if (kind==2 || kind==5) { [deepSnapshot,kind,transparentPaper] return deepSnapshot(kind==2 && !transparentPaper()); }
     [kind,layerPointer,layerActive,state] var pixels = kind>=3 ? layerPointer(layerActive()) : state[9];
     [pixels] if (!pixels) { [] return 0; }
     [kind,selection] if (kind==4 && selection[5]) { [ellipseImage,pixels] return ellipseImage(pixels); }
@@ -52,18 +52,37 @@ unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot
 }
 
 // Resample the high-precision composite only if requested.
-unverified proc exportRender(kind,scale) uses [exportSource,exportSize,abiCall,gfx,newBitmap,symbol,abiVec,vec,releaseImage] {
+unverified proc exportRender(kind,scale) uses [exportSource,exportSize,abiCall,gfx,newBitmap,symbol,abiVec,vec,releaseImage,visibleSheet,transparentPaper,rgba,vectorToContext,qvec,docWidth,docHeight] {
     [exportSource,kind] var image = exportSource(kind);
-    [image,scale] if (!image || scale==100) { [image] return image; }
+    [kind,visibleSheet] var sheet = (kind<3 || kind==5) && visibleSheet();
+    [kind,transparentPaper] var flatten = kind==1 && transparentPaper();
+    [image,scale,sheet,flatten] if (!image || (scale==100 && !sheet && !flatten)) { [image] return image; }
     [exportSize,kind,scale] var w = exportSize(kind,scale,0);
     [exportSize,kind,scale] var h = exportSize(kind,scale,1);
     // kCGBitmapByteOrder16Little | kCGImageAlphaPremultipliedLast
-    [kind,abiCall,gfx,w,h,newBitmap] var ctx = kind==2 ? abiCall(gfx[1],0,w,h,16,w*8,gfx[0],4097) : newBitmap(0,w,h);
+    [kind,abiCall,gfx,w,h,newBitmap] var ctx = kind==2 || kind==5 ? abiCall(gfx[1],0,w,h,16,w*8,gfx[0],4097) : newBitmap(0,w,h);
     [] var result = 0;
     [ctx] if (ctx) {
+        // JPEG has no alpha. Apply a white matte only at this boundary.
+        [flatten] if (flatten) {
+            [abiVec,gfx,ctx,rgba] abiVec(gfx[5],ctx,0,0,0,0,0,rgba(16777215));
+            [abiVec,gfx,ctx,vec,w,h] abiVec(gfx[6],ctx,0,0,0,0,0,vec(0,0,w,h));
+        } else {
+            [abiVec,symbol,ctx,vec,w,h] abiVec(symbol("CGContextClearRect"),ctx,0,0,0,0,0,vec(0,0,w,h));
+        }
         // kCGInterpolationHigh for both downsampling and upsampling.
         [abiCall,symbol,ctx] abiCall(symbol("CGContextSetInterpolationQuality"),ctx,3,0,0,0,0,0);
         [abiVec,gfx,ctx,image,vec,w,h] abiVec(gfx[13],ctx,image,0,0,0,0,vec(0,0,w,h));
+        [sheet] if (sheet) {
+            // At 50% an odd source dimension rounds up. Carry 24 fractional
+            // bits through the Q8 bridge, then cancel the extra factor of
+            // 65536 with two exact power-of-two scales before any drawing.
+            [abiVec,gfx,ctx,qvec,w,h,docWidth,docHeight] abiVec(gfx[14],ctx,0,0,0,0,0,
+                qvec((w*16777216+docWidth()/2)/docWidth(),(h*16777216+docHeight()/2)/docHeight(),0,0));
+            [abiVec,gfx,ctx,qvec] abiVec(gfx[14],ctx,0,0,0,0,0,qvec(1,1,0,0));
+            [abiVec,gfx,ctx,qvec] abiVec(gfx[14],ctx,0,0,0,0,0,qvec(1,1,0,0));
+            [vectorToContext,ctx] vectorToContext(ctx,-1,0,0,0,0);
+        }
         [abiCall,gfx,ctx] result = abiCall(gfx[3],ctx,0,0,0,0,0,0);
         [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
     }
@@ -171,7 +190,7 @@ unverified proc exportImage(url,kind,scale) uses [exportValid,msg,exportRender,e
     [data,msg2,url] return data && msg2(data,"writeToURL:atomically:",url,1);
 }
 
-unverified proc exportPanel(kind,scale) uses [exportValid,msg,classOf,msg1,ns,capture,put,num,exportSize,finish,exportImage] {
+unverified proc exportPanel(kind,scale) uses [exportValid,msg,classOf,msg1,ns,capture,put,num,exportSize,finish,exportImage,transparentPaper,visibleSheet] {
     [exportValid,kind,scale] if (!exportValid(kind,scale)) { [] return -1; }
     [msg,classOf] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
@@ -188,7 +207,9 @@ unverified proc exportPanel(kind,scale) uses [exportValid,msg,classOf,msg1,ns,ca
     [put] put(" × ");
     [num,exportSize,kind,scale] num(exportSize(kind,scale,1));
     [put] put(" 像素");
-    [kind] if (kind==2) { [put] put("\n使用 16 位元合成，輸出白底 TIFF。"); }
+    [kind,transparentPaper] if ((kind==0 || kind==2) && transparentPaper()) { [put] put("  ·  保留透明度"); }
+    [kind] if (kind==1) { [put] put("  ·  白底"); }
+    [kind,visibleSheet] if ((kind<3 || kind==5) && visibleSheet()) { [put] put("  ·  含向量"); }
     [msg1,panel,ns,finish] msg1(panel,"setMessage:",ns(finish()));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

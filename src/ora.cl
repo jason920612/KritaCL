@@ -47,14 +47,16 @@ unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,msg
 }
 
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf] {
+unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
+    [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
     [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='");
     [num,docWidth] num(docWidth());
     [put] put("' h='");
     [num,docHeight] num(docHeight());
-    [put] put("' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='white'");
+    [put] put("' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='");
+    [put,hidden] put(hidden ? "transparent'" : "white'");
     [projectAttributes] projectAttributes();
     [put] put(">\n  <stack>\n");
     [total] var i = total;
@@ -74,6 +76,13 @@ unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layer
         [put,layerVisible,i] put(layerVisible(i) ? "' visibility='visible'" : "' visibility='hidden'");
         [layerActive,i] if (i==layerActive()) { [put] put(" selected='true'"); }
         [layerLock,i] if (layerLock(i)) { [put] put(" kritacl:alpha-locked='true'"); }
+        [celHold,i] var duration = celHold(i);
+        [duration] if (duration<1 || duration>240) { [finish] finish(); [] return 0; }
+        [duration] if (duration>1) {
+            [put] put(" kritacl:hold='");
+            [num,duration] num(duration);
+            [put] put("'");
+        }
         [layerMask,i] if (layerMask(i)) {
             [put] put(" kritacl:mask='");
             [num,layerMask,i] num(layerMask(i));
@@ -86,9 +95,11 @@ unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layer
         }
         [put] put("/>\n");
     }
-    // In the editor paper is always white below the transparent planes.
-    // Make it a separate layer so other editors reproduce that appearance.
-    [put] put("    <layer name='白紙' src='data/paper.png' x='0' y='0' opacity='1.00' visibility='visible'/>\n  </stack>\n</image>\n");
+    // Preserve the white plane even on transparent canvases. Readers
+    // that ignore the extension still honor ordinary layer visibility.
+    [put] put("    <layer name='白紙' src='data/paper.png' x='0' y='0' opacity='1.00' visibility='");
+    [put,hidden] put(hidden ? "hidden" : "visible");
+    [put] put("'/>\n  </stack>\n</image>\n");
     [msg1,xml,ns,finish] msg1(xml,"appendString:",ns(finish()));
     [msg1,xml] return msg1(xml,"dataUsingEncoding:",4);
 }

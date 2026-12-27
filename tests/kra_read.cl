@@ -7,6 +7,11 @@ buffer state[10];
 buffer devices[12];
 buffer commits[1];
 buffer nameChecks[2];
+buffer kraPaperState[1];
+unverified proc transparentPaper() uses [kraPaperState] { [kraPaperState] return kraPaperState[0]; }
+unverified proc setPaperTransparent(flag) uses [kraPaperState] { [kraPaperState,flag] kraPaperState[0] = flag; [] return 1; }
+unverified proc celHold(i) uses [] { [] return 1; }
+unverified proc installCelHold(i,duration) uses [] { [] return 1; }
 unverified proc drawUI(w,h) uses [] { [] return 0; }
 unverified proc layerCount() uses [] { [] return 12; }
 unverified proc layerActive() uses [] { [] return 7; }
@@ -68,7 +73,7 @@ unverified proc invalidKraArchive(members,url) uses [msg,msg1,msg2,classOf,ns,zi
         msg2(out,"writeToURL:atomically:",url,1) && !loadKRA(url) && commits[0]==1 && docWidth()==65 && docHeight()==71;
 }
 
-unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32,saveKRA,loadKRA,commits,unpackRasterZip,readLocalFile,msg,msg1,msg2,ns,kraReadDevice,kraLayers,classOf,invalidKraArchive] {
+unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32,saveKRA,loadKRA,commits,unpackRasterZip,readLocalFile,msg,msg1,msg2,ns,kraReadDevice,kraLayers,classOf,invalidKraArchive,setPaperTransparent,transparentPaper,kraInstall] {
     [state,ptr] state[9] = ptr;
     [abiCall,symbol,ptr] abiCall(symbol("memset"),ptr,255,3840000,0,0,0,0);
     [] var i = 0;
@@ -81,8 +86,15 @@ unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32
         [i] i = i+1;
     }
     [saveKRA,url] if (!saveKRA(url)) { [] return 2; }
-    [loadKRA,url,commits] if (!loadKRA(url) || commits[0]!=1) { [] return 3; }
+    [setPaperTransparent] setPaperTransparent(1);
+    [loadKRA,url,commits,transparentPaper] if (!loadKRA(url) || commits[0]!=1 || transparentPaper()) { [] return 3; }
     [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),2);
+    // Inconsistent metadata must fail before the first device is read.
+    [kraLayers,msg1,members,ns] var stack = kraLayers(msg1(members,"objectForKey:",ns("maindoc.xml")));
+    [msg1,stack,ns] var visible = msg1(msg1(stack,"childAtIndex:",12),"attributeForName:",ns("visible"));
+    [msg1,visible,ns] msg1(visible,"setStringValue:",ns("0"));
+    [visible,kraInstall,members,stack,ptr,commits,transparentPaper] if (!visible ||
+        kraInstall(members,stack,12,ptr,ptr+46080000) || commits[0]!=1 || transparentPaper()) { [] return 12; }
     [msg1,members,ns] var device = msg1(members,"objectForKey:",ns("KritaCL/layers/layer2"));
     [msg,device] if (msg(device,"length")<32770) { [] return 4; }
     // Truncated data, a duplicate tile and the compressed flag must all
@@ -105,7 +117,7 @@ unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32
     [] return 0;
 }
 
-unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,devices,store32,saveKRA,loadKRA] {
+unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,devices,store32,saveKRA,loadKRA,setPaperTransparent,transparentPaper] {
     [setExtent,w,h] if (!setExtent(w,h)) { [] return 60; }
     [docBytes] var bytes = docBytes();
     [abiCall,symbol,ptr,bytes] abiCall(symbol("memset"),ptr,0,bytes*13,0,0,0,0);
@@ -116,9 +128,13 @@ unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docB
         [store32,devices,i,bytes] store32(devices[i],bytes-4,4278255360+i);
         [i] i = i+1;
     }
+    [w] var hidden = w!=4096;
+    [setPaperTransparent,hidden] setPaperTransparent(hidden);
     [saveKRA,url] if (!saveKRA(url)) { [] return 61; }
     [setExtent] setExtent(3,2);
-    [loadKRA,url,docWidth,w,docHeight,h] return loadKRA(url) && docWidth()==w && docHeight()==h ? 0 : 62;
+    [setPaperTransparent,hidden] setPaperTransparent(!hidden);
+    [loadKRA,url,docWidth,w,docHeight,h,transparentPaper,hidden] return loadKRA(url) && docWidth()==w && docHeight()==h &&
+        transparentPaper()==hidden ? 0 : 62;
 }
 
 unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA,variableKRA,nameChecks] {
@@ -152,3 +168,6 @@ unverified proc projectStage(root,members) uses [] { [] return 1; }
 unverified proc projectInstall(token) uses [] { [] return 1; }
 unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [] { [] return 1; }
 unverified proc draftRelinquish(url) uses [] { [] return 0; }
+
+unverified proc kraSheetMode() uses [] { [] return 0; }
+unverified proc kraSheetPixels() uses [] { [] return 0; }

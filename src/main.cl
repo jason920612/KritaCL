@@ -72,12 +72,13 @@ unverified proc afterOpen(kind,w,h) uses [draftEnd,leaveVectorMode,vectorReset,t
     [kind] if (kind!=8 && kind!=15) {
         [leaveVectorMode] leaveVectorMode();
         [vectorReset] vectorReset();
-        [timeline] timeline[2] = 12;
+        [kind] if (kind!=40) { [timeline] timeline[2] = 12; }
     }
     [kind] if (kind==15) { [timeline] timeline[2] = 12; }
     [markProjectSaved] markProjectSaved();
-    [timeline] timeline[0] = 0;
+    [kind] if (kind!=8) { [timeline,kind] timeline[0] = kind==40; }
     [timeline] timeline[1] = 0;
+    [timeline] timeline[3] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
 unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
@@ -88,6 +89,7 @@ unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVector
     [msg,url] var ext = msg(msg(url,"pathExtension"),"lowercaseString");
     [msg1,ext,ns] var kind = msg1(ext,"isEqualToString:",ns("ora")) ? 8 :
         msg1(ext,"isEqualToString:",ns("kra")) ? 12 : msg1(ext,"isEqualToString:",ns("svg")) ? 15 :
+        msg1(ext,"isEqualToString:",ns("gif")) || msg1(ext,"isEqualToString:",ns("apng")) ||
         msg1(ext,"isEqualToString:",ns("png")) || msg1(ext,"isEqualToString:",ns("jpg")) ||
         msg1(ext,"isEqualToString:",ns("jpeg")) ? 16 :
         msg1(ext,"isEqualToString:",ns("tif")) || msg1(ext,"isEqualToString:",ns("tiff")) ? 18 : 0;
@@ -96,6 +98,7 @@ unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVector
     [kind,openVectorDocument,loadORA,loadKRA,openImageFile,url] var ok = kind==8 ? loadORA(url) :
         kind==12 ? loadKRA(url) : kind==15 ? openVectorDocument(url) : kind==16 || kind==18 ? openImageFile(url,kind==18) : 0;
     [ok] if (ok) {
+        [kind,ok] if (kind==16 && ok==2) { [] kind = 40; }
         [kind] if (kind==15) { [enterVectorEdit] enterVectorEdit(); }
         [afterOpen,kind,w,h] afterOpen(kind,w,h);
     }
@@ -109,8 +112,9 @@ unverified proc idleUntil() uses [msgV,classOf,qvec,nextWake,timeline,pendingURL
     // A Finder Apple Event can run the delegate without returning NSEvent.
     [msgV,classOf,qvec] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,qvec(64,0,0,0));
 }
-unverified proc exampleURL() uses [msg,msg2,classOf,ns] {
-    [msg,msg2,classOf,ns] return msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",ns("sample"),ns("ora"));
+unverified proc exampleURL(animated) uses [msg,msg2,classOf,ns] {
+    [msg,msg2,classOf,ns,animated] return msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
+        ns(animated ? "motion" : "sample"),ns(animated ? "png" : "ora"));
 }
 unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
@@ -129,7 +133,11 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [smoke,loaded] if (smoke && loaded!=1) { [] return 5; }
     }
     [smoke] if (smoke==2) {
-        [acceptFile,exampleURL,w,h,layerCount] if (acceptFile(exampleURL(),w,h)!=1 || layerCount()!=9) { [] return 6; }
+        [acceptFile,exampleURL,w,h,layerCount] if (acceptFile(exampleURL(0),w,h)!=1 || layerCount()!=9) { [] return 6; }
+    }
+    [smoke] if (smoke==3) {
+        [acceptFile,exampleURL,w,h,layerCount,timeline,projectDirty] if (acceptFile(exampleURL(1),w,h)!=1 ||
+            layerCount()!=12 || !timeline[0] || timeline[2]!=12 || projectDirty()) { [] return 7; }
     }
     [refreshBrushMenu] refreshBrushMenu();
     [present,w,h,scale] if (!present(w,h,scale,1)) { [warn] warn("Metal presentation failed.\n"); [] return 4; }
@@ -142,9 +150,11 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
-        [action] if (action==19) {
-            [acceptFile,exampleURL,w,h] var opened = acceptFile(exampleURL(),w,h);
-            [opened] if (opened==1) { [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   山湖暮色（範例）")); }
+        [action] if (action==19 || action==39) {
+            [acceptFile,exampleURL,action,w,h] var opened = acceptFile(exampleURL(action==39),w,h);
+            [opened] if (opened==1) {
+                [msg1,host,ns,action] msg1(host[1],"setTitle:",ns(action==39 ? "KritaCL   ·   錦鯉躍水（按 P 播放）" : "KritaCL   ·   山湖暮色（範例）"));
+            }
             [] action = 1;
         }
         [action] if (action==16) {
@@ -213,6 +223,7 @@ unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,run
     }
     [nargs,arg] var smoke = nargs()>1 && (arg(1)=="--smoke" || arg(1)=="--smoke-open");
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-example") { [] smoke = 2; }
+    [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-motion") { [] smoke = 3; }
     [smoke,arg] if (smoke && arg(1)=="--smoke-open") {
         [nargs] if (nargs()!=3) { [] return 5; }
         [msg1,classOf,ns,arg] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(arg(2)));

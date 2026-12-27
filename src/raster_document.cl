@@ -14,9 +14,9 @@ unverified proc insertRaster(pixels) uses [layerInsert,copyMem,planes,docBytes,d
     [editCommit] return editCommit(1);
 }
 
-unverified proc readImage(url,asLayer) uses [readRaster,abiCall,symbol,rasterDimensions,validExtent,scaledRaster,docHeight,docWidth,releaseImage] {
-    [readRaster,url] var data = readRaster(url);
-    [data] if (!data) { [] return 0; }
+unverified proc readImage(data,asLayer) uses [completeRaster,msg,abiCall,symbol,rasterDimensions,validExtent,scaledRaster,docHeight,docWidth,releaseImage] {
+    [msg,data] var size = msg(data,"length");
+    [size,data,completeRaster] if (size>67108864 || !completeRaster(data,size)) { [] return 0; }
     [abiCall,symbol,data] var source = abiCall(symbol("CGImageSourceCreateWithData"),data,0,0,0,0,0,0);
     [source] if (!source) { [] return 0; }
     [rasterDimensions,source] var dims = rasterDimensions(source);
@@ -39,9 +39,21 @@ unverified proc readImage(url,asLayer) uses [readRaster,abiCall,symbol,rasterDim
     [image] return image;
 }
 
-unverified proc loadImageDocument(url,asLayer) uses [paintUp,readImage,abiCall,symbol,setExtent,restoreExtent,memAlloc,memFree,docBytes,placeRaster,releaseImage,insertRaster,replaceDocument,store32] {
+unverified proc hasTransparency(pixels) uses [docBytes,load32] {
+    [docBytes] var size = docBytes();
+    [] var pos = 0;
+    [pos,size] while (pos<size) {
+        [load32,pixels,pos] if (load32(pixels,pos)<4278190080) { [] return 1; }
+        [pos] pos = pos+4;
+    }
+    [] return 0;
+}
+unverified proc loadImageDocument(url,asLayer) uses [loadRasterData,readLocalFile] {
+    [loadRasterData,readLocalFile,url,asLayer] return loadRasterData(readLocalFile(url),asLayer);
+}
+unverified proc loadRasterData(contents,asLayer) uses [paintUp,readImage,abiCall,symbol,setExtent,restoreExtent,memAlloc,memFree,docBytes,placeRaster,releaseImage,insertRaster,replaceDocument,store32,hasTransparency,setPaperTransparent] {
     [paintUp] paintUp();
-    [readImage,url,asLayer] var image = readImage(url,asLayer);
+    [readImage,contents,asLayer] var image = readImage(contents,asLayer);
     [image] if (!image) { [] return 0; }
     [] var old = 0;
     [asLayer] if (!asLayer) {
@@ -57,6 +69,9 @@ unverified proc loadImageDocument(url,asLayer) uses [paintUp,readImage,abiCall,s
         [store32,data] store32(data,0,1);
         [store32,data] store32(data,4,100);
         [asLayer,insertRaster,replaceDocument,data] ok = asLayer ? insertRaster(data+16) : replaceDocument(1,0,data+16,data);
+        [ok,asLayer,hasTransparency,data] if (ok && !asLayer && hasTransparency(data+16)) {
+            [setPaperTransparent] setPaperTransparent(1);
+        }
     }
     [data] if (data) { [memFree,data] memFree(data); }
     [old,ok] if (old && !ok) { [restoreExtent,old] restoreExtent(old); }
@@ -69,12 +84,14 @@ unverified proc chooseDocument(asLayer) uses [msg,msg1,classOf,ns] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,asLayer] msg1(panel,"setMessage:",ns(asLayer ?
-        "匯入為新圖層，等比例置中並保留透明區域。" : "開啟 ORA、KRA、KritaCL SVG、TIFF、PNG 或 JPEG。"));
+        "匯入為新圖層，等比例置中並保留透明區域。" : "開啟 ORA、KRA、KritaCL SVG、TIFF、PNG、JPEG 或逐格動畫（APNG、GIF）。"));
     [msg,classOf] var types = msg(classOf("NSMutableArray"),"array");
     [msg1,types,ns] msg1(types,"addObject:",ns("png"));
     [msg1,types,ns] msg1(types,"addObject:",ns("jpg"));
     [msg1,types,ns] msg1(types,"addObject:",ns("jpeg"));
     [asLayer] if (!asLayer) {
+        [msg1,types,ns] msg1(types,"addObject:",ns("gif"));
+        [msg1,types,ns] msg1(types,"addObject:",ns("apng"));
         [msg1,types,ns] msg1(types,"addObject:",ns("tiff"));
         [msg1,types,ns] msg1(types,"addObject:",ns("tif"));
         [msg1,types,ns] msg1(types,"addObject:",ns("ora"));
@@ -91,7 +108,7 @@ unverified proc addRasterPanel() uses [chooseDocument,loadImageDocument] {
 
 // SVG has its own canvas when opened via Finder or Open. The vector menu
 // can instead import a same-size sheet into the current paint document.
-unverified proc openVectorDocument(url) uses [readBoundedFile,msg,msg1,msg2,classOf,ns,setExtent,restoreExtent,svgStage,fileOperation,svgInstall] {
+unverified proc openVectorDocument(url) uses [readBoundedFile,msg,msg1,msg2,classOf,ns,setExtent,restoreExtent,svgStage,fileOperation,svgInstall,setPaperTransparent] {
     [readBoundedFile,url] var data = readBoundedFile(url,49152);
     [data] if (!data) { [] return 0; }
     [msg,msg2,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
@@ -108,5 +125,6 @@ unverified proc openVectorDocument(url) uses [readBoundedFile,msg,msg1,msg2,clas
         [restoreExtent,old] restoreExtent(old);
         [] return 0;
     }
+    [setPaperTransparent] setPaperTransparent(1);
     [svgInstall,stage] return svgInstall(stage-1);
 }

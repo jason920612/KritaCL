@@ -1,6 +1,8 @@
 // The 16,874 metadata cells are stored with each history snapshot.
 // Count and active index [0..1], logical-to-physical slots [2..13],
-// visibility [14..25], opacity [26..37], UTF-8 names [38..1201], 16-bit source and controls [1202..1205], reserved [1206..3001],
+// visibility [14..25], opacity [26..37], UTF-8 names [38..1201],
+// 16-bit source and controls [1202..1205], transparent paper [1206],
+// animation holds [1207..1218] (zero means one frame), reserved [1219..3001],
 // blend [3002..3013], alpha lock [3014..3025], mask source + 1 [3026..3037],
 // linked group number [3038..3049], tile tags [3050..16873]. Mask keys use physical slots.
 // A tag of 0 means empty, 2 means fully opaque, 1 requires a pixel check.
@@ -8,6 +10,31 @@
 buffer stackInfo[16874];
 buffer planes[12];
 buffer blankPlanes[2]; // immutable transparent and opaque white templates
+
+unverified proc transparentPaper() uses [stackInfo] { [stackInfo] return stackInfo[1206]; }
+
+// Document installation has its own clean history baseline. Refresh even
+// if the flag is unchanged because the caller may have replaced the planes.
+unverified proc setPaperTransparent(flag) uses [stackInfo,paper,pen,docTiles,layerTile] {
+    [flag,paper,pen] if (flag<0 || flag>1 || !paper[0] || pen[0]) { [] return 0; }
+    [stackInfo,flag] stackInfo[1206] = flag;
+    [docTiles] var count = docTiles();
+    [] var tile = 0;
+    [tile,count] while (tile<count) {
+        [layerTile,tile] layerTile(tile);
+        [tile] tile = tile+1;
+    }
+    [] return 1;
+}
+
+unverified proc togglePaper() uses [paper,paintUp,editBegin,markStack,stackInfo,editCommit] {
+    [paper] if (!paper[0]) { [] return 0; }
+    [paintUp] paintUp();
+    [editBegin] editBegin(-1);
+    [stackInfo] stackInfo[1206] = !stackInfo[1206];
+    [markStack] markStack();
+    [editCommit] return editCommit(1);
+}
 
 unverified proc layerCount() uses [stackInfo] { [stackInfo] return stackInfo[0]; }
 unverified proc layerActive() uses [stackInfo] { [stackInfo] return stackInfo[1]; }
@@ -130,7 +157,46 @@ unverified proc layerChannel(bg,fg,a,pct,mode) uses [compositeChannel,blendColor
     [a,pct,mixed,bg] return (mixed*a*pct+bg*(25500-a*pct)+12750)/25500;
 }
 
-unverified proc layerOver(bg,fg,pct,mode) uses [layerChannel] {
+// As in over16, apply the blend function only where the two layers
+// overlap. Keep the mask and opacity as a single weight in 0..25500
+// until the final rounding. All four channels stay premultiplied.
+unverified proc blendOverlap(bg,fg,ab,af,mode,weight) uses [] {
+    [ab,fg] var u = ab*fg;
+    [af,bg] var v = af*bg;
+    [mode,u,v,fg,bg,ab,af] var overlap = mode==1 ? bg*fg :
+        mode==2 ? u+v-bg*fg : mode==3 ? (2*bg<=ab ? 2*bg*fg : ab*af-2*(ab-bg)*(af-fg)) :
+        mode==4 ? (u<v ? u : v) : (u>v ? u : v);
+    [bg,fg,u,v,overlap,weight] return (bg*6502500+(fg*255-u-v+overlap)*weight+3251250)/6502500;
+}
+
+unverified proc transparentOver(bg,fg,weight,mode) uses [blendOverlap] {
+    [weight,fg] if (!weight || !fg) { [bg] return bg; }
+    [fg] var af = fg/16777216;
+    [bg,weight,af,mode] if (weight==25500 && (!bg || af==255 && !mode)) { [fg] return fg; }
+    [bg] var ab = bg/16777216;
+    [ab,af,weight] var alpha = ab+(af*(255-ab)*weight+3251250)/6502500;
+    [mode,ab] if (!mode || !ab) {
+        [af,weight] var lower = 6502500-af*weight;
+        [weight] var upper = 255*weight;
+        [alpha,bg,fg,lower,upper] return alpha*16777216+
+            ((bg/65536%256*lower+fg/65536%256*upper+3251250)/6502500)*65536+
+            ((bg/256%256*lower+fg/256%256*upper+3251250)/6502500)*256+
+            (bg%256*lower+fg%256*upper+3251250)/6502500;
+    }
+    [alpha,blendOverlap,bg,fg,ab,af,mode,weight] return alpha*16777216+
+        blendOverlap(bg/65536%256,fg/65536%256,ab,af,mode,weight)*65536+
+        blendOverlap(bg/256%256,fg/256%256,ab,af,mode,weight)*256+
+        blendOverlap(bg%256,fg%256,ab,af,mode,weight);
+}
+
+// A mask uses the source's raw alpha even if the artist hides the source.
+// Keep the opaque paper path's original per-channel rounding.
+unverified proc layerOver(bg,fg,pct,mode,mask,pos) uses [layerChannel,stackInfo,load32,transparentOver,brushMix] {
+    [mask,load32,pos] var coverage = mask ? load32(mask,pos)/16777216 : 255;
+    [stackInfo] if (stackInfo[1206]) {
+        [transparentOver,bg,fg,pct,coverage,mode] return transparentOver(bg,fg,pct*coverage,mode);
+    }
+    [coverage] if (coverage<255) { [brushMix,fg,coverage] fg = brushMix(0,fg,coverage); }
     [fg] var a = fg/16777216;
     [a,pct] if (!a || !pct) { [bg] return bg; }
     // An opaque normal source has no per-pixel alpha term, so opacity
@@ -150,13 +216,17 @@ unverified proc layerOver(bg,fg,pct,mode) uses [layerChannel] {
 }
 
 // Called only for pixels actually touched by the brush.
-unverified proc layerPixel(pos,tile) uses [stackInfo,layerOver,store32,paper,layerInk] {
-    [] var rgb = 4294967295;
+unverified proc layerPixel(pos,tile) uses [stackInfo,layerOver,store32,paper,planes,load32] {
+    [stackInfo] var rgb = stackInfo[1206] ? 0 : 4294967295;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,stackInfo] var p = stackInfo[2+i];
         [stackInfo,p,tile] if (stackInfo[14+p] && stackInfo[26+p] && stackInfo[3050+p*1152+tile]) {
-            [layerOver,rgb,layerInk,p,pos,stackInfo] rgb = layerOver(rgb,layerInk(p,pos),stackInfo[26+p],stackInfo[3002+p]);
+            [load32,planes,p,pos] var fg = load32(planes[p],pos);
+            [fg] if (fg) {
+                [stackInfo,p,planes] var mask = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
+                [layerOver,rgb,fg,stackInfo,p,mask,pos] rgb = layerOver(rgb,fg,stackInfo[26+p],stackInfo[3002+p],mask,pos);
+            }
         }
         [i] i = i+1;
     }
@@ -164,13 +234,13 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,layerOver,store32,paper,lay
 }
 
 // History and layer operations redraw only marked tiles. First copy the
-// highest fully opaque source (or white), then blend nonempty planes above.
-unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem,load32,store32,layerOver,tileEnd,brushMix,docColumns,docWidth,docHeight] {
+// highest fully opaque source (or paper), then blend nonempty planes above.
+unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem,load32,store32,layerOver,tileEnd,docColumns,docWidth,docHeight] {
     [tile,docColumns] var left = tile%docColumns()*64;
     [tile,docColumns] var top = tile/docColumns()*64;
     [tileEnd,left,docWidth] var right = tileEnd(left,docWidth());
     [tileEnd,top,docHeight] var bottom = tileEnd(top,docHeight());
-    [blankPlanes] var base = blankPlanes[1];
+    [blankPlanes,stackInfo] var base = blankPlanes[1-stackInfo[1206]];
     [stackInfo] var i = stackInfo[0];
     [] var floor = 0;
     [i,floor] while (i && !floor) {
@@ -203,10 +273,9 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
                 [y,right,docWidth] var end = (y*docWidth()+right)*4;
                 [offset,end] while (offset<end) {
                     [load32,src,offset] var fg = load32(src,offset);
-                    [fg,mask] if (fg && mask) { [brushMix,fg,load32,mask,offset] fg = brushMix(0,fg,load32(mask,offset)/16777216); }
                     [fg] if (fg) {
-                        [store32,dst,offset,layerOver,load32,fg,pct,mode]
-                            store32(dst,offset,layerOver(load32(dst,offset),fg,pct,mode));
+                        [store32,dst,offset,layerOver,load32,fg,pct,mode,mask]
+                            store32(dst,offset,layerOver(load32(dst,offset),fg,pct,mode,mask,offset));
                     }
                     [offset] offset = offset+4;
                 }
@@ -301,6 +370,7 @@ unverified proc layerInsert() uses [paintUp,stackInfo,editBegin,clearPlane,layer
     [stackInfo,p,at] stackInfo[2+at] = p;
     [stackInfo,n] stackInfo[0] = n+1;
     [stackInfo,at] stackInfo[1] = at;
+    [stackInfo,p] stackInfo[1207+p] = 0;
     [stackInfo,p] stackInfo[14+p] = 1;
     [stackInfo,p] stackInfo[26+p] = 100;
     [stackInfo,p] stackInfo[3002+p] = 0;
@@ -384,6 +454,7 @@ unverified proc layerDuplicate() uses [layerSlot,layerActive,layerInsert,copyMem
     [p] if (p<0) { [] return 0; }
     [copyMem,planes,p,src,docBytes] copyMem(planes[p],planes[src],docBytes());
     [copyLayerName,src,p] copyLayerName(src,p);
+    [stackInfo,p,src] stackInfo[1207+p] = stackInfo[1207+src];
     [stackInfo,p,src] stackInfo[14+p] = stackInfo[14+src];
     [stackInfo,p,src] stackInfo[26+p] = stackInfo[26+src];
     [stackInfo,p,src] stackInfo[3002+p] = stackInfo[3002+src];
@@ -399,12 +470,36 @@ unverified proc layerDuplicate() uses [layerSlot,layerActive,layerInsert,copyMem
     [editCommit] return editCommit(1);
 }
 
-unverified proc layerFlatten() uses [paintUp,stackInfo,editBegin,copyMem,planes,paper,editTiles,editCommit,docBytes,docTiles] {
+// A transparent flatten can contain empty, mixed and fully opaque tiles.
+// Only the last kind may skip all lower layers on a later reorder.
+unverified proc flattenedTag(ptr,tile) uses [docWidth,docHeight,docColumns,tileEnd,load32] {
+    [docWidth] var width = docWidth();
+    [tile,docColumns] var left = tile%docColumns()*64;
+    [tile,docColumns] var y = tile/docColumns()*64;
+    [tileEnd,left,width] var right = tileEnd(left,width);
+    [tileEnd,y,docHeight] var bottom = tileEnd(y,docHeight());
+    [] var tag = -1;
+    [y,bottom] while (y<bottom) {
+        [y,left,width] var pos = (y*width+left)*4;
+        [y,right,width] var end = (y*width+right)*4;
+        [pos,end] while (pos<end) {
+            [load32,ptr,pos] var alpha = load32(ptr,pos)/16777216;
+            [alpha,tag] if (alpha>0 && alpha<255 || tag==2 && !alpha || tag==0 && alpha) { [] return 1; }
+            [alpha] tag = alpha ? 2 : 0;
+            [pos] pos = pos+4;
+        }
+        [y] y = y+1;
+    }
+    [tag] return tag;
+}
+
+unverified proc layerFlatten() uses [paintUp,stackInfo,editBegin,copyMem,planes,paper,editTiles,editCommit,docBytes,docTiles,flattenedTag] {
     [paintUp] paintUp();
     [stackInfo] var p = stackInfo[2];
     [editBegin,p] editBegin(p);
     [copyMem,planes,p,paper,docBytes] copyMem(planes[p],paper[0],docBytes());
     [stackInfo] stackInfo[1202] = 0;
+    [stackInfo,p] stackInfo[1207+p] = 0;
     [stackInfo] stackInfo[0] = 1;
     [stackInfo] stackInfo[1] = 0;
     [stackInfo,p] stackInfo[14+p] = 1;
@@ -415,7 +510,7 @@ unverified proc layerFlatten() uses [paintUp,stackInfo,editBegin,copyMem,planes,
     [stackInfo,p] stackInfo[3038+p] = 0;
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [stackInfo,p,t] stackInfo[3050+1152*p+t] = 2;
+        [stackInfo,p,t,flattenedTag,planes] stackInfo[3050+1152*p+t] = stackInfo[1206] ? flattenedTag(planes[p],t) : 2;
         [editTiles,t] editTiles[t] = 1;
         [t] t = t+1;
     }
@@ -476,14 +571,6 @@ unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,p
     [editCommit] return editCommit(1);
 }
 
-// A mask uses the source's raw alpha. It keeps working when the artist
-// hides the source. Never sample an already-masked pixel recursively.
-unverified proc layerInk(p,pos) uses [load32,planes,stackInfo,brushMix] {
-    [load32,planes,p,pos] var ink = load32(planes[p],pos);
-    [stackInfo,p] var source = stackInfo[3026+p];
-    [ink,source,brushMix,load32,planes,pos] return ink && source ?
-        brushMix(0,ink,load32(planes[source-1],pos)/16777216) : ink;
-}
 unverified proc layerMask(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
     [p,stackInfo] if (p<0 || !stackInfo[3026+p]) { [] return 0; }

@@ -107,11 +107,13 @@ unverified proc testCanvas(canvas) uses [state,pointerEvent,scrollZoom,load32,ra
     [load32,canvas,rasterOffset] if (load32(canvas,rasterOffset(800,400))!=4294901760) { [] return 34; }
     [keyEvent,load32,canvas,rasterOffset] if (keyEvent(6,1048576,900,580)!=1 ||
         load32(canvas,rasterOffset(600,400))!=4294967295 || keyEvent(6,1179648,900,580)!=1) { [] return 35; }
-    // The current frame is blue at the same point where the full stack is red.
+    // A transparent sample leaves the eyedropper active. The next point is
+    // half-alpha blue in the current frame but red on the full stack.
     [frameOverride,memAlloc,docBytes] frameOverride[0] = memAlloc(docBytes());
     [frameOverride] if (!frameOverride[0]) { [] return 191; }
-    [store32,frameOverride,rasterOffset] store32(frameOverride[0],rasterOffset(600,400),4278190335);
+    [store32,frameOverride,rasterOffset] store32(frameOverride[0],rasterOffset(600,400),2147483776);
     [pointerEvent,state] var sampled = pointerEvent(1,26,147,900,580) && state[3]==2 &&
+        !pointerEvent(1,351,305,900,580) && state[3]==2 && state[1]==16711680 &&
         pointerEvent(1,352,305,900,580) && state[3]==0 && state[1]==255;
     [memFree,frameOverride] memFree(frameOverride[0]);
     [frameOverride] frameOverride[0] = 0;

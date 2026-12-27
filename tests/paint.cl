@@ -498,12 +498,89 @@ unverified proc checkImageTip(raw) uses [tipReady,useSavedTip,installTip,store32
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames,memAlloc,checkImageTip,memFree] {
+// Each paper test starts with a single empty layer. Include a partial tile
+// at the far edge to catch stale paper after a switch or history replay.
+unverified proc rewindPaper() uses [historyCursor,paintUndo,paintDirty,layerCount] {
+    [historyCursor] while (historyCursor[1]) {
+        [paintUndo] if (!paintUndo()) { [] return 0; }
+    }
+    [historyCursor] historyCursor[2] = 0;
+    [paintDirty,layerCount] return !paintDirty() && layerCount()==1;
+}
+unverified proc checkPaper(img) uses [transparentPaper,setPaperTransparent,togglePaper,pixelAt,paintDirty,paintDown,paintUp,paintClear,paintUndo,paintRedo,rewindPaper] {
+    [transparentPaper,setPaperTransparent,pixelAt,img,paintDirty,paintUndo] if (transparentPaper() ||
+        setPaperTransparent(-1) || setPaperTransparent(2) || !setPaperTransparent(1) ||
+        pixelAt(img,128,64) || !setPaperTransparent(0) || pixelAt(img,0,0)!=4294967295 ||
+        paintDirty() || paintUndo()) { [] return 212; }
+    [togglePaper,transparentPaper,paintDirty,pixelAt,img,paintUndo,paintRedo] if (!togglePaper() ||
+        !transparentPaper() || !paintDirty() || pixelAt(img,128,64) || !paintUndo() ||
+        transparentPaper() || paintDirty() || pixelAt(img,128,64)!=4294967295 ||
+        !paintRedo() || !transparentPaper() || pixelAt(img,0,0)) { [] return 213; }
+    [paintDown,paintUp,pixelAt,img,paintUndo] if (!paintDown(64,21,4,16711680,50,0) ||
+        pixelAt(img,63,21)!=2155872256 || !paintUp() || !paintDown(64,21,4,0,100,1) ||
+        pixelAt(img,64,21) || !paintUp() || !paintUndo() || pixelAt(img,64,21)!=2155872256) { [] return 214; }
+    [paintClear,pixelAt,img,paintUndo,paintRedo,rewindPaper,transparentPaper] if (!paintClear() ||
+        pixelAt(img,63,21) || !paintUndo() || pixelAt(img,63,21)!=2155872256 || !paintRedo() ||
+        pixelAt(img,64,21) || !rewindPaper() || transparentPaper() ||
+        pixelAt(img,128,64)!=4294967295) { [] return 215; }
+    [] return 0;
+}
+
+unverified proc checkPaperBlend(img) uses [setPaperTransparent,layerAdd,paintDown,paintUp,layerSetOpacity,layerSetMode,pixelAt,layerToggle,layerTile,paintUndo,paintRedo,rewindPaper] {
+    // Against transparent paper, overlap alone receives the blend function.
+    // The two half-alpha colors become (128,32,64,96) and (128,96,64,32).
+    [setPaperTransparent,paintDown,paintUp,layerAdd,layerSetOpacity,pixelAt,img] if (!setPaperTransparent(1) ||
+        !paintDown(21,21,4,4227264,50,0) || !paintUp() || pixelAt(img,21,21)!=2149597280 ||
+        !layerAdd() || !layerSetOpacity(75) || !paintDown(21,21,4,12615744,50,0) ||
+        pixelAt(img,21,21)!=2958841940 || !paintUp()) { [] return 216; }
+    [layerTile] layerTile(0);
+    [pixelAt,img,layerSetMode] if (pixelAt(img,21,21)!=2958841940 ||
+        !layerSetMode(1) || pixelAt(img,21,21)!=2957069393 ||
+        !layerSetMode(2) || pixelAt(img,21,21)!=2959041647 ||
+        !layerSetMode(3) || pixelAt(img,21,21)!=2957662310 ||
+        !layerSetMode(4) || pixelAt(img,21,21)!=2957269076 ||
+        !layerSetMode(5) || pixelAt(img,21,21)!=2958841964) { [] return 217; }
+    [layerToggle,paintUndo,paintRedo,pixelAt,img,rewindPaper] if (!layerToggle(0) ||
+        pixelAt(img,21,21)!=1615343640 || !paintUndo() || pixelAt(img,21,21)!=2958841964 ||
+        !paintRedo() || pixelAt(img,21,21)!=1615343640 || !rewindPaper()) { [] return 218; }
+    [] return 0;
+}
+
+unverified proc checkPaperMask(img) uses [selectBox,bucket,deselect,paintDown,paintUp,layerAdd,layerSetOpacity,bindMask,layerToggle,pixelAt,layerTile,layerFlatten,layerCount,layerPointer,stackInfo,togglePaper,paintUndo,paintRedo,rewindPaper,setPaperTransparent] {
+    [selectBox,bucket,deselect,paintDown,paintUp,layerAdd,layerSetOpacity,bindMask,layerToggle] if (
+        !selectBox(0,0,63,63) || !bucket(0,0,65280,100) || !deselect() ||
+        !paintDown(92,20,5,16711680,50,0) || !paintUp() || !layerAdd() ||
+        !layerSetOpacity(50) || !bindMask(0) || !layerToggle(0)) { [] return 219; }
+    // The hidden source contributes only its alpha. Check the brush and
+    // tile redraw against the same masked, half-opacity blue.
+    [paintDown,pixelAt,img,paintUp] if (!paintDown(92,20,10,255,50,0) ||
+        pixelAt(img,92,20)!=536870944 || pixelAt(img,99,20) || !paintUp()) { [] return 220; }
+    [layerTile] layerTile(1);
+    [pixelAt,img,layerToggle] if (pixelAt(img,92,20)!=536870944 ||
+        !layerToggle(0) || pixelAt(img,0,0)!=4278255360) { [] return 221; }
+    [pixelAt,img] var mixed = pixelAt(img,92,20);
+    [mixed,layerFlatten,layerCount,layerPointer,pixelAt,stackInfo] if (mixed/16777216!=144 ||
+        !layerFlatten() || layerCount()!=1 || pixelAt(layerPointer(0),92,20)!=mixed ||
+        stackInfo[3050]!=2 || stackInfo[3051]!=1 || stackInfo[3052] || stackInfo[3055]) { [] return 222; }
+    [togglePaper,pixelAt,img,paintUndo,paintRedo,layerCount,mixed] if (!togglePaper() ||
+        pixelAt(img,128,64)!=4294967295 || pixelAt(img,92,20)/16777216!=255 ||
+        !paintUndo() || pixelAt(img,92,20)!=mixed || pixelAt(img,128,64) ||
+        !paintUndo() || layerCount()!=2 || pixelAt(img,92,20)!=mixed || !paintRedo() ||
+        pixelAt(img,92,20)!=mixed || pixelAt(img,128,64)) { [] return 223; }
+    [rewindPaper,setPaperTransparent] if (!rewindPaper() || !setPaperTransparent(0)) { [] return 224; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames,memAlloc,checkImageTip,memFree,checkPaper,checkPaperBlend,checkPaperMask] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [setExtent] var token = setExtent(4096,1024);
     [paintInit] var img = paintInit();
     [img,token] if (!img || !token) { [] return 2; }
     [checkExtents,img] var failed = checkExtents(img);
+    [setExtent] setExtent(129,65);
+    [failed] if (!failed) { [checkPaper,img] failed = checkPaper(img); }
+    [failed] if (!failed) { [checkPaperBlend,img] failed = checkPaperBlend(img); }
+    [failed] if (!failed) { [checkPaperMask,img] failed = checkPaperMask(img); }
     [restoreExtent,token] restoreExtent(token);
     [failed] if (!failed) { [checkLayerNames] failed = checkLayerNames(); }
     [failed] if (!failed) { [checkStroke,img] failed = checkStroke(img); }

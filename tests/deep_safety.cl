@@ -67,7 +67,49 @@ unverified proc deepSafetyChanges(root,members) uses [msg1,msg2,ns,oraStage,oraP
     [] return 0;
 }
 
-unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSafetyRamp,deepBind,saveORA,loadORA,msg1,deepSource,oraUnpack,readProjectFile,oraXML,ns,deepSafetyChanges,layerCount,paintDirty,paintUndo,stackInfo,oraStage] {
+// A standalone RGBA16 PNG is a supported deep source. The same file as
+// an ordinary ORA paint layer cannot be preserved in a BGRA8 plane.
+unverified proc rejectDeepLayer(png) uses [msg,load32,msg1,msg2,classOf,ns,oraXML,oraStage,deepSource,layerCount,transparentPaper,revision] {
+    [msg,png,load32] if (msg(png,"length")<28 || load32(msg(png,"bytes"),24)%256!=16) { [] return 0; }
+    [msg2,classOf,png,ns] var members = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",png,ns("data/test.png"));
+    [oraXML,msg1,ns] var root = oraXML(msg1(ns("<image w='256' h='256'><stack><layer src='data/test.png'/></stack></image>"),"dataUsingEncoding:",4));
+    [deepSource] var live = deepSource[0];
+    [revision] var saved = revision[0];
+    [root,members,oraStage,deepSource,live,layerCount,transparentPaper,revision,saved] return root && members &&
+        !oraStage(root,members) && deepSource[0]==live && layerCount()==2 && transparentPaper() && revision[0]==saved;
+}
+
+// A transparent canvas still stores a real white sheet, explicitly
+// hidden. Its visibility must agree with the declared project setting.
+unverified proc checkDeepPaper(url) uses [setPaperTransparent,transparentPaper,saveORA,loadORA,layerCount,load32,state,oraUnpack,readProjectFile,oraXML,msg1,ns,oraStage,exportImage,readLocalFile,openDeep,deepSampleType,msg,classOf,store32,docBytes,abiCall,symbol,rejectDeepLayer] {
+    [setPaperTransparent] setPaperTransparent(1);
+    [saveORA,url] if (!saveORA(url)) { [] return 174; }
+    [setPaperTransparent] setPaperTransparent(0);
+    [oraUnpack,readProjectFile,url] var members = oraUnpack(readProjectFile(url));
+    [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
+    [msg1,root] var sheet = msg1(msg1(root,"childAtIndex:",0),"childAtIndex:",2);
+    [msg1,sheet,ns] var visible = msg1(sheet,"attributeForName:",ns("visibility"));
+    [msg1,visible,ns] msg1(visible,"setStringValue:",ns("visible"));
+    [root,visible,oraStage,members,transparentPaper] if (!root || !visible || oraStage(root,members) || transparentPaper()) { [] return 175; }
+    [loadORA,url,transparentPaper,layerCount,load32,state] if (!loadORA(url) || !transparentPaper() ||
+        layerCount()!=2 || load32(state[9],0)) { [] return 176; }
+    [exportImage,url] if (!exportImage(url,5,100)) { [] return 177; }
+    [readLocalFile,url] var png = readLocalFile(url);
+    [rejectDeepLayer,png] if (!rejectDeepLayer(png)) { [] return 182; }
+    [setPaperTransparent] setPaperTransparent(0);
+    [openDeep,png,transparentPaper] if (!openDeep(png) || !transparentPaper()) { [] return 178; }
+    // A 16-bit alpha of 65534 rounds up to 255 in the preview.
+    [msg1,classOf,docBytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2);
+    [msg,data] var p = msg(data,"mutableBytes");
+    [p] if (!p) { [] return 179; }
+    [abiCall,symbol,p,docBytes] abiCall(symbol("memset"),p,255,docBytes()*2,0,0,0,0);
+    [deepSampleType,data] if (deepSampleType(data)!=1) { [] return 180; }
+    [store32,p,docBytes] store32(p,docBytes()*2-8,0);
+    [store32,p,docBytes] store32(p,docBytes()*2-4,65534*65536);
+    [deepSampleType,data] return deepSampleType(data)==2 ? 0 : 181;
+}
+
+unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSafetyRamp,deepBind,saveORA,loadORA,msg1,deepSource,oraUnpack,readProjectFile,oraXML,ns,deepSafetyChanges,layerCount,paintDirty,paintUndo,stackInfo,oraStage,checkDeepPaper] {
     [vectorReset] vectorReset();
     [newCanvas,layerAdd] if (newCanvas(256,256)!=1 || !layerAdd()) { [] return 161; }
     [deepSafetyRamp] var data = deepSafetyRamp();
@@ -83,5 +125,6 @@ unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSa
     [layerCount,deepSource,live,stackInfo,paintDirty,paintUndo] if (layerCount()!=3 || deepSource[0]!=live ||
         stackInfo[1202]!=1 || !paintDirty() || !paintUndo() || layerCount()!=2 || paintDirty()) { [] return 172; }
     // The same staged document must pass again after restoring the PNG.
-    [oraStage,root,members] return oraStage(root,members) ? 0 : 173;
+    [oraStage,root,members] if (!oraStage(root,members)) { [] return 173; }
+    [checkDeepPaper,url] return checkDeepPaper(url);
 }

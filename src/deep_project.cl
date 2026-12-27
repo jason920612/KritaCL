@@ -26,19 +26,26 @@ unverified proc deepSheet(archive,directory) uses [stackInfo,zipEntry,deepSource
     [stackInfo] if (!stackInfo[1202]) { [] return 0; }
     [zipEntry,archive,directory,deepSource] return zipEntry(archive,directory,"KritaCL/source.rgba16",deepSource[0]) ? 1 : -1;
 }
-unverified proc deepCheck(data) uses [msg,docBytes,load32] {
+// Classify the original samples before reducing them for the preview.
+// Return 0 for invalid input, 1 for opaque, 2 for any non-opaque alpha.
+unverified proc deepSampleType(data) uses [msg,docBytes,load32] {
     [docBytes] var bytes = docBytes()*2;
     [data,bytes,msg] if (!data || msg(data,"length")!=bytes) { [] return 0; }
     [msg,data] var src = msg(data,"bytes");
+    [] var kind = 1;
     [] var i = 0;
     [i,bytes] while (i<bytes) {
         [load32,src,i] var rg = load32(src,i);
         [load32,src,i] var ba = load32(src,i+4);
         [ba] var a = ba/65536;
         [rg,ba,a] if (rg%65536>a || rg/65536>a || ba%65536>a) { [] return 0; }
+        [a] if (a<65535) { [] kind = 2; }
         [i] i = i+8;
     }
-    [] return 1;
+    [kind] return kind;
+}
+unverified proc deepCheck(data) uses [deepSampleType] {
+    [deepSampleType,data] return deepSampleType(data)!=0;
 }
 unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraNumber,msg,deepCheck,oraIs] {
     [deepPending] deepPending[0] = 0;
@@ -46,8 +53,9 @@ unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraNum
     [oraNumber,oraAttr,root] var index = oraNumber(oraAttr(root,"kritacl:rgba16","0"),0);
     [index] if (!index) { [data] return !data; }
     [msg,msg1,root] var total = msg(msg1(root,"childAtIndex:",0),"childCount");
-    [index,total,oraIs,oraAttr,root] if (index<1 || index>12 || index>=total ||
-        !oraIs(oraAttr(root,"kritacl:paper",""),"white")) { [] return 0; }
+    [oraAttr,root] var marker = oraAttr(root,"kritacl:paper","");
+    [index,total,oraIs,marker] if (index<1 || index>12 || index>=total ||
+        (!oraIs(marker,"white") && !oraIs(marker,"transparent"))) { [] return 0; }
     [oraNumber,oraAttr,root] var gain = oraNumber(oraAttr(root,"kritacl:gain",""),0);
     [oraNumber,oraAttr,root] var contrast = oraNumber(oraAttr(root,"kritacl:contrast",""),0);
     [oraNumber,oraAttr,root] var chroma = oraNumber(oraAttr(root,"kritacl:chroma",""),0);
@@ -97,13 +105,14 @@ unverified proc deepInstall() uses [deepPending,deepBind,layerSlot] {
 
 // Opening a 16-bit PNG or TIFF creates a protected source with a clean
 // editable plane above it. A failed import leaves existing history intact.
-unverified proc openDeep(data) uses [deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,replaceDocument,deepBind,installLayerName,ns,deepCheck] {
+unverified proc openDeep(data) uses [deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,replaceDocument,deepBind,installLayerName,ns,deepSampleType,setPaperTransparent] {
     [deepInput,data] var raw = deepInput(data);
     [raw] if (!raw) { [] return 0; }
     [paintUp] paintUp();
     [setExtent,deepDimensions] var old = setExtent(deepDimensions[0],deepDimensions[1]);
     [old] if (!old) { [] return 0; }
-    [deepCheck,raw] if (!deepCheck(raw)) { [restoreExtent,old] restoreExtent(old); [] return 0; }
+    [deepSampleType,raw] var kind = deepSampleType(raw);
+    [kind] if (!kind) { [restoreExtent,old] restoreExtent(old); [] return 0; }
     [memAlloc,docBytes] var stage = memAlloc(32+docBytes()*2);
     [stage] if (!stage) { [restoreExtent,old] restoreExtent(old); [] return 0; }
     [store32,stage] store32(stage,0,1);
@@ -113,17 +122,24 @@ unverified proc openDeep(data) uses [deepInput,deepDimensions,paintUp,setExtent,
     [replaceDocument,stage] var ok = replaceDocument(2,1,stage+32,stage);
     [memFree,stage] memFree(stage);
     [ok] if (!ok) { [restoreExtent,old] restoreExtent(old); [] return 0; }
+    [setPaperTransparent,kind] setPaperTransparent(kind==2);
     [installLayerName,ns] installLayerName(0,ns("原圖 16"));
     [deepBind,raw] return deepBind(raw,0,100,100,100);
 }
-unverified proc openImageFile(url,tiff) uses [readLocalFile,msg,load32,openDeep,loadImageDocument] {
-    [readLocalFile,url] var data = readLocalFile(url);
+// Classify and decode the same immutable file contents. Return 2 for a
+// timeline, 1 for a still, or 0 without installing a document on failure.
+unverified proc openImageFile(url,tiff) uses [readProjectFile,readLocalFile,msg,load32,openDeep,openAnimation,loadRasterData] {
+    [readProjectFile,readLocalFile,url,tiff] var data = tiff ? readLocalFile(url) : readProjectFile(url);
     [data,msg] if (!data || msg(data,"length")<28) { [] return 0; }
+    [tiff] if (!tiff) {
+        [openAnimation,data] var animated = openAnimation(data);
+        [animated] if (animated) { [animated] return animated==1 ? 2 : 0; }
+    }
     [msg,data] var bytes = msg(data,"bytes");
     [tiff,load32,bytes] if (tiff || (load32(bytes,0)==1196314761 && load32(bytes,24)%256==16)) {
         [openDeep,data] return openDeep(data);
     }
-    [loadImageDocument,url] return loadImageDocument(url,0);
+    [loadRasterData,data] return loadRasterData(data,0);
 }
 
 unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBegin,toneRender,msg,deepSource,planes,docTiles,editTiles,editCommit] {

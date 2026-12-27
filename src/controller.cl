@@ -183,7 +183,13 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     [state] if (state[3]==2) {
         [vectorComposite,framePixels] var pixels = vectorComposite(framePixels());
         [pixels] if (!pixels) { [] return 0; }
-        [state,load32,pixels,rasterOffset,col,row] state[1] = load32(pixels,rasterOffset(col,row))%16777216;
+        // The frame stores premultiplied channels. A clear pixel has no
+        // color to pick, so keep the foreground and the eyedropper active.
+        [load32,pixels,rasterOffset,col,row] var sample = load32(pixels,rasterOffset(col,row));
+        [sample] var alpha = sample/16777216;
+        [alpha] if (!alpha) { [] return 0; }
+        [state,sample,alpha] state[1] = ((sample/65536%256*255+alpha/2)/alpha)*65536+
+            ((sample/256%256*255+alpha/2)/alpha)*256+(sample%256*255+alpha/2)/alpha;
         [state] state[3] = state[19] ? 10 : 0;
         [vectorWriteStyle] vectorWriteStyle();
         [] return 1;

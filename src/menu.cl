@@ -3,6 +3,7 @@
 // so modal dialogs never nest a document edit inside another transaction.
 buffer menuTarget[2];
 buffer brushItems[14];
+buffer paperMenu[1];
 unverified proc installAction(cls,method,signature) uses [abiCall,symbol,sel,abiActionPtr,utf] {
     [abiCall,symbol,cls,sel,method,abiActionPtr,utf,signature] return abiCall(symbol("class_addMethod"),cls,sel(method),abiActionPtr(),utf(signature),0,0,0);
 }
@@ -21,7 +22,7 @@ unverified proc menuItem(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget
     [tag] if (tag>=170 && tag<=183) { [brushItems,tag,entry] brushItems[tag-170] = entry; }
     [entry] return entry;
 }
-unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,initURLQueue] {
+unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,initURLQueue,paperMenu] {
     [abiCall,symbol,classOf,utf] var cls = abiCall(symbol("objc_allocateClassPair"),classOf("NSObject"),utf("KritaCLDelegate"),0,0,0,0,0);
     [cls,installAction,initURLQueue] if (!cls || !initURLQueue(cls) || !installAction(cls,"kritaCommand:","v@:@") ||
         !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@")) {
@@ -40,6 +41,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,file] menuItem(file,"新增畫布…","n",1048576,9);
     [menuItem,file] menuItem(file,"開啟…","o",1048576,117);
     [menuItem,file] menuItem(file,"開啟範例「山湖暮色」","",0,189);
+    [menuItem,file] menuItem(file,"開啟動畫範例「錦鯉躍水」","",0,193);
     [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
     [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
     [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 為新圖層…","o",1572864,118);
@@ -63,6 +65,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,output] menuItem(output,"目前圖層透明 PNG　200%…","",0,231);
     [menuItem,output] menuItem(output,"選取範圍透明 PNG…","",0,233);
     [menuItem,file] menuItem(file,"匯出逐層動畫 GIF…","",0,113);
+    [menuItem,file] menuItem(file,"匯出逐層動畫 PNG（APNG）…","",0,192);
     [menuItem,file] menuItem(file,"顯示自動復原資料夾","",0,161);
     [menuItem,file] menuItem(file,"關閉","w",1048576,4);
     [menuGroup,bar] var edit = menuGroup(bar,"編輯");
@@ -127,6 +130,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,smooth] menuItem(smooth,"標準","",0,182);
     [menuItem,smooth] menuItem(smooth,"加強","",0,183);
     [menuGroup,bar] var layers = menuGroup(bar,"圖層");
+    [menuItem,layers,paperMenu] paperMenu[0] = menuItem(layers,"透明背景","",0,190);
     [menuItem,layers] menuItem(layers,"新增繪圖圖層","",0,130);
     [menuItem,layers] menuItem(layers,"重新命名目前圖層…","",0,137);
     [menuItem,layers] menuItem(layers,"複製圖層","j",1048576,131);
@@ -165,10 +169,12 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,animation] menuItem(animation,"切換洋蔥皮預覽（前紅後藍）","",0,148);
     [menuItem,animation] menuItem(animation,"切換播放方向（正向、反向、來回）","",0,149);
     [menuItem,animation] menuItem(animation,"切換循環或單次播放","",0,187);
+    [menuItem,animation] menuItem(animation,"設定目前圖層的停留時間…","",0,191);
     [menuItem,animation] menuItem(animation,"每秒 6 格","",0,145);
     [menuItem,animation] menuItem(animation,"每秒 12 格","",0,146);
     [menuItem,animation] menuItem(animation,"每秒 24 格","",0,147);
     [menuItem,animation] menuItem(animation,"匯出逐層動畫 GIF…","",0,113);
+    [menuItem,animation] menuItem(animation,"匯出逐層動畫 PNG（APNG）…","",0,192);
     [msg1,host,bar] msg1(host[0],"setMainMenu:",bar);
     [msg,bar] msg(bar,"release");
     [] return 1;
@@ -222,7 +228,8 @@ unverified proc brushCommand(id) uses [paintUp,state,setBrushSymmetry,setPressur
     }
     [] return 1;
 }
-unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1] {
+unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper] {
+    [msg1,paperMenu,transparentPaper] msg1(paperMenu[0],"setState:",transparentPaper());
     [] var i = 0;
     [i] while (i<14) {
         [i,brushSymmetry,pressureCurve,brushSpacing,smoothLevel] var active = i<4 ? brushSymmetry()==i :
@@ -232,13 +239,21 @@ unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu] {
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel] {
     [takeAction] var tag = takeAction();
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
     [tag] if (tag==188) { [msg1,host] msg1(host[0],"orderFrontStandardAboutPanel:",0); [] return 1; }
+    [tag] if (tag==193) { [] return 39; }
+    [tag] if (tag==192) { [] return 38; }
+    [tag] if (tag==191) { [holdPanel] holdPanel(); [] return 1; }
+    [tag] if (tag==190) {
+        [paintUp] paintUp();
+        [state] state[10] = 0;
+        [togglePaper] return togglePaper();
+    }
     [tag] if (tag==189) { [] return 19; }
     [tag] if (tag==186) { [gradePanel] gradePanel(); [] return 1; }
     [tag] if (tag==184 || tag==185) {

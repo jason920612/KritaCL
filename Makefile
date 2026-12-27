@@ -24,10 +24,16 @@ build/example: build/clself example.clproj $(wildcard src/*.cl) examples/landsca
 build/sample.ora: build/example
 	build/example --resource
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) macOS/Info.plist build/clself build/sample.ora build/KritaCL.icns
+build/motion.png: build/clself motion.clproj $(wildcard src/*.cl) examples/motion.cl
+	@set -eu; \
+	$(CL) build motion.clproj motionExample --allow-procedures -o build/motion-$$$$; \
+	mv build/motion-$$$$ build/motion; \
+	build/motion
+
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) macOS/Info.plist build/clself build/sample.ora build/motion.png build/KritaCL.icns
 	@set -eu; \
 	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
-	cp build/KritaCL.icns build/sample.ora $(APP)/Contents/Resources/; \
+	cp build/KritaCL.icns build/sample.ora build/motion.png $(APP)/Contents/Resources/; \
 	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
 	mv build/KritaCL.$$$$ $@; \
 	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
@@ -58,9 +64,10 @@ smoke: app example
 	$(BIN) --smoke
 	$(BIN) --smoke-open build/landscape.ora
 	$(BIN) --smoke-example
+	$(BIN) --smoke-motion
 
 .PHONY: example package
-example: build/example
+example: build/example build/motion.png
 	build/example
 
 package: app

@@ -273,7 +273,7 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
             !kraNativePaint(members,base,icc,layer,pixels+stride*i,scratch,seen)) { [] return 0; }
         [i] i = i+1;
     }
-    [installNamedStack,stack,count,active,pixels,records] return installNamedStack(stack,count,active<0 ? count-1 : active,pixels,records);
+    [installNamedStack,stack,count,active,pixels,records] return installNamedStack(stack,count,active<0 ? count-1 : active,pixels,records,1);
 }
 
 unverified proc kraNativeOpen(members,xml) uses [kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {

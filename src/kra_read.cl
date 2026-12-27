@@ -117,8 +117,11 @@ unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symb
         !oraIs(msg(root,"URI"),"http://www.calligra.org/DTD/krita") || msg(msg(root,"attributes"),"count")!=2 ||
         !oraIs(oraAttr(root,"editor",""),"KritaCL") || !oraIs(oraAttr(root,"syntaxVersion",""),"2.0")) { [] return 0; }
     [msg1,root] var image = msg1(root,"childAtIndex:",0);
-    [msg,image,oraIs,oraAttr] if (!oraIs(msg(image,"name"),"IMAGE") || msg(image,"childCount")!=1 ||
-        msg(msg(image,"attributes"),"count")!=7 || !oraIs(oraAttr(image,"x-res",""),"72") ||
+    // White documents retain the original seven attributes. A hidden
+    // paper plane requires an explicit marker as well as visible='0'.
+    [oraIs,oraAttr,image] var hidden = oraIs(oraAttr(image,"kritacl:paper",""),"transparent");
+    [msg,image,oraIs,oraAttr,hidden] if (!oraIs(msg(image,"name"),"IMAGE") || msg(image,"childCount")!=1 ||
+        msg(msg(image,"attributes"),"count")!=7+hidden || !oraIs(oraAttr(image,"x-res",""),"72") ||
         !oraIs(oraAttr(image,"y-res",""),"72") ||
         !oraIs(oraAttr(image,"colorspacename",""),"RGBA") || !oraIs(oraAttr(image,"name",""),"KritaCL") ||
         !oraIs(oraAttr(image,"mime",""),"application/x-kra")) { [] return 0; }
@@ -126,7 +129,7 @@ unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symb
     [msg,stack,oraIs] return oraIs(msg(stack,"name"),"layers") && !msg(msg(stack,"attributes"),"count") ? stack : 0;
 }
 
-unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraMode,store32] {
+unverified proc kraLayerRecord(node,i,record,hidden) uses [msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraMode,store32] {
     [msg,node,oraIs,oraAttr] if (!oraIs(msg(node,"name"),"layer") || msg(node,"childCount") ||
         !oraIs(oraAttr(node,"nodetype",""),"paintlayer") || !oraIs(oraAttr(node,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(node,"x",""),"0") || !oraIs(oraAttr(node,"y",""),"0") ||
@@ -139,7 +142,7 @@ unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,oraIs,oraAttr,oraNu
     [oraAttr,node] var name = oraAttr(node,"name","");
     [msg,node] var fields = msg(msg(node,"attributes"),"count");
     [i] if (i<0) {
-        [oraIs,file,alpha,visible,op,selected,name,fields] return oraIs(file,"paper") && alpha==255 && visible==1 &&
+        [oraIs,file,alpha,visible,op,selected,name,fields,hidden] return oraIs(file,"paper") && alpha==255 && visible==1-hidden &&
             oraIs(op,"normal") && oraIs(selected,"false") && oraIs(name,"白紙") && fields==10 ? 0 : -1;
     }
     [oraNumber,oraAttr,node] var group = oraNumber(oraAttr(node,"kritacl:group","0"),0);
@@ -167,14 +170,15 @@ unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,oraIs,oraAttr,oraNu
     [oraIs,selected] return oraIs(selected,"true");
 }
 
-unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,installNamedStack,docBytes] {
+unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,installNamedStack,docBytes,oraIs,oraAttr] {
     [msg1,members,ns] var icc = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
     [msg,icc,load32] if (msg(icc,"length")<128 || load32(msg(icc,"bytes"),36)!=1886610273) { [] return 0; }
+    [oraIs,oraAttr,msg,stack] var hidden = oraIs(oraAttr(msg(stack,"parent"),"kritacl:paper",""),"transparent");
     [] var active = -1;
     [] var i = -1;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
-        [kraLayerRecord,node,i,metadata] var selected = kraLayerRecord(node,i,i<0 ? 0 : metadata+i*16);
+        [kraLayerRecord,node,i,metadata,hidden] var selected = kraLayerRecord(node,i,i<0 ? 0 : metadata+i*16,hidden);
         [selected,active] if (selected<0 || (selected && active>=0)) { [] return 0; }
         [i,load32,metadata,count] if (i>=0 && load32(metadata,i*16+12)/8>count) { [] return 0; }
         [selected] if (selected) { [i] active = i; }
@@ -186,7 +190,7 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
         [kraReadDevice,device,i,pixels,docBytes] if (!kraReadDevice(device,i<0 ? 0 : pixels+docBytes()*i)) { [] return 0; }
         [i] i = i+1;
     }
-    [active,installNamedStack,stack,count,pixels,metadata] return active>=0 && installNamedStack(stack,count,active,pixels,metadata);
+    [active,installNamedStack,stack,count,pixels,metadata,hidden] return active>=0 && installNamedStack(stack,count,active,pixels,metadata,hidden);
 }
 
 unverified proc loadKRA(url) uses [unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes] {

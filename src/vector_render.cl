@@ -35,15 +35,10 @@ unverified proc vectorDraw(ctx,i,x0,y0,x1,y1) uses [vectorGet,abiVec,abiCall,gfx
     [] return 1;
 }
 
-unverified proc vectorRender(base,overrideIndex,x0,y0,x1,y1) uses [vectorCount,vectorSurface,memAlloc,copyMem,newBitmap,abiCall,gfx,vectorDraw,vectorGet,docBytes,docWidth,docHeight] {
+// Draw directly in the destination context. Export can therefore use
+// the final pixel density and bit depth without rasterizing the sheet.
+unverified proc vectorToContext(ctx,overrideIndex,x0,y0,x1,y1) uses [vectorCount,abiCall,gfx,vectorDraw,vectorGet] {
     [vectorCount] var n = vectorCount();
-    [base,n] if (!base || !n) { [base] return base; }
-    [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc] vectorSurface[0] = memAlloc(16777216); }
-    [vectorSurface] var dst = vectorSurface[0];
-    [dst,base] if (!dst || base==dst) { [] return 0; }
-    [copyMem,dst,base,docBytes] copyMem(dst,base,docBytes());
-    [newBitmap,dst,docWidth,docHeight] var ctx = newBitmap(dst,docWidth(),docHeight());
-    [ctx] if (!ctx) { [] return 0; }
     [abiCall,gfx,ctx] abiCall(gfx[15],ctx,1,0,0,0,0,0);
     [] var i = 0;
     [i,n] while (i<n) {
@@ -54,6 +49,19 @@ unverified proc vectorRender(base,overrideIndex,x0,y0,x1,y1) uses [vectorCount,v
         }
         [i] i = i+1;
     }
+    [] return 1;
+}
+
+unverified proc vectorRender(base,overrideIndex,x0,y0,x1,y1) uses [vectorCount,vectorSurface,memAlloc,copyMem,newBitmap,abiCall,gfx,vectorToContext,docBytes,docWidth,docHeight] {
+    [vectorCount] var n = vectorCount();
+    [base,n] if (!base || !n) { [base] return base; }
+    [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc] vectorSurface[0] = memAlloc(16777216); }
+    [vectorSurface] var dst = vectorSurface[0];
+    [dst,base] if (!dst || base==dst) { [] return 0; }
+    [copyMem,dst,base,docBytes] copyMem(dst,base,docBytes());
+    [newBitmap,dst,docWidth,docHeight] var ctx = newBitmap(dst,docWidth(),docHeight());
+    [ctx] if (!ctx) { [] return 0; }
+    [vectorToContext,ctx,overrideIndex,x0,y0,x1,y1] vectorToContext(ctx,overrideIndex,x0,y0,x1,y1);
     [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
     [dst] return dst;
 }

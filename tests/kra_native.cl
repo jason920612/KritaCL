@@ -79,14 +79,16 @@ unverified proc syntheticKRA(url,icc,variant) uses [msg,classOf,msg1,ns,store32,
         zipFinish(data,dir,6) && msg2(data,"writeToURL:atomically:",url,1);
 }
 
-unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits,setExtent,docWidth,docHeight] {
+unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits,setExtent,docWidth,docHeight,setPaperTransparent,transparentPaper] {
     [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
     [icc] if (!icc) { [] return 20; }
     [] var i = 0;
     [] var status = 0;
     [i,status] while (i<11 && !status) {
         [setExtent] setExtent(7,9);
-        [syntheticKRA,url,icc,i,loadKRA,commits] if (!syntheticKRA(url,icc,i) || loadKRA(url)!=(i==0) ||
+        [setPaperTransparent] setPaperTransparent(0);
+        [syntheticKRA,url,icc,i,loadKRA,commits,transparentPaper] if (!syntheticKRA(url,icc,i) || loadKRA(url)!=(i==0) ||
+            transparentPaper()!=(i==0) ||
             commits[0]!=2) { [i] status = 21+i; }
         [i,docWidth,docHeight] if (docWidth()!=(i ? 7 : 6) || docHeight()!=(i ? 9 : 4)) { [i] status = 41+i; }
         [i] i = i+1;

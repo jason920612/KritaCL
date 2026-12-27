@@ -13,11 +13,13 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [paintUp] paintUp();
     [deselect] deselect();
     [deepReset] deepReset();
+    [stackInfo] stackInfo[1206] = 0;
     [stackInfo,count] stackInfo[0] = count;
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
     [i] while (i<12) {
         [layerNameClear,i] layerNameClear(i);
+        [stackInfo,i] stackInfo[1207+i] = 0;
         [stackInfo,i] stackInfo[2+i] = i;
         [stackInfo,i,count,load32,metadata] stackInfo[14+i] = i<count ? load32(metadata,16*i) : 1;
         [stackInfo,i,count,load32,metadata] stackInfo[26+i] = i<count ? load32(metadata,16*i+4) : 100;
@@ -52,7 +54,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
@@ -75,6 +77,7 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
         }
         [status] return status;
     }
+    [kind] if (kind==38) { [saveAPNGPanel,frameRate] return saveAPNGPanel(frameRate()); }
     [kind] if (kind==13) { [saveGIFPanel,frameRate] return saveGIFPanel(frameRate()); }
     [kind] if (kind==12) { [openKraPanel] return openKraPanel(); }
     [kind] if (kind==11) { [saveKraPanel] return saveKraPanel(); }
@@ -104,6 +107,7 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPane
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result] if (result) {
         [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
+            kind==38 ? "KritaCL   ·   APNG 已匯出" :
             kind>=20 ? "KritaCL   ·   影像已匯出" :
             kind==17 ? "KritaCL   ·   已匯入新圖層" :
             kind==15 ? "KritaCL   ·   SVG 已開啟" : kind==14 ? "KritaCL   ·   SVG 已儲存" :
@@ -119,18 +123,27 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPane
 
 // ORA is the complete editable project. Keep optional data in a namespaced
 // extension so flat paint layers remain accessible to other readers.
-unverified proc projectAttributes() uses [vectorCount,vectorMode,put,num,frameRate,deepAttributes] {
+unverified proc projectAttributes() uses [vectorCount,vectorMode,put,num,frameRate,deepAttributes,timeline] {
     [deepAttributes] deepAttributes();
     [put] put(" kritacl:fps='");
     [num,frameRate] num(frameRate());
     [put] put("'");
+    [timeline] if (timeline[0]) { [put] put(" kritacl:timeline='visible'"); }
     [vectorCount] if (vectorCount()) {
         [put,vectorMode] put(vectorMode() ? " kritacl:vectors='visible'" : " kritacl:vectors='hidden'");
     }
     [] return 1;
 }
-unverified proc projectPixels(pixels) uses [vectorMode,vectorCount,vectorPixels] {
-    [vectorMode,vectorCount,vectorPixels,pixels] return vectorMode() && vectorCount() ? vectorPixels(pixels) : pixels;
+unverified proc projectPixels(pixels) uses [vectorMode,vectorCount,vectorRender] {
+    [vectorMode,vectorCount,vectorRender,pixels] return vectorMode() && vectorCount() ? vectorRender(pixels,-1,0,0,0,0) : pixels;
+}
+// A KRA copy gets an extra ordinary paint layer for the vector sheet.
+// Render into independent scratch storage so export never mutates history.
+unverified proc kraSheetMode() uses [vectorCount,vectorMode] {
+    [vectorCount,vectorMode] return vectorCount() ? (vectorMode() ? 2 : 1) : 0;
+}
+unverified proc kraSheetPixels() uses [vectorRender,blankPlanes] {
+    [vectorRender,blankPlanes] return vectorRender(blankPlanes[0],-1,0,0,0,0);
 }
 unverified proc projectSheet(archive,directory) uses [vectorCount,svgEncode,zipEntry,deepSheet] {
     [deepSheet,archive,directory] var extra = deepSheet(archive,directory);
@@ -139,13 +152,17 @@ unverified proc projectSheet(archive,directory) uses [vectorCount,svgEncode,zipE
     [n] if (!n) { [extra] return extra; }
     [zipEntry,archive,directory,svgEncode,n,extra] return zipEntry(archive,directory,"KritaCL/vectors.svg",svgEncode(n,0)) ? extra+1 : -1;
 }
-// Encode a successful staging result as rate * 512 + visible * 256 + count.
+// Bits 0..7 hold the vector count, bit 8 its visibility, bits 9..13
+// the frame rate, and bit 14 the timeline view (never auto-start playback).
 // Even an empty 12 fps document has a nonzero token.
 unverified proc projectStage(root,members) uses [oraAttr,oraNumber,oraIs,msg1,ns,svgStage,deepStage] {
     [deepStage,root,members] if (!deepStage(root,members)) { [] return 0; }
     [oraAttr,root] var mode = oraAttr(root,"kritacl:vectors","none");
     [oraNumber,oraAttr,root] var fps = oraNumber(oraAttr(root,"kritacl:fps","12"),0);
     [fps] if (fps!=6 && fps!=12 && fps!=24) { [] return 0; }
+    [oraAttr,root] var strip = oraAttr(root,"kritacl:timeline","hidden");
+    [oraIs,strip] if (oraIs(strip,"visible")) { [fps] fps = fps+32; }
+    else { [oraIs,strip] if (!oraIs(strip,"hidden")) { [] return 0; } }
     [msg1,members,ns] var data = msg1(members,"objectForKey:",ns("KritaCL/vectors.svg"));
     [oraIs,mode] if (oraIs(mode,"none")) { [fps,data] return data ? 0 : fps*512; }
     [oraIs,mode] var visible = oraIs(mode,"visible");
@@ -155,7 +172,9 @@ unverified proc projectStage(root,members) uses [oraAttr,oraNumber,oraIs,msg1,ns
 }
 unverified proc projectInstall(token) uses [timeline,svgInstall,leaveVectorMode,enterVectorEdit,deepInstall,markProjectSaved] {
     [deepInstall] deepInstall();
-    [timeline,token] timeline[2] = token/512;
+    [timeline,token] timeline[0] = token/16384;
+    [timeline] timeline[1] = 0;
+    [timeline,token] timeline[2] = token/512%32;
     [svgInstall,token] svgInstall(token%256);
     [token] if (token/256%2) { [enterVectorEdit] enterVectorEdit(); }
     else { [leaveVectorMode] leaveVectorMode(); }

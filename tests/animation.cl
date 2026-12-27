@@ -122,7 +122,7 @@ unverified proc playbackCases() uses [playbackStep,playbackCel,playbackPeriod] {
     [playbackCel,playbackStep] if (playbackCel(4,2,2)!=2 || playbackCel(4,2,3)!=3 ||
         playbackCel(4,2,4)!=2 || playbackCel(4,2,5)!=1 || playbackCel(4,2,6)!=0 ||
         playbackStep(4,2,0,2,60003)!=5) { [] return 83; }
-    [playbackStep] if (playbackStep(4,0,1,1,1)!=2 || playbackStep(4,1,1,1,2)!=-1 ||
+    [playbackStep] if (playbackStep(4,0,1,1,1)!=2 || playbackStep(4,1,1,1,2)!=3 || playbackStep(4,1,1,1,3)!=-1 ||
         playbackStep(4,0,1,0,300)!=-1 || playbackStep(4,2,1,0,5)!=5 ||
         playbackStep(4,2,1,0,6)!=-1) { [] return 84; }
     [] return 0;

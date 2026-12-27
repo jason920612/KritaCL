@@ -28,8 +28,9 @@ unverified proc kraMode(mode) uses [] {
 
 // The ZIP mimetype is application/x-krita. The IMAGE element has a
 // different, historic MIME value. Syntax 2 requires a DOC doctype.
-unverified proc kraXML(count) uses [capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf] {
+unverified proc kraXML(count,sheet) uses [capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
+    [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
     [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE DOC>\n");
     [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' xmlns:kritacl='urn:kritacl:document:1' editor='KritaCL' syntaxVersion='2.0'>\n");
@@ -37,7 +38,16 @@ unverified proc kraXML(count) uses [capture,put,num,finish,appendXMLName,layerMo
     [num,docWidth] num(docWidth());
     [put] put("' height='");
     [num,docHeight] num(docHeight());
-    [put] put("' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='72' y-res='72'>\n<layers>\n");
+    [put] put("' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='72' y-res='72'");
+    [hidden] if (hidden) { [put] put(" kritacl:paper='transparent'"); }
+    [put] put(">\n<layers>\n");
+    [sheet] if (sheet) {
+        [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='向量原稿（點陣）' filename='layer");
+        [num,count] num(count+1);
+        [put] put("' x='0' y='0' opacity='255' visible='");
+        [num,sheet] num(sheet-1);
+        [put] put("' locked='0' compositeop='normal' channelflags='1111' channellockflags='1111'/>\n");
+    }
     [count] var i = count;
     [i] while (i>0) {
         [i] i = i-1;
@@ -63,7 +73,9 @@ unverified proc kraXML(count) uses [capture,put,num,finish,appendXMLName,layerMo
         }
         [put,layerActive,i] put(layerActive()==i ? "' selected='true'/>\n" : "'/>\n");
     }
-    [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='1' locked='0' compositeop='normal'/>\n");
+    [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='");
+    [num,hidden] num(1-hidden);
+    [put] put("' locked='0' compositeop='normal'/>\n");
     [put] put("</layers>\n</IMAGE>\n</DOC>\n");
     [msg1,xml,ns,finish] msg1(xml,"appendString:",ns(finish()));
     [msg1,xml] return msg1(xml,"dataUsingEncoding:",4);
@@ -154,11 +166,11 @@ unverified proc kraPlanes(pixels) uses [msg,msg1,classOf,symbol,kraTile,capture,
     [data] return data;
 }
 
-unverified proc kraWriteLayers(outData,directory,count,icc) uses [classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
+unverified proc kraWriteLayers(outData,directory,count,icc,sheet) uses [classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
     [msg1,classOf] var clearPixel = msg1(classOf("NSMutableData"),"dataWithLength:",4);
-    [count] var i = count-1;
+    [count,sheet] var i = sheet ? count : count-1;
     [i] while (i>= -1) {
-        [i,layerPointer] var ptr = i<0 ? 0 : layerPointer(i);
+        [i,layerPointer,count,sheet] var ptr = i<0 ? 0 : i==count ? sheet : layerPointer(i);
         [i,ptr] if (i>=0 && !ptr) { [] return 0; }
         // Release per-plane staging data as soon as the archive owns it.
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
@@ -174,29 +186,44 @@ unverified proc kraWriteLayers(outData,directory,count,icc) uses [classOf,msg,ms
 }
 
 // Experimental copy only. The user's primary editable format remains ORA.
-unverified proc saveKRA(url) uses [layerCount,state,msg,msg1,msg2,classOf,ns,zipEntry,kraXML,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight] {
+unverified proc saveKRA(url) uses [layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,msg2,classOf,ns,zipEntry,kraXML,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight] {
     [layerCount] var count = layerCount();
+    [kraSheetMode] var sheet = kraSheetMode();
+    [count,sheet] if (count==12 && sheet) { [] return 0; }
     [url,msg,state,count] if (!url || !msg(url,"isFileURL") || !state[9] || count<1 || count>12) { [] return 0; }
     [msg,classOf] var outData = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
     [msg1,ns] var mime = msg1(ns("application/x-krita"),"dataUsingEncoding:",4);
-    [zipEntry,outData,directory,mime,kraXML,count] if (!zipEntry(outData,directory,"mimetype",mime) ||
-        !zipEntry(outData,directory,"maindoc.xml",kraXML(count))) { [] return 0; }
-    [snapshot,state,docWidth,docHeight] var merged = snapshot(state[9],docWidth(),docHeight());
+    [zipEntry,outData,directory,mime,kraXML,count,sheet] if (!zipEntry(outData,directory,"mimetype",mime) ||
+        !zipEntry(outData,directory,"maindoc.xml",kraXML(count,sheet))) { [] return 0; }
+    [projectPixels,state] var mergedPixels = projectPixels(state[9]);
+    [mergedPixels] if (!mergedPixels) { [] return 0; }
+    [snapshot,mergedPixels,docWidth,docHeight] var merged = snapshot(mergedPixels,docWidth(),docHeight());
     [merged] if (!merged) { [] return 0; }
     [oraPreview,merged] var preview = oraPreview(merged);
     [zipEntry,outData,directory,oraPNG,merged,preview] if (!zipEntry(outData,directory,"mergedimage.png",oraPNG(merged)) ||
         !zipEntry(outData,directory,"preview.png",preview)) { [] return 0; }
+    // The merged image has already been encoded. Reuse vector scratch
+    // for the standalone sheet, including when hidden in the editor.
+    [sheet,kraSheetPixels] var overlay = sheet ? kraSheetPixels() : 0;
+    [sheet,overlay] if (sheet && !overlay) { [] return 0; }
     [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
     [icc] if (!icc) { [] return 0; }
-    [zipEntry,outData,directory,icc,kraWriteLayers,count] var ok = zipEntry(outData,directory,"KritaCL/annotations/icc",icc) &&
-        kraWriteLayers(outData,directory,count,icc);
+    [zipEntry,outData,directory,icc,kraWriteLayers,count,overlay] var ok = zipEntry(outData,directory,"KritaCL/annotations/icc",icc) &&
+        kraWriteLayers(outData,directory,count,icc,overlay);
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);
-    [ok,zipFinish,outData,directory,count] if (!ok || !zipFinish(outData,directory,5+3*(count+1))) { [] return 0; }
+    [ok,zipFinish,outData,directory,count,sheet] if (!ok || !zipFinish(outData,directory,5+3*(count+(sheet ? 2 : 1)))) { [] return 0; }
     [msg2,outData,url] return msg2(outData,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
-unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra] {
+unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraSheetMode,layerCount] {
+    [dst,kraSheetMode,layerCount] if (!dst && kraSheetMode() && layerCount()==12) {
+        [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+        [msg1,alert,ns] msg1(alert,"setMessageText:",ns("KRA 副本需要一個額外圖層來存放向量"));
+        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("目前已有 12 層。可儲存完整 ORA，或合併兩個圖層後再匯出 KRA。"));
+        [msg,alert] msg(alert,"runModal");
+        [] return 0;
+    }
     [msg,classOf,dst] var panel = dst ? msg(classOf("NSOpenPanel"),"openPanel") : msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [dst] if (dst) {
@@ -205,7 +232,7 @@ unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra] {
         [msg1,panel,ns] msg1(panel,"setMessage:",ns("僅匯入 KRA 內的合成圖，原始圖層不會載入。圖片將等比例置中於白色畫布。"));
     } else {
         [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名副本.kra"));
-        [msg1,panel,ns] msg1(panel,"setMessage:",ns("輸出實驗性 KRA 副本。群組與遮罩連結僅供 KritaCL 讀取，其他編輯器顯示的圖層可能不同。建議另存 ORA 工作檔。"));
+        [msg1,panel,ns] msg1(panel,"setMessage:",ns("輸出實驗性 8 位元 KRA 副本。向量會轉成獨立的點陣圖層，其他編輯器可能忽略群組及遮罩連結。請另存 ORA 保留可編輯原稿、調色與動畫時間。"));
         [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出副本"));
         [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
         [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);

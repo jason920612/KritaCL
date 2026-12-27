@@ -1,10 +1,32 @@
-// Bottom layer first. Each frame is a single unblended cel over white.
+// A hold is measured in frames, rather than milliseconds, so changing
+// project FPS retimes the whole sequence. Holds follow their physical
+// layers through reordering, duplication, deletion and history swaps.
+unverified proc celHold(index) uses [layerSlot,stackInfo] {
+    [layerSlot,index] var slot = layerSlot(index);
+    [slot,stackInfo] return slot>=0 && stackInfo[1207+slot] ? stackInfo[1207+slot] : 1;
+}
+unverified proc installCelHold(index,hold) uses [layerSlot,stackInfo] {
+    [layerSlot,index] var slot = layerSlot(index);
+    [slot,hold] if (slot<0 || hold<1 || hold>240) { [] return 0; }
+    [slot,hold,stackInfo] stackInfo[1207+slot] = hold==1 ? 0 : hold;
+    [] return 1;
+}
+unverified proc changeCelHold(hold) uses [paintUp,layerActive,celHold,editBegin,installCelHold,editCommit] {
+    [paintUp] paintUp();
+    [layerActive] var index = layerActive();
+    [hold,celHold,index] if (hold<1 || hold>240 || hold==celHold(index)) { [] return 0; }
+    [editBegin] editBegin(-1);
+    [installCelHold,index,hold] installCelHold(index,hold);
+    [editCommit] return editCommit(0);
+}
+
+// Bottom layer first. Each frame is a single unblended cel.
 // Ignore stack visibility so the artist can isolate a cel for editing.
 // Export has its own scratch buffer and never overwrites the live preview.
 buffer animationPreview[1];
 // The adjacent cels stay fixed over a pen stroke. Cache their combined
 // background by document revision, frame and extent, never the live ink.
-buffer onionCache[5]; // pixels, revision, index, width, height
+buffer onionCache[6]; // pixels, revision, index, width, height, paper
 
 unverified proc composeCel(index,dst,background) uses [layerPointer,layerOpacity,copyMem,snapshot,newBitmap,abiVec,abiCall,qvec,vec,gfx,releaseImage,docBytes,docWidth,docHeight] {
     [layerPointer,index] var src = layerPointer(index);
@@ -24,13 +46,13 @@ unverified proc composeCel(index,dst,background) uses [layerPointer,layerOpacity
     [context,dst] return context ? dst : 0;
 }
 
-// GIF export and normal playback always start on white.
+// GIF uses an opaque white matte. PNG and preview use the document background.
 unverified proc composeFrame(index,dst) uses [composeCel,blankPlanes] {
     [composeCel,index,dst,blankPlanes] return composeCel(index,dst,blankPlanes[1]);
 }
 
 // Use the source's alpha as a mask, independent of its ink color. Both
-// ghosts honor cel opacity and remain visible on the white background.
+// ghosts honor cel opacity and remain independent of the paper setting.
 unverified proc onionTint(context,index,previous) uses [layerOpacity,snapshot,layerPointer,docWidth,docHeight,abiCall,gfx,abiVec,symbol,vec,qvec,releaseImage] {
     [layerOpacity,index] var opacity = layerOpacity(index);
     [opacity] if (!opacity) { [] return 1; }
@@ -48,17 +70,17 @@ unverified proc onionTint(context,index,previous) uses [layerOpacity,snapshot,la
     [] return 1;
 }
 
-unverified proc onionBackground(index) uses [onionCache,revision,layerActive,pen,memAlloc,copyMem,blankPlanes,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
+unverified proc onionBackground(index) uses [onionCache,revision,layerActive,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [pen,layerActive,index] var cacheable = !pen[0] || index==layerActive();
-    [cacheable,onionCache,revision,index,w,h] if (cacheable && onionCache[1]==revision[0] &&
+    [cacheable,onionCache,revision,index,w,h,transparentPaper] if (cacheable && onionCache[5]==transparentPaper() && onionCache[1]==revision[0] &&
         onionCache[2]==index && onionCache[3]==w && onionCache[4]==h) { [onionCache] return onionCache[0]; }
     [onionCache] if (!onionCache[0]) { [onionCache,memAlloc] onionCache[0] = memAlloc(16777216); }
     [onionCache] var dst = onionCache[0];
     [dst] if (!dst) { [] return 0; }
     [onionCache] onionCache[3] = 0;
-    [copyMem,dst,blankPlanes,docBytes] copyMem(dst,blankPlanes[1],docBytes());
+    [copyMem,dst,blankPlanes,docBytes,transparentPaper] copyMem(dst,blankPlanes[1-transparentPaper()],docBytes());
     [newBitmap,dst,w,h] var context = newBitmap(dst,w,h);
     [context] if (!context) { [] return 0; }
     // Invalid neighbors have zero opacity. Never wrap at either end.
@@ -70,12 +92,13 @@ unverified proc onionBackground(index) uses [onionCache,revision,layerActive,pen
         [onionCache,index] onionCache[2] = index;
         [onionCache,w] onionCache[3] = w;
         [onionCache,h] onionCache[4] = h;
+        [onionCache,transparentPaper] onionCache[5] = transparentPaper();
     }
     [dst] return dst;
 }
 
 // Stable pointer, owned by this module, valid until the next frame.
-unverified proc animationPixels(index,onion) uses [layerCount,animationPreview,memAlloc,composeFrame,onionBackground,composeCel] {
+unverified proc animationPixels(index,onion) uses [layerCount,animationPreview,memAlloc,blankPlanes,transparentPaper,onionBackground,composeCel] {
     [index,layerCount] if (index<0 || index>=layerCount()) { [] return 0; }
     [animationPreview] if (!animationPreview[0]) {
         [animationPreview,memAlloc] animationPreview[0] = memAlloc(16777216);
@@ -84,7 +107,7 @@ unverified proc animationPixels(index,onion) uses [layerCount,animationPreview,m
         [onionBackground,index] var bg = onionBackground(index);
         [bg] if (bg) { [composeCel,index,animationPreview,bg] return composeCel(index,animationPreview[0],bg); }
     }
-    [composeFrame,index,animationPreview] return composeFrame(index,animationPreview[0]);
+    [composeCel,index,animationPreview,blankPlanes,transparentPaper] return composeCel(index,animationPreview[0],blankPlanes[1-transparentPaper()]);
 }
 unverified proc animationFrame(index) uses [animationPixels] {
     [animationPixels,index] return animationPixels(index,0);
@@ -100,21 +123,28 @@ unverified proc playbackCel(count,mode,phase) uses [playbackPeriod] {
     [phase,playbackPeriod,count,mode] phase = phase%playbackPeriod(count,mode);
     [count,mode,phase] return mode==1 ? count-1-phase : phase<count ? phase : 2*(count-1)-phase;
 }
-// Return -1 to stop on the last cel. A single ping-pong pass ends at 0.
+// A single pass includes the entire final exposure. Ping-pong playback
+// returns to the first cel, whose hold already ran at the start.
 unverified proc playbackStep(count,mode,once,phase,steps) uses [playbackPeriod] {
     [count] if (count<=1) { [] return -1; }
     [playbackPeriod,count,mode] var period = playbackPeriod(count,mode);
-    [once,phase,steps,period,mode] if (once && phase+steps>=period-(mode==2 ? 0 : 1)) { [] return -1; }
+    [once,phase,steps,period] if (once && phase+steps>=period) { [] return -1; }
     [phase,steps,period] return (phase+steps)%period;
 }
 
 // GIF delays are whole centiseconds. Round cumulative timestamps so a
 // 12 fps loop of 12 cels lasts one second. Some viewers stretch a delay
 // below 2 cs to 100 ms, so the exported rate tops out at 50 fps.
-unverified proc gifTicks(i,fps) uses [] {
+unverified proc gifTicks(i,fps) uses [celHold] {
     [fps,i] if (fps<1 || fps>60 || i<0 || i>=12) { [] return 0; }
-    [fps] if (fps>=50) { [] return 2; }
-    [i,fps] return ((i+1)*100+fps/2)/fps-(i*100+fps/2)/fps;
+    [fps] if (fps>50) { [] fps = 50; }
+    [] var first = 0;
+    [] var j = 0;
+    [j,i] while (j<i) {
+        [first,celHold,j] first = first+celHold(j);
+        [j] j = j+1;
+    }
+    [first,i,fps,celHold] return ((first+celHold(i))*100+fps/2)/fps-(first*100+fps/2)/fps;
 }
 
 unverified proc gifProperties(key,value) uses [msg2,classOf,load64,symbol] {
@@ -160,7 +190,7 @@ unverified proc saveGIFPanel(fps) uses [gifTicks,classOf,msg,msg1,ns,saveGIF] {
     [gifTicks,fps] if (!gifTicks(0,fps)) { [] return -1; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("由下往上將每個圖層輸出為一格，包括隱藏的圖層。忽略混合模式和遮罩。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("依各格停留時間由下往上輸出，包含隱藏圖層。使用白底，不套用混合模式或遮罩。"));
     [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.gif"));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出動畫"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

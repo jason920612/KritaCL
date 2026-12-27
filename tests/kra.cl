@@ -1,6 +1,6 @@
 // Share the two simulated layer descriptors from the OpenRaster tests.
 // Independently check native paint-device data, not just the preview.
-unverified proc checkKraXML(data) uses [msg,msg1,msg3,classOf,ns,oraIs,oraAttribute] {
+unverified proc checkKraXML(data) uses [msg,msg1,msg3,classOf,ns,oraIs,oraAttribute,transparentPaper] {
     [msg3,msg,classOf,data] var doc = msg3(msg(classOf("NSXMLDocument"),"alloc"),"initWithData:options:error:",data,524288,0);
     [doc] if (!doc) { [] return 0; }
     [msg,doc] msg(doc,"autorelease");
@@ -17,6 +17,8 @@ unverified proc checkKraXML(data) uses [msg,msg1,msg3,classOf,ns,oraIs,oraAttrib
     [msg1,layers] var top = msg1(layers,"objectAtIndex:",0);
     [msg1,layers] var bottom = msg1(layers,"objectAtIndex:",1);
     [msg1,layers] var paper = msg1(layers,"objectAtIndex:",2);
+    [oraAttribute,image,transparentPaper,paper] if (oraAttribute(image,"kritacl:paper","transparent")!=transparentPaper() ||
+        !oraAttribute(paper,"visible",transparentPaper() ? "0" : "1")) { [] return 0; }
     [oraAttribute,top,bottom,paper] return oraAttribute(top,"filename","layer2") &&
         oraAttribute(top,"nodetype","paintlayer") && oraAttribute(top,"channellockflags","1110") &&
         oraAttribute(top,"compositeop","multiply") && oraAttribute(top,"opacity","13") &&
@@ -24,6 +26,17 @@ unverified proc checkKraXML(data) uses [msg,msg1,msg3,classOf,ns,oraIs,oraAttrib
         oraAttribute(bottom,"name","星河 '雲' & <月> \"青\" 🌙") &&
         oraAttribute(bottom,"filename","layer1") && oraAttribute(bottom,"opacity","255") &&
         oraAttribute(bottom,"visible","1") && oraAttribute(paper,"filename","paper");
+}
+
+unverified proc checkKraTransparent(url) uses [state,sampleLayers,setPaperTransparent,saveKRA,unpackRasterZip,readProjectFile,checkKraXML,msg1,ns,verifyKraDevice,checkOraImage] {
+    [state,sampleLayers] state[9] = sampleLayers[0];
+    [setPaperTransparent] setPaperTransparent(1);
+    [saveKRA,url] if (!saveKRA(url)) { [] return 22; }
+    [unpackRasterZip,readProjectFile,url] var parts = unpackRasterZip(readProjectFile(url),2);
+    [checkKraXML,msg1,parts,ns,verifyKraDevice,checkOraImage] return
+        checkKraXML(msg1(parts,"objectForKey:",ns("maindoc.xml"))) &&
+        checkOraImage(msg1(parts,"objectForKey:",ns("mergedimage.png")),4) &&
+        verifyKraDevice(msg1(parts,"objectForKey:",ns("KritaCL/layers/paper")),2) ? 0 : 23;
 }
 
 unverified proc verifyKraDevice(data,index) uses [msg,abiCall,symbol,utf,len,load32] {
@@ -120,7 +133,7 @@ unverified proc testKraFile(url,ptr) uses [state,sampleLayers,abiCall,symbol,sto
     [importKra,dst,url,load32] return !importKra(dst,url) && load32(dst,0)==4294934399 ? 0 : 6;
 }
 
-unverified proc testKra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testKraFile,put] {
+unverified proc testKra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testKraFile,put,checkKraTransparent] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -131,9 +144,13 @@ unverified proc testKra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("kra"));
     [testKraFile,url,ptr] var status = testKraFile(url,ptr);
+    [status] if (!status) { [checkKraTransparent,url] status = checkKraTransparent(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("KRA XML, native paint tiles and merged image OK\n"); }
     [status] return status;
 }
+
+unverified proc kraSheetMode() uses [] { [] return 0; }
+unverified proc kraSheetPixels() uses [] { [] return 0; }

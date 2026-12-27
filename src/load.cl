@@ -1,5 +1,5 @@
-// The editor has one opaque sRGB canvas. Import a
-// flattened, orientation-correct image. Never decode into the live canvas.
+// Import a flattened, orientation-correct image into independent storage.
+// Never decode into the live canvas.
 unverified proc saveJpeg(image,url) uses [saveBitmap] {
     [saveBitmap,image,url] return saveBitmap(image,url,1);
 }

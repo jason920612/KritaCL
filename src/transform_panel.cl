@@ -68,13 +68,23 @@ unverified proc newCanvas(w,h) uses [paintUp,setExtent,fileOperation,restoreExte
     [ok] if (ok!=1) { [restoreExtent,old] restoreExtent(old); }
     [ok] return ok;
 }
-unverified proc newCanvasPanel() uses [msg,msg1,msgV,vec,classOf,ns,transformField,transformNumber,newCanvas,validExtent,uiValue,docWidth,docHeight] {
+unverified proc createCanvas(w,h,transparent) uses [newCanvas,setPaperTransparent] {
+    [newCanvas,w,h] var result = newCanvas(w,h);
+    [result,transparent] if (result==1 && transparent) { [setPaperTransparent] setPaperTransparent(1); }
+    [result] return result;
+}
+
+unverified proc newCanvasPanel() uses [msg,msg1,msg3,msgV,vec,classOf,ns,transformField,transformNumber,createCanvas,validExtent,uiValue,docWidth,docHeight,transparentPaper] {
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [msg1,alert,ns] msg1(alert,"setMessageText:",ns("新增畫布"));
     [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("sRGB、每色頻 8 位元。每邊 1 至 4096 像素，總計最多 4,194,304 像素。"));
-    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,78)),"autorelease");
-    [transformField,view,uiValue,docWidth] var width = transformField(view,44,"寬度（像素）",uiValue(docWidth(),""));
-    [transformField,view,uiValue,docHeight] var height = transformField(view,8,"高度（像素）",uiValue(docHeight(),""));
+    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,113)),"autorelease");
+    [transformField,view,uiValue,docWidth] var width = transformField(view,79,"寬度（像素）",uiValue(docWidth(),""));
+    [transformField,view,uiValue,docHeight] var height = transformField(view,44,"高度（像素）",uiValue(docHeight(),""));
+    [msg3,classOf,ns] var clear = msg3(classOf("NSButton"),"checkboxWithTitle:target:action:",ns("透明背景"),0,0);
+    [msgV,clear,vec] msgV(clear,"setFrame:",0,0,0,0,vec(0,5,310,26));
+    [msg1,clear,transparentPaper] msg1(clear,"setState:",transparentPaper());
+    [msg1,view,clear] msg1(view,"addSubview:",clear);
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
     [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("建立畫布"));
     [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
@@ -82,7 +92,7 @@ unverified proc newCanvasPanel() uses [msg,msg1,msgV,vec,classOf,ns,transformFie
     [msg,alert] while (msg(alert,"runModal")==1000) {
         [transformNumber,width] var w = transformNumber(width,1,4096);
         [transformNumber,height] var h = transformNumber(height,1,4096);
-        [validExtent,w,h] if (validExtent(w,h)) { [newCanvas,w,h] return newCanvas(w,h); }
+        [validExtent,w,h] if (validExtent(w,h)) { [createCanvas,w,h,msg,clear] return createCanvas(w,h,msg(clear,"state")==1); }
         [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 1 到 4096 的整數，寬乘高不可超過 4,194,304。"));
     }
     [] return 0;

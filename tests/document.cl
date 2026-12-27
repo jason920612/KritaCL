@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG,checkDeepIO,checkTipIO,checkDeepSafety] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG,checkDeepIO,checkTipIO,checkDeepSafety,checkTransparency,checkHolds,checkAPNG,checkAnimationRead,checkAnimationOpen,checkDraftSafety] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -56,6 +56,7 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [status] if (!status) {
         [msg4,manager,base] if (!msg4(manager,"createDirectoryAtURL:withIntermediateDirectories:attributes:error:",base,0,0,0)) { [] return 80; }
         [testRecovery,base] status = testRecovery(base);
+        [status] if (!status) { [checkDraftSafety,base] status = checkDraftSafety(base); }
         [msg2,manager,base] msg2(manager,"removeItemAtURL:error:",base,0);
     }
     [status] if (!status) { [checkExtents,url] status = checkExtents(url); }
@@ -65,6 +66,11 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [status] if (!status) { [checkDeepIO,url] status = checkDeepIO(url); }
     [status] if (!status) { [checkTipIO,url] status = checkTipIO(url); }
     [status] if (!status) { [checkDeepSafety,url] status = checkDeepSafety(url); }
+    [status] if (!status) { [checkTransparency,url] status = checkTransparency(url); }
+    [status] if (!status) { [checkHolds,url] status = checkHolds(url); }
+    [status] if (!status) { [checkAPNG,url] status = checkAPNG(url); }
+    [status] if (!status) { [checkAnimationRead,url] status = checkAnimationRead(url); }
+    [status] if (!status) { [checkAnimationOpen,url] status = checkAnimationOpen(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
@@ -178,7 +184,7 @@ unverified proc testRecovery(dir) uses [draftWrite,recovery,validDraft,msg,first
 
 // Sweep both ends of the allocation envelope. Crossing document sizes
 // must not carry pixels from a discarded layer or a stale undo slot.
-unverified proc checkSize(url,w,h) uses [newCanvas,afterOpen,layerAdd,layerPointer,docWidth,docHeight,docBytes,docTiles,load32,state,paintUndo,paintRedo,paintDown,paintUp,saveORA,loadORA,saveKRA,loadKRA,vectorAdd,vectorGet,vectorCount,animationFrame,exportSize,paintDirty,enterVectorEdit] {
+unverified proc checkSize(url,w,h) uses [projectPixels,layerCount,newCanvas,afterOpen,layerAdd,layerPointer,docWidth,docHeight,docBytes,docTiles,load32,state,paintUndo,paintRedo,paintDown,paintUp,saveORA,loadORA,saveKRA,loadKRA,vectorAdd,vectorGet,vectorCount,animationFrame,exportSize,paintDirty,enterVectorEdit] {
     [newCanvas,w,h] if (newCanvas(w,h)!=1) { [] return 91; }
     [afterOpen] afterOpen(9,900,580);
     [docWidth,docHeight,w,h,docBytes,docTiles,state] if (docWidth()!=w || docHeight()!=h || docBytes()!=4*w*h ||
@@ -198,10 +204,12 @@ unverified proc checkSize(url,w,h) uses [newCanvas,afterOpen,layerAdd,layerPoint
     [vectorCount,loadORA,url,docWidth,w,docHeight,h,vectorGet] if (vectorCount() || !loadORA(url) || docWidth()!=w ||
         docHeight()!=h || vectorGet(0,3)!=w-1 || vectorGet(0,4)!=h-1) { [] return 99; }
     [load32,state,last,paintDirty] if (load32(state[9],last)!=4294901760 || paintDirty()) { [] return 100; }
+    [load32,projectPixels,state,last] var flat = load32(projectPixels(state[9]),last);
     [saveKRA,url,newCanvas] if (!saveKRA(url) || newCanvas(100,97)!=1) { [] return 101; }
     [afterOpen] afterOpen(9,900,580);
-    [loadKRA,url,docWidth,w,docHeight,h,load32,state,last] if (!loadKRA(url) || docWidth()!=w ||
-        docHeight()!=h || load32(state[9],last)!=4294901760) { [] return 102; }
+    [loadKRA,url,docWidth,w,docHeight,h,load32,state,last,layerCount,layerPointer,flat] if (!loadKRA(url) || docWidth()!=w ||
+        docHeight()!=h || layerCount()!=3 || load32(layerPointer(1),last)!=4294901760 ||
+        flat==4294901760 || load32(state[9],last)!=flat) { [] return 102; }
     [] return 0;
 }
 unverified proc checkExtents(url) uses [newCanvas,docWidth,docHeight,checkSize,put,num] {

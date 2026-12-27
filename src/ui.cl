@@ -722,20 +722,34 @@ unverified proc uiDocumentSize() uses [capture,num,put,finish,docWidth,docHeight
     [finish] return finish();
 }
 
-unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize,stackInfo] {
+// The paper control stays visible while the left side shows pointer data.
+// A white or checked swatch indicates the document's current background.
+unverified proc uiPaperButton(x,y) uses [transparentPaper,uiRound,rect,label] {
+    [transparentPaper] var clear = transparentPaper();
+    [uiRound,x,y,clear] uiRound(x,y+3,55,20,clear ? 2513283 : 3750462);
+    [rect,x,y] rect(x+7,y+7,12,12,16777215);
+    [clear] if (clear) {
+        [rect,x,y] rect(x+7,y+7,6,6,10330535);
+        [rect,x,y] rect(x+13,y+13,6,6,10330535);
+    }
+    [label,x,y,clear] return label(x+24,y+5,12,16053750,clear ? "透明" : "白底");
+}
+
+unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize,stackInfo,uiPaperButton] {
     [h] var y = h-26;
     [rect,w,y] rect(0,y,w,26,2434600);
     [rect,w,y] rect(0,y,w,1,4671823);
     [label,y,uiDocumentSize] label(16,y+5,12,14935786,uiDocumentSize());
     [label,y,stackInfo] label(138,y+5,12,12041670,stackInfo[1202] ? "RGBA16+8 / sRGB" : "RGBA8    /    sRGB");
     [uiVectorStatus,w,y] uiVectorStatus(w,y);
-    [uiRound,w,y] uiRound(w-514,y+3,79,20,3750462);
-    [uiRound,w,y] uiRound(w-426,y+3,84,20,3750462);
-    [uiRound,w,y] uiRound(w-333,y+3,84,20,3750462);
-    [label,w,y] label(w-499,y+5,12,14935786,"匯入圖片");
-    [label,w,y] label(w-414,y+5,12,14935786,"匯出 JPEG");
-    [label,w,y] label(w-319,y+5,12,14935786,"匯出 PNG");
-    [label,w,y] label(w-210,y+5,12,14935786,"符合視窗");
+    [uiRound,w,y] uiRound(w-514,y+3,73,20,3750462);
+    [uiRound,w,y] uiRound(w-435,y+3,80,20,3750462);
+    [uiRound,w,y] uiRound(w-349,y+3,80,20,3750462);
+    [label,w,y] label(w-501,y+5,12,14935786,"匯入圖片");
+    [label,w,y] label(w-425,y+5,12,14935786,"匯出 JPEG");
+    [label,w,y] label(w-336,y+5,12,14935786,"匯出 PNG");
+    [uiPaperButton,w,y] uiPaperButton(w-263,y);
+    [label,w,y] label(w-198,y+5,12,14935786,"符合視窗");
     [rect,w,y] rect(w-138,y+5,1,16,4671823);
     [rect,w,y] rect(w-115,y+13,11,2,14935786);
     [label,w,y,state,uiValue] label(w-83,y+5,12,16053750,uiValue(state[4],"%"));
@@ -840,7 +854,7 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
 
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
 // 9 drag, 10 import image, 11 export JPEG, 12 save active document, 13 color.
-unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,useSavedTip] {
+unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,useSavedTip,togglePaper] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
     [y] if (y<56) {
@@ -866,10 +880,11 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
     [y,h] if (y>=h-26) {
         [x] if (x>=255 && x<312) { [vectorToggleMode] return vectorToggleMode(); }
         [x] if (x>=318 && x<375) { [enterVectorEdit] return enterVectorEdit(); }
-        [x,w] if (x>=w-514 && x<w-435) { [] return 10; }
-        [x,w] if (x>=w-426 && x<w-342) { [] return 11; }
-        [x,w] if (x>=w-333 && x<w-249) { [] return 5; }
-        [x,w] return x<w-219 ? 1 : x<w-138 ? 7 : x<w-92 ? 6 : x>=w-44 ? 8 : 1;
+        [x,w] if (x>=w-514 && x<w-441) { [] return 10; }
+        [x,w] if (x>=w-435 && x<w-355) { [] return 11; }
+        [x,w] if (x>=w-349 && x<w-269) { [] return 5; }
+        [x,w] if (x>=w-263 && x<w-208) { [togglePaper] togglePaper(); [] return 1; }
+        [x,w] return x<w-208 ? 1 : x<w-138 ? 7 : x<w-92 ? 6 : x>=w-44 ? 8 : 1;
     }
     [x] if (x<52) {
         [uiPitch,h] var pitch = uiPitch(h);

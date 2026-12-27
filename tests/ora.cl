@@ -6,6 +6,12 @@ buffer state[10];
 buffer sampleLayers[2];
 buffer nameChecks[2];
 buffer installs[2];
+buffer oraPaperState[1];
+unverified proc transparentPaper() uses [oraPaperState] { [oraPaperState] return oraPaperState[0]; }
+unverified proc setPaperTransparent(flag) uses [oraPaperState] { [oraPaperState,flag] oraPaperState[0] = flag; [] return 1; }
+buffer fixtureHolds[2];
+unverified proc celHold(i) uses [fixtureHolds] { [fixtureHolds,i] return fixtureHolds[i] ? fixtureHolds[i] : 1; }
+unverified proc installCelHold(i,duration) uses [fixtureHolds] { [fixtureHolds,i,duration] fixtureHolds[i] = duration; [] return 1; }
 unverified proc drawUI(w,h) uses [] { [] return 0; }
 unverified proc layerCount() uses [] { [] return 2; }
 unverified proc layerActive() uses [] { [] return 1; }
@@ -36,7 +42,7 @@ unverified proc oraAttribute(node,key,value) uses [msg,msg1,ns] {
     [msg1,s,ns,value] return msg1(s,"isEqualToString:",ns(value));
 }
 
-unverified proc checkStack(data) uses [msg,msg1,msg3,classOf,ns,oraAttribute] {
+unverified proc checkStack(data) uses [msg,msg1,msg3,classOf,ns,oraAttribute,transparentPaper] {
     [msg3,msg,classOf,data] var doc = msg3(msg(classOf("NSXMLDocument"),"alloc"),"initWithData:options:error:",data,0,0);
     [doc] if (!doc) { [] return 0; }
     [msg,doc] msg(doc,"autorelease");
@@ -49,6 +55,10 @@ unverified proc checkStack(data) uses [msg,msg1,msg3,classOf,ns,oraAttribute] {
     [msg1,children] var top = msg1(children,"objectAtIndex:",0);
     [msg1,children] var bottom = msg1(children,"objectAtIndex:",1);
     [msg1,children] var paper = msg1(children,"objectAtIndex:",2);
+    [oraAttribute,root,transparentPaper,paper] if (!oraAttribute(root,"kritacl:paper",transparentPaper() ? "transparent" : "white") ||
+        !oraAttribute(paper,"visibility",transparentPaper() ? "hidden" : "visible")) { [] return 0; }
+    [oraAttribute,top,msg1,bottom,ns] if (!oraAttribute(top,"kritacl:hold","240") ||
+        msg1(bottom,"attributeForName:",ns("kritacl:hold"))) { [] return 0; }
     [oraAttribute,top,bottom,paper] return oraAttribute(top,"name","圖層 1") &&
         oraAttribute(top,"src","data/layer1.png") && oraAttribute(top,"opacity","0.05") &&
         oraAttribute(top,"composite-op","svg:multiply") && oraAttribute(top,"kritacl:alpha-locked","true") &&
@@ -124,12 +134,13 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,insta
 
 // A standard archive without the KritaCL extensions, an old two-plane
 // archive and a stack with an invalid upper layer all use the same PNGs.
-unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,zipEntry,zipFinish,msg2,loadORA,installs,docWidth,docHeight] {
+unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,zipEntry,zipFinish,msg2,loadORA,installs,docWidth,docHeight,transparentPaper,celHold,installCelHold] {
     [oraUnpack,data] var members = oraUnpack(data);
     [msg1,members,ns] var red = msg1(members,"objectForKey:",ns("data/layer0.png"));
     [msg1,members,ns] var white = msg1(members,"objectForKey:",ns("data/paper.png"));
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [installs] installs[1] = 1;
+    [installCelHold] installCelHold(0,42);
     [] var i = 0;
     [i] while (i<5) {
         [i] var xml = i==0 ? "<image w='1200' h='800'><stack><layer src='data/layer0.png'/></stack></image>" :
@@ -146,14 +157,39 @@ unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,
             !zipEntry(archive,dir,"data/paper.png",white) ||
             !zipFinish(archive,dir,4) || !msg2(archive,"writeToURL:atomically:",url,1)) { [] return 26; }
         [loadORA,url,i] if (loadORA(url)!=(i<2)) { [i] return 27+i; }
+        [transparentPaper,i,celHold] if (transparentPaper()!=(i==0) || celHold(0)!=1) { [] return 33; }
         [docWidth,docHeight] if (docWidth()!=1200 || docHeight()!=800) { [] return 32; }
         [i] i = i+1;
     }
     [installs] return installs[0]==3 ? 0 : 30;
 }
 
-unverified proc oraReopenTest(data,url) uses [loadORA,installs,msg,msg1,msg2,ns,oraXML,store32,testStackVariants] {
-    [loadORA,url,installs] if (!loadORA(url) || installs[0]!=1) { [] return 23; }
+// The invalid hold is on the upper layer. The lower layer will already
+// have decoded, but neither hold can be applied before a complete commit.
+unverified proc invalidOraHolds(data) uses [oraUnpack,oraXML,msg1,ns,oraStage,installs,celHold,transparentPaper] {
+    [oraUnpack,data] var members = oraUnpack(data);
+    [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
+    [msg1,root] var top = msg1(msg1(root,"childAtIndex:",0),"childAtIndex:",0);
+    [msg1,top,ns] var attr = msg1(top,"attributeForName:",ns("kritacl:hold"));
+    [attr] if (!attr) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<6) {
+        [i] var bad = i==0 ? "0" : i==1 ? "241" : i==2 ? "1.5" : i==3 ? "-2" : i==4 ? "1x" : "";
+        [msg1,attr,ns,bad] msg1(attr,"setStringValue:",ns(bad));
+        [oraStage,root,members,installs,celHold,transparentPaper] if (oraStage(root,members) || installs[0] ||
+            celHold(0)!=11 || celHold(1)!=12 || !transparentPaper()) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc oraReopenTest(data,url) uses [loadORA,installs,msg,msg1,msg2,ns,oraXML,store32,testStackVariants,setPaperTransparent,transparentPaper,celHold,installCelHold,invalidOraHolds] {
+    [setPaperTransparent] setPaperTransparent(1);
+    [installCelHold] installCelHold(0,11);
+    [installCelHold] installCelHold(1,12);
+    [invalidOraHolds,data] if (!invalidOraHolds(data)) { [] return 37; }
+    [loadORA,url,installs,transparentPaper] if (!loadORA(url) || installs[0]!=1 || transparentPaper()) { [] return 23; }
+    [celHold] if (celHold(0)!=1 || celHold(1)!=240) { [] return 38; }
     [msg1,ns] var dtd = msg1(ns("<!DOCTYPE image><image w='1200' h='800'><stack/></image>"),"dataUsingEncoding:",4);
     [oraXML,dtd] if (oraXML(dtd)) { [] return 24; }
     [msg,data] var broken = msg(msg(data,"mutableCopy"),"autorelease");
@@ -162,7 +198,24 @@ unverified proc oraReopenTest(data,url) uses [loadORA,installs,msg,msg1,msg2,ns,
     [testStackVariants,data,url] return testStackVariants(data,url);
 }
 
-unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLayers,saveORA,msg,msg1,classOf,load32,verifyMembers,oraReopenTest] {
+// The merged PNG must have the same transparent holes as the visible
+// plane, while the hidden white paper remains intact in the archive.
+unverified proc checkOraTransparent(url,ptr) uses [state,sampleLayers,setPaperTransparent,saveORA,oraUnpack,readProjectFile,msg1,ns,checkStack,checkOraImage,installs,loadORA,transparentPaper] {
+    [sampleLayers,ptr] sampleLayers[1] = ptr+7680000;
+    [state,sampleLayers] state[9] = sampleLayers[0];
+    [setPaperTransparent] setPaperTransparent(1);
+    [saveORA,url] if (!saveORA(url)) { [] return 34; }
+    [oraUnpack,readProjectFile,url] var parts = oraUnpack(readProjectFile(url));
+    [checkStack,msg1,parts,ns,checkOraImage] if (!checkStack(msg1(parts,"objectForKey:",ns("stack.xml"))) ||
+        !checkOraImage(msg1(parts,"objectForKey:",ns("mergedimage.png")),4) ||
+        !checkOraImage(msg1(parts,"objectForKey:",ns("data/paper.png")),6)) { [] return 35; }
+    [state,ptr] state[9] = ptr;
+    [installs] installs[1] = 0;
+    [setPaperTransparent] setPaperTransparent(0);
+    [loadORA,url,transparentPaper] return loadORA(url) && transparentPaper() ? 0 : 36;
+}
+
+unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLayers,saveORA,msg,msg1,classOf,load32,verifyMembers,oraReopenTest,installCelHold] {
     [state,ptr] state[9] = ptr;
     [sampleLayers,ptr] sampleLayers[0] = ptr+3840000;
     [sampleLayers,ptr] sampleLayers[1] = ptr+7680000;
@@ -170,6 +223,7 @@ unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLa
     [store32,ptr] store32(ptr,0,4294934399);
     [store32,sampleLayers] store32(sampleLayers[0],0,2155872256);
     [store32,sampleLayers] store32(sampleLayers[1],12,4278255360);
+    [installCelHold] installCelHold(1,240);
     [saveORA,url] if (!saveORA(url)) { [] return 18; }
     [msg1,classOf,url] var data = msg1(classOf("NSData"),"dataWithContentsOfURL:",url);
     [msg,data] if (msg(data,"length")<54) { [] return 19; }
@@ -187,7 +241,8 @@ unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLa
 
 // The selection of project dimensions must precede vector staging.
 // Reject a simulated failed vector payload, then reopen the same file.
-unverified proc variableORA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,sampleLayers,store32,saveORA,loadORA,installs] {
+unverified proc variableORA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,sampleLayers,store32,saveORA,loadORA,installs,setPaperTransparent,transparentPaper] {
+    [setPaperTransparent] setPaperTransparent(0);
     [setExtent,w,h] if (!setExtent(w,h)) { [] return 40; }
     [docBytes] var stride = docBytes();
     [abiCall,symbol,ptr,stride] abiCall(symbol("memset"),ptr,0,3*stride,0,0,0,0);
@@ -198,12 +253,13 @@ unverified proc variableORA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docB
     [store32,sampleLayers] store32(sampleLayers[1],0,4278255360);
     [saveORA,url] if (!saveORA(url)) { [] return 41; }
     [setExtent] setExtent(41,39);
+    [setPaperTransparent] setPaperTransparent(1);
     [installs] var commits = installs[0];
     [installs] installs[1] = 3;
-    [loadORA,url,docWidth,docHeight,installs,commits] if (loadORA(url) || docWidth()!=41 ||
+    [loadORA,url,docWidth,docHeight,installs,commits,transparentPaper] if (loadORA(url) || !transparentPaper() || docWidth()!=41 ||
         docHeight()!=39 || installs[0]!=commits) { [] return 42; }
     [installs] installs[1] = 2;
-    [loadORA,url,docWidth,docHeight,w,h] if (!loadORA(url) || docWidth()!=w || docHeight()!=h) { [] return 43; }
+    [loadORA,url,docWidth,docHeight,w,h,transparentPaper] if (!loadORA(url) || transparentPaper() || docWidth()!=w || docHeight()!=h) { [] return 43; }
     [] return 0;
 }
 
@@ -243,7 +299,7 @@ unverified proc testZipMethods() uses [msg,msg1,classOf,ns,store32,load32,zipEnt
     [oraUnpack,data] return !oraUnpack(data);
 }
 
-unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods] {
+unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods,checkOraTransparent] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -254,11 +310,12 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("ora"));
     [testOraFile,url,ptr] var status = testOraFile(url,ptr);
+    [status] if (!status) { [checkOraTransparent,url,ptr] status = checkOraTransparent(url,ptr); }
     [status,testZipMethods] if (!status && !testZipMethods()) { [] status = 45; }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,4096,7); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,4095); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,1,1); }
-    [status,nameChecks] if (!status && (nameChecks[0]!=10 || nameChecks[1])) { [] status = 44; }
+    [status,nameChecks] if (!status && (nameChecks[0]!=12 || nameChecks[1])) { [] status = 44; }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");

@@ -1,6 +1,47 @@
+// The checker is a Core Image generator, never part of a document bitmap.
+// Keep one cropped graph for the current transform. Painting a stroke
+// changes the image above it, but needs no new checker texture or filter.
+buffer checkerView[6]; // CIImage, left, top, width and height in 1/256 px, scale
+
+unverified proc checkerGray(level) uses [msgV,classOf,qvec] {
+    [msgV,classOf,qvec,level] return msgV(classOf("CIColor"),"colorWithRed:green:blue:alpha:",0,0,0,0,
+        qvec(level,level,level,256));
+}
+
+unverified proc checkerImage(h,scale) uses [checkerView,state,docWidth,docHeight,msg,msg1,msg2,msgV,classOf,ns,vec,qvec,checkerGray] {
+    [state,scale] var left = state[5]*scale;
+    [h,state,scale] var top = (h-state[6])*scale;
+    // Nominal document edges can fall between points at fractional zoom.
+    // Do not use the outward-rounded hit box for a visible border.
+    [docWidth,state,scale] var width = (docWidth()*state[4]*scale*256+50)/100;
+    [docHeight,state,scale] var height = (docHeight()*state[4]*scale*256+50)/100;
+    [checkerView,left,top,width,height,scale] if (checkerView[0] && checkerView[1]==left &&
+        checkerView[2]==top && checkerView[3]==width && checkerView[4]==height && checkerView[5]==scale) {
+        [checkerView] return checkerView[0];
+    }
+    [msg1,classOf,ns] var filter = msg1(classOf("CIFilter"),"filterWithName:",ns("CICheckerboardGenerator"));
+    [filter] if (!filter) { [] return 0; }
+    [msgV,classOf,vec,left,top] var center = msgV(classOf("CIVector"),"vectorWithX:Y:",0,0,0,0,vec(left,top,0,0));
+    [msg2,filter,center,ns] msg2(filter,"setValue:forKey:",center,ns("inputCenter"));
+    [msg2,filter,checkerGray,ns] msg2(filter,"setValue:forKey:",checkerGray(232),ns("inputColor0"));
+    [msg2,filter,checkerGray,ns] msg2(filter,"setValue:forKey:",checkerGray(194),ns("inputColor1"));
+    [msg2,filter,msg1,classOf,scale,ns] msg2(filter,"setValue:forKey:",msg1(classOf("NSNumber"),"numberWithInteger:",10*scale),ns("inputWidth"));
+    [msg2,filter,msg1,classOf,ns] msg2(filter,"setValue:forKey:",msg1(classOf("NSNumber"),"numberWithInteger:",1),ns("inputSharpness"));
+    [msgV,msg,filter,qvec,left,top,width,height] var image = msgV(msg(filter,"outputImage"),"imageByCroppingToRect:",0,0,0,0,
+        qvec(left*256,top*256-height,width,height));
+    [checkerView] if (checkerView[0]) { [msg,checkerView] msg(checkerView[0],"release"); }
+    [checkerView,msg,image] checkerView[0] = msg(image,"retain");
+    [checkerView,left] checkerView[1] = left;
+    [checkerView,top] checkerView[2] = top;
+    [checkerView,width] checkerView[3] = width;
+    [checkerView,height] checkerView[4] = height;
+    [checkerView,scale] checkerView[5] = scale;
+    [image] return image;
+}
+
 // Canvas pixels stay in document space. Only the composited presentation
 // follows pan, zoom and backing scale. The same Metal queue owns both passes.
-unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface,docWidth,docHeight] {
+unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface,docWidth,docHeight,transparentPaper,checkerImage] {
     [framePixels,vectorComposite] var pixels = vectorComposite(framePixels());
     [pixels] if (!pixels) { [] return 0; }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
@@ -16,6 +57,10 @@ unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComp
     [msgV,transform,vec,state,scale] msgV(transform,"scaleBy:",0,0,0,0,vec(state[4]*scale,0,0,0));
     [msg2,classOf,transform,ns] var params = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",transform,ns("inputTransform"));
     [msg2,source,ns,params] var placed = msg2(source,"imageByApplyingFilter:withInputParameters:",ns("CIAffineTransform"),params);
+    [transparentPaper] if (transparentPaper()) {
+        [checkerImage,h,scale] var mat = checkerImage(h,scale);
+        [mat] if (mat) { [msg1,placed,mat] placed = msg1(placed,"imageByCompositingOverImage:",mat); }
+    }
     [msgV,placed,vec,scale,w,h,state] var clipped = msgV(placed,"imageByCroppingToRect:",0,0,0,0,
         vec(state[14] ? 0 : 52*scale,state[14] ? 0 : 26*scale,(state[14] ? w : w-300)*scale,(state[14] ? h : h-82)*scale));
     [msg1,clipped,surface] return msg1(clipped,"imageByCompositingOverImage:",surface[2]);

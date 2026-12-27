@@ -38,6 +38,8 @@ project [
     "src/kra_read.cl",
     "src/kra_native.cl",
     "src/animation.cl",
+    "src/apng.cl",
+    "src/animation_read.cl",
     "src/timeline.cl",
     "src/export.cl",
     "src/text_tool.cl",
