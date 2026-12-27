@@ -1,20 +1,20 @@
 // Render a reproducible five-plane scene without AppKit. Timings include
 // the real undo and visibility work, but exclude drawing the window.
 buffer timerFn[1];
-buffer samples[512];
+buffer benchTimes[512];
 unverified proc nsNow() uses [abiCall,timerFn] {
     [abiCall,timerFn] return abiCall(timerFn[0],6,0,0,0,0,0,0);
 }
-unverified proc sampleTime(i,ns) uses [samples] {
-    [i,samples,ns] while (i>0 && samples[i-1]>ns) {
-        [samples,i] samples[i] = samples[i-1];
+unverified proc sampleTime(i,elapsedNS) uses [benchTimes] {
+    [i,benchTimes,elapsedNS] while (i>0 && benchTimes[i-1]>elapsedNS) {
+        [benchTimes,i] benchTimes[i] = benchTimes[i-1];
         [i] i = i-1;
     }
-    [samples,i,ns] samples[i] = ns;
+    [benchTimes,i,elapsedNS] benchTimes[i] = elapsedNS;
     [] return 1;
 }
-unverified proc showUs(i) uses [samples,num,put] {
-    [samples,num,i] num((samples[i]+500)/1000);
+unverified proc showUs(i) uses [benchTimes,num,put] {
+    [benchTimes,num,i] num((benchTimes[i]+500)/1000);
     [put] put(" ");
     [] return 0;
 }
@@ -84,7 +84,7 @@ unverified proc penBench(r) uses [paintDown,paintMove,paintUp,nsNow,docHeight,sh
     [showUs] showUs(0);
     [] return 0;
 }
-unverified proc toggleBench(index,reps) uses [layerToggle,nsNow,samples,showUs] {
+unverified proc toggleBench(index,reps) uses [layerToggle,nsNow,benchTimes,showUs] {
     [] var i = 0;
     [] var off = 0;
     [] var on = 0;
@@ -97,8 +97,8 @@ unverified proc toggleBench(index,reps) uses [layerToggle,nsNow,samples,showUs] 
         [off,mid,start] off = off+mid-start;
         [i] i = i+1;
     }
-    [samples,off,reps] samples[0] = off/reps;
-    [samples,on,reps] samples[1] = on/reps;
+    [benchTimes,off,reps] benchTimes[0] = off/reps;
+    [benchTimes,on,reps] benchTimes[1] = on/reps;
     [showUs] showUs(0);
     [showUs] showUs(1);
     [] return 1;

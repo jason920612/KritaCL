@@ -274,6 +274,7 @@ check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
+	$(CL) check benchmark.clproj > /dev/null; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
 	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural myb colorize matte; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
