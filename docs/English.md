@@ -8,7 +8,7 @@ KritaCL is an independent painting app written in Codelang. It runs on **Apple S
 
 ## Save edits back to a KRA
 
-Open a **copy** of [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.35.0/twilight.kra) with **File → Open Layered KRA (Experimental)**. Paint on a layer and press **⌘S** in paint mode. KritaCL can update files written by its current KRA exporter when the original content can be reproduced and all edits can be saved. It writes a temporary file in the same folder, reads it back and checks the layers and masks before replacing the original.
+Open a **copy** of [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.36.0/twilight.kra) with **File → Open Layered KRA (Experimental)**. Paint on a layer and press **⌘S** in paint mode. KritaCL can update files written by its current KRA exporter when the original content can be reproduced and all edits can be saved. It writes a temporary file in the same folder, reads it back and checks the layers and masks before replacing the original.
 
 KRA files created or resaved by Krita stay protected. The toolbar shows **Save As…** for these files. If the source or your edits cannot be preserved, the app lists the reasons and offers **Save as ORA…** or **Cancel**. This can happen with a selection, vector artwork, filter layers or animation timing. A successful ORA save redirects future saves to the ORA. Use a different name for a KRA copy to send back to Krita. See the [compatibility table](KRA.md).
 
@@ -138,7 +138,7 @@ The reader accepts 8-bit RGB PSD v1 files up to 416 MiB with up to 12 paint laye
 
 ## Try a 100-layer painting
 
-Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.35.0/fireflies.ora) and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
+Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.36.0/fireflies.ora) and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
 
 ## Save and recover your work
 
