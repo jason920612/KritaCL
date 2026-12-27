@@ -4,15 +4,15 @@
 
 KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 Krita 的繪圖工作流程。專案與 KDE / Krita 官方無隸屬關係。目前提供 Apple Silicon Mac 開發版。
 
-**[下載 v0.42.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.42.0)
+**[下載 v0.43.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.43.0)
 
-需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `1b0e7f2c38225aa30de2bbab41a6287519eec3a1dbed11f5511c7653527b9eba`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
+需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `1d29899d4986e5836d501c196be3e612463682b3abb6380c007e58814db3b8ea`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
 ## 換個角度看明信片
 
 ![旅行手札，斜放在航空信上的燈塔明信片](docs/postcard-small.png)
 
-選「檔案 → 開啟效果遮罩範例『旅行手札』」，或開啟 `postcard.ora`。在「明信片」圖層選「**圖層 → 管理遮罩與選區…**」。停用「透視」讓卡片擺正，再停用「斜陽」看原色。選「調整效果…」可比較修改前後，或用「編輯灰階」畫出要調色的範圍。
+選「檔案 → 開啟效果遮罩範例『旅行手札』」，或開啟 [postcard.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/postcard.ora)。在「明信片」圖層選「**圖層 → 管理遮罩與選區…**」。停用「透視」讓卡片擺正，再停用「斜陽」看原色。選「調整效果…」可比較修改前後，或用「編輯灰階」畫出要調色的範圍。
 
 每個繪圖層能啟用一張變形遮罩，另可疊加多張濾鏡遮罩。請存成**完整 ORA 專案**以便續編，交付外觀可用合成 PNG。[範例操作與參數](docs/EffectMasks.md) · 執行 `make example-postcard` 可重建分層範例。
 
@@ -20,7 +20,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ![最後一道光的九層海灣插畫，燈塔照亮月輪與海面](docs/beacon.png)
 
-開啟 [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/beacon.ora) 或 [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/beacon.kra)，選「燈束 · Beacon」後進入「**圖層 → 管理遮罩與選區…**」。輪流停用「光圈」和「雲影」，再切到上層群組「航標」調整「遠霧」。切到「文件 · 命名選區」，載入「月輪」就能只在月亮裡畫畫。
+開啟 [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/beacon.ora) 或 [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/beacon.kra)，選「燈束 · Beacon」後進入「**圖層 → 管理遮罩與選區…**」。輪流停用「光圈」和「雲影」，再切到上層群組「航標」調整「遠霧」。切到「文件 · 命名選區」，載入「月輪」就能只在月亮裡畫畫。
 
 執行 `make example-beacon` 可從 [Codelang 原始碼](examples/beacon.cl)重建這幅作品與兩份分層檔，並自動檢查重開結果。[如何畫遮罩與保存選區](docs/Masks.md) · [原版 Krita 實測](docs/MaskReference.md)
 
@@ -30,7 +30,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ![Reeds 的筆壓、速度對照，以及 ReedsWet 在多種底色上的混色筆跡](docs/myb.png)
 
-兩支筆刷和縮圖已內附，可另下載 [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/Reeds-MyPaint.zip) 在原版 Krita 試畫。自己的 MyPaint v3 `.myb` 也可從同一視窗匯入，面板會列出可用和略過的參數。[匯入與試畫指南](docs/MyPaint.md) · [與原版 Krita 的量測對照](docs/MyPaintReference.md)
+兩支筆刷和縮圖已內附，可另下載 [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/Reeds-MyPaint.zip) 在原版 Krita 試畫。自己的 MyPaint v3 `.myb` 也可從同一視窗匯入，面板會列出可用和略過的參數。[匯入與試畫指南](docs/MyPaint.md) · [與原版 Krita 的量測對照](docs/MyPaintReference.md)
 
 ## 用素描筆畫出陰影
 
@@ -58,7 +58,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ## 匯入 Krita 筆刷
 
-選「筆刷 → 載入範例筆刷…」，先試 **Tide Ink** 的壓力變化，再比較 **Cove Weave** 和 **Cove Trail** 的織紋與間距。三支筆刷都已內附。也可單獨下載 [tide.kpp](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/tide.kpp) 和 [cove.bundle](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/cove.bundle)。
+選「筆刷 → 載入範例筆刷…」，先試 **Tide Ink** 的壓力變化，再比較 **Cove Weave** 和 **Cove Trail** 的織紋與間距。三支筆刷都已內附。也可單獨下載 [tide.kpp](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/tide.kpp) 和 [cove.bundle](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/cove.bundle)。
 
 ![三支筆刷沿相同路徑試畫](docs/kpp.png)
 
@@ -66,7 +66,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ## 把筆跡存回 KRA
 
-先複製一份 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/twilight.kra)。透過「檔案 → 開啟分層 KRA（實驗）…」開啟副本，在繪圖層上畫一筆，按 **⌘S**。如果是 KritaCL 目前能完整還原的自產 KRA，程式會核對暫存檔，再替換原檔。重開後可繼續編輯圖層和遮罩。
+先複製一份 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/twilight.kra)。透過「檔案 → 開啟分層 KRA（實驗）…」開啟副本，在繪圖層上畫一筆，按 **⌘S**。如果是 KritaCL 目前能完整還原的自產 KRA，程式會核對暫存檔，再替換原檔。重開後可繼續編輯圖層和遮罩。
 
 **原版 Krita 建立或重存過的 KRA 會受到保護。** 這時工具列會顯示「另存…」。如果來源或新增的編輯無法完整保留，儲存時會列出原因，可選擇「另存完整 ORA…」或「取消」。要交回原版 Krita，請用不同檔名匯出 KRA 副本。詳見[存回條件與雙向相容表](docs/KRA.md)。
 
@@ -78,12 +78,12 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ![湖畔螢火的百層專案與圖層面板](docs/fireflies.png)
 
-開啟 [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/fireflies.ora)，試著隱藏「光簇 09」，右邊的十隻螢火蟲會一起消失。展開群組，單獨移動「流螢 90」，再按 **⌘Z** 復原。這份作品包含 10 個場景圖層與 90 個獨立光點。[圖層操作、格式限制及測試](docs/Layers.md)列出儲存與重開的注意事項。
+開啟 [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/fireflies.ora)，試著隱藏「光簇 09」，右邊的十隻螢火蟲會一起消失。展開群組，單獨移動「流螢 90」，再按 **⌘Z** 復原。這份作品包含 10 個場景圖層與 90 個獨立光點。[圖層操作、格式限制及測試](docs/Layers.md)列出儲存與重開的注意事項。
 
 ## A4 插畫往返 Krita
 
 1. 按 **⌘N** 選「A4 直式」或「A4 橫式」。兩者都是 300 ppi，像素為 2480 × 3508 或 3508 × 2480。若原稿有兩個繪圖層且不需要額外的紙張層，請勾選透明背景。
-2. 續畫現有作品時，用「檔案 → 開啟分層 KRA（實驗）」。試開 [aurora-300ppi.kra](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/aurora-300ppi.kra)，選「極光與倒影」的透明度遮罩，用黑色筆刷藏起一段極光、白色筆刷畫回來。「雪山與木屋」是另一個完整的繪圖層。
+2. 續畫現有作品時，用「檔案 → 開啟分層 KRA（實驗）」。試開 [aurora-300ppi.kra](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/aurora-300ppi.kra)，選「極光與倒影」的透明度遮罩，用黑色筆刷藏起一段極光、白色筆刷畫回來。「雪山與木屋」是另一個完整的繪圖層。
 3. 到「影像 → 列印尺寸」查看目前的毫米尺寸和水平、垂直解析度。調整 ppi 不會重新取樣，⌘Z 可以復原。解析度保留到小數第三位，未指定的軸預設為 72 ppi。旋轉 90° 時兩軸會對調。
 4. 用 **⌥⇧⌘S** 留一份 ORA 工作檔，再選「檔案 → 匯出 KRA 副本（實驗）」。用原版 Krita 開啟副本後，可以繼續分層作畫。請保留原稿，KRA 副本只支援部分文件結構。詳見[雙向 KRA 相容表](docs/KRA.md)。
 
@@ -111,7 +111,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ![極光之夜的漸層編輯器，畫布上有六個色標，右側可以調整顏色、位置與不透明度](docs/gradient.png)
 
-從「檔案 → 開啟漸層範例『極光之夜』」進入編輯器。往上拖青色圓點讓天空提早變亮，按「原圖」比較。這份十層範例的湖面倒影是獨立圖層。也可用 [aurora.ora](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/aurora.ora) 開啟工作檔。
+從「檔案 → 開啟漸層範例『極光之夜』」進入編輯器。往上拖青色圓點讓天空提早變亮，按「原圖」比較。這份十層範例的湖面倒影是獨立圖層。也可用 [aurora.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/aurora.ora) 開啟工作檔。
 
 - **G** 在目前繪圖層拖出漸層。**⇧G** 或「工具 → 漸層編輯器」可調整 2 至 12 個色標。拖曳兩端改變方向，拖中間的線平移，點右側色帶新增色標。每個色標各有顏色和不透明度。
 - 內建八組預設，支援線性、放射、反射、菱形、圓錐、螺旋六種形狀，可選延伸、重複或來回。按 **X** 反向，**Tab** 換色標，左右鍵調位置，上下鍵調不透明度，搭配 Shift 每次調十格。按 **C** 選色，Delete 刪除中間色標。
@@ -124,7 +124,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ![雲間鶴影的翅膀輪廓、節點、控制柄和向量物件清單](docs/curves.png)
 
-選「檔案 → 開啟貝茲曲線範例『雲間鶴影』」，拖曳翅膀上的藍色方塊移動節點，再拖圓形控制柄調整弧度。下載 [crane.svg](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/crane.svg) 也能開啟同一幅作品。天空、飛鳥、羽毛與水波共 94 個向量物件，全部由 [Codelang 範例程式](examples/crane.cl) 繪製。
+選「檔案 → 開啟貝茲曲線範例『雲間鶴影』」，拖曳翅膀上的藍色方塊移動節點，再拖圓形控制柄調整弧度。下載 [crane.svg](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/crane.svg) 也能開啟同一幅作品。天空、飛鳥、羽毛與水波共 94 個向量物件，全部由 [Codelang 範例程式](examples/crane.cl) 繪製。
 
 | 操作 | 方法 |
 |---|---|
@@ -146,7 +146,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 ![暮色雙調的即時分割預覽，左側原圖與右側雙色調](docs/filters.png)
 
 1. 選「檔案 → 開啟濾鏡圖層範例『暮色雙調』」，拖曳分隔線比較調整前後。試著改變陰影與亮部色碼，或降低不透明度，讓原來的星空透出來。視窗夠高時，亮度分布會以預覽取樣顯示調整前後的變化。
-2. 按 Tab 切換滑桿，方向鍵微調，搭配 Shift 每次調 10 格。按 Return 套用或 Esc 取消。套用後，點圖層列的藍色 **ƒx** 就能再調整。開啟 [dusk.ora](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/dusk.ora) 會直接載入八個繪圖層和一個不透明度為 82% 的雙色調圖層。
+2. 按 Tab 切換滑桿，方向鍵微調，搭配 Shift 每次調 10 格。按 Return 套用或 Esc 取消。套用後，點圖層列的藍色 **ƒx** 就能再調整。開啟 [dusk.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/dusk.ora) 會直接載入八個繪圖層和一個不透明度為 82% 的雙色調圖層。
 3. 在自己的作品中，選好圖層後按 **⌥⌘F** 或選「濾鏡 → 新增濾鏡圖層…」。效果會套用到同一群組內下方的合成畫面，保留原始像素。若有選區，程式會將它轉成可繪製的透明度遮罩，連羽化邊緣也會保留。
 
 提供色調調整、反相、灰階、復古棕褐、色彩平衡、臨界值、色階分離與雙色調。繪圖層與濾鏡圖層會依可用資源增加。可見的向量位於濾鏡上方。
@@ -159,7 +159,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 從「檔案」開啟遮罩範例「星海破曉」，點底部「黑隱藏」後在行星上畫一筆，讓下層晨光透出來。換「白顯示」再畫回去，就能看見原來的星空。這張八層作品由 [Codelang 範例程式](examples/twilight.cl) 以繪圖引擎產生。執行 `make example` 可重建 `build/twilight.ora`、`build/twilight.kra`、`build/twilight.psd` 與 `build/mask.png`。
 
-**在原版 Krita 試畫**　開啟 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/twilight.kra)，展開「星空」圖層，點選下方的「透明度遮罩」。用黑色筆刷畫出晨光，再用白色復原星空。關閉遮罩的眼睛就能檢查完整原圖。
+**在原版 Krita 試畫**　開啟 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/twilight.kra)，展開「星空」圖層，點選下方的「透明度遮罩」。用黑色筆刷畫出晨光，再用白色復原星空。關閉遮罩的眼睛就能檢查完整原圖。
 
 ![KritaCL 工作區與九層山湖範例](docs/preview.png)
 
@@ -429,7 +429,7 @@ Finder 可透過「打開檔案的應用程式」選擇 KritaCL 開啟一個本�
 
 ### 分層 PSD
 
-1. 用 ⌘O 或「檔案 → 開啟分層 PSD…」開啟作品。試用 [twilight.psd](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/twilight.psd) 時，選「星空」的透明度遮罩，用黑色畫出晨光，再切成白色還原。
+1. 用 ⌘O 或「檔案 → 開啟分層 PSD…」開啟作品。試用 [twilight.psd](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/twilight.psd) 時，選「星空」的透明度遮罩，用黑色畫出晨光，再切成白色還原。
 2. 若檔案含文字、智慧型物件、調整圖層或不支援的混合模式，可以另選「檔案 → 開啟 PSD 合成圖…」。這會把檔案內的相容性合成圖開成單層。檔案若註明沒有實際合成圖，程式會保留目前文件。
 3. 先用 ⌥⇧⌘S 儲存 ORA 工作檔，再選「檔案 → 匯出分層 PSD 副本…」。匯出會寫入另一份 8 位元 sRGB 文件，原本的存檔位置與未儲存提示保持不變。
 

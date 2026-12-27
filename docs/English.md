@@ -10,7 +10,7 @@ KritaCL is an independent painting app written in Codelang. It runs on **Apple S
 
 ![A sunset postcard on an airmail envelope with a pencil and eucalyptus leaves](postcard-small.png)
 
-Choose **File → Open Effect Mask Example “Postcard”** or open `postcard.ora`. Select the Postcard layer and choose **Layer → Manage Masks & Selections…**. Disable **Perspective** to straighten the card. Disable **Late afternoon** to see the original colors. Turn both back on and use **Edit Effect…** to compare settings side by side. Press Return to preview a rotation of 4°.
+Choose **File → Open Effect Mask Example “Postcard”** or open [postcard.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/postcard.ora). Select the Postcard layer and choose **Layer → Manage Masks & Selections…**. Disable **Perspective** to straighten the card. Disable **Late afternoon** to see the original colors. Turn both back on and use **Edit Effect…** to compare settings side by side. Press Return to preview a rotation of 4°.
 
 A **Filter Mask…** starts with your selection or the entire layer. Choose **Paint Grayscale** to reveal the filter in white and preserve the input in black. Press Esc to return to the layer. Put the filter below the transform to move the tint with the paper, or above it to keep the tint in place.
 
@@ -22,7 +22,7 @@ Each paint layer can have one active transform and multiple filters. Painting us
 
 ![Last Light, a nine-layer lighthouse scene with a masked beam and a moonlit bay](beacon.png)
 
-Open [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/beacon.ora) or [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/beacon.kra), select **燈束 · Beacon** and choose **Layer → Manage Masks & Selections…**.
+Open [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/beacon.ora) or [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/beacon.kra), select **燈束 · Beacon** and choose **Layer → Manage Masks & Selections…**.
 
 1. Disable **Cloud shadows** to see the light through the clouds. Enable it again and try **Aperture**. Select **Paint Grayscale** to hide part of the beam with black or reveal it with white. Press **Esc** to return to the layer.
 2. Switch the target to the **Lantern** parent group. Toggle **Distance haze** to compare its effect on the group.
@@ -36,7 +36,7 @@ Open **Brush → MyPaint Brushes…**. Pick **Reeds** and click **Use Brush**. V
 
 ![Dry ink at two pressures and speeds alongside a wet brush crossing several colors](myb.png)
 
-Download [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/Reeds-MyPaint.zip) to try the same brushes in Krita.
+Download [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/Reeds-MyPaint.zip) to try the same brushes in Krita.
 
 Choose **Import .myb…** for a MyPaint v3 JSON preset. Put its optional PNG next to it, for example `Ink.myb` and `Ink_prev.png`. The left thumbnail comes from the file. The right sample is rendered by KritaCL. Check the list of skipped settings before using an imported brush. Import saves the preset immediately. **Cancel** leaves the brush in the library without applying it. **Remove…** removes the library copy and keeps the source files.
 
@@ -68,7 +68,7 @@ Choose an input for each output and shape the response with five sliders. The ex
 
 ## Import Krita brushes
 
-Use **Brush → Load Sample Brushes…** to try Tide Ink, Cove Weave and Cove Trail. All three are included. You can also download [tide.kpp](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/tide.kpp) and [cove.bundle](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/cove.bundle) separately. The two Cove brushes share a leaf tip and a woven texture. Try the same stroke with both to compare the spacing.
+Use **Brush → Load Sample Brushes…** to try Tide Ink, Cove Weave and Cove Trail. All three are included. You can also download [tide.kpp](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/tide.kpp) and [cove.bundle](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/cove.bundle) separately. The two Cove brushes share a leaf tip and a woven texture. Try the same stroke with both to compare the spacing.
 
 ![The same pressure sweep painted with three imported presets](kpp.png)
 
@@ -78,7 +78,7 @@ Open **Brush → Krita Brush Library…** to preview, select or remove a brush. 
 
 ## Save edits back to a KRA
 
-Open a **copy** of [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/twilight.kra) with **File → Open Layered KRA (Experimental)**. Paint on a layer and press **⌘S** in paint mode. KritaCL can update files written by its current KRA exporter when the original content can be reproduced and all edits can be saved. It writes a temporary file in the same folder, reads it back and checks the layers and masks before replacing the original.
+Open a **copy** of [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/twilight.kra) with **File → Open Layered KRA (Experimental)**. Paint on a layer and press **⌘S** in paint mode. KritaCL can update files written by its current KRA exporter when the original content can be reproduced and all edits can be saved. It writes a temporary file in the same folder, reads it back and checks the layers and masks before replacing the original.
 
 KRA files created or resaved by Krita stay protected. The toolbar shows **Save As…** for these files. If the source or your edits cannot be preserved, the app lists the reasons and offers **Save as ORA…** or **Cancel**. This can happen with a selection, vector artwork, filter layers or animation timing. A successful ORA save redirects future saves to the ORA. Use a different name for a KRA copy to send back to Krita. See the [compatibility table](KRA.md).
 
@@ -208,7 +208,7 @@ The reader accepts 8-bit RGB PSD v1 files up to 416 MiB with up to 12 paint laye
 
 ## Try a 100-layer painting
 
-Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.42.0/fireflies.ora) and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
+Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.43.0/fireflies.ora) and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
 
 ## Save and recover your work
 
