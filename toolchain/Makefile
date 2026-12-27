@@ -2,22 +2,30 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
-CL_SOURCE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
+CL_VERSION := 1.363
+CL_REV := 54682c51574cafc34b57d68eadd7cea58c12b0c9
+CL_SOURCE_SHA := 19d5a02b443df904b8786359f32f2cccf3b7de212651218ebe65008b65969af7
+CL_STOCK_SHA := 95a1d4ce96fbadfd937a94e4909924f5b80cb8f72f0faab8de1372dc65454c0d
+CL_DESKTOP_SHA := d330bde010bf131e330e5dabff9abfb67cb6639c0cf6d8e0bdf8e832ddaf4f3f
+
+# The published Apple Silicon seed exhausts its expression table while
+# compiling v1.363 directly. Bootstrap the last pinned Mac compiler first.
+CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
+CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_RELEASE := codelang-1.245.1-macos-arm64
 CL_RELEASE_SHA := 9bfeddaf55ab45ab8675ca725311280ffda12b6d4fd66c47490e9820093ac237
 CL_SEED_SHA := 1352149f4503f3dc38b1bb20d9273d1f94b2808dcaa0a15a7a262cd7e411a208
-CL_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f83c72501
+CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f83c72501
 
 # Check the upstream baseline before regenerating the reviewed desktop manifests.
 # At most 240 members, 1 MiB each, 2 MiB aggregate. Even the last EOF
 # (240 * 1100000 + 1048577) has an i32 token header (position * 8 + 4).
 # The 2048 definition rows include a checked prefix of at most 1024.
 # Statement, dependency, expression, token and native image limits stay fixed.
-CL_UPSTREAM_CONTRACTS_SHA := 5b56cfd46fc440e7b45308a104927d0d5c0f72011d46c3e2a319fa2561ecca4b
-CL_CONTRACTS_SHA := 1c7eb3a716d9e822731f5130b4e35adcec39f60810a3871ea4304e3029577c7d
-CL_EFFECTS_SHA := 335dbcd2154f6c99b7ce75ecd0114486a01321aa9fb7fd1eddd530a54bf924c0
-CL_LIMITS_SHA := 10d0770a2fd49ba956d4936d406ff43bf69edbe05f60b2688a760021eef9db83
+CL_UPSTREAM_CONTRACTS_SHA := 031c5199590887b05266738afcd282872beba04e23c77e13b4e39a267d3780ba
+CL_CONTRACTS_SHA := f27bc03224e306237f91658a3d85690422bb27c70b74fcf6f0869a70eba729b9
+CL_EFFECTS_SHA := 99f6aea207af61ccd7faf7ba023648721a316b7f52d5721e0a4d9a9e3d40f792
+CL_LIMITS_SHA := 1122eafe6f53a948143dd58bfb00c671dc5189a86ce2f66fb4ce6f562821518a
 
 build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl toolchain/capacity.cl
 	@set -eu; \
@@ -29,7 +37,7 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl toolch
 	trap 'exit 1' HUP INT TERM; \
 	check_sha() { printf '%s  %s\n' "$$1" "$$2" | shasum -a 256 -c -; }; \
 	if test -n "$${CL_ROOT:-}"; then \
-	    git -C "$$CL_ROOT" archive --format=tar $(CL_REV) compiler > "$$stage/source.tar"; \
+	    git -C "$$CL_ROOT" archive --format=tar $(CL_REV) compiler bootstrap/macos-arm64.sha256 > "$$stage/source.tar"; \
 	    cp "$$CL_ROOT/build/clself" "$$stage/stock"; \
 	    cd "$$stage"; \
 	    tar -xf source.tar; \
@@ -37,15 +45,27 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl toolch
 	    cd "$$stage"; \
 	    curl -fsSL --retry 2 -o source.tgz https://codeload.github.com/jason920612/codelang/tar.gz/$(CL_REV); \
 	    check_sha $(CL_SOURCE_SHA) source.tgz; \
-	    tar -xf source.tgz --strip-components 1 codelang-$(CL_REV)/compiler; \
+	    tar -xf source.tgz --strip-components 1 codelang-$(CL_REV)/compiler codelang-$(CL_REV)/bootstrap/macos-arm64.sha256; \
+	    mkdir bridge; \
+	    cd bridge; \
+	    curl -fsSL --retry 2 -o bridge.tgz https://codeload.github.com/jason920612/codelang/tar.gz/$(CL_BRIDGE_REV); \
+	    check_sha $(CL_BRIDGE_SHA) bridge.tgz; \
+	    tar -xf bridge.tgz --strip-components 1 codelang-$(CL_BRIDGE_REV)/compiler; \
 	    curl -fsSL --retry 2 -o release.tgz https://github.com/jason920612/codelang/releases/download/v1.245.1/$(CL_RELEASE).tar.gz; \
 	    check_sha $(CL_RELEASE_SHA) release.tgz; \
 	    tar -xf release.tgz --strip-components 1 $(CL_RELEASE)/clself; \
 	    check_sha $(CL_SEED_SHA) clself; \
 	    ./clself build compiler/macos.clproj machine --allow-procedures --self -o next; \
 	    ./next build compiler/macos.clproj machine --allow-procedures --self -o stock; \
+	    check_sha $(CL_BRIDGE_STOCK_SHA) stock; \
+	    cd ..; \
+	    ./bridge/stock build compiler/macos.clproj machine --allow-procedures --self -o stock; \
 	fi; \
 	check_sha $(CL_STOCK_SHA) stock; \
+	./stock build compiler/macos.clproj machine --allow-procedures --self -o clself-macos-arm64; \
+	shasum -a 256 -c bootstrap/macos-arm64.sha256; \
+	cmp stock clself-macos-arm64; \
+	codesign --verify --strict stock; \
 	patch -s -F0 -p1 < "$$root/toolchain/desktop.patch"; \
 	cp "$$root/toolchain/abi.cl" compiler/macos/desktop.cl; \
 	check_sha $(CL_UPSTREAM_CONTRACTS_SHA) compiler/macos_contracts.json; \
@@ -58,12 +78,17 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl toolch
 	./stock build compiler/macos.clproj machine --allow-procedures --self -o desktop; \
 	./desktop build compiler/macos.clproj machine --allow-procedures --self -o rebuilt; \
 	cmp desktop rebuilt; \
+	check_sha $(CL_DESKTOP_SHA) rebuilt; \
 	codesign --verify --strict rebuilt; \
 	$(call verify_capacity,$$PWD/rebuilt); \
 	mv rebuilt "$$root/$@"
 
-.PHONY: check-toolchain
-check-toolchain: build/clself
+.PHONY: check-toolchain toolchain-version
+toolchain-version: build/clself
+	@printf '%s  %s\n' "$(CL_DESKTOP_SHA)" "$<" | shasum -a 256 -c -
+	@echo "Codelang $(CL_VERSION) + KritaCL Darwin arm64 ($(CL_REV))"
+
+check-toolchain: toolchain-version
 	@$(call verify_capacity,$$PWD/build/clself)
 
 # Run the same Codelang fixtures before installing a candidate and on
