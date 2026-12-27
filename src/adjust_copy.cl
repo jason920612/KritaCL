@@ -50,16 +50,16 @@ unverified proc adjustCopyArchive(kind) uses [swapVerifyLayers,stackInfo,state,p
     [data] return data;
 }
 
-unverified proc adjustSaveCopy(kind,url) uses [msg,classOf,adjustCopyArchive,msg2] {
+unverified proc adjustSaveCopy(kind,url) uses [msg,classOf,adjustCopyArchive,msg2,sameKraDestination] {
     [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [adjustCopyArchive,kind] var data = adjustCopyArchive(kind);
-    [data,msg2,url] var ok = data && msg2(data,"writeToURL:atomically:",url,1);
+    [data,msg2,url,sameKraDestination] var ok = data && !sameKraDestination(url) && msg2(data,"writeToURL:atomically:",url,1);
     [msg,pool] msg(pool,"drain");
     [ok] return ok;
 }
 
-unverified proc adjustCopyPanel(kind) uses [stackInfo,classOf,msg,msg1,ns,tr,adjustSaveCopy] {
+unverified proc adjustCopyPanel(kind) uses [stackInfo,classOf,msg,msg1,ns,tr,adjustSaveCopy,allowCopyURL] {
     [kind,stackInfo] if ((kind!=11 && kind!=47) || !stackInfo[8]) { [] return -1; }
     [msg,classOf] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
@@ -83,5 +83,7 @@ unverified proc adjustCopyPanel(kind) uses [stackInfo,classOf,msg,msg1,ns,tr,adj
     }
     [msg,panel] var result = msg(panel,"runModal");
     [result] if (result!=1) { [result] return result==0 ? 0 : -1; }
-    [adjustSaveCopy,kind,msg,panel] return adjustSaveCopy(kind,msg(panel,"URL")) ? 1 : -1;
+    [msg,panel] var url = msg(panel,"URL");
+    [allowCopyURL,url] if (!allowCopyURL(url)) { [] return 0; }
+    [adjustSaveCopy,kind,url] return adjustSaveCopy(kind,url) ? 1 : -1;
 }

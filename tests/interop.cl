@@ -85,11 +85,16 @@ unverified proc checkInteropMasks(lowerOn,upperOn) uses [layerCount,layerSlot,la
     [] return 1;
 }
 
-unverified proc verifyNativeMasks(url) uses [loadKRA,docWidth,docHeight,layerCount,layerVisible,oraIs,layerName,checkInteropMasks,layerSelect,opacityCommand,put] {
+unverified proc verifyNativeMasks(url,edited) uses [loadKRA,docWidth,docHeight,layerCount,layerVisible,oraIs,layerName,checkInteropMasks,layerSelect,opacityCommand,put] {
     [loadKRA,url,docWidth,docHeight,layerCount,layerVisible,oraIs,layerName] if (
         !loadKRA(url) || docWidth()!=385 || docHeight()!=131 || layerCount()!=2 ||
         !layerVisible(0) || !layerVisible(1) ||
         !oraIs(layerName(0),"紅色底層") || !oraIs(layerName(1),"藍色過渡")) { [] return 0; }
+    [edited] if (edited) {
+        [checkInteropMasks] if (!checkInteropMasks(1,1)) { [] return 0; }
+        [put] put("Krita reopened both enabled masks with exact layer, mask and composite pixels\n");
+        [] return 1;
+    }
     [checkInteropMasks] if (!checkInteropMasks(0,1)) { [] return 0; }
     [layerSelect] layerSelect(0);
     [opacityCommand,checkInteropMasks] if (!opacityCommand(4) || !checkInteropMasks(1,1) ||
@@ -99,6 +104,41 @@ unverified proc verifyNativeMasks(url) uses [loadKRA,docWidth,docHeight,layerCou
         !opacityCommand(4) || !checkInteropMasks(0,1)) { [] return 0; }
     [put] put("Native KRA preserves two editable masks, all 256 coverage levels, disabled state and original paint\n");
     [] return 1;
+}
+
+// Reuse the mask fixture and its Krita-resaved counterpart. Change one
+// mask's enabled state in each, keeping all underlying pixels intact.
+// The direct-save target starts as a fresh copy inside the test stage.
+unverified proc interopSaveMasks(source,destination,external) uses [msg,msg1,msg3,classOf,verifyNativeMasks,kraBound,sameKraDestination,savedFileMatches,projectFile,kraEditRisks,layerSelect,opacityCommand,checkInteropMasks,readProjectFile,updateSavedProject,kraSaveWarnings,ns,saveKRA,put] {
+    [msg,classOf] var fm = msg(classOf("NSFileManager"),"defaultManager");
+    [msg1,fm,msg,destination] if (msg1(fm,"fileExistsAtPath:",msg(destination,"path"))) { [] return 1; }
+    [external,msg3,fm,source,destination] if (!external &&
+        !msg3(fm,"copyItemAtURL:toURL:error:",source,destination,0)) { [] return 2; }
+    [external,source,destination] var url = external ? source : destination;
+    [verifyNativeMasks,url,kraBound,sameKraDestination,savedFileMatches] if (!verifyNativeMasks(url,0) ||
+        !kraBound() || !sameKraDestination(url) || !savedFileMatches()) { [] return 3; }
+    [layerSelect] layerSelect(0);
+    [opacityCommand,checkInteropMasks,kraEditRisks] if (!opacityCommand(4) || !checkInteropMasks(1,1) || kraEditRisks()) { [] return 4; }
+    [readProjectFile,url] var before = readProjectFile(url);
+    [before,projectFile,external] if (!before || (projectFile[3]!=0)!=external) { [] return 5; }
+    [updateSavedProject] var result = updateSavedProject();
+    [external] if (external) {
+        [result,msg1,kraSaveWarnings,ns] if (result!= -3 ||
+            !msg1(kraSaveWarnings(result),"containsString:",ns("外部 Krita"))) { [] return 6; }
+        [sameKraDestination,destination,savedFileMatches,msg1,before,readProjectFile,source] if (
+            sameKraDestination(destination) || !savedFileMatches() ||
+            !msg1(before,"isEqualToData:",readProjectFile(source))) { [] return 7; }
+        [saveKRA,destination,sameKraDestination,source,msg1,before,readProjectFile,savedFileMatches] if (!saveKRA(destination) ||
+            !sameKraDestination(source) || !savedFileMatches() ||
+            !msg1(before,"isEqualToData:",readProjectFile(source))) { [] return 8; }
+        [put] put("External KRA Save refused with reasons and original bytes preserved after exporting a copy\n");
+    } else {
+        [result,kraBound,sameKraDestination,destination,savedFileMatches,msg1,before,readProjectFile] if (
+            result!=1 || !kraBound() || !sameKraDestination(destination) || !savedFileMatches() ||
+            msg1(before,"isEqualToData:",readProjectFile(destination))) { [] return 9; }
+        [put] put("KritaCL KRA saved directly with updated file identity\n");
+    }
+    [] return 0;
 }
 
 unverified proc verifyNativePlanes(url,psd) uses [loadPSD,layerSlot,msg2,folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32,slotMap,slotDisabled] {
@@ -201,7 +241,7 @@ unverified proc compareNativeImage(url,curves) uses [vectorRender,docWidth,docHe
     [peak] return peak<=1;
 }
 
-unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks,interopA4,put,num] {
+unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks,interopA4,interopSaveMasks,put,num] {
     [nargs,cocoaInit] if (nargs()!=4 || !cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
@@ -223,7 +263,18 @@ unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,
         [msg,pool] msg(pool,"drain");
         [good] return good ? 0 : 5;
     }
-    [arg] var masked = arg(2)=="masks";
+    [arg] if (arg(1)=="save-masks" || arg(1)=="copy-masks") {
+        [interopSaveMasks,interopPath,arg] var failed = interopSaveMasks(interopPath(2),interopPath(3),arg(1)=="copy-masks");
+        [msg,pool] msg(pool,"drain");
+        [failed] if (failed) {
+            [put,arg] put(arg(1));
+            [put] put(" failed at check ");
+            [num,failed] num(failed);
+            [put] put("\n");
+        }
+        [failed] return failed ? 7 : 0;
+    }
+    [arg] var masked = arg(2)=="masks" || arg(2)=="edited-masks";
     [arg,loadORA,interopPath,blendFixture,masked,interopMaskFixture,checkInteropMasks] if (!(masked ?
         interopMaskFixture() && checkInteropMasks(0,1) : arg(2)=="blend" ? blendFixture() :
         loadORA(interopPath(2)))) { [] return 3; }
@@ -232,7 +283,7 @@ unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,
         arg(1)=="write-psd" ? savePSD(url) :
         arg(1)=="read-psd" ? verifyNativePlanes(url,1) :
         arg(1)=="write" ? saveKRA(url) :
-        arg(1)=="read" ? (masked ? verifyNativeMasks(url) : verifyNativePlanes(url,0)) :
+        arg(1)=="read" ? (masked ? verifyNativeMasks(url,arg(2)=="edited-masks") : verifyNativePlanes(url,0)) :
         arg(1)=="compare" && compareNativeImage(url,0);
     [msg,pool] msg(pool,"drain");
     [ok] return ok ? 0 : 4;

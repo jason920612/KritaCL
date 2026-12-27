@@ -73,7 +73,47 @@ unverified proc invalidKraArchive(members,url) uses [msg,msg1,msg2,classOf,ns,zi
         msg2(out,"writeToURL:atomically:",url,1) && !loadKRA(url) && commits[0]==1 && docWidth()==65 && docHeight()==71;
 }
 
-unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32,saveKRA,loadKRA,commits,unpackRasterZip,readLocalFile,msg,msg1,msg2,ns,kraReadDevice,kraLayers,classOf,invalidKraArchive,setPaperTransparent,transparentPaper,kraInstall] {
+// Verify the exact twelve-layer file first. A supported XML descriptor
+// alone must never authorize replacing different pixels, ICC, ancillary
+// image data or an unrepresented ZIP member.
+unverified proc checkKraRisks(members,url) uses [kraSourceRisks,msg,msg1,msg2,ns,classOf,uiLanguage,syntheticKRA,unpackRasterZip,readLocalFile] {
+    [kraSourceRisks,members] if (kraSourceRisks(members)) { [] return 90; }
+    [msg,members] var files = msg(msg(members,"mutableCopy"),"autorelease");
+    [msg1,ns] var data = msg1(ns("changed"),"dataUsingEncoding:",4);
+    [msg2,files,data,ns] msg2(files,"setObject:forKey:",data,ns("documentinfo.xml"));
+    [msg1,kraSourceRisks,files,ns] if (!msg1(kraSourceRisks(files),"containsString:",ns("額外"))) { [] return 91; }
+    [msg1,files,ns] msg1(files,"removeObjectForKey:",ns("documentinfo.xml"));
+    [msg2,files,data,ns] msg2(files,"setObject:forKey:",data,ns("KritaCL/layers/layer2"));
+    [msg2,files,data,ns] msg2(files,"setObject:forKey:",data,ns("KritaCL/layers/paper.icc"));
+    [msg2,files,data,ns] msg2(files,"setObject:forKey:",data,ns("mergedimage.png"));
+    [msg2,files,data,ns] msg2(files,"setObject:forKey:",data,ns("preview.png"));
+    [msg1,members,ns] var key = msg1(members,"objectForKey:",ns("maindoc.xml"));
+    [msg,msg2,classOf,key] var xml = msg(msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",key,4),"autorelease");
+    [msg2,xml,ns] xml = msg2(xml,"stringByReplacingOccurrencesOfString:withString:",ns("x-res='72'"),ns("x-res='85'"));
+    [msg2,files,msg1,xml,ns] msg2(files,"setObject:forKey:",msg1(xml,"dataUsingEncoding:",4),ns("maindoc.xml"));
+    [kraSourceRisks,files] var reasons = kraSourceRisks(files);
+    [msg1,reasons,ns] if (!msg1(reasons,"containsString:",ns("原始像素")) ||
+        !msg1(reasons,"containsString:",ns("ICC")) || !msg1(reasons,"containsString:",ns("合成圖")) ||
+        !msg1(reasons,"containsString:",ns("縮圖")) || !msg1(reasons,"containsString:",ns("設定"))) { [] return 92; }
+    [msg1,members,ns] var profile = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
+    [syntheticKRA,url,profile] if (!syntheticKRA(url,profile,0)) { [] return 93; }
+    [unpackRasterZip,readLocalFile,url] files = unpackRasterZip(readLocalFile(url),2);
+    [kraSourceRisks,files] reasons = kraSourceRisks(files);
+    [msg1,reasons,ns] if (!msg1(reasons,"containsString:",ns("外部 Krita")) || !msg1(reasons,"containsString:",ns("偏移")) ||
+        msg1(reasons,"containsString:",ns("額外")) || msg1(reasons,"containsString:",ns("鎖定"))) { [] return 94; }
+    [msg1,files,ns] key = msg1(files,"objectForKey:",ns("maindoc.xml"));
+    [msg,msg2,classOf,key] xml = msg(msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",key,4),"autorelease");
+    [msg2,xml,ns] xml = msg2(xml,"stringByReplacingOccurrencesOfString:withString:",ns("locked='0'"),ns("locked='1'"));
+    [msg2,files,msg1,xml,ns] msg2(files,"setObject:forKey:",msg1(xml,"dataUsingEncoding:",4),ns("maindoc.xml"));
+    [msg2,files,data,ns] msg2(files,"setObject:forKey:",data,ns("documentinfo.xml"));
+    [uiLanguage] uiLanguage[0] = 1;
+    [kraSourceRisks,files] reasons = kraSourceRisks(files);
+    [uiLanguage] uiLanguage[0] = 0;
+    [msg1,reasons,ns] return msg1(reasons,"containsString:",ns("locks")) && msg1(reasons,"containsString:",ns("offsets")) &&
+        msg1(reasons,"containsString:",ns("extra")) ? 0 : 95;
+}
+
+unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32,saveKRA,loadKRA,commits,unpackRasterZip,readLocalFile,msg,msg1,msg2,ns,kraReadDevice,kraLayers,classOf,invalidKraArchive,setPaperTransparent,transparentPaper,kraInstall,checkKraRisks] {
     [state,ptr] state[9] = ptr;
     [abiCall,symbol,ptr] abiCall(symbol("memset"),ptr,255,3840000,0,0,0,0);
     [] var i = 0;
@@ -89,6 +129,8 @@ unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32
     [setPaperTransparent] setPaperTransparent(1);
     [loadKRA,url,commits,transparentPaper] if (!loadKRA(url) || commits[0]!=1 || transparentPaper()) { [] return 3; }
     [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),2);
+    [checkKraRisks,members,url] var riskCode = checkKraRisks(members,url);
+    [riskCode] if (riskCode) { [riskCode] return riskCode; }
     // Inconsistent metadata must fail before the first device is read.
     [kraLayers,msg1,members,ns] var stack = kraLayers(msg1(members,"objectForKey:",ns("maindoc.xml")));
     [msg1,stack,ns] var visible = msg1(msg1(stack,"childAtIndex:",12),"attributeForName:",ns("visible"));
@@ -117,7 +159,7 @@ unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32
     [] return 0;
 }
 
-unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,devices,store32,saveKRA,loadKRA,setPaperTransparent,transparentPaper] {
+unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,devices,store32,saveKRA,loadKRA,setPaperTransparent,transparentPaper,kraSourceRisks,unpackRasterZip,readLocalFile] {
     [setExtent,w,h] if (!setExtent(w,h)) { [] return 60; }
     [docBytes] var bytes = docBytes();
     [abiCall,symbol,ptr,bytes] abiCall(symbol("memset"),ptr,0,bytes*13,0,0,0,0);
@@ -133,8 +175,9 @@ unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docB
     [saveKRA,url] if (!saveKRA(url)) { [] return 61; }
     [setExtent] setExtent(3,2);
     [setPaperTransparent,hidden] setPaperTransparent(!hidden);
-    [loadKRA,url,docWidth,w,docHeight,h,transparentPaper,hidden] return loadKRA(url) && docWidth()==w && docHeight()==h &&
-        transparentPaper()==hidden ? 0 : 62;
+    [loadKRA,url,docWidth,w,docHeight,h,transparentPaper,hidden] if (!loadKRA(url) || docWidth()!=w || docHeight()!=h ||
+        transparentPaper()!=hidden) { [] return 62; }
+    [kraSourceRisks,unpackRasterZip,readLocalFile,url] return kraSourceRisks(unpackRasterZip(readLocalFile(url),2)) ? 65 : 0;
 }
 
 // The same twelve-layer fixture must preserve its full set of mode IDs
@@ -181,3 +224,7 @@ unverified proc bindSavedProject(url) uses [] { [] return 1; }
 
 unverified proc kraSheetMode() uses [] { [] return 0; }
 unverified proc kraSheetPixels() uses [] { [] return 0; }
+
+unverified proc allowCopyURL(url) uses [] { [] return 1; }
+unverified proc projectIdentity(url) uses [] { [] return 0; }
+unverified proc rememberKraSource(url,identity,members) uses [] { [] return 0; }

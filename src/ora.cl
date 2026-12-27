@@ -300,7 +300,7 @@ unverified proc saveORA(url) uses [msg,classOf,oraArchive,msg2] {
     [saved] return saved;
 }
 
-unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish,bindSavedProject,tr] {
+unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish,bindSavedProject,tr,allowCopyURL] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
@@ -319,6 +319,7 @@ unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish
     [msg,panel] var response = msg(panel,"runModal");
     [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
     [msg,panel] var url = msg(panel,"URL");
+    [allowCopyURL,url] if (!allowCopyURL(url)) { [] return 0; }
     [saveORA,url] if (!saveORA(url)) { [] return -1; }
     [draftRelinquish,url] draftRelinquish(url);
     [bindSavedProject,url] bindSavedProject(url);

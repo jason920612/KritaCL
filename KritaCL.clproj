@@ -142,6 +142,7 @@ project ["src/language.cl",
     "src/menu.cl",
     "src/dock_gesture.cl",
     "src/main.cl",
+    "src/app_entry.cl",
     "src/adjust_preview.cl",
     "src/adjust_panel.cl"
 ];

@@ -131,8 +131,8 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("匯入 PNG 或 JPEG 為新圖層…","Import PNG or JPEG as New Layer…"),"o",1572864,118);
     [menuItem,file,tr] menuItem(file,tr("匯入 PNG 或 JPEG 至目前圖層…","Import PNG or JPEG into Current Layer…"),"",0,5);
     [menuItem,file,tr] menuItem(file,tr("匯入 KRA 合成圖至目前圖層…","Import KRA Composite into Current Layer…"),"",0,110);
-    [menuItem,file,tr] menuItem(file,tr("儲存目前的 ORA 或 SVG…","Save Current ORA or SVG…"),"s",1048576,116);
-    [menuItem,file,tr] menuItem(file,tr("儲存完整專案 ORA","Save Full ORA Project"),"",0,7);
+    [menuItem,file,tr] menuItem(file,tr("儲存目前文件…","Save Current Document…"),"s",1048576,116);
+    [menuItem,file,tr] menuItem(file,tr("儲存繪圖專案","Save Painting Project"),"",0,7);
     [menuItem,file,tr] menuItem(file,tr("另存完整專案 ORA…","Save Full ORA Project As…"),"s",1703936,194);
     [menuItem,file,tr] menuItem(file,tr("匯出 PNG…","Export PNG…"),"s",1572864,3);
     [menuItem,file,tr] menuItem(file,tr("匯出 JPEG…","Export JPEG…"),"s",1179648,6);

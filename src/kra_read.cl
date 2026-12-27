@@ -278,11 +278,15 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
 
 // Release the compressed file and parser temporaries before staging
 // full-size planes. Retain only the validated, expanded members.
-unverified proc loadKRA(url) uses [classOf,msg,unpackRasterZip,readProjectFile,loadKraMembers] {
+unverified proc loadKRA(url) uses [classOf,msg,unpackRasterZip,readProjectFile,loadKraMembers,projectIdentity,rememberKraSource] {
+    [msg,url] msg(url,"retain");
+    [projectIdentity,url] var identity = projectIdentity(url);
     [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [unpackRasterZip,readProjectFile,url,msg] var members = msg(unpackRasterZip(readProjectFile(url),2),"retain");
     [msg,pool] msg(pool,"drain");
     [members,loadKraMembers] var ok = members && loadKraMembers(members);
+    [ok] if (ok) { [rememberKraSource,url,identity,members] rememberKraSource(url,identity,members); }
+    [msg,url] msg(url,"release");
     [msg,members] msg(members,"release");
     [ok] return ok;
 }
@@ -337,4 +341,164 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA,tr] {
     [msg,panel] var response = msg(panel,"runModal");
     [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
     [msg,panel,loadKRA] return loadKRA(msg(panel,"URL")) ? 1 : -1;
+}
+
+// A successful import establishes editability. Replacing the source
+// requires a stronger check against what this writer can reproduce.
+unverified proc kraRisk(issues,zh,en) uses [msg1,ns,tr] {
+    [msg1,issues,ns,tr,zh,en] msg1(issues,"addObject:",ns(tr(zh,en)));
+    [] return 1;
+}
+
+// KritaCL assigns fresh group IDs in traversal order on open. Groups have
+// no device and are never referenced by filename. Ignore just that numeric
+// suffix, retaining all names, tree structure and other XML bytes.
+unverified proc kraGroupXML(data) uses [msg,msg1,msg2,classOf,abiCall,cocoa,sel,ns] {
+    [msg,msg2,classOf,data] var text = msg(msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4),"autorelease");
+    [text] if (!text) { [] return 0; }
+    [abiCall,cocoa,text,sel,ns,msg] var normalized = abiCall(cocoa[0],text,
+        sel("stringByReplacingOccurrencesOfString:withString:options:range:"),
+        ns(" filename='group[1-9][0-9]{0,8}'"),ns(" filename='group'"),1024,0,msg(text,"length"));
+    [msg1,normalized] return msg1(normalized,"dataUsingEncoding:",4);
+}
+
+unverified proc kraMatches(members,path,expected) uses [msg1,ns] {
+    [expected,msg1,members,ns,path] return expected && msg1(msg1(members,"objectForKey:",ns(path)),"isEqualToData:",expected);
+}
+
+// Device equality covers hidden RGB, tile padding, default pixels and
+// every mask sample, independently of the rendered image. Never stage a
+// second whole archive, or keep the previous plane's encoding alive.
+unverified proc kraDeviceRisks(issues,members,icc) uses [msg,msg1,classOf,abiCall,symbol,layerCount,transparentPaper,kraMatches,kraMember,kraDevice,kraRisk,layerRead,slotMap,layerSlot,kraMaskMember] {
+    [msg1,classOf] var clear = msg1(classOf("NSMutableData"),"dataWithLength:",4);
+    [msg1,classOf] var white = msg1(classOf("NSMutableData"),"dataWithLength:",1);
+    [msg,white] var whitePtr = msg(white,"mutableBytes");
+    [whitePtr] if (whitePtr) { [abiCall,symbol,whitePtr] abiCall(symbol("memset"),whitePtr,255,1,0,0,0,0); }
+    [layerCount] var count = layerCount();
+    [transparentPaper] var i = transparentPaper() ? 0 : -1;
+    [count,i] var expected = 5+3*(count-i);
+    [kraMatches,members,icc] var profiles = kraMatches(members,"KritaCL/annotations/icc",icc);
+    [i,count] while (i<count) {
+        [profiles] if (profiles) { [kraMatches,members,kraMember,i,icc] profiles = kraMatches(members,kraMember(i,".icc"),icc); }
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [i,layerRead] var pixels = i<0 ? 0 : layerRead(i);
+        [i,pixels,kraMatches,members,kraMember,clear,kraDevice] if ((i>=0 && !pixels) ||
+            !kraMatches(members,kraMember(i,".defaultpixel"),clear) ||
+            !kraMatches(members,kraMember(i,""),kraDevice(pixels,0))) {
+            [kraRisk,issues] kraRisk(issues,"• 圖層或白紙的原始像素無法完整還原。","• Original layer or paper pixels cannot be reproduced exactly.");
+        }
+        [msg,pool] msg(pool,"drain");
+        [i,slotMap,layerSlot] var map = i<0 ? 0 : slotMap(layerSlot(i));
+        [map] if (map) {
+            [expected] expected = expected+2;
+            [msg,classOf] pool = msg(classOf("NSAutoreleasePool"),"new");
+            [whitePtr,kraMatches,members,kraMaskMember,i,white,kraDevice,map] if (!whitePtr ||
+                !kraMatches(members,kraMaskMember(i,1),white) ||
+                !kraMatches(members,kraMaskMember(i,0),kraDevice(map,1))) {
+                [kraRisk,issues] kraRisk(issues,"• 透明度遮罩的原始像素無法完整還原。","• Original transparency mask pixels cannot be reproduced exactly.");
+            }
+            [msg,pool] msg(pool,"drain");
+        }
+        [i] i = i+1;
+    }
+    [profiles] if (!profiles) {
+        [kraRisk,issues] kraRisk(issues,"• 文件或圖層使用不同的 ICC 色彩描述檔。","• The document or a layer uses a different ICC color profile.");
+    }
+    [msg,members,expected] return msg(members,"count")!=expected;
+}
+
+// Compare both generated PNGs, including auxiliary chunks. Even a change
+// in the system PNG encoder is grounds to keep the original. The previous
+// document's vector overlay may still be active until afterOpen runs.
+unverified proc kraRenderRisks(issues,members) uses [msg,classOf,snapshot,state,docWidth,docHeight,oraPreview,oraPNG,kraMatches,kraRisk] {
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [state,snapshot,docWidth,docHeight] var merged = state[9] ? snapshot(state[9],docWidth(),docHeight()) : 0;
+    [merged,kraMatches,members,oraPreview] if (!merged || !kraMatches(members,"preview.png",oraPreview(merged))) {
+        [kraRisk,issues] kraRisk(issues,"• 縮圖或其附加資料會改變。","• The thumbnail or its metadata would change.");
+    }
+    [kraMatches,members,oraPNG,merged] if (!kraMatches(members,"mergedimage.png",oraPNG(merged))) {
+        [kraRisk,issues] kraRisk(issues,"• 合成圖或其附加資料會改變。","• The composite or its metadata would change.");
+    }
+    [msg,pool] msg(pool,"drain");
+    [] return 1;
+}
+
+// Only called for a document already accepted by the external reader.
+// Remove all recognized device paths to distinguish extra ZIP members
+// from normal Krita filenames and optional mask defaults.
+unverified proc kraExternalRisks(issues,members,image,icc) uses [msg,msg1,ns,classOf,oraAttr,oraIs,kraRisk] {
+    [kraRisk,issues] kraRisk(issues,"• 外部 Krita 文件的設定與畫布外像素無法保證保留。","• KritaCL cannot guarantee preservation of external Krita settings or pixels outside the canvas.");
+    [msg1,classOf,msg,members] var keys = msg1(classOf("NSMutableSet"),"setWithArray:",msg(members,"allKeys"));
+    [msg1,keys,ns] msg1(keys,"removeObject:",ns("mimetype"));
+    [msg1,keys,ns] msg1(keys,"removeObject:",ns("maindoc.xml"));
+    [msg1,keys,ns] msg1(keys,"removeObject:",ns("mergedimage.png"));
+    [msg1,keys,ns] msg1(keys,"removeObject:",ns("preview.png"));
+    [oraAttr,image] var name = oraAttr(image,"name","");
+    [msg1,name,ns] var profile = msg1(name,"stringByAppendingString:",ns("/annotations/icc"));
+    [msg1,keys,profile] msg1(keys,"removeObject:",profile);
+    [icc,msg1,members,profile] if (!icc || !msg1(msg1(members,"objectForKey:",profile),"isEqualToData:",icc)) {
+        [kraRisk,issues] kraRisk(issues,"• 文件使用不同的 ICC 色彩描述檔。","• The document uses a different ICC color profile.");
+    }
+    [msg1,name,ns] var base = msg1(name,"stringByAppendingString:",ns("/layers/"));
+    [msg,image] var node = msg(image,"nextNode");
+    [node] while (node) {
+        [msg,node] var tag = msg(node,"name");
+        [oraIs,tag] var mask = oraIs(tag,"mask");
+        [msg,node,mask,oraIs,tag] if (msg(node,"kind")==2 && (mask || oraIs(tag,"layer"))) {
+            [oraIs,oraAttr,node] if (!oraIs(oraAttr(node,"locked","0"),"0")) {
+                [kraRisk,issues] kraRisk(issues,"• 圖層或遮罩的編輯鎖定會解除。","• Layer or mask editing locks would be removed.");
+            }
+            [oraIs,oraAttr,node] if (!oraIs(oraAttr(node,"x","0"),"0") || !oraIs(oraAttr(node,"y","0"),"0")) {
+                [kraRisk,issues] kraRisk(issues,"• 圖層或遮罩的原始偏移量會遺失。","• Original layer or mask offsets would be lost.");
+            }
+            [msg1,oraAttr,node] if (msg1(oraAttr(node,"name",""),"lengthOfBytesUsingEncoding:",4)>96) {
+                [kraRisk,issues] kraRisk(issues,"• 過長的圖層或群組名稱會截短。","• Long layer or group names would be shortened.");
+            }
+            [msg,oraAttr,node] var alpha = msg(oraAttr(node,"opacity","255"),"integerValue");
+            [alpha] if (((alpha*100+127)/255*255+50)/100!=alpha) {
+                [kraRisk,issues] kraRisk(issues,"• 部分不透明度會四捨五入為整數百分比。","• Some opacity values would be rounded to whole percentages.");
+            }
+            [mask,oraIs,oraAttr,node] if (mask || oraIs(oraAttr(node,"nodetype",""),"paintlayer")) {
+                [msg1,base,oraAttr,node] var path = msg1(base,"stringByAppendingString:",oraAttr(node,"filename",""));
+                [mask] if (mask) { [msg1,path,ns] path = msg1(path,"stringByAppendingString:",ns(".pixelselection")); }
+                else { [msg1,keys,path,ns] msg1(keys,"removeObject:",msg1(path,"stringByAppendingString:",ns(".icc"))); }
+                [msg1,keys,path] msg1(keys,"removeObject:",path);
+                [msg1,keys,path,ns] msg1(keys,"removeObject:",msg1(path,"stringByAppendingString:",ns(".defaultpixel")));
+            }
+        }
+        [msg,node] node = msg(node,"nextNode");
+    }
+    [msg,keys] return msg(keys,"count")!=0;
+}
+
+unverified proc kraSourceRisks(members) uses [msg,msg1,ns,classOf,tr,kraRisk,kraLayers,kraNativeXML,kraExternalRisks,kraDeviceRisks,kraRenderRisks,kraXML,kraGroupXML,layerCount,folderCount,swapVerifyLayers,kraMatches,abiCall,symbol,gfx] {
+    [msg,classOf] var issues = msg(classOf("NSMutableOrderedSet"),"orderedSet");
+    [issues,members] if (!issues || !members) { [ns,tr] return ns(tr("• 無法核對 KRA 原檔。","• Could not verify the original KRA.")); }
+    [msg1,members,ns] var xml = msg1(members,"objectForKey:",ns("maindoc.xml"));
+    [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
+    [] var extra = 0;
+    [kraLayers,xml] if (!kraLayers(xml)) {
+        [kraNativeXML,xml] var image = kraNativeXML(xml);
+        [image] if (image) { [kraExternalRisks,issues,members,image,icc] extra = kraExternalRisks(issues,members,image,icc); }
+        else { [kraRisk,issues] kraRisk(issues,"• 無法核對原始文件設定。","• The original document settings cannot be verified."); }
+    } else {
+        [kraXML,layerCount] var encoded = kraXML(layerCount(),0);
+        [encoded,msg1,xml,folderCount,kraGroupXML] if (!encoded || (!msg1(xml,"isEqualToData:",encoded) &&
+            (!folderCount() || !msg1(kraGroupXML(xml),"isEqualToData:",kraGroupXML(encoded))))) {
+            [kraRisk,issues] kraRisk(issues,"• 原始文件、群組或圖層設定無法完整還原。","• Original document, group or layer settings cannot be reproduced exactly.");
+        }
+        [kraMatches,members,msg1,ns] if (!kraMatches(members,"mimetype",msg1(ns("application/x-krita"),"dataUsingEncoding:",4))) {
+            [kraRisk,issues] kraRisk(issues,"• 文件的 MIME 類型會改變。","• The document MIME type would change.");
+        }
+        [swapVerifyLayers] if (!swapVerifyLayers()) {
+            [kraRisk,issues] kraRisk(issues,"• 暫存磁碟上的圖層無法驗證。","• Layers on the scratch disk could not be verified.");
+        } else {
+            [kraDeviceRisks,issues,members,icc] extra = kraDeviceRisks(issues,members,icc);
+            [kraRenderRisks,issues,members] kraRenderRisks(issues,members);
+        }
+    }
+    [icc] if (icc) { [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0); }
+    [extra] if (extra) { [kraRisk,issues] kraRisk(issues,"• KRA 封存檔含有額外或不符的檔案項目。","• The KRA archive has extra or unexpected entries."); }
+    [msg,issues] if (!msg(issues,"count")) { [] return 0; }
+    [msg1,msg,issues,ns] return msg1(msg(issues,"array"),"componentsJoinedByString:",ns("\n"));
 }

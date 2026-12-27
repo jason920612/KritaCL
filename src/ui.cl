@@ -399,7 +399,7 @@ unverified proc selectionToolbar(w) uses [marquee,label,uiRound,rect,selectionTo
     [label,sw,uiValue,value] return label(662+sw,18,14,16053750,uiValue(value,""));
 }
 
-unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,selectionToolbar,uiSaveX,mirroredView,uiDiameter,opacityEditing,tr,english,rampToolbar] {
+unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,selectionToolbar,uiSaveX,mirroredView,uiDiameter,opacityEditing,tr,english,rampToolbar,kraBound,kraProtected] {
     [rect,w] rect(0,0,w,56,2434600);
     [rect,w] rect(0,55,w,1,4671823);
     [uiHistoryIcon] uiHistoryIcon(26,28,1,14935786);
@@ -454,14 +454,14 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [label,saveX,tr,english] label(saveX-(english() ? 39 : 36),19,english() ? 10 : 12,16053750,tr("鏡像","Mirror"));
     [w] if (w<1200) {
         [uiRound,saveX] uiRound(saveX,11,77,34,2513283);
-        [label,saveX,state,tr,english] return label(saveX+(english() ? 7 : 9),18,english() ? 13 : 14,16053750,state[19] ? tr("儲存 SVG","Save SVG") : tr("儲存 ORA","Save ORA"));
+        [label,saveX,state,tr,english,kraBound,kraProtected] return label(saveX+(english() ? 7 : 9),18,english() ? 13 : 14,16053750,state[19] ? tr("儲存 SVG","Save SVG") : kraProtected() ? tr("另存…","Save As…") : kraBound() ? tr("儲存 KRA","Save KRA") : tr("儲存 ORA","Save ORA"));
     }
     [uiRound,w] uiRound(w-119,11,104,34,2513283);
     [line,w] line(w-102,19,w-102,30,2,16053750);
     [line,w] line(w-107,25,w-102,30,2,16053750);
     [line,w] line(w-97,25,w-102,30,2,16053750);
     [rect,w] rect(w-110,34,16,2,16053750);
-    [label,w,state,tr,english] return label(w-87,18,english() ? 13 : 14,16053750,state[19] ? tr("儲存 SVG","Save SVG") : tr("儲存 ORA","Save ORA"));
+    [label,w,state,tr,english,kraBound,kraProtected] return label(w-87,18,english() ? 13 : 14,16053750,state[19] ? tr("儲存 SVG","Save SVG") : kraProtected() ? tr("另存…","Save As…") : kraBound() ? tr("儲存 KRA","Save KRA") : tr("儲存 ORA","Save ORA"));
 }
 
 // Additional breathing space for large windows, without hiding the layer.

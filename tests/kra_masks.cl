@@ -127,7 +127,64 @@ unverified proc maskDocTrials(url) uses [createCanvas,bucket,opacityCommand,opac
         paintRedo() && slotMap(0)==old ? 0 : 1877;
 }
 
-unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,msg1,msg2,ns,maskDocTrials,testKraMaskPixels,put,num] {
+// Exercise the actual project stack. The small KRA codec suite replaces
+// the document and vector interfaces with flat test doubles.
+unverified proc checkKraEditRisks(url) uses [createCanvas,layerAdd,renameLayer,ns,opacityCommand,opacityExit,bindMask,assignGroup,layerToggleLock,folderCreate,folderBindMask,kraEditRisks,saveKRA,loadKRA,layerLock,slotDisabled,slotMap,layerGroup,layerMask,folderMask,folderOf,folderParent,changeCelHold,paintUndo,adjustAdd,selectBox,vectorAdd,timeline,deepAttach,msg1,classOf,docBytes,uiLanguage,deepReset,vectorReset,confirmKraAlternative] {
+    [createCanvas,layerAdd,renameLayer,ns,opacityCommand,opacityExit,bindMask,assignGroup,layerToggleLock] if (
+        createCanvas(18,9,1)!=1 || !renameLayer(ns("Ink")) || !layerAdd() || !renameLayer(ns("花 & Rain")) ||
+        !opacityCommand(0) || !opacityExit() || !opacityCommand(4) || !bindMask(0) ||
+        !assignGroup(3) || !layerToggleLock(1)) { [] return 1880; }
+    [folderCreate,folderBindMask] if (!folderCreate() || !folderBindMask(1,0) || !folderCreate()) { [] return 1881; }
+    [timeline] timeline[0] = 1;
+    [kraEditRisks,url,saveKRA,loadKRA,layerLock,slotDisabled,slotMap,layerGroup,layerMask,folderMask,folderParent,folderOf] if (
+        kraEditRisks() || !saveKRA(url) || !loadKRA(url) || !layerLock(1) || !slotMap(1) || !slotDisabled(1) ||
+        layerGroup(1)!=3 || layerMask(1)!=1 || folderMask(folderParent(folderOf(1)))!=1 || kraEditRisks()) { [] return 1882; }
+    [timeline] timeline[0] = 0;
+    [changeCelHold,kraEditRisks,paintUndo] if (!changeCelHold(5) || !kraEditRisks() || !paintUndo() ||
+        kraEditRisks() || !changeCelHold(2)) { [] return 1883; }
+    [adjustAdd,renameLayer,ns,selectBox,vectorAdd] if (!adjustAdd(2,0,0,0) || !renameLayer(ns("Fog")) ||
+        !selectBox(1,1,4,5) || !vectorAdd(8,1,1,5,5,0,255,100)) { [] return 1884; }
+    [timeline] timeline[2] = 24;
+    [deepAttach,msg1,classOf,docBytes] deepAttach(msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2),0,0,0,0);
+    [uiLanguage] uiLanguage[0] = 0;
+    [kraEditRisks] var zh = kraEditRisks();
+    [uiLanguage] uiLanguage[0] = 1;
+    [kraEditRisks] var en = kraEditRisks();
+    [uiLanguage] uiLanguage[0] = 0;
+    [deepReset] deepReset();
+    [vectorReset] vectorReset();
+    [timeline] timeline[2] = 12;
+    [msg1,zh,ns] if (!msg1(zh,"containsString:",ns("選區")) || !msg1(zh,"containsString:",ns("向量")) ||
+        !msg1(zh,"containsString:",ns("16 位元")) || !msg1(zh,"containsString:",ns("濾鏡")) ||
+        !msg1(zh,"containsString:",ns("幀率")) || !msg1(zh,"containsString:",ns("逐格"))) { [] return 1885; }
+    [msg1,en,ns] if (!msg1(en,"containsString:",ns("selection")) || !msg1(en,"containsString:",ns("vector")) ||
+        !msg1(en,"containsString:",ns("16-bit")) || !msg1(en,"containsString:",ns("filter")) ||
+        !msg1(en,"containsString:",ns("frame rate")) || !msg1(en,"containsString:",ns("frame holds")) ||
+        !msg1(en,"containsString:",ns("Fog")) || !msg1(en,"containsString:",ns("Ink")) ||
+        !msg1(en,"containsString:",ns("花 & Rain"))) { [] return 1886; }
+    [confirmKraAlternative,ns] if (confirmKraAlternative(0) || confirmKraAlternative(ns(""))) { [] return 1887; }
+    [] return 0;
+}
+
+unverified proc checkKraEditLimits() uses [createCanvas,layerCount,layerAdd,setExtent,restoreExtent,kraEditRisks,folderCount,folderCreate] {
+    [createCanvas] if (createCanvas(4,3,0)!=1) { [] return 1888; }
+    [layerCount] while (layerCount()<4) {
+        [layerAdd] if (!layerAdd()) { [] return 1889; }
+    }
+    [setExtent] var old = setExtent(7680,4320);
+    [kraEditRisks] var limit = kraEditRisks();
+    [old,restoreExtent,limit,kraEditRisks] if (!old || !restoreExtent(old) || !limit || kraEditRisks()) { [] return 1890; }
+    [layerCount] while (layerCount()<13) {
+        [layerAdd,kraEditRisks] if (kraEditRisks() || !layerAdd()) { [] return 1891; }
+    }
+    [kraEditRisks,createCanvas] if (!kraEditRisks() || createCanvas(4,3,0)!=1) { [] return 1892; }
+    [folderCount] while (folderCount()<13) {
+        [folderCreate,kraEditRisks] if (kraEditRisks() || !folderCreate()) { [] return 1893; }
+    }
+    [kraEditRisks] return kraEditRisks() ? 0 : 1894;
+}
+
+unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,msg1,msg2,ns,maskDocTrials,testKraMaskPixels,put,num,checkKraEditRisks,checkKraEditLimits] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -139,9 +196,11 @@ unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,grap
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("kra"));
     [testKraMaskPixels] var status = testKraMaskPixels();
     [status] if (!status) { [maskDocTrials,url] status = maskDocTrials(url); }
+    [status] if (!status) { [checkKraEditRisks,url] status = checkKraEditRisks(url); }
+    [status] if (!status) { [checkKraEditLimits] status = checkKraEditLimits(); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [msg,pool] msg(pool,"drain");
-    [status] if (!status) { [put] put("KRA native ALPHA8 masks, offsets, editability and rollback OK\n"); }
+    [status] if (!status) { [put] put("KRA native ALPHA8 masks, offsets, editability, rollback and save checks OK\n"); }
     else { [put] put("KRA mask failure "); [num,status] num(status); [put] put("\n"); }
     [status] return status;
 }

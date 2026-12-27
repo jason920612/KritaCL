@@ -545,3 +545,7 @@ unverified proc enginePanel() uses [] { [] return 1; }
 
 // The live modal editor requires AppKit and is covered by ramp-tests.
 unverified proc rampOpen() uses [] { [] return 1; }
+
+unverified proc kraBound() uses [] { [] return 0; }
+
+unverified proc kraProtected() uses [] { [] return 0; }

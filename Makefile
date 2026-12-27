@@ -177,7 +177,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -205,6 +205,7 @@ check: build/clself
 	    if test "$$name" = tiles; then entry=testTiles; fi; \
 	    if test "$$name" = history; then entry=testHistory; fi; \
 	    if test "$$name" = swap; then entry=testSwap; fi; \
+	    if test "$$name" = save; then entry=testSave; fi; \
 	    if test "$$name" = layers; then entry=testManyLayers; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
@@ -224,6 +225,7 @@ smoke: app example
 	$(BIN) --smoke-curves
 	$(BIN) --smoke-gradient
 	$(BIN) --smoke-open build/aurora-300ppi.kra
+	$(BIN) --smoke-kra-save
 	$(BIN) --smoke-open build/crane.svg
 	$(BIN) --smoke-english -KritaCL.InterfaceLanguage en
 	@set -eu; \
@@ -331,4 +333,10 @@ interop: build/clself build/crane.svg build/sample.ora build/halo.ora build/twil
 	    "$$stage/check" compare "$$fixture" "$$stage/$$name.png"; \
 	    krita_export "$$stage/$$name.kra" "$$stage/$$name-native.kra"; \
 	    "$$stage/check" read "$$fixture" "$$stage/$$name-native.kra"; \
+	done; \
+	"$$stage/check" save-masks "$$stage/masks.kra" "$$stage/masks-direct.kra"; \
+	"$$stage/check" copy-masks "$$stage/masks-native.kra" "$$stage/masks-copy.kra"; \
+	for mode in direct copy; do \
+	    krita_export "$$stage/masks-$$mode.kra" "$$stage/masks-$$mode-final.kra"; \
+	    "$$stage/check" read edited-masks "$$stage/masks-$$mode-final.kra"; \
 	done

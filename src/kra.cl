@@ -366,7 +366,7 @@ unverified proc writePreparedCopy(data,url) uses [msg,msg2] {
     [msg,data] msg(data,"release");
     [saved] return saved;
 }
-unverified proc presentLayeredCopy(panel,data,psd) uses [msg,classOf,msg1,ns,tr,writePreparedCopy,reportRasterLimit] {
+unverified proc presentLayeredCopy(panel,data,psd) uses [msg,classOf,msg1,ns,tr,writePreparedCopy,reportRasterLimit,allowCopyURL] {
     [data] if (!data) {
         [reportRasterLimit] if (reportRasterLimit()) { [] return 0; }
         [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
@@ -386,7 +386,9 @@ unverified proc presentLayeredCopy(panel,data,psd) uses [msg,classOf,msg1,ns,tr,
         [msg,data] msg(data,"release");
         [response] return response==0 ? 0 : -1;
     }
-    [writePreparedCopy,data,msg,panel] return writePreparedCopy(data,msg(panel,"URL")) ? 1 : -1;
+    [msg,panel] var url = msg(panel,"URL");
+    [allowCopyURL,url] if (!allowCopyURL(url)) { [msg,data] msg(data,"release"); [] return 0; }
+    [writePreparedCopy,data,url] return writePreparedCopy(data,url) ? 1 : -1;
 }
 
 unverified proc saveKRA(url) uses [msg,writePreparedCopy,retainKraCopy] {

@@ -54,18 +54,21 @@ unverified proc savePanel(image) uses [saveBitmapPanel] {
 
 // A failed or interrupted prompt must keep the document open. The caller
 // may close only after explicit discard or successful completion of save.
-unverified proc closePrompt(vectors) uses [classOf,ns,msg,msg1,tr] {
+unverified proc closePrompt(format) uses [classOf,ns,msg,msg1,tr] {
+    [format] var vectors = format==1;
     [classOf,msg] var alert = msg(classOf("NSAlert"),"new");
     [alert] if (!alert) { [] return 0; }
     [msg1,alert,ns,vectors,tr] msg1(alert,"setMessageText:",ns(vectors ?
         tr("要儲存向量圖形嗎？","Save your vector artwork?") :
         tr("要儲存整份繪圖專案嗎？","Save the entire project?")));
-    [msg1,alert,ns,vectors,tr] msg1(alert,"setInformativeText:",ns(vectors ?
+    [msg1,alert,ns,vectors,tr,format] msg1(alert,"setInformativeText:",ns(vectors ?
         tr("向量物件另存為 SVG。捨棄後，未儲存的向量編輯將遺失。",
             "Save your artwork as an SVG file. Discarding changes will erase your unsaved vector edits.") :
+        format==2 ? tr("只有能完整保留的 KRA 才會存回原檔，其餘作品可另存 ORA。捨棄後會遺失變更。",
+            "Save updates the KRA only when all data can be preserved. Otherwise you can save an ORA. Discarding loses your changes.") :
         tr("ORA 包含點陣圖層及向量原稿。捨棄後，未儲存的變更將遺失。",
             "The ORA file includes your paint layers and original vector artwork. Discarding changes will erase your unsaved edits.")));
-    [msg1,alert,ns,vectors,tr] msg1(alert,"addButtonWithTitle:",ns(vectors ? tr("儲存 SVG","Save SVG") : tr("儲存 ORA","Save ORA")));
+    [msg1,alert,ns,vectors,tr,format] msg1(alert,"addButtonWithTitle:",ns(vectors ? tr("儲存 SVG","Save SVG") : format==2 ? tr("儲存專案","Save Project") : tr("儲存 ORA","Save ORA")));
     [msg1,alert,ns,tr] var cancelButton = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancelButton,msg,ns] msg1(cancelButton,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
     [msg1,alert,ns,tr] var discardButton = msg1(alert,"addButtonWithTitle:",ns(tr("捨棄變更","Discard Changes")));
