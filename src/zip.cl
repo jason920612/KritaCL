@@ -1,6 +1,10 @@
 // ZIP32 for KRA and OpenRaster. Keep mimetype first and uncompressed at
 // offset 38. No data descriptors, disk extraction or temporary ZIP files.
 buffer zipCrc[1];
+// When portable previews plus original pixels exceed the archive budget,
+// the writer can retry with unbaked paint and coverage-only records.
+// Set this flag solely for size failures, never for failed encoding.
+buffer zipOverBudget[1];
 
 // libz compress2 emits an RFC 1950 wrapper around raw DEFLATE. With no
 // preset dictionary, skip its 2-byte header and final 4-byte Adler-32.
@@ -25,7 +29,7 @@ unverified proc zipDeflate(data,size) uses [msg,load32,msg1,classOf,store64,abiC
     [scratch] return scratch;
 }
 
-unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol,msg,ns,msg1,msg2,classOf,abiCall,store32,zipDeflate,load64] {
+unverified proc zipEntry(output,directory,name,data) uses [zipOverBudget,zipCrc,library,symbol,msg,ns,msg1,msg2,classOf,abiCall,store32,zipDeflate,load64] {
     [zipCrc] if (!zipCrc[0]) {
         [library] if (!library("/usr/lib/libz.1.dylib")) { [] return 0; }
         [zipCrc,symbol] zipCrc[0] = symbol("crc32");
@@ -34,11 +38,16 @@ unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol
     [msg,path] var n = msg(path,"length");
     [msg,data] var size = msg(data,"length");
     [msg,output] var offset = msg(output,"length");
-    [n,size,offset] if (n<1 || n>255 || size<1 || size>33554432 || offset+n+size+30>268435456) { [] return 0; }
+    [offset] if (!offset) { [zipOverBudget] zipOverBudget[0] = 0; }
+    [n,size] if (n<1 || n>255 || size<1 || size>33554432) { [] return 0; }
     [abiCall,zipCrc,msg,data,size] var crc = abiCall(zipCrc[0],0,msg(data,"bytes"),size,0,0,0,0);
     [offset,name,zipDeflate,data,size] var compressed = offset && name!="mimetype" ? zipDeflate(data,size) : 0;
     [compressed] var method = compressed ? 8 : 0;
     [compressed,load64,msg,size] var packed = compressed ? load64(msg(compressed,"bytes"))-6 : size;
+    [offset,n,packed] if (offset+n+packed+30>335544320) {
+        [zipOverBudget] zipOverBudget[0] = 1;
+        [] return 0;
+    }
     [classOf] var bufferClass = classOf("NSMutableData");
     [msg1,bufferClass] var localHeader = msg1(bufferClass,"dataWithLength:",30);
     [msg1,bufferClass] var centralHeader = msg1(bufferClass,"dataWithLength:",46);
@@ -76,14 +85,26 @@ unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol
     [msg,output,offset,n,packed] return msg(output,"length")==offset+30+n+packed;
 }
 
-unverified proc zipFinish(output,directory,count) uses [msg1,classOf,msg,store32] {
+unverified proc zipFinish(output,directory,count) uses [zipOverBudget,msg1,classOf,msg,store32,load32] {
     [count] if (count<1 || count>65535) { [] return 0; }
     [msg1,classOf] var trailer = msg1(classOf("NSMutableData"),"dataWithLength:",22);
     [msg,trailer] var p = msg(trailer,"mutableBytes");
     [p] if (!p) { [] return 0; }
     [msg,output] var start = msg(output,"length");
     [msg,directory] var size = msg(directory,"length");
-    [start,size] if (start+size+22>268435456) { [] return 0; }
+    // Count uncompressed bytes as well, matching the bounded ZIP reader.
+    [msg,directory] var entries = msg(directory,"bytes");
+    [] var at = 0;
+    [] var expanded = 0;
+    [at,size] while (at<size) {
+        [at,size] if (at+46>size) { [] return 0; }
+        [expanded,load32,entries,at] expanded = expanded+load32(entries,at+24);
+        [at,load32,entries] at = at+46+load32(entries,at+28)%65536;
+    }
+    [start,size,expanded] if (start+size+22>335544320 || expanded>335544320) {
+        [zipOverBudget] zipOverBudget[0] = 1;
+        [] return 0;
+    }
     [store32,p] store32(p,0,101010256);
     [store32,p,count] store32(p,8,count*65537);
     [store32,p,size] store32(p,12,size);

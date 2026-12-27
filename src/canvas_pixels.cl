@@ -1,6 +1,7 @@
 // Whole-document transforms on one independent plane. Coordinates start
-// at the upper left. All rows are tightly packed, with either four BGRA8
-// bytes or four little-endian RGBA16 samples per premultiplied pixel.
+// at the upper left. All rows are tightly packed, with four BGRA8 bytes,
+// four little-endian RGBA16 samples, or one byte per mask pixel. Byte
+// planes have four padding bytes for unaligned loads at the last sample.
 
 // The destination starts transparent. Clip in source coordinates and
 // copy only the overlap. A fully clipped layer is a valid empty result.
@@ -30,7 +31,7 @@ unverified proc shiftCanvasPlane(src,dst,w,h,nw,nh,bytes,param) uses [copyMem] {
 // Exact pixel permutations. Process quarter turns in narrow strips so
 // successive rows reuse the same source cache lines. A vertical flip
 // can copy whole rows directly.
-unverified proc turnCanvasPlane(src,dst,w,h,op,bytes) uses [copyMem,load32,store32,load64,store64] {
+unverified proc turnCanvasPlane(src,dst,w,h,op,bytes) uses [maskByte,copyMem,load32,store32,load64,store64] {
     [op,w,h] var width = op<=4 ? h : w;
     [op,w,h] var height = op<=4 ? w : h;
     [op,bytes,w] var step = op==3 ? -w*bytes : op==4 ? w*bytes : -bytes;
@@ -49,7 +50,8 @@ unverified proc turnCanvasPlane(src,dst,w,h,op,bytes) uses [copyMem,load32,store
                 [out,right,left,bytes] var end = out+(right-left)*bytes;
                 [out,end] while (out<end) {
                     [bytes] if (bytes==8) { [store64,out,load64,at] store64(out,load64(at)); }
-                    else { [store32,out,load32,at] store32(out,0,load32(at,0)); }
+                    else { [bytes] if (bytes==1) { [maskByte,out,load32,at] maskByte(out,0,load32(at,0)%256); }
+                    else { [store32,out,load32,at] store32(out,0,load32(at,0)); } }
                     [out,bytes] out = out+bytes;
                     [at,step] at = at+step;
                 }
@@ -63,7 +65,7 @@ unverified proc turnCanvasPlane(src,dst,w,h,op,bytes) uses [copyMem,load32,store
 
 // The nearest integer to (x+1/2)*w/nw - 1/2, breaking ties toward the
 // larger sample index. This always lands inside the original image.
-unverified proc nearestCanvasPlane(src,dst,w,h,nw,nh,bytes) uses [load32,store32,load64,store64,copyMem] {
+unverified proc nearestCanvasPlane(src,dst,w,h,nw,nh,bytes) uses [maskByte,load32,store32,load64,store64,copyMem] {
     [] var y = 0;
     [y,nh] while (y<nh) {
         [y,h,nh] var sy = ((2*y+1)*h)/(2*nh);
@@ -76,7 +78,8 @@ unverified proc nearestCanvasPlane(src,dst,w,h,nw,nh,bytes) uses [load32,store32
             [x,nw] while (x<nw) {
                 [x,w,nw,bytes] var offset = ((2*x+1)*w/(2*nw))*bytes;
                 [bytes] if (bytes==8) { [store64,out,x,load64,row,offset] store64(out+8*x,load64(row+offset)); }
-                else { [store32,out,x,load32,row,offset] store32(out,4*x,load32(row,offset)); }
+                else { [bytes] if (bytes==1) { [maskByte,out,x,load32,row,offset] maskByte(out,x,load32(row,offset)%256); }
+                else { [store32,out,x,load32,row,offset] store32(out,4*x,load32(row,offset)); } }
                 [x] x = x+1;
             }
         }
@@ -99,7 +102,7 @@ unverified proc linearWord16(a,b,c,d,wa,wb,wc,wd) uses [] {
 // Clamp before division so the left and top edges never truncate inward.
 // The four nonnegative weights are shared across premultiplied channels.
 // A single final rounding keeps colors bounded by their interpolated alpha.
-unverified proc linearCanvasPlane(src,dst,w,h,nw,nh,bytes) uses [load32,store32,linearWord16] {
+unverified proc linearCanvasPlane(src,dst,w,h,nw,nh,bytes) uses [maskByte,load32,store32,linearWord16] {
     [nw] var sx = 2*nw;
     [nh] var sy = 2*nh;
     [w,sx] var xmax = (w-1)*sx;
@@ -137,11 +140,16 @@ unverified proc linearCanvasPlane(src,dst,w,h,nw,nh,bytes) uses [load32,store32,
                         store32(out,4,linearWord16(load32(upper,left+4),load32(upper,right+4),
                             load32(lower,left+4),load32(lower,right+4),wa,wb,wc,wd));
                 } else {
-                    [store32,out,a,b,c,d,wa,wb,wc,wd,sum] store32(out,0,
-                        ((a/16777216*wa+b/16777216*wb+c/16777216*wc+d/16777216*wd+sum/2)/sum)*16777216+
-                        ((a/65536%256*wa+b/65536%256*wb+c/65536%256*wc+d/65536%256*wd+sum/2)/sum)*65536+
-                        ((a/256%256*wa+b/256%256*wb+c/256%256*wc+d/256%256*wd+sum/2)/sum)*256+
-                        (a%256*wa+b%256*wb+c%256*wc+d%256*wd+sum/2)/sum);
+                    [bytes] if (bytes==1) {
+                        [maskByte,out,a,b,c,d,wa,wb,wc,wd,sum] maskByte(out,0,
+                            (a%256*wa+b%256*wb+c%256*wc+d%256*wd+sum/2)/sum);
+                    } else {
+                        [store32,out,a,b,c,d,wa,wb,wc,wd,sum] store32(out,0,
+                            ((a/16777216*wa+b/16777216*wb+c/16777216*wc+d/16777216*wd+sum/2)/sum)*16777216+
+                            ((a/65536%256*wa+b/65536%256*wb+c/65536%256*wc+d/65536%256*wd+sum/2)/sum)*65536+
+                            ((a/256%256*wa+b/256%256*wb+c/256%256*wc+d/256%256*wd+sum/2)/sum)*256+
+                            (a%256*wa+b%256*wb+c%256*wc+d%256*wd+sum/2)/sum);
+                    }
                 }
             }
             [out,bytes] out = out+bytes;

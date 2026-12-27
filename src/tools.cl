@@ -97,8 +97,9 @@ unverified proc selectEllipse(x0,y0,x1,y1) uses [selectMarquee] {
     [selectMarquee,x0,y0,x1,y1] return selectMarquee(x0,y0,x1,y1,1);
 }
 
-unverified proc editablePlane() uses [folderContribution,paintUp,layerSlot,layerActive,stackInfo] {
+unverified proc editablePlane() uses [opacityEditing,folderContribution,paintUp,layerSlot,layerActive,stackInfo] {
     [paintUp] paintUp();
+    [opacityEditing] if (opacityEditing()) { [] return -1; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,stackInfo,folderContribution] return p>=0 && stackInfo[1202]!=p+1 && folderContribution(p,-1) ? p : -1;
 }

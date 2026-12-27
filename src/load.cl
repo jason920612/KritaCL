@@ -45,7 +45,7 @@ unverified proc readLocalFile(url) uses [readBoundedFile] {
     [readBoundedFile,url] return readBoundedFile(url,67108864);
 }
 unverified proc readProjectFile(url) uses [readBoundedFile] {
-    [readBoundedFile,url] return readBoundedFile(url,268435456);
+    [readBoundedFile,url] return readBoundedFile(url,335544320);
 }
 
 unverified proc readRaster(url) uses [readLocalFile,msg,completeRaster] {

@@ -160,7 +160,7 @@ unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeigh
     [changed] return changed;
 }
 
-unverified proc watercolorDab(x,y,radius,pressure) uses [pen,editPlane,planes,brushLength,waterState,docWidth,docHeight,waterDip,waterPath] {
+unverified proc watercolorDab(x,y,radius,pressure) uses [pen,editPlane,brushSurface,brushLength,waterState,docWidth,docHeight,waterDip,waterPath] {
     [editPlane] var p = editPlane[0];
     [pen,p,radius,pressure] if (!pen[0] || p<0 || p>=12 || radius<1 || radius>100 || pressure<0 || pressure>256) { [] return 0; }
     [brushLength,waterState,x,y] var travel = brushLength(x-waterState[2],y-waterState[3]);
@@ -172,7 +172,7 @@ unverified proc watercolorDab(x,y,radius,pressure) uses [pen,editPlane,planes,br
     [radius] var capacity = radius*256000;
     [travel,waterState] var spent = travel*(14+waterState[0]);
     [waterState,capacity,spent] waterState[1] = 16384+(waterState[1]-16384)*capacity/(capacity+spent);
-    [planes,p] var dst = planes[p];
+    [brushSurface,p] var dst = brushSurface(p);
     [pen] var mirror = pen[12];
     [docWidth,x] var mx = docWidth()-1-x;
     [docHeight,y] var my = docHeight()-1-y;

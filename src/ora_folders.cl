@@ -139,8 +139,9 @@ unverified proc oraFolderNode(node,parent) uses [oraOpacity,oraIs,oraAttr,oraNum
 // decoding, paper verification, layer naming and 16-bit source checks.
 // Preserve the original XML even if a later raster or SVG fails validation.
 buffer oraBranches[26];
-unverified proc oraFlatRoot(root) uses [folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders] {
+unverified proc oraFlatRoot(root) uses [oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders] {
     [folderStageReset] folderStageReset();
+    [oraMaskRef,root] if (oraMaskRef(root)) { [] return 0; }
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [msg,stack,oraIs] if (!oraIs(msg(stack,"name"),"stack") || !msg(stack,"childCount")) { [] return 0; }
     [msg,classOf] var leaves = msg(classOf("NSMutableArray"),"array");
@@ -151,7 +152,7 @@ unverified proc oraFlatRoot(root) uses [folderStageReset,oraBranches,msg,msg1,cl
         [oraBranches,id] var branch = oraBranches[2*id];
         [oraBranches,id] var at = oraBranches[2*id+1];
         [msg,branch] var length = msg(branch,"childCount");
-        [length] if (length<1 || length>13) { [] return 0; }
+        [length,oraMaskRef,branch] if (length<1 || length>13 || oraMaskRef(branch)) { [] return 0; }
         [at,length] if (at==length) {
             [xmlFolders,id] id = id ? xmlFolders[6*id] : -1;
         } else {

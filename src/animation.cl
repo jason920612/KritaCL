@@ -24,17 +24,50 @@ unverified proc changeCelHold(hold) uses [paintUp,layerActive,celHold,editBegin,
 // Ignore stack visibility so the artist can isolate a cel for editing.
 // Export has its own scratch buffer and never overwrites the live preview.
 buffer animationPreview[1];
-// The adjacent cels stay fixed over a pen stroke. Cache their combined
-// background by document revision, frame and extent, never the live ink.
+// Cache the adjacent cels by revision, frame and extent unless a linked
+// mask samples the active stroke.
 buffer onionCache[6]; // pixels, revision, index, width, height, paper
 
-unverified proc composeCel(index,dst,background) uses [layerPointer,layerOpacity,copyMem,snapshot,newBitmap,abiVec,abiCall,qvec,vec,gfx,releaseImage,docBytes,docWidth,docHeight] {
-    [layerPointer,index] var src = layerPointer(index);
-    [src,dst,background] if (!src || !dst || !background) { [] return 0; }
+// Frame preview, ghosts and both animation encoders consume the same
+// premultiplied image. A temporary bitmap owns the masked copy, leaving
+// the plane and the current frame preview untouched on export.
+unverified proc celImage(index) uses [layerSlot,planes,stackInfo,renderMaskMap,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix] {
+    [layerSlot,index] var p = layerSlot(index);
+    [p] if (p<0) { [] return 0; }
+    [planes,p] var src = planes[p];
+    [stackInfo,p,planes] var link = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
+    [renderMaskMap,p] var map = renderMaskMap(p);
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [map,link] if (!map && !link) { [snapshot,src,w,h] return snapshot(src,w,h); }
+    [newBitmap,w,h] var ctx = newBitmap(0,w,h);
+    [ctx] if (!ctx) { [] return 0; }
+    [abiCall,symbol,ctx] var dst = abiCall(symbol("CGBitmapContextGetData"),ctx,0,0,0,0,0,0);
+    [] var image = 0;
+    [dst] if (dst) {
+        [] var pos = 0;
+        [w,h] var bytes = w*h*4;
+        [pos,bytes] while (pos<bytes) {
+            [load32,src,pos] var color = load32(src,pos);
+            [color] if (color) {
+                [renderCoverage,link,map,pos] var weight = renderCoverage(link,map,pos);
+                [weight] if (weight<255) { [weight,brushMix,color] color = weight ? brushMix(0,color,weight) : 0; }
+            }
+            [store32,dst,pos,color] store32(dst,pos,color);
+            [pos] pos = pos+4;
+        }
+        [abiCall,gfx,ctx] image = abiCall(gfx[3],ctx,0,0,0,0,0,0);
+    }
+    [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
+    [image] return image;
+}
+
+unverified proc composeCel(index,dst,background) uses [layerCount,layerOpacity,copyMem,celImage,newBitmap,abiVec,abiCall,qvec,vec,gfx,releaseImage,docBytes,docWidth,docHeight] {
+    [index,layerCount,dst,background] if (index<0 || index>=layerCount() || !dst || !background) { [] return 0; }
     [copyMem,dst,background,docBytes] copyMem(dst,background,docBytes());
     [layerOpacity,index] var opacity = layerOpacity(index);
     [opacity] if (!opacity) { [dst] return dst; }
-    [snapshot,src,docWidth,docHeight] var image = snapshot(src,docWidth(),docHeight());
+    [celImage,index] var image = celImage(index);
     [image] if (!image) { [] return 0; }
     [newBitmap,dst,docWidth,docHeight] var context = newBitmap(dst,docWidth(),docHeight());
     [context] if (context) {
@@ -53,12 +86,12 @@ unverified proc composeFrame(index,dst) uses [composeCel,blankPlanes] {
 
 // Use the source's alpha as a mask, independent of its ink color. Both
 // ghosts honor cel opacity and remain independent of the paper setting.
-unverified proc onionTint(context,index,previous) uses [layerOpacity,snapshot,layerPointer,docWidth,docHeight,abiCall,gfx,abiVec,symbol,vec,qvec,releaseImage] {
+unverified proc onionTint(context,index,previous) uses [layerOpacity,celImage,docWidth,docHeight,abiCall,gfx,abiVec,symbol,vec,qvec,releaseImage] {
     [layerOpacity,index] var opacity = layerOpacity(index);
     [opacity] if (!opacity) { [] return 1; }
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [snapshot,layerPointer,index,w,h] var image = snapshot(layerPointer(index),w,h);
+    [celImage,index] var image = celImage(index);
     [image] if (!image) { [] return 0; }
     [abiCall,gfx,context] abiCall(gfx[18],context,0,0,0,0,0,0);
     [abiVec,symbol,context,image,vec,w,h] abiVec(symbol("CGContextClipToMask"),context,image,0,0,0,0,vec(0,0,w,h));
@@ -70,10 +103,11 @@ unverified proc onionTint(context,index,previous) uses [layerOpacity,snapshot,la
     [] return 1;
 }
 
-unverified proc onionBackground(index) uses [onionCache,revision,layerActive,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
+unverified proc onionBackground(index) uses [onionCache,revision,layerActive,layerMask,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [pen,layerActive,index] var cacheable = !pen[0] || index==layerActive();
+    [pen,layerActive,index,layerMask] var cacheable = !pen[0] || (index==layerActive() &&
+        layerMask(index-1)!=index+1 && layerMask(index+1)!=index+1);
     [cacheable,onionCache,revision,index,w,h,transparentPaper] if (cacheable && onionCache[5]==transparentPaper() && onionCache[1]==revision[0] &&
         onionCache[2]==index && onionCache[3]==w && onionCache[4]==h) { [onionCache] return onionCache[0]; }
     [onionCache] if (!onionCache[0]) { [onionCache,memAlloc] onionCache[0] = memAlloc(16777216); }

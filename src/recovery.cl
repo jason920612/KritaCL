@@ -61,7 +61,7 @@ unverified proc draftInfo(url) uses [msg,msg1,msg2,classOf,ns] {
     [msg,msg2,classOf,url] var info = msg2(msg(classOf("NSFileManager"),"defaultManager"),
         "attributesOfItemAtPath:error:",msg(url,"path"),0);
     [info,msg,msg1,ns] return info && msg1(msg(info,"fileType"),"isEqualToString:",ns("NSFileTypeRegular")) &&
-        msg(info,"fileSize")>=76 && msg(info,"fileSize")<=268435456 ? info : 0;
+        msg(info,"fileSize")>=76 && msg(info,"fileSize")<=335544320 ? info : 0;
 }
 unverified proc draftIdentity(url) uses [validDraft,msg,projectIdentity] {
     [validDraft,url,msg] if (!validDraft(url) || msg(msg(url,"lastPathComponent"),"length")!=53) { [] return 0; }

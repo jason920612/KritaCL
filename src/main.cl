@@ -175,19 +175,20 @@ unverified proc idleUntil() uses [sprayActive,sprayState,clockNow,msgV,classOf,q
     // A Finder Apple Event can run the delegate without returning NSEvent.
     [msgV,classOf,qvec] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,qvec(64,0,0,0));
 }
-unverified proc openExample(action,w,h) uses [msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand] {
+unverified proc openExample(action,w,h) uses [msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI] {
     [msg,msg2,classOf,ns,action] var url = msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
-        ns(action==39 ? "motion" : action==42 ? "halo" : "sample"),ns(action==39 ? "png" : "ora"));
+        ns(action==39 ? "motion" : action==42 ? "halo" : action==43 ? "twilight" : "sample"),ns(action==39 ? "png" : "ora"));
     [acceptFile,url,w,h] if (acceptFile(url,w,h)!=1) { [] return 0; }
     [msg1,host,ns,action] msg1(host[1],"setTitle:",ns(action==39 ? "KritaCL   ·   錦鯉躍水（按 P 播放）" :
-        action==42 ? "KritaCL   ·   星環夜色（羽化範例）" : "KritaCL   ·   山湖暮色（範例）"));
+        action==43 ? "KritaCL   ·   星海破曉（遮罩範例）" : action==42 ? "KritaCL   ·   星環夜色（羽化範例）" : "KritaCL   ·   山湖暮色（範例）"));
+    [action] if (action==43) { [opacityUI] opacityUI(3); }
     [action] if (action==42) {
         [selectionCommand,w,h] selectionCommand(371,w,h);
         [selectionCommand,w,h] selectionCommand(375,w,h);
     }
     [] return 1;
 }
-unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -220,6 +221,13 @@ unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCa
             layerCount()!=8 || selectionWeight(600,400)!=0 || selectionWeight(600,175)<90 ||
             selectionWeight(600,175)>150 || canSelectUndo() || projectDirty()) { [] return 8; }
     }
+    [smoke] if (smoke==5) {
+        [menuCommand,w,h] var maskAction = menuCommand(199,w,h);
+        [maskAction,openExample,w,h,layerCount,layerActive,opacityEditing,opacityUI,opacityPixels,present,scale,projectDirty] if (
+            maskAction!=43 || !openExample(maskAction,w,h) || layerCount()!=8 || layerActive()!=1 ||
+            !opacityEditing() || !opacityUI(12) || !opacityPixels() || !present(w,h,scale,1) ||
+            !opacityUI(12) || opacityPixels() || projectDirty()) { [] return 9; }
+    }
     [refreshBrushMenu] refreshBrushMenu();
     [present,w,h,scale] if (!present(w,h,scale,1)) { [warn] warn("Metal presentation failed.\n"); [] return 4; }
     [] var done = 0;
@@ -231,7 +239,7 @@ unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCa
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
-        [action] if (action==19 || action==39 || action==42) {
+        [action] if (action==19 || action==39 || action==42 || action==43) {
             [openExample,action,w,h] openExample(action,w,h);
             [] action = 1;
         }
@@ -310,6 +318,7 @@ unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,run
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-example") { [] smoke = 2; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-motion") { [] smoke = 3; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-halo") { [] smoke = 4; }
+    [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-mask") { [] smoke = 5; }
     [smoke,arg] if (smoke && arg(1)=="--smoke-open") {
         [nargs] if (nargs()!=3) { [] return 5; }
         [msg1,classOf,ns,arg] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(arg(2)));

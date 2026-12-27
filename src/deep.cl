@@ -51,8 +51,15 @@ unverified proc over16(bg,fg,ab,af,mode,alpha) uses [blendProduct] {
 }
 
 // Size and i use BGRA8 byte units. A raw plane or mask uses twice that
-// stride and stays in RGBA16 throughout the composite.
-unverified proc deepSpan(dst,src,raw,pct,mode,mask,rawMask,size) uses [load32,store32,over16] {
+// stride and stays in RGBA16 throughout the composite. The low four
+// bits of style hold the blend mode, with percent opacity above them.
+unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,store32,over16] {
+    [style] var pct = style/16;
+    [style] var mode = style%16;
+    // Keep both coverages and opacity in one product until the final
+    // channel division. The maximum numerator is 65535² * 255 * 100.
+    [map] var scale = map ? 6553500*255 : 6553500;
+    [scale] var half = scale/2;
     [] var i = 0;
     [i,size] while (i<size) {
         [load32,raw,src,i] var ba = raw ? load32(raw,2*i+4) : load32(src,i);
@@ -64,11 +71,12 @@ unverified proc deepSpan(dst,src,raw,pct,mode,mask,rawMask,size) uses [load32,st
             [raw,ba] var b = raw ? ba%65536 : ba%256*257;
             [pct,mask,rawMask,load32,i] var f = pct*(rawMask ? load32(rawMask,i*2+4)/65536 :
                 mask ? load32(mask,i)/16777216*257 : 65535);
-            [f] if (f!=6553500) {
-                [r,f] r = (r*f+3276750)/6553500;
-                [g,f] g = (g*f+3276750)/6553500;
-                [b,f] b = (b*f+3276750)/6553500;
-                [a,f] a = (a*f+3276750)/6553500;
+            [map] if (map) { [f,load32,map,i] f = f*(load32(map,i/4)%256); }
+            [f,scale] if (f!=scale) {
+                [r,f,half,scale] r = (r*f+half)/scale;
+                [g,f,half,scale] g = (g*f+half)/scale;
+                [b,f,half,scale] b = (b*f+half)/scale;
+                [a,f,half,scale] a = (a*f+half)/scale;
             }
             [a,mode] if (a!=65535 || mode) {
                 [load32,dst,i] var lower = load32(dst,i*2);
@@ -88,11 +96,11 @@ unverified proc deepSpan(dst,src,raw,pct,mode,mask,rawMask,size) uses [load32,st
     [] return 1;
 }
 
-unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,planes,docBytes,deepSpan] {
+unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,planes,docBytes,deepSpan,renderMaskMap] {
     [stackInfo,p] var key = stackInfo[3026+p];
     [planes,key] var mask = key ? planes[key-1] : 0;
-    [deepSpan,dst,planes,p,raw,stackInfo,mask,rawMask,docBytes] return deepSpan(dst,planes[p],raw,
-        stackInfo[26+p],stackInfo[3002+p],mask,rawMask,docBytes());
+    [deepSpan,dst,planes,p,raw,stackInfo,mask,rawMask,renderMaskMap,docBytes] return deepSpan(dst,planes[p],raw,
+        16*stackInfo[26+p]+stackInfo[3002+p],mask,rawMask,renderMaskMap(p),docBytes());
 }
 
 // Composite in runs of up to 4096 pixels. Each folder uses a 32 KiB
@@ -120,9 +128,10 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,planes,do
             [hi,planes,key,offset] var lo = hi ? 0 : planes[key-1]+offset;
             [cover,source,raw,offset] var maskHi = cover && cover==source ? raw+offset*2 : 0;
             [cover,planes,offset] var mask = cover ? planes[cover-1]+offset : 0;
-            [deepSpan,target,lo,hi,folderOps,i,mask,maskHi,size]
-                deepSpan(target,lo,hi,folderOps[i+2],folderOps[i+3],mask,maskHi,size);
-            [i] i = i+5;
+            [folderOps,i] var map = folderOps[i+5];
+            [deepSpan,target,lo,hi,folderOps,i,mask,maskHi,map,offset,size]
+                deepSpan(target,lo,hi,16*folderOps[i+2]+folderOps[i+3],mask,maskHi,map ? map+offset/4 : 0,size);
+            [i] i = i+6;
         }
         [offset,size] offset = offset+size;
     }

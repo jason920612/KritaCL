@@ -124,6 +124,7 @@ unverified proc haloArt(resource) uses [gradient,starField,layerAdd,selectEllips
     [installLayerName,ns] installLayerName(7,ns("晨光 · 羽化 39 px"));
     [setPaperTransparent] setPaperTransparent(0);
     [state] state[1] = 16763794;
+    [resource] if (resource==2) { [] return 1; }
     [resource] if (resource) {
         [saveORA,msg1,classOf,ns] return saveORA(msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/halo.ora")));
     }

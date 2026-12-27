@@ -37,7 +37,47 @@ unverified proc installDockMenu(view) uses [menuGroup,menuItem,dockItems,msg1,ms
     [menuItem,panels] menuItem(panels,"重設面板配置","",0,336);
     [] return 1;
 }
-unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,installSelectionMenu,installDockMenu,installFolderMenu,initURLQueue,paperMenu] {
+// Attached grayscale masks have a separate submenu from the existing
+// linked-layer Alpha commands. Tags 390–402 correspond to model IDs 0–12.
+buffer opacityItems[13];
+unverified proc installOpacityMenu(layers) uses [menuGroup,menuItem,msg,msg1,classOf,opacityItems] {
+    [menuGroup,layers] var group = menuGroup(layers,"透明度遮罩  Mask");
+    [msg1,group] msg1(group,"setAutoenablesItems:",0);
+    [opacityItems,menuItem,group] opacityItems[0] = menuItem(group,"新增白色遮罩  Reveal All","",0,390);
+    [opacityItems,menuItem,group] opacityItems[1] = menuItem(group,"新增黑色遮罩  Hide All","",0,391);
+    [opacityItems,menuItem,group] opacityItems[2] = menuItem(group,"從選區新增  Add from Selection","",0,392);
+    [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [opacityItems,menuItem,group] opacityItems[3] = menuItem(group,"編輯遮罩  Edit Mask","m",1179648,393);
+    [opacityItems,menuItem,group] opacityItems[12] = menuItem(group,"單獨檢視遮罩  Show Mask","",0,402);
+    [opacityItems,menuItem,group] opacityItems[4] = menuItem(group,"停用遮罩  Disable","",0,394);
+    [opacityItems,menuItem,group] opacityItems[5] = menuItem(group,"反相遮罩  Invert","",0,395);
+    [opacityItems,menuItem,group] opacityItems[10] = menuItem(group,"填黑隱藏  Fill Black","",0,400);
+    [opacityItems,menuItem,group] opacityItems[11] = menuItem(group,"填白顯示  Fill White","",0,401);
+    [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [opacityItems,menuItem,group] opacityItems[6] = menuItem(group,"遮罩轉選區  Mask to Selection","",0,396);
+    [opacityItems,menuItem,group] opacityItems[9] = menuItem(group,"以選區取代  Replace from Selection","",0,399);
+    [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [opacityItems,menuItem,group] opacityItems[7] = menuItem(group,"套用至圖層  Apply Mask","",0,397);
+    [opacityItems,menuItem,group] opacityItems[8] = menuItem(group,"移除遮罩  Discard","",0,398);
+    [] return 1;
+}
+unverified proc refreshOpacityMenu() uses [opacityItems,opacityAvailable,opacityEditing,opacitySolo,opacityBadge,layerActive,msg1,ns] {
+    [opacityItems] if (!opacityItems[0]) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<13) {
+        [msg1,opacityItems,i,opacityAvailable] msg1(opacityItems[i],"setEnabled:",opacityAvailable(i));
+        [i] i = i+1;
+    }
+    [msg1,opacityItems,opacityEditing] msg1(opacityItems[3],"setState:",opacityEditing());
+    [msg1,opacityItems,opacitySolo] msg1(opacityItems[12],"setState:",opacitySolo());
+    [msg1,opacityItems,ns,opacityEditing] msg1(opacityItems[3],"setTitle:",ns(opacityEditing() ?
+        "結束遮罩編輯  Done" : "編輯遮罩  Edit Mask"));
+    [msg1,opacityItems,ns,opacityBadge,layerActive] msg1(opacityItems[4],"setTitle:",ns(opacityBadge(layerActive())==2 ?
+        "啟用遮罩  Enable" : "停用遮罩  Disable"));
+    [] return 1;
+}
+
+unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,installSelectionMenu,installDockMenu,installFolderMenu,installOpacityMenu,initURLQueue,paperMenu] {
     [abiCall,symbol,classOf,utf] var cls = abiCall(symbol("objc_allocateClassPair"),classOf("NSObject"),utf("KritaCLDelegate"),0,0,0,0,0);
     [cls,installAction,initURLQueue] if (!cls || !initURLQueue(cls) || !installAction(cls,"kritaCommand:","v@:@") ||
         !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@")) {
@@ -57,6 +97,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,file] menuItem(file,"開啟…","o",1048576,117);
     [menuItem,file] menuItem(file,"開啟範例「山湖暮色」","",0,189);
     [menuItem,file] menuItem(file,"開啟羽化範例「星環夜色」","",0,198);
+    [menuItem,file] menuItem(file,"開啟遮罩範例「星海破曉」","",0,199);
     [menuItem,file] menuItem(file,"開啟動畫範例「錦鯉躍水」","",0,193);
     [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
     [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
@@ -186,8 +227,9 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,layers] menuItem(layers,"下移一層","",0,135);
     [menuItem,layers] menuItem(layers,"刪除目前圖層","",0,136);
     [installFolderMenu,layers] installFolderMenu(layers);
+    [installOpacityMenu,layers] installOpacityMenu(layers);
     [menuItem,layers] menuItem(layers,"以下一層的 Alpha 遮罩目前圖層","",0,150);
-    [menuItem,layers] menuItem(layers,"移除目前圖層的遮罩","",0,151);
+    [menuItem,layers] menuItem(layers,"解除下層 Alpha 遮罩連結","",0,151);
     [menuItem,layers] menuItem(layers,"將目前圖層加入 A 連動組","",0,152);
     [menuItem,layers] menuItem(layers,"將目前圖層加入 B 連動組","",0,153);
     [menuItem,layers] menuItem(layers,"將目前圖層加入 C 連動組","",0,154);
@@ -234,8 +276,8 @@ unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
     [darwinIntrinsics] darwinIntrinsics[4] = 0;
     [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
 }
-unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditing,vectorSelected,vectorMove,viewNudge] {
-    [state] if (state[10]==7 || state[10]==8) { [] return 0; }
+unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditing,vectorSelected,vectorMove,viewNudge,opacityEditing] {
+    [state,opacityEditing] if (state[10]==7 || state[10]==8 || opacityEditing()) { [] return 0; }
     [viewNudge,direction,step] var dx = viewNudge(direction,step,0);
     [viewNudge,direction,step] var dy = viewNudge(direction,step,1);
     [vectorEditing] if (vectorEditing()) {
@@ -246,7 +288,8 @@ unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditin
     [state] state[10] = 0;
     [moveLayer,dx,dy] return moveLayer(dx,dy);
 }
-unverified proc boardEvent(id) uses [paintUp,state,clipboardAction,dismissPickers] {
+unverified proc boardEvent(id) uses [paintUp,state,clipboardAction,dismissPickers,opacityEditing] {
+    [id,opacityEditing] if (id && opacityEditing()) { [] return 0; }
     [paintUp] paintUp();
     [dismissPickers] dismissPickers();
     [state] state[10] = 0;
@@ -303,7 +346,8 @@ unverified proc dockCommand(tag,w,h) uses [state,dismissPickers,dockLeft,dockRig
     [state] if (!state[14]) { [dockReframe,w,h,oldLeft,oldRight] dockReframe(w,h,oldLeft,oldRight); }
     [] return 1;
 }
-unverified proc refreshBrushMenu() uses [refreshSelectionMenu,refreshFolderMenu,brushStyle,brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper,mirroredView,dockItems,state,dockShown] {
+unverified proc refreshBrushMenu() uses [refreshOpacityMenu,refreshSelectionMenu,refreshFolderMenu,brushStyle,brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper,mirroredView,dockItems,state,dockShown] {
+    [refreshOpacityMenu] refreshOpacityMenu();
     [refreshSelectionMenu] refreshSelectionMenu();
     [refreshFolderMenu] refreshFolderMenu();
     [msg1,dockItems,state] msg1(dockItems[3],"setState:",state[14]);
@@ -333,10 +377,13 @@ unverified proc eventAction(w,h) uses [takeAction,state,blendPopup,dismissPicker
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result] return redraw && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [pauseFrames] pauseFrames();
+    [tag] if (tag>=390 && tag<=402) { [opacityUI,tag] return opacityUI(tag-390); }
+    [tag,opacityEditing] if (opacityEditing() && (tag==5 || tag==110 || tag==160 || tag==162 || tag==186 ||
+        tag==327 || (tag>=83 && tag<=90) || (tag>=100 && tag<=106))) { [] return 0; }
     [tag] if (tag>=370 && tag<=387) { [selectionCommand,tag,w,h] return selectionCommand(tag,w,h); }
     [tag] if (tag>=340 && tag<=354) { [folderCommand,tag] return folderCommand(tag); }
     [tag] if (tag>=331 && tag<=336) { [dockCommand,tag,w,h] return dockCommand(tag,w,h); }
@@ -354,6 +401,7 @@ unverified proc menuCommand(tag,w,h) uses [selectionCommand,folderCommand,useEng
     [tag] if (tag==194) { [] return 41; }
     [tag] if (tag==196 || tag==197) { [cycleBlend,tag] return cycleBlend(tag==196 ? -1 : 1); }
     [tag] if (tag==195) { [toggleMirrorView] return toggleMirrorView(); }
+    [tag] if (tag==199) { [] return 43; }
     [tag] if (tag==198) { [] return 42; }
     [tag] if (tag==193) { [] return 39; }
     [tag] if (tag==192) { [] return 38; }

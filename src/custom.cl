@@ -44,10 +44,10 @@ unverified proc customCoverage(i,j,d) uses [customGrid] {
     [customGrid,l,r,t,b,area] return (customGrid[b*202+r]-customGrid[t*202+r]-
         customGrid[b*202+l]+customGrid[t*202+l]+area/2)/area;
 }
-unverified proc customDab(cx,cy,r,pressure) uses [customState,pen,planes,editPlane,stackInfo,docWidth,docHeight,customCoverage,paintPixel] {
+unverified proc customDab(cx,cy,r,pressure) uses [customState,pen,brushSurface,editPlane,stackInfo,docWidth,docHeight,customCoverage,paintPixel] {
     [pressure,r,pen] if (!pen[0] || pen[11]!=10 || !pressure || r<1 || r>100) { [] return 0; }
     [editPlane] var p = editPlane[0];
-    [planes,p] var dst = planes[p];
+    [brushSurface,p] var dst = brushSurface(p);
     [stackInfo,p] var locked = stackInfo[3014+p];
     [pen] var mirror = pen[12];
     [docWidth] var mx = docWidth()-1;

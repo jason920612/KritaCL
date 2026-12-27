@@ -7,6 +7,7 @@
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
 // 205544 expected import generation, 205552 owned selection coverage map.
+// Bytes 205560..205655 own new transparency maps until commit.
 // Pixel planes begin at byte 208896.
 buffer canvasBook[14]; // entries 0..11, staged entry 12, charged bytes 13
 
@@ -16,6 +17,13 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree] {
     [slot] if (slot<12) { [canvasBook,load64,row] canvasBook[13] = canvasBook[13]-load64(row+32); }
     [msg,load64,row] msg(load64(row+24),"release");
     [memFree,load64,row] memFree(load64(row+205552));
+    [slot] if (slot==12) {
+        [] var i = 0;
+        [i] while (i<12) {
+            [memFree,load64,row,i] memFree(load64(row+205560+8*i));
+            [i] i = i+1;
+        }
+    }
     [memFree,row] memFree(row);
     [canvasBook,slot] canvasBook[slot] = 0;
     [] return 1;

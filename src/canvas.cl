@@ -30,7 +30,44 @@ unverified proc canvasDeep(row,dst,nw,nh,op,param) uses [deepSource,msg,msg1,cla
     [] return 1;
 }
 
-unverified proc canvasStage(nw,nh,op,param) uses [docBytes,layerCount,memAlloc,canvasBook,store64,deepSource,stackInfo,layerSlot,layerMask,canvasDeep,canvasPlane,layerPointer,docWidth,docHeight] {
+// Reserve a private map for each attached mask before touching the live
+// stack. Expansion outside the old canvas starts white, so new paint in
+// the exposed margin is visible. The new raster itself starts transparent.
+unverified proc canvasMaskStage(row,p,nw,nh,op,param) uses [stackInfo,docWidth,docHeight,memAlloc,store64,load64,abiCall,symbol,shiftCanvasPlane,turnCanvasPlane,nearestCanvasPlane,linearCanvasPlane] {
+    [stackInfo,p] var src = stackInfo[2468+p];
+    [src] if (!src) { [] return 1; }
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [memAlloc,nw,nh] var dst = memAlloc(nw*nh+4);
+    [dst] if (!dst) { [] return 0; }
+    [store64,row,p,dst] store64(row+205560+8*p,dst);
+    [store64,row,load64] store64(row+32,load64(row+32)+load64(row+16)/4+4);
+    [op] if (op==0) {
+        [abiCall,symbol,nw,nh,dst] abiCall(symbol("memset"),dst,255,nw*nh,0,0,0,0);
+        [shiftCanvasPlane,src,dst,w,h,nw,nh,param] return shiftCanvasPlane(src,dst,w,h,nw,nh,1,param);
+    }
+    [op] if (op>=3) { [turnCanvasPlane,src,dst,w,h,op] return turnCanvasPlane(src,dst,w,h,op,1); }
+    [op,nearestCanvasPlane,src,dst,w,h,nw,nh,linearCanvasPlane] return op==1 ?
+        nearestCanvasPlane(src,dst,w,h,nw,nh,1) : linearCanvasPlane(src,dst,w,h,nw,nh,1);
+}
+
+// Old and new maps move between the two metadata snapshots automatically.
+unverified proc canvasMaskInstall(row) uses [load64,store64,opacityAdopt,stackInfo] {
+    [] var p = 0;
+    [p] while (p<12) {
+        [row,p] var cell = row+205560+8*p;
+        [load64,cell] var ptr = load64(cell);
+        [ptr] if (ptr) {
+            [opacityAdopt,p,ptr,stackInfo] opacityAdopt(p,ptr,stackInfo[2480+p]);
+            [store64,cell] store64(cell,0);
+        }
+        [p] p = p+1;
+    }
+    [] return 1;
+}
+
+unverified proc canvasStage(nw,nh,op,param) uses [opacityState,canvasMaskStage,docBytes,layerCount,memAlloc,canvasBook,store64,deepSource,stackInfo,layerSlot,layerMask,canvasDeep,canvasPlane,layerPointer,docWidth,docHeight] {
+    [opacityState] if (opacityState[4]>156) { [] return 0; }
     [docBytes] var stride = docBytes();
     [nw,nh,stride] if (nw*nh*4>stride) { [nw,nh] stride = nw*nh*4; }
     [layerCount,stride] var bytes = 208896+layerCount()*stride;
@@ -49,6 +86,7 @@ unverified proc canvasStage(nw,nh,op,param) uses [docBytes,layerCount,memAlloc,c
         [layerSlot,i] var slot = layerSlot(i);
         [slot] if (slot<0 || slot>=12) { [] return 0; }
         [stackInfo,slot,layerMask,i] if (stackInfo[3026+slot] && (!layerMask(i) || layerMask(i)==i+1)) { [] return 0; }
+        [canvasMaskStage,row,slot,nw,nh,op,param] if (!canvasMaskStage(row,slot,nw,nh,op,param)) { [] return 0; }
         [row,i,stride] var dst = row+208896+i*stride;
         [stackInfo,slot] if (stackInfo[1202]==slot+1) {
             [canvasDeep,row,dst,nw,nh,op,param] if (!canvasDeep(row,dst,nw,nh,op,param)) { [] return 0; }
@@ -78,7 +116,7 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,layerPointer,docTiles,s
     [] return 1;
 }
 
-unverified proc canvasChange(nw,nh,op,param) uses [canvasBook,canvasValid,paintUp,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
+unverified proc canvasChange(nw,nh,op,param) uses [canvasMaskInstall,canvasBook,canvasValid,paintUp,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
     [canvasBook,canvasValid,nw,nh,op,param] if (canvasBook[12] || !canvasValid(nw,nh,op,param)) { [] return 0; }
     [paintUp] paintUp();
     [canvasStage,nw,nh,op,param] if (!canvasStage(nw,nh,op,param)) {
@@ -101,6 +139,7 @@ unverified proc canvasChange(nw,nh,op,param) uses [canvasBook,canvasValid,paintU
     [vectorState] vectorState[6] = 0;
     [vectorState] vectorState[7] = 0;
     [resetSelection] resetSelection();
+    [canvasMaskInstall,row] canvasMaskInstall(row);
     [canvasSwapPlanes,row] canvasSwapPlanes(row);
     [canvasBarrier,row] canvasBarrier(row);
     [canvasRetag] canvasRetag();

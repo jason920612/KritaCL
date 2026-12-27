@@ -31,13 +31,13 @@ unverified proc sprayPixel(p,dst,x,y,weight,cap,base) uses [selection,selectionC
 
 // Clip each symmetric footprint to the half-plane nearest its center.
 // Reflect each surviving pixel once, even if the brush straddles an axis.
-unverified proc sprayDab(cx,cy,radius,pressure) uses [sprayState,pen,editPlane,planes,docWidth,docHeight,sprayPixel] {
+unverified proc sprayDab(cx,cy,radius,pressure) uses [sprayState,pen,editPlane,brushSurface,docWidth,docHeight,sprayPixel] {
     [sprayState] sprayState[1] = 0;
     [pen,cx] pen[22] = cx;
     [pen,cy] pen[23] = cy;
     [pressure] if (!pressure) { [] return 0; }
     [editPlane] var p = editPlane[0];
-    [planes,p] var dst = planes[p];
+    [brushSurface,p] var dst = brushSurface(p);
     [pen] var mirror = pen[12];
     [docWidth] var mx = docWidth()-1;
     [docHeight] var my = docHeight()-1;

@@ -4,8 +4,9 @@
 // The same sequence drives the screen, live brush strokes and 16-bit output.
 //
 // Each step: physical slot + 1 (13..24 for group results), destination ID
-// (zero for paper), opacity, blend mode, physical mask slot + 1.
-buffer folderOps[120];
+// (zero for paper), opacity, blend mode, physical mask slot + 1,
+// and the enabled byte map. Group results have no attached byte map.
+buffer folderOps[144];
 buffer folderStop[13];
 buffer folderKeep[12];
 buffer folderInk[13];
@@ -29,7 +30,7 @@ unverified proc folderContribution(p,tile) uses [stackInfo] {
 // A skipped leaf cannot keep a group open. Close immediately after the
 // highest contributing leaf, including any ancestors ending at that leaf.
 // Tile -1 includes the whole image and never relies on 8-bit occupancy.
-unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep,folderContribution,folderStroke] {
+unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep,folderContribution,folderStroke,renderMaskMap] {
     [folderStroke] folderStroke[0] = 0;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
@@ -55,7 +56,8 @@ unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep
             [folderOps,end,stackInfo,p] folderOps[end+2] = stackInfo[26+p];
             [folderOps,end,stackInfo,p] folderOps[end+3] = stackInfo[3002+p];
             [folderOps,end,stackInfo,p] folderOps[end+4] = stackInfo[3026+p];
-            [end] end = end+5;
+            [folderOps,end,renderMaskMap,p] folderOps[end+5] = renderMaskMap(p);
+            [end] end = end+6;
             [id,folderStop,i] while (id && folderStop[id]==i) {
                 [id] var base = 1232+6*(id-1);
                 [folderOps,end,id] folderOps[end] = 12+id;
@@ -63,7 +65,8 @@ unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep
                 [folderOps,end,stackInfo,base] folderOps[end+2] = stackInfo[base+2];
                 [folderOps,end,stackInfo,base] folderOps[end+3] = stackInfo[base+4];
                 [folderOps,end,stackInfo,base] folderOps[end+4] = stackInfo[base+5];
-                [end] end = end+5;
+                [folderOps,end] folderOps[end+5] = 0;
+                [end] end = end+6;
                 [stackInfo,base] id = stackInfo[base+1];
             }
         }
@@ -72,7 +75,7 @@ unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep
     [end] return end;
 }
 
-unverified proc folderSample(pos,end) uses [stackInfo,folderOps,folderInk,load32,planes,transparentOver,layerOver] {
+unverified proc folderSample(pos,end) uses [stackInfo,folderOps,folderInk,load32,planes,transparentOver,renderCoverage,layerBlend] {
     [folderInk,stackInfo] folderInk[0] = stackInfo[1206] ? 0 : 4294967295;
     [] var i = 0;
     [i,end] while (i<end) {
@@ -87,16 +90,17 @@ unverified proc folderSample(pos,end) uses [stackInfo,folderOps,folderInk,load32
             [folderOps,i] var mode = folderOps[i+3];
             [folderOps,i] var source = folderOps[i+4];
             [source,planes] var mask = source ? planes[source-1] : 0;
+            [folderOps,i] var map = folderOps[i+5];
+            [mask,map,renderCoverage,pos] var coverage = mask || map ? renderCoverage(mask,map,pos) : 255;
             [id] if (id) {
-                [mask,load32,pos] var coverage = mask ? load32(mask,pos)/16777216 : 255;
                 [folderInk,id,transparentOver,fg,pct,coverage,mode]
                     folderInk[id] = transparentOver(folderInk[id],fg,pct*coverage,mode);
             } else {
-                [folderInk,layerOver,fg,pct,mode,mask,pos]
-                    folderInk[0] = layerOver(folderInk[0],fg,pct,mode,mask,pos);
+                [folderInk,layerBlend,fg,pct,mode,coverage]
+                    folderInk[0] = layerBlend(folderInk[0],fg,pct,mode,coverage);
             }
         }
-        [i] i = i+5;
+        [i] i = i+6;
     }
     [folderInk] return folderInk[0];
 }

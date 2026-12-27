@@ -52,7 +52,7 @@ unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,fol
 }
 
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
+unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraMaskAttribute,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -87,6 +87,7 @@ unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,fin
         [num,percent] num(percent%10);
         [put,layerVisible,i] put(layerVisible(i) ? "' visibility='visible'" : "' visibility='hidden'");
         [layerActive,i] if (i==layerActive()) { [put] put(" selected='true'"); }
+        [oraMaskAttribute,i] oraMaskAttribute(i);
         [layerLock,i] if (layerLock(i)) { [put] put(" kritacl:alpha-locked='true'"); }
         [celHold,i] var duration = celHold(i);
         [duration] if (duration<1 || duration>240) { [finish] finish(); [] return 0; }
@@ -159,7 +160,7 @@ unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchive() uses [layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
+unverified proc oraArchivePass(bake) uses [oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
     [layerCount] var total = layerCount();
     [state,total,layerActive] if (!state[9] ||
         total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
@@ -183,8 +184,10 @@ unverified proc oraArchive() uses [layerCount,layerActive,state,msg,msg1,classOf
         [layerPointer,i] var pixels = layerPointer(i);
         [pixels] if (!pixels) { [] return 0; }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-        [oraPNG,snapshot,pixels,w,h] var data = oraPNG(snapshot(pixels,w,h));
-        [zipEntry,archive,directory,oraPath,i,data] var added = zipEntry(archive,directory,oraPath(i),data);
+        [oraMaskPreview,i,pixels,bake] var ptr = oraMaskPreview(i,pixels,bake);
+        [ptr,oraPNG,snapshot,w,h] var data = ptr ? oraPNG(snapshot(ptr,w,h)) : 0;
+        [zipEntry,archive,directory,oraPath,i,data,oraMaskWrite,bake] var added =
+            zipEntry(archive,directory,oraPath(i),data) && oraMaskWrite(archive,directory,i,data,bake);
         [msg,pool] msg(pool,"drain");
         [added] if (!added) { [] return 0; }
         [i] i = i+1;
@@ -193,10 +196,21 @@ unverified proc oraArchive() uses [layerCount,layerActive,state,msg,msg1,classOf
     [projectSheet,archive,directory] var extra = projectSheet(archive,directory);
     [extra] if (extra<0) { [] return 0; }
     [oraSelectionEntry,archive,directory] var selected = oraSelectionEntry(archive,directory);
-    [selected,extra,zipFinish,archive,directory,total] if (selected<0 ||
-        !zipFinish(archive,directory,total+5+extra+selected)) { [] return 0; }
+    [oraMaskCount,total] var masks = oraMaskCount(total);
+    [selected,extra,zipFinish,archive,directory,total,masks] if (selected<0 || masks<0 ||
+        !zipFinish(archive,directory,total+5+extra+selected+masks)) { [] return 0; }
     // Match the reader's limits on both encoded and expanded data.
-    [msg,archive,oraZipLayout] return msg(archive,"length")<=268435456 && oraZipLayout(archive,0) ? archive : 0;
+    [archive,oraZipLayout] return oraZipLayout(archive,0) ? archive : 0;
+}
+
+// Release any oversized first attempt before allocating the fallback.
+unverified proc oraArchive() uses [msg,classOf,oraArchivePass,zipOverBudget] {
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [zipOverBudget] zipOverBudget[0] = 0;
+    [msg,oraArchivePass] var archive = msg(oraArchivePass(1),"retain");
+    [msg,pool] msg(pool,"drain");
+    [archive,zipOverBudget] if (!archive && zipOverBudget[0]) { [oraArchivePass] return oraArchivePass(0); }
+    [msg,archive] return msg(archive,"autorelease");
 }
 
 unverified proc saveORA(url) uses [msg,oraArchive,msg2] {

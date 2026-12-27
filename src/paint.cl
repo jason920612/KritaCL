@@ -113,7 +113,7 @@ unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyM
 }
 
 // Nonnegative slots store one plane. -1 stores metadata, -2 the whole canvas.
-unverified proc editCommit(redraw) uses [canvasCommitHook,historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,snapshots,original,revision,snapshotVersion,docTiles] {
+unverified proc editCommit(redraw) uses [opacityCollect,canvasCommitHook,historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,snapshots,original,revision,snapshotVersion,docTiles] {
     [historyCursor] var next = historyCursor[0];
     [canvasCommitHook,next] canvasCommitHook(next);
     [snapshotVersion,next,revision] snapshotVersion[next] = revision[0];
@@ -140,10 +140,11 @@ unverified proc editCommit(redraw) uses [canvasCommitHook,historyCursor,historyP
     [historyCursor,next] historyCursor[0] = (next+1)%12;
     [historyCursor] if (historyCursor[1]<12) { [historyCursor] historyCursor[1] = historyCursor[1]+1; }
     [historyCursor] historyCursor[2] = 0;
+    [opacityCollect] opacityCollect(0);
     [] return 1;
 }
 
-unverified proc paintUp() uses [pen,editCommit,paintSegment,engineDab] {
+unverified proc paintUp() uses [opacityUp,opacityState,pen,editCommit,paintSegment,engineDab] {
     [pen] if (!pen[0]) { [] return 0; }
     // The filtered stroke may trail the last pointer sample. Flush that
     // short tail before committing, including on an interrupted drag.
@@ -155,6 +156,7 @@ unverified proc paintUp() uses [pen,editCommit,paintSegment,engineDab] {
         [engineDab,pen] engineDab(pen[9],pen[10],pen[8],pen[18]);
     }
     [pen] pen[0] = 0;
+    [opacityState] if (opacityState[1]) { [opacityUp,pen] return opacityUp(pen[1]); }
     [pen,editCommit] return pen[1] ? editCommit(0) : 0;
 }
 
@@ -219,7 +221,7 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
     [result] return result;
 }
 
-unverified proc paintHistory(direction) uses [canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
+unverified proc paintHistory(direction) uses [opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
     [paintUp] paintUp();
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
     [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 11 : 0))%12;
@@ -242,6 +244,7 @@ unverified proc paintHistory(direction) uses [canvasHistorySwap,alternate,altern
         [historyStack,chosen,i,tmp] historyStack[chosen*16874+i] = tmp;
         [i] i = i+1;
     }
+    [opacityEditing] if (!opacityEditing()) { [opacityState] opacityState[0] = 0; [opacityState] opacityState[5] = 0; }
     [p,alternateMatches,current,alternate,revision] if (p== -1 && alternateMatches(current) && alternate[2]==revision[0]) {
         [swapAlternate] swapAlternate();
     } else {
@@ -290,7 +293,7 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,sel
 // Mask a whole stroke once against its pre-stroke snapshot. Dabs can
 // increase brush coverage without repeatedly painting over the feather.
 // Smudge also needs the unmasked evolving pixel for the next contact.
-unverified proc wetWrite(p,dst,x,y,color) uses [rasterOffset,selection,selectionWeight,pen,coverageStamp,store64,brushMix,original,load32,store32,brushTile,editTiles,stackInfo,layerPixel] {
+unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByte,rasterOffset,selection,selectionWeight,pen,coverageStamp,store64,brushMix,original,load32,store32,brushTile,editTiles,stackInfo,layerPixel] {
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [pen,selection] if (pen[0] && selection[5]==2) {
         [selectionWeight,x,y] var weight = selectionWeight(x,y);
@@ -302,11 +305,16 @@ unverified proc wetWrite(p,dst,x,y,color) uses [rasterOffset,selection,selection
             [brushMix,load32,original,pos,color,weight] color = brushMix(load32(original[0],pos),color,weight);
         }
     }
+    [opacityState] if (opacityState[1]) {
+        [color,opacityGray] color = 4278190080+65793*opacityGray(color);
+    }
     [load32,dst,pos,color] if (load32(dst,pos)==color) { [] return 0; }
     [store32,dst,pos,color] store32(dst,pos,color);
     [brushTile,x,y] var tile = brushTile(x,y);
     [editTiles,tile] editTiles[tile] = 1;
-    [stackInfo,p,tile] stackInfo[3050+p*1152+tile] = 1;
+    [opacityState] if (opacityState[1]) {
+        [maskByte,opacityState,pos,color] maskByte(opacityState[1],pos/4,color%256);
+    } else { [stackInfo,p,tile] stackInfo[3050+p*1152+tile] = 1; }
     [layerPixel,pos,tile] layerPixel(pos,tile);
     [] return 1;
 }
@@ -314,9 +322,9 @@ unverified proc wetWrite(p,dst,x,y,color) uses [rasterOffset,selection,selection
 // Rasterize the exact swept circle (capsule) between successive samples.
 // Its continuous footprint cannot leave gaps even on sparse input. Compute
 // squared distance to the segment in quarter-pixel-squared units.
-unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,pencilAlpha,brushCoverage,planes,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight,prepareTip,tipStamp] {
+unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,pencilAlpha,brushCoverage,brushSurface,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight,prepareTip,tipStamp] {
     [editPlane] var p = editPlane[0];
-    [planes,p] var dst = planes[p];
+    [brushSurface,p] var dst = brushSurface(p);
     [stackInfo,p] var locked = stackInfo[3014+p];
     [r0,r1] var r = r0>r1 ? r0 : r1;
     [pen] var ink = pen[5];
@@ -451,19 +459,23 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [abiCall,symbol,coverageStamp,folderContribution,paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [stackInfo,p,erase,folderContribution] if (p<0 || stackInfo[1202]==p+1 || !folderContribution(p,-1) || (erase && stackInfo[3014+p])) { [] return 0; }
+    [opacityEditing] var masking = opacityEditing();
+    [stackInfo,p,erase,folderContribution,masking] if (p<0 || !folderContribution(p,-1) || (!masking && (stackInfo[1202]==p+1 || (erase && stackInfo[3014+p])))) { [] return 0; }
     [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }
-    [editBegin,p] editBegin(p);
+    [masking] if (masking) {
+        [opacityDown,p] if (!opacityDown(p)) { [] return 0; }
+    } else { [editBegin,p] editBegin(p); }
     [pen] pen[0] = 1;
     [pen] pen[1] = 0;
     [pen,brushCoord,x] pen[2] = brushCoord(x);
     [pen,brushCoord,y] pen[3] = brushCoord(y);
     [pen,radius] pen[4] = radius;
-    [pen,erase,rgb] pen[5] = erase ? 0 : 4278190080+rgb%16777216;
+    [pen,erase,rgb,masking,opacityGray] pen[5] = masking ? 4278190080+(erase ? 0 : 65793*opacityGray(rgb)) :
+        erase ? 0 : 4278190080+rgb%16777216;
     [pen,opacity] pen[6] = opacity;
     // The stamp must stay positive in the signed 64-bit arena. Reset
     // the complete cache on wrap, including pixels outside the document.

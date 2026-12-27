@@ -180,7 +180,8 @@ unverified proc kraNativeLayers(image) uses [msg,msg1,oraIs,oraAttr] {
     [stack] return stack;
 }
 
-unverified proc kraNativeRecord(layer,record) uses [msg,oraIs,oraAttr,kraModeID,oraNumber,store32] {
+unverified proc kraNativeRecord(layer,record) uses [oraMaskRef,msg,oraIs,oraAttr,kraModeID,oraNumber,store32] {
+    [oraMaskRef,layer] if (oraMaskRef(layer)) { [] return -1; }
     [msg,layer,oraAttr,oraIs] if (!oraIs(msg(layer,"name"),"layer") || msg(layer,"childCount") ||
         !oraIs(oraAttr(layer,"nodetype",""),"paintlayer") || !oraIs(oraAttr(layer,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(layer,"keyframes",""),"") || !oraIs(oraAttr(layer,"layerstyle",""),"") ||
@@ -272,7 +273,7 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
             !kraNativePaint(members,base,icc,layer,pixels+stride*i,scratch,seen)) { [] return 0; }
         [i] i = i+1;
     }
-    [installStackRecords,stack,count,active,pixels,records,xmlFolders] return installStackRecords(stack,count,active<0 ? count-1 : active,pixels,records,1,xmlFolders[0]);
+    [installStackRecords,stack,count,active,pixels,records,xmlFolders] return installStackRecords(stack,count,active<0 ? count-1 : active,pixels,records,1,xmlFolders[0],0);
 }
 
 unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {

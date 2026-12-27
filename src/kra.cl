@@ -64,7 +64,7 @@ unverified proc kraTransition(xml,prev,target) uses [folderCommon,folderNext,fol
 
 // The ZIP mimetype is application/x-krita. The IMAGE element has a
 // different, historic MIME value. Syntax 2 requires a DOC doctype.
-unverified proc kraXML(count,sheet) uses [kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper] {
+unverified proc kraXML(count,sheet) uses [oraMaskAttribute,kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -112,7 +112,9 @@ unverified proc kraXML(count,sheet) uses [kraTransition,folderOf,capture,put,num
             [put] put("' kritacl:mask='");
             [num,layerMask,i] num(layerMask(i));
         }
-        [put,layerActive,i] put(layerActive()==i ? "' selected='true'/>\n" : "'/>\n");
+        [put] put("'");
+        [oraMaskAttribute,i] oraMaskAttribute(i);
+        [put,layerActive,i] put(layerActive()==i ? " selected='true'/>\n" : "/>\n");
     }
     [kraTransition,xml,parent] if (!kraTransition(xml,parent,0)) { [] return 0; }
     [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='");
@@ -208,7 +210,7 @@ unverified proc kraPlanes(pixels) uses [msg,msg1,classOf,symbol,kraTile,capture,
     [data] return data;
 }
 
-unverified proc kraWriteLayers(outData,directory,count,icc,sheet) uses [classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
+unverified proc kraWriteLayers(outData,directory,count,icc,sheet,bake) uses [oraMaskPreview,oraMaskWrite,classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
     [msg1,classOf] var clearPixel = msg1(classOf("NSMutableData"),"dataWithLength:",4);
     [count,sheet] var i = sheet ? count : count-1;
     [i] while (i>= -1) {
@@ -216,8 +218,12 @@ unverified proc kraWriteLayers(outData,directory,count,icc,sheet) uses [classOf,
         [i,ptr] if (i>=0 && !ptr) { [] return 0; }
         // Release per-plane staging data as soon as the archive owns it.
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-        [zipEntry,outData,directory,kraMember,i,kraPlanes,ptr,clearPixel,icc] var ok =
-            zipEntry(outData,directory,kraMember(i,""),kraPlanes(ptr)) &&
+        [i,count] var paint = i>=0 && i<count;
+        [paint] if (paint) { [oraMaskPreview,i,ptr,bake] ptr = oraMaskPreview(i,ptr,bake); }
+        [i,ptr,kraPlanes] var device = i<0 || ptr ? kraPlanes(ptr) : 0;
+        [zipEntry,outData,directory,kraMember,i,device,paint,oraMaskWrite,bake,clearPixel,icc] var ok =
+            zipEntry(outData,directory,kraMember(i,""),device) &&
+            (!paint || oraMaskWrite(outData,directory,i,device,bake)) &&
             zipEntry(outData,directory,kraMember(i,".defaultpixel"),clearPixel) &&
             zipEntry(outData,directory,kraMember(i,".icc"),icc);
         [msg,pool] msg(pool,"drain");
@@ -228,11 +234,11 @@ unverified proc kraWriteLayers(outData,directory,count,icc,sheet) uses [classOf,
 }
 
 // Experimental copy only. The user's primary editable format remains ORA.
-unverified proc saveKRA(url) uses [layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,msg2,classOf,ns,zipEntry,kraXML,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight] {
+unverified proc kraArchivePass(bake) uses [oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXML,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight] {
     [layerCount] var count = layerCount();
     [kraSheetMode] var sheet = kraSheetMode();
     [count,sheet] if (count==12 && sheet) { [] return 0; }
-    [url,msg,state,count] if (!url || !msg(url,"isFileURL") || !state[9] || count<1 || count>12) { [] return 0; }
+    [state,count] if (!state[9] || count<1 || count>12) { [] return 0; }
     [msg,classOf] var outData = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
     [msg1,ns] var mime = msg1(ns("application/x-krita"),"dataUsingEncoding:",4);
@@ -251,11 +257,25 @@ unverified proc saveKRA(url) uses [layerCount,state,kraSheetMode,kraSheetPixels,
     [sheet,overlay] if (sheet && !overlay) { [] return 0; }
     [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
     [icc] if (!icc) { [] return 0; }
-    [zipEntry,outData,directory,icc,kraWriteLayers,count,overlay] var ok = zipEntry(outData,directory,"KritaCL/annotations/icc",icc) &&
-        kraWriteLayers(outData,directory,count,icc,overlay);
+    [zipEntry,outData,directory,icc,kraWriteLayers,count,overlay,bake] var ok = zipEntry(outData,directory,"KritaCL/annotations/icc",icc) &&
+        kraWriteLayers(outData,directory,count,icc,overlay,bake);
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);
-    [ok,zipFinish,outData,directory,count,sheet] if (!ok || !zipFinish(outData,directory,5+3*(count+(sheet ? 2 : 1)))) { [] return 0; }
-    [msg2,outData,url] return msg2(outData,"writeToURL:atomically:",url,1) ? 1 : 0;
+    [oraMaskCount,count] var masks = oraMaskCount(count);
+    [ok,zipFinish,outData,directory,count,sheet,masks] if (!ok || masks<0 ||
+        !zipFinish(outData,directory,5+3*(count+(sheet ? 2 : 1))+masks)) { [] return 0; }
+    [oraZipLayout,outData] return oraZipLayout(outData,2) ? outData : 0;
+}
+
+unverified proc saveKRA(url) uses [msg,classOf,zipOverBudget,kraArchivePass,msg2] {
+    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [zipOverBudget] zipOverBudget[0] = 0;
+    [msg,kraArchivePass] var data = msg(kraArchivePass(1),"retain");
+    [msg,pool] msg(pool,"drain");
+    [data,zipOverBudget] if (!data && zipOverBudget[0]) { [msg,kraArchivePass] data = msg(kraArchivePass(0),"retain"); }
+    [data,msg2,url] var saved = data && msg2(data,"writeToURL:atomically:",url,1);
+    [msg,data] msg(data,"release");
+    [saved] return saved;
 }
 
 unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraSheetMode,layerCount] {

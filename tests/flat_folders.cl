@@ -17,3 +17,8 @@ buffer selectMap[3];
 unverified proc applyMask(ptr,op) uses [memFree] { [memFree,ptr] memFree(ptr); [] return 0; }
 unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [] { [] return 0; }
 unverified proc clearSelectionSteps() uses [] { [] return 0; }
+
+// The lightweight codec fixtures have no attached transparency masks.
+buffer stackInfo[2492];
+unverified proc layerSlot(i) uses [] { [i] return i; }
+unverified proc opacityAdopt(p,ptr,disabled) uses [memFree] { [memFree,ptr] memFree(ptr); [] return 1; }

@@ -148,3 +148,13 @@ intent WandChannel(value:0..255,seed:0..255,tolerance:0..255) -> 0..1 {
 fn wandChannel implements WandChannel {
     return [value,seed,tolerance] = value-seed<=tolerance && seed-value<=tolerance ? 1 : 0;
 }
+
+// Rec.709 luminance with coefficients summing to 256. Premultiplied
+// samples also account for erased coverage without a division by alpha.
+intent MaskLuma(red:0..255,green:0..255,blue:0..255) -> 0..255 {
+    uses [];
+    ensures result==(54*red+183*green+19*blue+128)/256;
+}
+fn maskLuma implements MaskLuma {
+    return [red,green,blue] = (54*red+183*green+19*blue+128)/256;
+}

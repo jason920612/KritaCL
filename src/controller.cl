@@ -183,7 +183,7 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOp
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [enginePanel,viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView] {
+unverified proc controlAction(action,w,h) uses [enginePanel,viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView,opacityEditing,opacityUI] {
     [action,canvasHistoryAction,w,h] if ((action==2 || action==3) && canvasHistoryAction(action,w,h)) { [] return 1; }
     [state,action] if (state[19] && (action==2 || action==3)) {
         [vectorHistoryCommand,action] return vectorHistoryCommand(action==3);
@@ -191,7 +191,7 @@ unverified proc controlAction(action,w,h) uses [enginePanel,viewAnglePanel,canva
     [action] if (action==1) { [vectorPanelChange] vectorPanelChange(); }
     [action] if (action==2) { [paintUndo] return paintUndo(); }
     [action] if (action==3) { [paintRedo] return paintRedo(); }
-    [action] if (action==4) { [clearSelected] return clearSelected()*2; }
+    [action] if (action==4) { [opacityEditing,opacityUI,clearSelected] return opacityEditing() ? opacityUI(10) : clearSelected()*2; }
     [action] if (action==5) { [] return 3; }
     [action] if (action==6) { [controlZoom,w,h,state] return controlZoom(w,h,state[4]*4/5); }
     [action] if (action==7) { [controlResize,w,h] return controlResize(w,h); }
@@ -215,12 +215,13 @@ unverified proc activateTextTool() uses [state,paintUp,leaveVectorMode] {
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel,viewContains,viewSample] {
+unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel,viewContains,viewSample,opacityToolAllowed,opacitySolo,opacityPixels] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
     [paintUp] paintUp();
     [state] state[10] = 0;
     [uiHit,x,y,w,h,state] var hit = state[14] ? 0 : uiHit(x,y,w,h);
     [hit] if (hit) { [controlAction,hit,w,h] return controlAction(hit,w,h); }
+    [opacityToolAllowed,state] if (!opacityToolAllowed(state[3])) { [] return 0; }
     [state] if (state[3]==3) {
         [state] state[10] = 2;
         [state,x] state[11] = x-state[5];
@@ -239,7 +240,8 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     [state] if (state[3]==10) { [vectorPress,col,row] return vectorPress(col,row); }
     [state] if (state[3]>=4) { [beginTool,col,row] return beginTool(col,row); }
     [state] if (state[3]==2) {
-        [vectorComposite,framePixels] var pixels = vectorComposite(framePixels());
+        [opacitySolo,opacityPixels,vectorComposite,framePixels] var pixels = opacitySolo() ?
+            opacityPixels() : vectorComposite(framePixels());
         [pixels] if (!pixels) { [] return 0; }
         // The frame stores premultiplied channels. A clear pixel has no
         // color to pick, so keep the foreground and the eyedropper active.
@@ -272,7 +274,7 @@ unverified proc pointerEvent(kind,x,y,w,h) uses [state,uiPicker,pointerInput,rem
     [result] return result;
 }
 
-unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange,viewSample,dockLeft,dockRight] {
+unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange,viewSample,dockLeft,dockRight,opacityEditing] {
     [kind,popupOpen] if (kind==3 || popupOpen()) {
         [popupEvent,kind,x,y,w,h] var result = popupEvent(kind,x,y,w,h);
         [popupOpen] if (!popupOpen()) { [vectorPanelChange] vectorPanelChange(); }
@@ -301,7 +303,8 @@ unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,pa
     [drag] if (drag==5) { [moveTool,col,row,kind] return moveTool(col,row,kind==2); }
     [drag] if (drag==6) { [vectorDrag,col,row,kind] return vectorDrag(col,row,kind==2); }
     [paintMove,col,row] var changed = paintMove(col,row);
-    [kind,paintUp] if (kind==2 && paintUp()) { [] return 2; }
+    // Refresh a mask's row thumbnail once when the stroke commits.
+    [kind,paintUp] if (kind==2 && paintUp()) { [opacityEditing] return opacityEditing() ? 1 : 2; }
     [changed] return 2*changed;
 }
 
@@ -334,7 +337,7 @@ unverified proc cycleBlend(delta) uses [state,dismissPickers,layerSetMode,layerM
     [layerSetMode,layerMode,layerActive,delta] return layerSetMode((layerMode(layerActive())+(delta<0 ? 11 : 1))%12);
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSizeGesture,cancelSelectionGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend,selectOpaque,selectInvert] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSizeGesture,cancelSelectionGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend,selectOpaque,selectInvert,opacityUI,opacityEditing] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -352,6 +355,14 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSi
     [command,k] if (command && k==1) { [shift,option,state] return option ? 3 : shift ? 6 : state[19] ? 14 : 7; }
     [command,k] if (command && k==31) { [option,shift] return option ? 17 : shift ? 8 : 16; }
     [k,state] if (k==53 && (state[10]==5 || state[10]==6)) { [state] state[10] = 0; [] return 1; }
+    [command,shift,option,k] if (command && shift && !option && k==46) { [opacityUI] return opacityUI(3); }
+    [command,opacityEditing] if (!command && opacityEditing()) {
+        [k] if (k==53) { [opacityUI] return opacityUI(3); }
+        [k] if (k==51 || k==117) { [opacityUI,shift] return opacityUI(10+shift); }
+        // Keep the mask target until an explicit exit. Non-brush raster
+        // tools and vector editing must never write through to the layer.
+        [k] if (k==3 || k==5 || k==6 || k==16 || k==31 || k==32 || k==37 || k==40 || k==46) { [] return 0; }
+    }
     [k,state] if (k==53 && state[14]) { [togglePanels,w,h] return togglePanels(w,h); }
     [command,k] if (!command && k==40) { [vectorToggleMode] return vectorToggleMode(); }
     [command,k] if (!command && k==46) { [enterVectorEdit] return enterVectorEdit(); }

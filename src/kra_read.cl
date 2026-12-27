@@ -138,7 +138,7 @@ unverified proc kraModeID(op) uses [oraIs,kraMode] {
     [] return -1;
 }
 
-unverified proc kraLayerRecord(node,i,record,hidden) uses [msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraModeID,store32] {
+unverified proc kraLayerRecord(node,i,record,hidden) uses [oraMaskRef,msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraModeID,store32] {
     [msg,node,oraIs,oraAttr] if (!oraIs(msg(node,"name"),"layer") || msg(node,"childCount") ||
         !oraIs(oraAttr(node,"nodetype",""),"paintlayer") || !oraIs(oraAttr(node,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(node,"x",""),"0") || !oraIs(oraAttr(node,"y",""),"0") ||
@@ -158,8 +158,9 @@ unverified proc kraLayerRecord(node,i,record,hidden) uses [msg,msg1,oraIs,oraAtt
     [oraNumber,oraAttr,node] var mask = oraNumber(oraAttr(node,"kritacl:mask","0"),0);
     [group,mask,i] if (group<0 || group>3 || mask<0 || mask>12 || mask==i+1) { [] return -1; }
     [msg1,name] var bytes = msg1(name,"lengthOfBytesUsingEncoding:",4);
-    [bytes,fields,oraIs,selected,group,mask] if (bytes<1 || bytes>96 ||
-        fields!=(oraIs(selected,"true") ? 13 : 12)+(group>0)+(mask>0)) { [] return -1; }
+    [oraMaskRef,node] var attached = oraMaskRef(node)!=0;
+    [bytes,fields,oraIs,selected,group,mask,attached] if (bytes<1 || bytes>96 ||
+        fields!=(oraIs(selected,"true") ? 13 : 12)+(group>0)+(mask>0)+attached) { [] return -1; }
     [capture] capture();
     [put] put("layer");
     [num,i] num(i+1);
@@ -181,7 +182,8 @@ unverified proc kraLayerRecord(node,i,record,hidden) uses [msg,msg1,oraIs,oraAtt
 // Decode only isolated RGBA groups. Require exactly one nonempty
 // <layers> collection and reject effects, keyframes and offsets whose
 // meaning would otherwise be lost while installing the flattened index.
-unverified proc kraFolderNode(node,parent) uses [oraIs,oraAttr,msg,kraModeID,oraNumber,folderStageAdd] {
+unverified proc kraFolderNode(node,parent) uses [oraMaskRef,oraIs,oraAttr,msg,kraModeID,oraNumber,folderStageAdd] {
+    [oraMaskRef,node] if (oraMaskRef(node)) { [] return 0; }
     [node,msg,oraIs,oraAttr] if (msg(node,"childCount")!=1 ||
         !oraIs(oraAttr(node,"colorspacename",""),"RGBA") || !oraIs(oraAttr(node,"passthrough","0"),"0") ||
         !oraIs(oraAttr(node,"x","0"),"0") || !oraIs(oraAttr(node,"y","0"),"0") ||
@@ -200,7 +202,7 @@ unverified proc kraFolderNode(node,parent) uses [oraIs,oraAttr,msg,kraModeID,ora
 
 // Preserve root attributes and selected flags while staging the hierarchy
 // in preorder. A KRA paint node cannot contain unsupported mask children.
-unverified proc kraFlatStack(stack,paperFlag) uses [folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraAttr,kraFolderNode,folderStageLeaf,folderStageCheck,xmlFolders,xmlLeaves] {
+unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraAttr,kraFolderNode,folderStageLeaf,folderStageCheck,xmlFolders,xmlLeaves] {
     [folderStageReset] folderStageReset();
     [msg,classOf] var leaves = msg(classOf("NSMutableArray"),"array");
     [oraBranches,stack] oraBranches[0] = stack;
@@ -210,7 +212,7 @@ unverified proc kraFlatStack(stack,paperFlag) uses [folderStageReset,oraBranches
         [oraBranches,id] var branch = oraBranches[2*id];
         [oraBranches,id] var at = oraBranches[2*id+1];
         [msg,branch] var length = msg(branch,"childCount");
-        [length,oraIs,msg,branch] if (length<1 || length>13 || !oraIs(msg(branch,"name"),"layers")) { [] return 0; }
+        [length,oraIs,msg,branch,oraMaskRef] if (length<1 || length>13 || !oraIs(msg(branch,"name"),"layers") || oraMaskRef(branch)) { [] return 0; }
         [at,length] if (at==length) {
             [xmlFolders,id] id = id ? xmlFolders[6*id] : -1;
         } else {
@@ -244,7 +246,7 @@ unverified proc kraFlatStack(stack,paperFlag) uses [folderStageReset,oraBranches
     [] return 0;
 }
 
-unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,installStackRecords,xmlFolders,docBytes,oraIs,oraAttr] {
+unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,installMaskedStack,docBytes,oraIs,oraAttr] {
     [msg1,members,ns] var icc = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
     [msg,icc,load32] if (msg(icc,"length")<128 || load32(msg(icc,"bytes"),36)!=1886610273) { [] return 0; }
     [oraIs,oraAttr,msg,stack] var hidden = oraIs(oraAttr(msg(stack,"parent"),"kritacl:paper",""),"transparent");
@@ -264,10 +266,10 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
         [kraReadDevice,device,i,pixels,docBytes] if (!kraReadDevice(device,i<0 ? 0 : pixels+docBytes()*i)) { [] return 0; }
         [i] i = i+1;
     }
-    [active,installStackRecords,stack,count,pixels,metadata,hidden,xmlFolders] return active>=0 && installStackRecords(stack,count,active,pixels,metadata,hidden,xmlFolders[0]);
+    [active,installMaskedStack,stack,count,pixels,metadata,hidden,members] return active>=0 && installMaskedStack(stack,count,active,pixels,metadata,hidden,members,1);
 }
 
-unverified proc loadKRA(url) uses [kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes] {
+unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes] {
     [unpackRasterZip,readProjectFile,url] var members = unpackRasterZip(readProjectFile(url),2);
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [mime] if (!mime) { [] return 0; }
@@ -276,13 +278,13 @@ unverified proc loadKRA(url) uses [kraFlatStack,unpackRasterZip,readProjectFile,
         !msg1(mime,"isEqualToData:",msg1(ns("application/x-kra"),"dataUsingEncoding:",4))) { [] return 0; }
     [msg1,members,ns] var xml = msg1(members,"objectForKey:",ns("maindoc.xml"));
     [kraLayers,xml] var stack = kraLayers(xml);
-    [stack] if (!stack) { [kraNativeOpen,members,xml] return kraNativeOpen(members,xml); }
+    [stack] if (!stack) { [oraMaskMembers,members,kraNativeOpen,xml] return !oraMaskMembers(members) && kraNativeOpen(members,xml); }
     [canonical,msg,msg1,members,ns] if (!canonical || !msg(msg1(members,"objectForKey:",ns("mergedimage.png")),"length") ||
         !msg(msg1(members,"objectForKey:",ns("preview.png")),"length")) { [] return 0; }
     [kraFlatStack,stack] stack = kraFlatStack(stack,1);
     [stack] if (!stack) { [] return 0; }
     [msg,stack] var count = msg(stack,"childCount")-1;
-    [count,msg,members] if (count<1 || count>12 || msg(members,"count")!=5+3*(count+1)) { [] return 0; }
+    [count,msg,members,oraMaskMembers] if (count<1 || count>12 || msg(members,"count")!=5+3*(count+1)+oraMaskMembers(members)) { [] return 0; }
     [msg,stack] var image = msg(stack,"parent");
     [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
     [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);

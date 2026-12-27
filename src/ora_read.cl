@@ -4,32 +4,53 @@ buffer oraLibrary[1];
 
 // Bound the number and sizes of the central records themselves before
 // asking a seekable ZIP reader to allocate an index for them.
-unverified proc oraCentral(p,start,end,count,kra) uses [load32] {
+unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,symbol,utf] {
     [start,end] if (start<54 || start>end) { [] return 0; }
     [start] var i = start;
+    [count] var entries = count;
+    [] var masks = 0;
+    [] var maskBytes = 0;
+    [] var ordinary = 0;
     [] var total = 0;
+    [symbol] var compare = symbol("memcmp");
     [count] while (count>0) {
         [i,end,load32,p] if (i+46>end || load32(p,i)!=33639248) { [] return 0; }
         [p,i,load32] var settings = load32(p,i+8);
         [settings] if (settings%2 || (settings/65536!=0 && settings/65536!=8)) { [] return 0; }
         [p,i,load32] var size = load32(p,i+24);
         [p,i,load32] var localOffset = load32(p,i+42);
-        [size,kra,localOffset,start,load32,p] if ((!kra && size>33554432) || localOffset+30>start ||
+        [size,kra,localOffset,start,load32,p] if ((kra!=1 && size>33554432) || localOffset+30>start ||
             load32(p,localOffset)!=67324752) { [] return 0; }
         [total,size] total = total+size;
         [p,i,load32] var lengths = load32(p,i+28);
-        [total,lengths,kra] if ((!kra && total>268435456) || lengths%65536<1 || lengths%65536>255) { [] return 0; }
+        [lengths] var length = lengths%65536;
+        [length,i,end] if (length<1 || length>255 || i+46+length>end) { [] return 0; }
+        // Only attached transparency masks can draw on the additional
+        // 64 MiB. All other members share the original 256 MiB budget.
+        [length,abiCall,compare,p,i,utf] if (length>=16 &&
+            !abiCall(compare,p+i+46,utf("KritaCL/opacity/"),16,0,0,0,0)) {
+            [masks] masks = masks+1;
+            [masks,size] if (masks>12 || size<29 || size>20971548) { [] return 0; }
+            [load32,p,localOffset] var local = load32(p,localOffset+26);
+            [load32,p,i] var packed = load32(p,i+20);
+            [local,length,localOffset,packed,start,abiCall,compare,p,i] if (local%65536!=length ||
+                localOffset+30+length+local/65536+packed>start ||
+                abiCall(compare,p+localOffset+30,p+i+46,length,0,0,0,0)) { [] return 0; }
+            [maskBytes,packed] maskBytes = maskBytes+packed;
+        } else { [ordinary,size] ordinary = ordinary+size; }
+        [kra,total,ordinary] if (kra!=1 && (total>335544320 || ordinary>268435456)) { [] return 0; }
         [i,lengths,p,load32] i = i+46+lengths%65536+lengths/65536+load32(p,i+32)%65536;
         [count] count = count-1;
     }
-    [i,end] return i==end;
+    [i,end,kra,masks,entries,fileSize,maskBytes] return i==end && fileSize-maskBytes<=268435456 &&
+        (kra!=2 || entries<=48+masks);
 }
 
 // Mode 0 is ORA. Mode 1 selects just the KRA composite. Mode 2 reads
 // the bounded KritaCL native subset, including its tile data.
 unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [msg,data] var n = msg(data,"length");
-    [n] if (n<76 || n>268435456) { [] return 0; }
+    [n] if (n<76 || n>335544320) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
     // Require STORE for ORA mimetype. Find EOCD in a bounded tail, accounting
     // for an optional archive comment. Reject multi-disk archives and ZIP64.
@@ -38,8 +59,8 @@ unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [i,n,load32,p] while (i>=54 && n-i<=65557 && load32(p,i)!=101010256) { [i] i = i-1; }
     [i,n,p,load32] if (i<54 || n-i>65557 || load32(p,i+4) || load32(p,i+18)/65536!=n-i-22) { [] return 0; }
     [load32,p,i] var count = load32(p,i+8)%65536;
-    [count,p,load32,i,oraCentral,kra] return count>=3 && count<=(kra==1 ? 1024 : kra==2 ? 48 : 32) && load32(p,i+8)==count*65537 &&
-        load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra==1) ? count : 0;
+    [count,p,load32,i,oraCentral,kra,n] return count>=3 && count<=(kra==1 ? 1024 : kra==2 ? 56 : 32) && load32(p,i+8)==count*65537 &&
+        load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra,n) ? count : 0;
 }
 
 unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbol,msg1,classOf,msg,ns,msg2] {
@@ -67,7 +88,7 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbo
     [kra,msg1,key,ns] var optional = kra==2 && (msg1(key,"isEqualToString:",ns("mimetype")) ||
         msg1(key,"isEqualToString:",ns("preview.png")));
     [bytes,total,merged,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>(merged ? 100663296 : 33554432) ||
-        total+bytes>(kra==1 ? 109051904 : 268435456)) { [] return -1; }
+        total+bytes>(kra==1 ? 109051904 : 335544320)) { [] return -1; }
     // No selection record can exceed a full 4096 × 1024 coverage map.
     // Enforce the format-wide limit before inflating this optional member.
     [kra,bytes,msg1,key,ns] if (!kra && (bytes<36 || bytes>4194340) &&
@@ -294,7 +315,8 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraOpacity,oraIs,m
 }
 
 // Check both metadata and pixel content before removing a white sheet.
-unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes,oraNumber] {
+unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraMaskRef,oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes,oraNumber] {
+    [oraMaskRef,node] if (oraMaskRef(node)) { [] return 0; }
     [oraIs,oraAttr,node,oraNumber] if (!oraIs(oraAttr(node,"src",""),"data/paper.png") ||
         oraNumber(oraAttr(node,"opacity","1"),1)!=100 || oraNumber(oraAttr(node,"kritacl:hold","1"),0)!=1) { [] return 0; }
     [oraDecodeLayer,node,members,pixels,metadata] if (oraDecodeLayer(node,members,pixels,metadata)!=0) { [] return 0; }
@@ -325,9 +347,10 @@ unverified proc oraLegacyStack(stack,count) uses [msg1,oraIs,oraAttr,ns,oraPath]
 // Both external formats list layers from top to bottom. Apply their
 // names only after the complete staged stack has replaced the document.
 // A verified synthetic paper node, if any, follows the count real layers.
-unverified proc installStackRecords(stack,count,active,pixels,metadata,transparent,grouped) uses [replaceDocument,msg1,oraAttr,installLayerName,folderStageCommit,setPaperTransparent] {
+unverified proc installStackRecords(stack,count,active,pixels,metadata,transparent,grouped,stage) uses [oraMaskAdopt,replaceDocument,msg1,oraAttr,installLayerName,folderStageCommit,setPaperTransparent] {
     [replaceDocument,count,active,pixels,metadata] if (!replaceDocument(count,active,pixels,metadata)) { [] return 0; }
     [grouped] if (grouped) { [folderStageCommit,count] folderStageCommit(count); }
+    [stage] if (stage) { [oraMaskAdopt,stage,count] oraMaskAdopt(stage,count); }
     [setPaperTransparent,transparent] setPaperTransparent(transparent);
     [] var i = 0;
     [i,count] while (i<count) {
@@ -338,7 +361,7 @@ unverified proc installStackRecords(stack,count,active,pixels,metadata,transpare
     [] return 1;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,deepPreviewMatches,installStackRecords,docBytes,store32,load32,installCelHold] {
+unverified proc oraInstall(root,members,pixels,metadata) uses [folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,installMaskedStack,docBytes,store32,load32,installCelHold] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -378,9 +401,8 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [folderStageCheck,
         [selected] if (selected) { [i] active = i; }
         [i] i = i+1;
     }
-    [deepPreviewMatches,stack,count,pixels,stride] if (!deepPreviewMatches(stack,count,pixels,pixels+12*stride)) { [] return 0; }
-    [installStackRecords,stack,count,active,pixels,metadata,transparent,xmlFolders] if (
-        !installStackRecords(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,xmlFolders[0])) { [] return 0; }
+    [installMaskedStack,stack,count,active,pixels,metadata,transparent,members] if (
+        !installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members,0)) { [] return 0; }
     [] i = 0;
     [i,count] while (i<count) {
         [installCelHold,i,load32,holds] installCelHold(i,load32(holds,4*i));

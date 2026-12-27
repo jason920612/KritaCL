@@ -165,7 +165,7 @@ unverified proc strandSpread(i,n) uses [] {
     [lo] return lo;
 }
 
-unverified proc particleBegin(x,y,radius,pressure) uses [pen,particleCount,strandState,editPlane,planes,stackInfo,docWidth,docHeight,strands,strandSpread,strandStep] {
+unverified proc particleBegin(x,y,radius,pressure) uses [pen,particleCount,strandState,editPlane,brushSurface,stackInfo,docWidth,docHeight,strands,strandSpread,strandStep] {
     [editPlane] var p = editPlane[0];
     [pen,p] if (!pen[0] || pen[11]!=9 || p<0 || p>=12) { [] return 0; }
     [particleCount] var n = particleCount();
@@ -173,7 +173,7 @@ unverified proc particleBegin(x,y,radius,pressure) uses [pen,particleCount,stran
     [strandState,n] strandState[0] = n;
     [strandState,pen] strandState[1] = pen[7];
     [strandState,p] strandState[2] = p;
-    [strandState,p,planes] strandState[3] = planes[p];
+    [strandState,p,brushSurface] strandState[3] = brushSurface(p);
     [strandState,docWidth] strandState[4] = docWidth()-1;
     [strandState,docHeight] strandState[5] = docHeight()-1;
     [strandState,stackInfo,p] strandState[6] = stackInfo[3014+p];

@@ -1,7 +1,7 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [folderReset,folderUIReset,load32,paintUp,resetSelection,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset,forgetProjectFile,clearCanvasHistory] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityCollect,folderReset,folderUIReset,load32,paintUp,resetSelection,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset,forgetProjectFile,clearCanvasHistory] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -14,6 +14,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [folderReset,
     [resetSelection] resetSelection();
     [forgetProjectFile] forgetProjectFile();
     [clearCanvasHistory] clearCanvasHistory();
+    [opacityCollect] opacityCollect(1);
     [deepReset] deepReset();
     [folderReset] folderReset();
     [folderUIReset] folderUIReset();
@@ -23,6 +24,8 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [folderReset,
     [] i = 0;
     [i] while (i<12) {
         [layerNameClear,i] layerNameClear(i);
+        [stackInfo,i] stackInfo[2468+i] = 0;
+        [stackInfo,i] stackInfo[2480+i] = 0;
         [stackInfo,i] stackInfo[1207+i] = 0;
         [stackInfo,i] stackInfo[2+i] = i;
         [stackInfo,i,count,load32,metadata] stackInfo[14+i] = i<count ? load32(metadata,16*i) : 1;
