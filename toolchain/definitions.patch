@@ -1,0 +1,298 @@
+--- a/compiler/syntax.cl
++++ b/compiler/syntax.cl
+@@ -303,9 +303,9 @@
+ // Common function index. Parameters and local slots are scoped per function.
+ buffer nf[1];
+-buffer fnName[2049];
+-buffer fnLine[2049];
+-buffer arity[2049];
+-buffer uses[2049];
+-buffer local[131136];
++buffer fnName[4097];
++buffer fnLine[4097];
++buffer arity[4097];
++buffer uses[4097];
++buffer local[262208];
+ // The three namespaces have independent tables indexed by interned text.
+ // Zero denotes absence and cannot be registered as a symbol.
+@@ -316,5 +316,5 @@
+ // the 1024-entry proof tables and their original index contracts intact.
+ unverified proc readDeclaration(isIntent,raw) uses [nextIndex,nf,ns,error,row,currentToken,readWord,registerSymbol,intentIndex,intentName,intentLine,fnIndex,fnName,fnLine,issue] {
+-    [nextIndex,isIntent,ns,nf,raw] var id = nextIndex(isIntent ? ns[0] : nf[0],raw ? 2049 : 1025);
++    [nextIndex,isIntent,ns,nf,raw] var id = nextIndex(isIntent ? ns[0] : nf[0],raw ? 4097 : 1025);
+     [id] if (!id) { [error] error("limit"); }
+     [row,currentToken] var at = row(currentToken);
+@@ -332,5 +332,5 @@
+ // Intent parameters use spec indices, raw procedure parameters use the
+ // disjoint tail of the function table. Keep locations after parsing ends.
+-buffer argLine[16392];
++buffer argLine[32776];
+ // Per-name slot hints are shared across functions. A hit must still match
+ // the name and the active prefix of the current function's local row.
+@@ -343,5 +343,5 @@
+ buffer bufLine[513];
+ buffer size[513];
+-buffer body[2049];
++buffer body[4097];
+ buffer stTop[1];
+ buffer action[32768];
+@@ -419,9 +419,9 @@
+ buffer loanTerms[16];
+ buffer guardPairs[32768];
+-buffer lastGuard[2049];
++buffer lastGuard[4097];
+ // Count temporary slots in the existing binding walk. Eager calls and
+ // binary operators save earlier operands. Lazy branches reuse the same slots.
+-buffer scratch[2049];
+-buffer literalCount[2049];
++buffer scratch[4097];
++buffer literalCount[4097];
+ // A checked callee needs an ordinary boundary (1), a direct writer (2),
+ // both (3), or neither (0). Call slots start at zero. Only the producer
+--- a/compiler/bounds.cl
++++ b/compiler/bounds.cl
+@@ -6,7 +6,7 @@
+ buffer intentLine[1025];
+ buffer impl[1025];
+-buffer spec[2049];
++buffer spec[4097];
+ buffer contract[1025];
+-buffer exempt[2049];
++buffer exempt[4097];
+ buffer inputs[1025];
+ buffer parameter[8200];
+@@ -18,10 +18,10 @@
+ buffer post[1025];
+ buffer multiResult[1025];
+-buffer nodeCount[2049];
++buffer nodeCount[4097];
+ buffer nodeName[32800];
+ buffer nodeLine[32800];
+ buffer nodeExpr[32800];
+ buffer nodeDeps[32800];
+-buffer split[2049];
++buffer split[4097];
+ buffer splitSlot[1025];
+ buffer cut[1025];
+--- a/compiler/units.cl
++++ b/compiler/units.cl
+@@ -223,4 +223,4 @@
+ buffer listedMode[513];
+ buffer peakCells[1025];
+-buffer reached[2049];
+-buffer pending[2049];
++buffer reached[4097];
++buffer pending[4097];
+--- a/compiler/symbols.cl
++++ b/compiler/symbols.cl
+@@ -185,5 +185,5 @@
+ }
+
+-intent BeginParameter(specId: 1..2048, sizeCell[1]: 0..8) -> 0..16391 {
++intent BeginParameter(specId: 1..4096, sizeCell[1]: 0..8) -> 0..32775 {
+     uses [];
+     updates sizeCell[0] = sizeCell[0] < 8 ? sizeCell[0]+1 : 8;
+@@ -315,5 +315,5 @@
+ // A local declaration may not shadow a buffer, function or built-in.
+ // Builtin returns -1 for a miss. Zero is a valid arity.
+-intent GlobalName(bufferId: 0..512, functionId: 0..2048, builtinArity: -1..4) -> 0..1 {
++intent GlobalName(bufferId: 0..512, functionId: 0..4096, builtinArity: -1..4) -> 0..1 {
+     uses [];
+     ensures result == (bufferId != 0 || functionId != 0 || builtinArity >= 0 ? 1 : 0);
+--- a/compiler/addresses.cl
++++ b/compiler/addresses.cl
+@@ -25,8 +25,8 @@
+ }
+
+-// Raw target rows hold function IDs up to 2048 for nested calls and
++// Raw target rows hold function IDs up to 4096 for nested calls and
+ // buffer IDs up to 512 for whole buffers. Only the latter omit a save.
+ // One past the final slot is legal only when no new slot is needed.
+-intent AdvanceTemp(priorSlot: 0..64, identifier: 0..1, binding: 0..2048) -> 0..64 {
++intent AdvanceTemp(priorSlot: 0..64, identifier: 0..1, binding: 0..4096) -> 0..64 {
+     uses [];
+     requires (identifier == 0 || binding <= 512) &&
+--- a/compiler/edge_rules.cl
++++ b/compiler/edge_rules.cl
+@@ -146,6 +146,6 @@
+ // Borrow just the forward cell selected by the name and the next row
+ // of the reverse and location tables. Duplicate keys leave all four cells intact.
+-intent RegisterSymbol(forward[1]: 0..2048, reverse[1]: 0..65535, total[1]: 0..2048,
+-                      location[1]: 0..265048577, key: 1..65535, id: 1..2048, at: 1..265048577) -> 0..2048 {
++intent RegisterSymbol(forward[1]: 0..4096, reverse[1]: 0..65535, total[1]: 0..4096,
++                      location[1]: 0..265048577, key: 1..65535, id: 1..4096, at: 1..265048577) -> 0..4096 {
+     uses [];
+     requires id == total[0] + 1 && forward[0] <= total[0] && reverse[0] == 0 && location[0] == 0;
+@@ -157,5 +157,5 @@
+ }
+ proc registerSymbol implements RegisterSymbol {
+-    [forward] var prior: 0..2048 = forward[0];
++    [forward] var prior: 0..4096 = forward[0];
+     [forward,prior,id] forward[0] = prior == 0 ? id : prior;
+     [reverse,prior,key] reverse[0] = prior == 0 ? key : 0;
+--- a/compiler/format.cl
++++ b/compiler/format.cl
+@@ -1,5 +1,5 @@
+ // Accept only a non-exempt, single-result string contract. Zero is
+ // the missing-function sentinel. Raw procedures follow the checked set.
+-intent StreamTarget(callee: 0..2048, limit: 0..1024, skipped: 0..1,
++intent StreamTarget(callee: 0..4096, limit: 0..1024, skipped: 0..1,
+                     relationOnly: 0..1, textResult: 0..1) -> 0..1 {
+     uses [];
+@@ -290,11 +290,11 @@
+
+ // A program with a raw tail always has a procedure, but may have no buffers.
+-intent RawSummary<i64>(digits: string, raw: 0..2048, buffers: 0..512, mode: 0..3) -> string {
++intent RawSummary<i64>(digits: string, raw: 0..4096, buffers: 0..512, mode: 0..3) -> string {
+     uses [WidthText];
+     requires digits == "0123456789";
+     ensures result == (mode == 3 ? "]}" : mode == 1 ? "\n]}\n" : mode != 2 || raw == 0 ? "" :
+-        "EXEMPT " + (digits[raw/1000:raw/1000+(raw+1048)/2048] +
+-        digits[raw/100%10:raw/100%10+(raw+1948)/2048] +
+-        digits[raw/10%10:raw/10%10+(raw+2038)/2048] + digits[raw%10:raw%10+1]) +
++        "EXEMPT " + (digits[raw/1000:raw/1000+(raw+3096)/4096] +
++        digits[raw/100%10:raw/100%10+(raw+3996)/4096] +
++        digits[raw/10%10:raw/10%10+(raw+4086)/4096] + digits[raw%10:raw%10+1]) +
+         " procedures, " + (digits[buffers/100:buffers/100+(buffers+924)/1024] +
+         digits[buffers/10%10:buffers/10%10+(buffers+1014)/1024] + digits[buffers%10:buffers%10+1]) +
+@@ -306,8 +306,8 @@
+     [mode,raw] if (mode != 2 || raw == 0) { [] return ""; }
+     // Include each leading position exactly when the count reaches
+-    // that place value. The thousands digit may now be either 1 or 2.
+-    [digits,raw] var decimal: string = digits[raw/1000:raw/1000+(raw+1048)/2048] +
+-        digits[raw/100%10:raw/100%10+(raw+1948)/2048] +
+-        digits[raw/10%10:raw/10%10+(raw+2038)/2048] + digits[raw%10:raw%10+1];
++    // that place value. The thousands digit ranges from 1 through 4.
++    [digits,raw] var decimal: string = digits[raw/1000:raw/1000+(raw+3096)/4096] +
++        digits[raw/100%10:raw/100%10+(raw+3996)/4096] +
++        digits[raw/10%10:raw/10%10+(raw+4086)/4096] + digits[raw%10:raw%10+1];
+     [widthText,digits,decimal,buffers] return "EXEMPT " + decimal + " procedures, " +
+         widthText(digits,buffers) + " buffers; dependencies checked\n";
+--- a/compiler/format_source.cl
++++ b/compiler/format_source.cl
+@@ -90,5 +90,5 @@
+
+ // The scheduled prefix includes every definition before the raw procedures.
+-intent ReportIndex(i: 0..2047, prefixCount: 0..1024, definitionId: 0..1024) -> 1..2048 {
++intent ReportIndex(i: 0..4095, prefixCount: 0..1024, definitionId: 0..1024) -> 1..4096 {
+     uses [];
+     requires i >= prefixCount || definitionId > 0 && definitionId <= prefixCount;
+@@ -99,5 +99,5 @@
+ }
+
+-intent ReportSeparator(layout: 0..3, i: 0..2047, prefixCount: 0..1024, raw: 0..2048) -> string {
++intent ReportSeparator(layout: 0..3, i: 0..4095, prefixCount: 0..1024, raw: 0..4096) -> string {
+     uses [];
+     ensures result == (layout == 3 ? (i == 0 ? "],\"functions\":[" : ",") :
+@@ -113,5 +113,5 @@
+ }
+
+-intent ReportOpening(mode: 0..3, raw: 0..2048) -> string {
++intent ReportOpening(mode: 0..3, raw: 0..4096) -> string {
+     uses [];
+     ensures result == (mode == 3 ? "{\"version\":1,\"buffers\":[" :
+--- a/compiler/bookkeeping.cl
++++ b/compiler/bookkeeping.cl
+@@ -14,5 +14,5 @@
+ // The first two lists show direct accesses. A reachable report adds
+ // builtins and exemptions. A diagnostic lists exemptions and relations.
+-intent ReportLimit(entry: -1..2048) -> 2..6 {
++intent ReportLimit(entry: -1..4096) -> 2..6 {
+     uses [];
+     ensures result == (entry == -1 ? 6 : entry == 0 ? 2 : 4);
+@@ -22,5 +22,5 @@
+ }
+
+-intent ReportSize(section: 0..5, buffers: 0..512, builtins: 0..21, definitions: 0..2048) -> 0..2048 {
++intent ReportSize(section: 0..5, buffers: 0..512, builtins: 0..21, definitions: 0..4096) -> 0..4096 {
+     uses [];
+     ensures result == (section < 2 ? buffers : section == 2 ? builtins : definitions);
+@@ -30,5 +30,5 @@
+ }
+
+-intent AccessPrefix<i64>(digits: string, entry: -1..2048, section: 0..5, total: 0..1024) -> string {
++intent AccessPrefix<i64>(digits: string, entry: -1..4096, section: 0..5, total: 0..1024) -> string {
+     uses [WidthText];
+     requires digits == "0123456789" && (entry == -1 ? section >= 4 : entry == 0 ? section < 2 : section < 4);
+@@ -54,5 +54,5 @@
+ // Only writing the second list consumes a buffer's access flags.
+ // Other lists use the empty slot zero and must leave it empty.
+-intent ReportMember(section: 0..5, modeCell[1]: 0..3, active: 0..1, definition: 1..2048,
++intent ReportMember(section: 0..5, modeCell[1]: 0..3, active: 0..1, definition: 1..4096,
+                     contractsEnd: 0..1024, optedOut: 0..1, multiple: 0..1) -> 0..1 {
+     uses [TakeAccess,StrictViolation];
+@@ -161,5 +161,5 @@
+ // directly. An intent must resolve to an implementation even if its
+ // spelling also names a different function or a buffer.
+-intent CalledFunction(ownerSpec: 0..1024, bound: 0..1024, named: 0..2048) -> 0..2048 {
++intent CalledFunction(ownerSpec: 0..1024, bound: 0..1024, named: 0..4096) -> 0..4096 {
+     uses [];
+     requires ownerSpec == 0 || bound > 0;
+@@ -170,10 +170,10 @@
+ }
+
+-// pending[2048] is a spare slot. A back edge at full capacity
++// pending[4096] is a spare slot. A back edge at full capacity
+ // still checks the visited flag and leaves the spare slot empty.
+-intent PushEffect(seenCell[1]: 0..1, queueSlot[1]: 0..2048,
+-                  tail: 0..2048, callee: 1..2048) -> 1..2048 {
+-    uses [];
+-    requires queueSlot[0] == 0 && (seenCell[0] == 0 ? tail < 2048 : tail > 0);
++intent PushEffect(seenCell[1]: 0..1, queueSlot[1]: 0..4096,
++                  tail: 0..4096, callee: 1..4096) -> 1..4096 {
++    uses [];
++    requires queueSlot[0] == 0 && (seenCell[0] == 0 ? tail < 4096 : tail > 0);
+     updates seenCell[0] = 1;
+     updates queueSlot[0] = seenCell[0] == 0 ? callee : 0;
+@@ -189,5 +189,5 @@
+ // Raw procedures follow all contracted definitions. A contracted
+ // function can opt out independently. A closure selects only its members.
+-intent IsExempt(selected: 0..1, definition: 1..2048, contractsEnd: 0..1024, optedOut: 0..1) -> 0..1 {
++intent IsExempt(selected: 0..1, definition: 1..4096, contractsEnd: 0..1024, optedOut: 0..1) -> 0..1 {
+     uses [];
+     ensures result == (selected == 1 && (definition > contractsEnd || optedOut == 1) ? 1 : 0);
+@@ -199,5 +199,5 @@
+ // The first error for a definition wins. A raw or opted-out body
+ // takes priority over a non-unique contract on the same definition.
+-intent StrictViolation(definition: 1..2048, contractsEnd: 0..1024, optedOut: 0..1, multiple: 0..1) -> 0..2 {
++intent StrictViolation(definition: 1..4096, contractsEnd: 0..1024, optedOut: 0..1, multiple: 0..1) -> 0..2 {
+     uses [IsExempt];
+     ensures result == (definition > contractsEnd || optedOut == 1 ? 1 : multiple == 1 ? 2 : 0);
+@@ -658,5 +658,5 @@
+ // table. A negative cursor skips a definition with no body, a positive
+ // result is the exclusive end. Read only one next start at each step.
+-intent BodyStop(cursorId: 1..2048, total: 1..2048, following: 0..32767, rowTotal: 0..32767) -> -2048..32768 {
++intent BodyStop(cursorId: 1..4096, total: 1..4096, following: 0..32767, rowTotal: 0..32767) -> -4096..32768 {
+     uses [];
+     requires cursorId <= total && following <= rowTotal && (cursorId < total || following == 0);
+--- a/compiler/macos/lowering.cl
++++ b/compiler/macos/lowering.cl
+@@ -204,5 +204,5 @@
+         // Only raw-to-checked boundaries translate text handles. A direct
+         // stream producer bypasses interning and writes its text once.
+-        [mPatch,s,spec,g,idx] mPatch((s || !spec[g] ? 65536 : idx ? 69200 : 68000)+g,15);
++        [mPatch,s,spec,g,idx] mPatch((s || !spec[g] ? 65536 : idx ? 74000 : 72000)+g,15);
+         [mStream,armCallExit,n,s,outUnit,spec,g]
+             return mStream(armCallExit(n,s && outUnit[spec[g]]=="$string",
+--- a/compiler/macos/entry.cl
++++ b/compiler/macos/entry.cl
+@@ -245,6 +245,6 @@
+
+ // Raw entries and checked commands share the same descriptor format.
+-// Named labels: 65537..67584 for all definitions, 68001..69024 and
+-// 69201..70224 for checked stubs, 71001..71512 for user buffers.
++// Named labels: 65537..69632 for all definitions, 72001..73024 and
++// 74001..75024 for checked stubs, 71001..71512 for user buffers.
+ // Only raw entries emit the session and the reachable boundary labels.
+ unverified proc mBoundary(entry,self,raw,mode,f) uses [armCommandRuntime,size,bufIndex,failAt,armNextField,armFieldName,mStream,armSession,nb,listedMode,mPatch,armPublish,armSystemRuntime,armInputRuntime,armOutputRuntime,reached,boundaryUse,spec,arity,mExpr,paramUnit,updateCount,parameterRow,extent,armTag,armRecord,armFrame,armReturn,lower,upper,outUnit] {
+@@ -290,8 +290,8 @@
+             [outUnit,spec,f] var text = outUnit[spec[f]]=="$string";
+             [text,raw] if (text && raw) {
+-                [mPatch,f] mPatch(69200+f,-1);
++                [mPatch,f] mPatch(74000+f,-1);
+                 [mStream] mStream("hex 2a0080d2 02000014;");
+             }
+-            [mPatch,f] mPatch(68000+f,-1);
++            [mPatch,f] mPatch(72000+f,-1);
+             [arity,f] var j = arity[f];
+             [mStream,armFrame,text,j,raw] mStream(armFrame(raw ? text-2 : -3,j));

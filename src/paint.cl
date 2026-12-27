@@ -302,7 +302,7 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,sel
 // Mask a whole stroke once against its pre-stroke snapshot. Dabs can
 // increase brush coverage without repeatedly painting over the feather.
 // Smudge also needs the unmasked evolving pixel for the next contact.
-unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByte,rasterOffset,selection,selectionWeight,pen,coverageStamp,store64,brushMix,original,load32,store32,brushTile,editTiles,layerPixel,putSlotTag] {
+unverified proc wetWrite(p,dst,x,y,color) uses [rasterOffset,selection,selectionWeight,pen,coverageStamp,store64,brushMix,original,load32,wetDeposit] {
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [pen,selection] if (pen[0] && selection[5]==2) {
         [selectionWeight,x,y] var weight = selectionWeight(x,y);
@@ -314,6 +314,12 @@ unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByt
             [brushMix,load32,original,pos,color,weight] color = brushMix(load32(original[0],pos),color,weight);
         }
     }
+    [wetDeposit,p,dst,x,y,color] return wetDeposit(p,dst,x,y,color);
+}
+
+// Some brushes must combine selection weights before normalizing colors.
+unverified proc wetDeposit(p,dst,x,y,color) uses [rasterOffset,opacityState,opacityGray,load32,store32,brushTile,editTiles,maskByte,putSlotTag,layerPixel] {
+    [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [opacityState] if (opacityState[1]) {
         [color,opacityGray] color = 4278190080+65793*opacityGray(color);
     }
@@ -472,13 +478,14 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter,dynStart] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter,dynStart,specialBegin] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [opacityEditing] var masking = opacityEditing();
     [stackInfo,p,erase,folderContribution,masking,slotFilter,slotLock] if (p<0 || !folderContribution(p,-1) || (!masking && (slotFilter(p) || stackInfo[2]==p+1 || (erase && slotLock(p))))) { [] return 0; }
     [masking,p,swapCheckPlane,planeState] if (!masking && !planeState(p) && !swapCheckPlane(p,0)) { [] return 0; }
+    [specialBegin,freehand,erase,x,y] if (!specialBegin(freehand,erase,x,y)) { [] return 0; }
     [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }
     [masking] if (masking) {
         [opacityDown,p] if (!opacityDown(p)) { [] return 0; }

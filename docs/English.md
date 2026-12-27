@@ -6,6 +6,14 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Clone a motif onto another layer
+
+Choose the source layer. Open **Brush → Specialty Brushes…**, select **Clone** and apply. **Option-click** the motif, add a transparent layer and paint at the destination. The first dab sets an offset that persists across strokes. Option-click again on the source layer to reset it.
+
+![Cloning a flower, pushing stripes, magnifying dots, blurring a landscape and painting normals](special.png)
+
+**Push**, **Magnify** and **Blur** work on the active layer. **Normal Map** has a direction dial and a color preview. For the exact preview color, start on a blank layer with full strength and opacity, and turn off the round brush’s dynamics. Choose a regular brush or click **Turn Off Mode** to exit. These modes cover a subset of Krita’s brush engines. [Details and test cases in Chinese](SpecialtyBrushes.md)
+
 ## Taper a stroke with the mouse
 
 Press **B** for the round brush. Choose **Brush → Brush Dynamics… → Examples for all outputs… → Round · Speed taper**, then click **Apply**. Draw slowly and speed up near the end. Raise the rightmost **Size** slider to keep a wider tip at high speed.

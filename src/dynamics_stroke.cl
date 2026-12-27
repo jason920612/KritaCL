@@ -10,12 +10,13 @@ unverified proc dynStep() uses [dynStroke,brushSpacing,pen,kpDistance] {
     [pen] if (pen[11]==5 || pen[11]==6 || pen[11]==8 || pen[11]==9) { [kpDistance,d] return kpDistance(d,20); }
     [d] return d<8 ? 256 : d>32 ? 1024 : d*32;
 }
-unverified proc dynStart(x,y,freehand) uses [dynStroke,dynSample,dynRead,pen,dynShift,dynWants,dynNode,sprayBegin,dynDab,dynStep] {
+unverified proc dynStart(x,y,freehand) uses [dynStroke,dynSample,dynRead,pen,dynShift,dynWants,dynNode,sprayBegin,dynDab,dynStep,special] {
     [dynStroke] dynStroke[0] = 0;
     [freehand] if (!freehand) { [dynSample] dynSample[11] = 0; [] return 0; }
     [dynRead,x,y,pen] dynRead(12,x,y,pen[17]);
     [dynShift] dynShift();
     [dynWants,pen,dynNode] var mode = dynWants(pen[11],dynNode[5],dynNode[4]);
+    [mode,special] if (!mode && special[4]) { [] mode = 1; }
     [mode] if (!mode) { [] return 0; }
     [dynStroke] dynStroke[0] = 1;
     [dynStroke,mode] dynStroke[1] = mode==2;

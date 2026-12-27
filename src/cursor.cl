@@ -107,7 +107,7 @@ unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms
     [cg,qvec,mirror] cg(21,qvec(mirror ? 148 : 195,0,0,0));
     [cursorPath,rx,ry] cursorPath(rx,ry,624,592916);
     [cg,qvec,mirror] cg(21,qvec(mirror ? 227 : 256,0,0,0));
-    [cursorPath,rx,ry,mirror] cursorPath(rx,ry,256,mirror ? 9235707 : 16777215);
+    [cursorPath,rx,ry,mirror] cursorPath(rx,ry,256,mirror==4 ? 16759935 : mirror ? 9235707 : 16777215);
     [rx] if (rx>=2048) {
         [cg,qvec] cg(8,qvec(19,23,27,224));
         [cg,qvec] cg(9,qvec(256,0,0,0));
@@ -119,7 +119,7 @@ unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms
     [abiCall,gfx,surface] return abiCall(gfx[20],surface[0],0,0,0,0,0,0);
 }
 
-unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,uiDocumentSize,tr] {
+unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,uiDocumentSize,tr,special,clonePick,specialName] {
     [h] var y = h-21;
     [rect,y] rect(8,y-3,242,23,2434600);
     [label,y] label(16,y,12,7715308,"X");
@@ -128,11 +128,14 @@ unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,ui
     [label,y,uiValue,row] label(88,y,12,16053750,uiValue(row,""));
     [rect,y] rect(126,y+1,1,14,4671823);
     [state] if (state[3]>1) { [label,y,uiDocumentSize] return label(140,y,12,12041670,uiDocumentSize()); }
+    [state,special] if (!state[3] && special[0]) {
+        [label,y,special,clonePick,tr,specialName] return label(140,y,12,15846485,special[0]==1 && !clonePick[0] ? tr("⌥ 點擊取樣","⌥ Click to pick") : specialName(special[0]));
+    }
     [label,y,tr] label(140,y,12,12041670,tr("直徑","Size"));
     [label,y,uiValue,radius] return label(175,y,12,16053750,uiValue(radius*2," px"));
 }
 
-unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,docWidth,docHeight,viewSample,concatView,dockLeft,dockSpan] {
+unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,docWidth,docHeight,viewSample,concatView,dockLeft,dockSpan,special,clonePick] {
     [cursorOpen,w,h] if (!cursorOpen(w,h)) { [] return 0; }
     [state,hoverPoint] var px = state[10]==7 ? state[22] : hoverPoint[1];
     [state,hoverPoint] var py = state[10]==7 ? state[23] : hoverPoint[2];
@@ -155,6 +158,13 @@ unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStat
     [mirror] if (mirror%2) { [cursorFootprint,reflectedX,row,radius,nib] cursorFootprint(reflectedX,row,radius,nib,1); }
     [mirror] if (mirror>=2) { [cursorFootprint,col,reflectedY,radius,nib] cursorFootprint(col,reflectedY,radius,nib,2); }
     [mirror] if (mirror==3) { [cursorFootprint,reflectedX,reflectedY,radius,nib] cursorFootprint(reflectedX,reflectedY,radius,nib,3); }
+    [state,special,clonePick] if (!state[3] && special[0]==1 && clonePick[0]) {
+        [clonePick,col] var sx = clonePick[5] ? col+clonePick[6] : clonePick[3];
+        [clonePick,row] var sy = clonePick[5] ? row+clonePick[7] : clonePick[4];
+        [sx,sy,docWidth,docHeight] if (sx>=0 && sy>=0 && sx<docWidth() && sy<docHeight()) {
+            [cursorFootprint,sx,sy,radius] cursorFootprint(sx,sy,radius,0,4);
+        }
+    }
     [cursorFootprint,col,row,radius,nib] cursorFootprint(col,row,radius,nib,0);
     [endOverlayClip] endOverlayClip();
     [endOverlayClip] endOverlayClip();

@@ -1,29 +1,50 @@
 // Emit test sources on stdout. The Makefile redirects each fixture
 // into a private directory and runs both successful and rejected cases.
 
-// Reach all 2048 definitions. Checked stub 1 formerly used the same
-// ARM label as definition 1465. Exercise the last argument slot as
+// Reach all 4096 definitions. Checked stub 1 formerly used the same
+// ARM label as definition 2465. Exercise the last argument slot as
 // well as the high-numbered call inside a checked call.
-unverified proc mixedProgram() uses [put,num] {
-    [put] put("intent Transfer(x:0..10000) -> 0..10000 { uses []; ensures result==x; }\n");
-    [put] put("fn relay implements Transfer { return [x] = x; }\n");
+unverified proc mixedProgram(text) uses [put,num] {
+    [text] if (text) {
+        [put] put("intent Echo(x:string) -> string { uses []; ensures result==x; }\n");
+        [put] put("fn relay implements Echo { return [x] = x; }\n");
+    } else {
+        [put] put("intent Transfer(x:0..10000) -> 0..10000 { uses []; ensures result==x; }\n");
+        [put] put("fn relay implements Transfer { return [x] = x; }\n");
+    }
     [] var i = 2;
-    [i] while (i<=2046) {
+    [i,text] while (i<=4094+text) {
         [put] put("unverified proc item");
         [num,i] num(i);
         [put] put("() uses [] { [] return 1; }\n");
         [i] i = i+1;
     }
+    // Both text boundaries used to alias definition IDs 2465 and 3665.
+    // Reach both colliding IDs and local index 4096 * 64 + 63.
+    [text] if (text) {
+        [put] put("unverified proc textProbe() uses [relay,put,item2465,item3665] {\n");
+        [put] put("    [relay,put] stream put(relay(\"ok\"));\n");
+        [] i = 0;
+        [i] while (i<64) {
+            [put] put("    [] var v");
+            [num,i] num(i);
+            [put] put(" = ");
+            [num,i] num(i);
+            [put] put(";\n");
+            [i] i = i+1;
+        }
+        [put] return put("    [v63,relay,item2465,item3665] return v63==63 && relay(\"x\")==\"x\" && item2465()+item3665()==2 ? 0 : 1;\n}\n");
+    }
     [put] put("unverified proc runProbe() uses [relay,lastItem");
     [] i = 2;
-    [i] while (i<=2046) {
+    [i] while (i<=4094) {
         [put] put(",item");
         [num,i] num(i);
         [i] i = i+1;
     }
     [put] put("] {\n    [relay,lastItem] var total = relay(lastItem(1,2,3,4,5,6,7,8));\n");
     [] i = 2;
-    [i] while (i<=2046) {
+    [i] while (i<=4094) {
         [put] put("    [total,item");
         [num,i] num(i);
         [put] put("] total = total+item");
@@ -31,8 +52,8 @@ unverified proc mixedProgram() uses [put,num] {
         [put] put("();\n");
         [i] i = i+1;
     }
-    // The eight arguments sum to 36. The 2045 other callees return one each.
-    [put] return put("    [total] return total==2081 ? 0 : 1;\n}\n");
+    // The eight arguments sum to 36. The 4093 other callees return one each.
+    [put] return put("    [total] return total==4129 ? 0 : 1;\n}\n");
 }
 
 // Make the aggregate exactly 2 MiB. Whitespace before the final
@@ -70,11 +91,11 @@ unverified proc memberList(names,extra) uses [put,num] {
     [] return 0;
 }
 
-// A raw program may use all 2048 IDs. A checked program keeps the
+// A raw program may use all 4096 IDs. A checked program keeps the
 // original proof tables and their 1024-definition ceiling.
 unverified proc declarations(checked) uses [put,num] {
     [] var i = 1;
-    [i,checked] while (i<=(checked ? 1024 : 2048)) {
+    [i,checked] while (i<=(checked ? 1024 : 4096)) {
         [checked] if (checked) {
             [put] put("intent Check");
             [num,i] num(i);
@@ -178,7 +199,7 @@ unverified proc expressionBank() uses [put] {
 
 unverified proc expressionFixture(overflow,views) uses [put,expressionBank] {
     [views] if (views) {
-        [put] put("intent Transfer(a[1]:0..7,b[1]:0..7) -> 0..7 {\n    uses [];\n    updates a[0]=b[0];\n    ensures result==b[0];\n}\n");
+            [put] put("intent Transfer(a[1]:0..7,b[1]:0..7) -> 0..7 {\n    uses [];\n    updates a[0]=b[0];\n    ensures result==b[0];\n}\n");
         [put] put("proc send implements Transfer { [a,b] a[0]=b[0]; [b] return b[0]; }\n");
     }
     [put] put("unverified proc q(a,b,c,d,e,f,g,h) uses [] { [h] return h; }\n");
@@ -276,7 +297,7 @@ unverified proc capacity() uses [imageFixture,expressionFixture,checkedExpressio
         [j] while (j<16383) { [put] put("[] assert 1==1;\n"); [j] j = j+1; }
         [put] return put("[] return 0; }\n");
     }
-    [key] if (key=="first.cl") { [mixedProgram] return mixedProgram(); }
+    [key] if (key=="first.cl" || key=="text.cl") { [mixedProgram,key] return mixedProgram(key=="text.cl"); }
     [key] if (key=="members") { [memberList] return memberList(1,0); }
     [key] if (key=="limit.clproj" || key=="extra.clproj") {
         [memberList,key] return memberList(0,key=="extra.clproj");

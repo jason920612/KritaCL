@@ -164,7 +164,8 @@ unverified proc uiBrushName(style) uses [tr] {
         style==3 ? tr("粉筆","Chalk") : style==4 ? tr("自訂筆尖","Custom Tip") : style==5 ? tr("噴槍","Airbrush") : style==6 ? tr("混色筆","Smudge") :
         style==7 ? tr("鉛筆","Pencil") : style==8 ? tr("水彩筆","Watercolor") : style==9 ? tr("粒子筆","Particle") : style==11 ? tr("匯入筆","Krita") : tr("自訂筆","Custom");
 }
-unverified proc uiNibName() uses [uiBrushName,brushStyle] {
+unverified proc uiNibName() uses [uiBrushName,brushStyle,special,specialName] {
+    [special] if (special[0]) { [specialName,special] return specialName(special[0]); }
     [uiBrushName,brushStyle] return uiBrushName(brushStyle());
 }
 unverified proc uiSwatch(idx) uses [] {

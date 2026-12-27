@@ -12,7 +12,7 @@ unverified proc allowClose() uses [finishStroke,projectDirty,closePrompt,fileCom
 
 // Once a drag has begun it owns the pointer through release, even if the
 // modifier keys change. Never pass a size/angle adjustment to the brush.
-unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [rampEdit,rampPointer,bezier,fxState,fxPointer,warp,warpPointer,dockGesture,turnGesture,sizeGesture,pointerEvent,setPenPressure] {
+unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [rampEdit,rampPointer,bezier,fxState,fxPointer,warp,warpPointer,dockGesture,turnGesture,sizeGesture,pointerEvent,setPenPressure,special,state,cursorInside,cloneSample,layerActive,viewSample,cloneClear] {
     [rampEdit] if (rampEdit[0]) { [rampPointer,kind,flags,x,y,w,h] return rampPointer(kind,flags,x,y,w,h); }
     [fxState] if (fxState[0]) { [fxPointer,kind,x,y,w,h] return fxPointer(kind,x,y,w,h); }
     [warp] if (warp[0]) { [warpPointer,kind,flags,x,y,w,h] return warpPointer(kind,flags,x,y,w,h); }
@@ -20,6 +20,11 @@ unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [rampEdit,ram
     [dock] if (dock) { [dock] return dock; }
     [turnGesture,kind,flags,x,y,w,h] if (turnGesture(kind,flags,x,y,w,h)) { [] return 1; }
     [sizeGesture,kind,flags,x,y,w,h] if (sizeGesture(kind,flags,x,y,w,h)) { [] return 1; }
+    [special,state,kind,flags,cursorInside,x,y,w,h] if (special[0]==1 && state[3]==0 && !state[10] && !state[13] && !state[19] &&
+        kind==1 && flags/131072%16==4 && cursorInside(x,y,w,h)) {
+        [cloneSample,layerActive,viewSample,x,y] if (!cloneSample(layerActive(),viewSample(x,y,0),viewSample(x,y,1))) { [cloneClear] cloneClear(); }
+        [] return 1;
+    }
     [kind] if (kind==1 || kind==6) { [setPenPressure,pressure] setPenPressure(pressure); }
     [bezier,flags] bezier[8] = flags;
     [pointerEvent,kind,x,y,w,h] return pointerEvent(kind,x,y,w,h);

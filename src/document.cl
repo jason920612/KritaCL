@@ -4,7 +4,7 @@
 unverified proc replaceDocument(count,active,pixels,metadata) uses [replaceGrouped] {
     [replaceGrouped,count,active,pixels,metadata] return replaceGrouped(count,active,pixels,metadata,0);
 }
-unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacityCollect,folderUIReset,load32,finishStroke,resetSelection,stackInfo,tileDocument,layerTile,historyCursor,revision,docTiles,deepReset,forgetProjectFile,historyReset,clearCanvasHistory,swapInstallDocument,layerReserve,abiCall,symbol,stackBank,layerCapacity,putOrderSlot,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putSlotTag,layerCompact,load64,tileState,stackSlotBytes,tileDirBytes,swapReject] {
+unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacityCollect,folderUIReset,load32,finishStroke,resetSelection,stackInfo,tileDocument,layerTile,historyCursor,revision,docTiles,deepReset,forgetProjectFile,historyReset,clearCanvasHistory,swapInstallDocument,layerReserve,abiCall,symbol,stackBank,layerCapacity,putOrderSlot,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putSlotTag,layerCompact,load64,tileState,stackSlotBytes,tileDirBytes,swapReject,cloneClear] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -19,6 +19,7 @@ unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacit
     [tileDocument,count,pixels] if (!tileDocument(count,pixels)) { [] return 0; }
     [resetSelection] resetSelection();
     [forgetProjectFile] forgetProjectFile();
+    [cloneClear] cloneClear();
     [historyReset] historyReset();
     [clearCanvasHistory] clearCanvasHistory();
     [swapInstallDocument] swapInstallDocument();

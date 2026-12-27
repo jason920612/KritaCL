@@ -8,8 +8,8 @@ CL_SOURCE_SHA := dd4ff7ef96b8923be0c8c5e24b81b69be469eed4265ccb61ed3ae0e4646c1ec
 CL_STOCK_SHA := bfc8cb36e1b16df59c4860e9e0e087419ecca690fbbc3b4078233e6a8bcc75b9
 # Stock still emits a two-bank publisher. The first pass builds the
 # compiler that can emit a four-bank publisher for the next two passes.
-CL_DESKTOP_SEED_SHA := d43fe42e8a24240d7c3d3d6d6a55e6ddf00f1e81fb3d7248c81f2159842b6c48
-CL_DESKTOP_SHA := e5378cc2b40943f30bd63c8a47491133bfa00e2a4113dfcdbeb95205782e4409
+CL_DESKTOP_SEED_SHA := d08b1c96f02862deb8b7614668d2b8b217edae003a866d4ea4522cc2a9db84e8
+CL_DESKTOP_SHA := 042fc3da3788a58df15cf4f51c5eb4389f62b5f0e01070bdf61fbd0fea03fee4
 
 # The published Apple Silicon seed exhausts its expression table while
 # compiling v1.380 directly. Bootstrap the last pinned Mac compiler first.
@@ -23,7 +23,7 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # Check the upstream baseline before regenerating the reviewed desktop manifests.
 # At most 240 members, 1 MiB each, 2 MiB aggregate. Even the last EOF
 # (240 * 1100000 + 1048577) has an i32 token header (position * 8 + 4).
-# The 2048 definition rows include a checked prefix of at most 1024.
+# The 4096 definition rows include a checked prefix of at most 1024.
 # Raw statements extend the table to 32767 entries. Checked statements
 # keep their 16383-row limit so array descriptors never alias parameters.
 # Dependency lists, including their terminators, share 131071 slots.
@@ -32,11 +32,11 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # Native images, including signatures, have four 1 MiB banks.
 # The token and literal data limits stay fixed.
 CL_UPSTREAM_CONTRACTS_SHA := d57f2bd338543727400f19b98cbdf72c60f09a80d8c0ce9fbdf161157b52c51b
-CL_CONTRACTS_SHA := 5c79fae9fee90fdcfc0d2057f410f0bfc7fa2819feca220a4a6532df34915381
-CL_EFFECTS_SHA := ce32fb14be2626930606152e2ed3f8f2f395dbaa4d87f811eb40fe353c98b54a
+CL_CONTRACTS_SHA := 3ce45d6e0a79c7375e028a78c66c24421b5141b124591281fa98baab2d47237d
+CL_EFFECTS_SHA := 1ac8619470eb70b6a485b5d37b544f5416b605474bf73f5f756e3ef41acbf704
 CL_LIMITS_SHA := 04debff269eadd3239e8621c4021ae51233255b11ba13f1e6f25bc70157501f0
 
-build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/expressions.patch toolchain/native.patch toolchain/abi.cl toolchain/capacity.cl
+build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/expressions.patch toolchain/native.patch toolchain/definitions.patch toolchain/abi.cl toolchain/capacity.cl
 	@set -eu; \
 	test "$$(uname -sm)" = 'Darwin arm64' || { echo 'Apple Silicon macOS required' >&2; exit 1; }; \
 	mkdir -p build; \
@@ -80,6 +80,7 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.pa
 	patch -s -F0 -p1 < "$$root/toolchain/dependencies.patch"; \
 	patch -s -F0 -p1 < "$$root/toolchain/expressions.patch"; \
 	patch -s -F0 -p1 < "$$root/toolchain/native.patch"; \
+	patch -s -F0 -p1 < "$$root/toolchain/definitions.patch"; \
 	cp "$$root/toolchain/abi.cl" compiler/macos/desktop.cl; \
 	check_sha $(CL_UPSTREAM_CONTRACTS_SHA) compiler/macos_contracts.json; \
 	./stock preview-contracts compiler/macos.clproj > compiler/macos_contracts.json; \
@@ -131,14 +132,21 @@ define verify_capacity
 	done; \
 	while IFS= read -r name; do : > "$$name"; done < members; \
 	"$$compiler" check limit.clproj > out; \
-	grep -Fqx 'EXEMPT 2047 procedures, 0 buffers; dependencies checked' out; \
+	grep -Fqx 'EXEMPT 4095 procedures, 0 buffers; dependencies checked' out; \
 	"$$compiler" graph limit.clproj > graph.json; \
 	"$$compiler" check graph.json > again; \
 	cmp out again; \
 	reject limit.clproj unverified-forbidden --strict; \
 	"$$compiler" build limit.clproj runProbe --allow-procedures -o probe; \
 	codesign --verify --strict probe; \
+	"$$compiler" build graph.json runProbe --allow-procedures -o graphProbe; \
+	cmp probe graphProbe; \
 	./probe; \
+	./capacity text.cl > text.cl; \
+	"$$compiler" build text.cl textProbe --allow-procedures -o textProbe; \
+	./textProbe > emitted; \
+	printf ok > expected; \
+	cmp emitted expected; \
 	./capacity byte > member3.cl; \
 	reject limit.clproj 'limit project bytes'; \
 	: > member3.cl; \
@@ -147,7 +155,22 @@ define verify_capacity
 	: > member2.cl; \
 	reject limit.clproj "$$(cat diagnostic)"; \
 	"$$compiler" check raw.cl > out; \
+	grep -Fqx 'EXEMPT 4096 procedures, 0 buffers; dependencies checked' out; \
+	head -n 2048 raw.cl > half.cl; \
+	"$$compiler" check half.cl > out; \
 	grep -Fqx 'EXEMPT 2048 procedures, 0 buffers; dependencies checked' out; \
+	cat checked.cl > prefix.cl; \
+	head -n 3072 raw.cl >> prefix.cl; \
+	"$$compiler" graph prefix.cl > prefix.json; \
+	"$$compiler" check prefix.json > out; \
+	grep -Fqx 'VERIFIED checked1024 implements Check1024 (1 symbolic path)' out; \
+	grep -Fqx 'EXEMPT 3072 procedures, 0 buffers; dependencies checked' out; \
+	"$$compiler" build prefix.json raw3072 --allow-procedures -o fromLast; \
+	./fromLast; \
+	./capacity procedure >> prefix.cl; \
+	reject prefix.cl 'prefix.cl:5121: limit oneMore'; \
+	./capacity procedure >> raw.cl; \
+	reject raw.cl 'raw.cl:4097: limit oneMore'; \
 	"$$compiler" check checked.cl --strict > out; \
 	./capacity function >> checked.cl; \
 	reject checked.cl ': limit' --strict; \
