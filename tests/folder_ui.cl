@@ -61,12 +61,21 @@ unverified proc checkFolderUI() uses [checkFolderMenuLimits,checkDeepFolderUI,ch
 
 // Start with three leaves, with the middle one under twelve nested groups.
 // Add a thirteenth group, then grow the stack around a collapsed subtree.
-unverified proc checkLargeFolderUI() uses [clickFolderTest,folderRows,folderRowAt,folderFolded,folderList,folderDisclosure,layerCount,layerSelect,layerAdd,layerActive,uiLayerOffset,uiLayerRows,uiLayerJump,uiLayerY,uiLayerHeight,uiLayerHit,uiScrollLayers,uiLayerThumb,installLayerName,ns,beginUI,drawUI,finishUI,historyCursor,paintUndo,paintRedo] {
+unverified proc checkLargeFolderUI() uses [clickFolderTest,folderRows,folderRowAt,folderFolded,folderList,folderDisclosure,layerCount,layerSelect,layerAdd,layerActive,uiLayerOffset,uiLayerRows,uiLayerJump,uiLayerY,uiLayerHeight,uiLayerHit,uiScrollLayers,uiLayerThumb,installLayerName,ns,beginUI,drawUI,finishUI,historyCursor,paintUndo,paintRedo,layerCapacity,stackBank,layerCommand,msg1,windowStatus] {
     [clickFolderTest,folderRows,folderRowAt,folderList] if (!clickFolderTest(340) || folderRows()!=16 ||
         folderRowAt(13)!= -13 || folderRowAt(14)!=1 || folderList[1]!=14) { [] return 1141; }
     [folderDisclosure,folderRows,folderList,layerSelect] if (!folderDisclosure(1) || folderRows()!=3 ||
         folderList[1]!=1 || !layerSelect(2)) { [] return 1142; }
     [layerCount] while (layerCount()<100) {
+        // Failed growth from the menu must keep the current stack and
+        // identify resource pressure in both interface languages.
+        [layerCount,layerCapacity] if (layerCount()==layerCapacity()) {
+            [historyCursor] var before = historyCursor[1];
+            [stackBank] stackBank[8] = 1;
+            [layerCommand,layerCount,layerCapacity,historyCursor,before,msg1,windowStatus,ns] if (!layerCommand(layerCount()==24 ? 0 : 1) || layerCount()!=layerCapacity() ||
+                historyCursor[1]!=before || !msg1(windowStatus[0],"containsString:",ns("記憶體")) ||
+                !msg1(windowStatus[1],"containsString:",ns("memory"))) { [] return 1155; }
+        }
         [layerAdd] if (!layerAdd()) { [] return 1143; }
         [layerCount] var count = layerCount();
         [count] if (count==13 || count==32 || count==100) {

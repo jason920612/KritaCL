@@ -364,7 +364,7 @@ unverified proc layerCommand(id) uses [folderReveal,folderOf,layerActive,pauseFr
     [ok,id] if (!ok && id<=2) {
         [msg1,host,statusTitle,id] msg1(host[1],"setTitle:",id==2 ?
             statusTitle("KritaCL   ·   請選擇兩個可見、正常混合且未鎖定的相鄰圖層","KritaCL   ·   Select two adjacent, visible, unlocked layers in Normal mode") :
-            statusTitle("KritaCL   ·   已達十二層上限","KritaCL   ·   The 12-layer limit has been reached"));
+            statusTitle("KritaCL   ·   無法建立圖層，請檢查可用記憶體與暫存空間","KritaCL   ·   Could not create a layer. Check available memory and scratch space."));
     }
     [] return 1;
 }

@@ -156,4 +156,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.374](https://github.com/jason920612/codelang/tree/7c8945c0fe4cfcb7bff2086cec800f26d60004c5). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.375](https://github.com/jason920612/codelang/tree/a73cd0dec70b045441bebbb86ab8881825d24a4b). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
