@@ -52,7 +52,7 @@ unverified proc syntheticXML(variant) uses [capture,put,msg1,ns,finish] {
     [put] put(" profile='sRGB IEC61966-2.1' mime='application/x-kra' colorspacename='RGBA' name='Example'>\n<layers>\n");
     [put] put("<layer opacity='128' x='65' y='-1' channellockflags='1110' colorspacename='RGBA' visible='1' ");
     [put,variant] put(variant==7 ? "nodetype='grouplayer'" : "nodetype='paintlayer'");
-    [put] put(" compositeop='screen' locked='0' selected='true' filename='layer3' channelflags=''/>\n</layers>\n");
+    [put] put(" name='紫 &amp; &lt;月&gt; &apos;葉&apos; &quot;青&quot;' compositeop='screen' locked='0' selected='true' filename='layer3' channelflags=''/>\n</layers>\n");
     [put] put("<ProjectionBackgroundColor ColorData='AAAAAA=='/>\n<resources/>\n</IMAGE>\n</DOC>\n");
     [msg1,ns,finish] return msg1(ns(finish()),"dataUsingEncoding:",4);
 }

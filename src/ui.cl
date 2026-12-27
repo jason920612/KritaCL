@@ -183,7 +183,7 @@ unverified proc uiRound(x,y,w,h,c) uses [rect,disk] {
     [disk,x,y,w,h,c] return disk(x+w-3,y+h-3,3,c);
 }
 
-unverified proc uiToolIcon(x,y,kind,c) uses [line,disk,rect] {
+unverified proc uiToolIcon(x,y,kind,c) uses [line,disk,rect,ellipseTool] {
     [kind] if (kind==11) {
         [rect,x,y,c] rect(x-10,y-10,20,2,c);
         [rect,x,y,c] rect(x-10,y-9,2,5,c);
@@ -244,6 +244,17 @@ unverified proc uiToolIcon(x,y,kind,c) uses [line,disk,rect] {
         [] return 0;
     }
     [kind] if (kind==6) {
+        [ellipseTool] if (ellipseTool()) {
+            [] var sign = -1;
+            [sign] while (sign<=1) {
+                [line,x,y,c,sign] line(x-2,y+9*sign,x+2,y+9*sign,2,c);
+                [line,x,y,c,sign] line(x+11*sign,y-2,x+11*sign,y+2,2,c);
+                [line,x,y,c,sign] line(x+6*sign,y-8,x+9*sign,y-5,2,c);
+                [line,x,y,c,sign] line(x+6*sign,y+8,x+9*sign,y+5,2,c);
+                [sign] sign = sign+2;
+            }
+            [] return 0;
+        }
         [] var offset = -11;
         [offset] while (offset<=7) {
             [rect,x,y,offset,c] rect(x+offset,y-10,4,2,c);
@@ -318,7 +329,7 @@ unverified proc uiSlider(x,width,pct) uses [rect,disk] {
     [disk,tip] return disk(tip,28,7,16053750);
 }
 
-unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount] {
+unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,ellipseTool] {
     [rect,w] rect(0,0,w,56,2434600);
     [rect,w] rect(0,55,w,1,4671823);
     [uiHistoryIcon] uiHistoryIcon(26,28,1,14935786);
@@ -326,9 +337,9 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [rect] rect(94,12,1,32,4671823);
     [uiToolKind] var kind = uiToolKind();
     [uiToolIcon,state] uiToolIcon(126,28,state[3],state[19] ? 7715308 : 14935786);
-    [label,kind,uiNibName] label(150,18,15,16053750,kind==0 ? uiNibName() : kind==1 ? "橡皮擦" :
+    [label,kind,uiNibName,ellipseTool] label(150,18,15,16053750,kind==0 ? uiNibName() : kind==1 ? "橡皮擦" :
         kind==2 ? "滴管" : kind==3 ? "平移" : kind==4 ? "填色" : kind==5 ? "線性漸層" :
-        kind==6 ? "矩形選取" : kind==7 ? "直線" : kind==8 ? "矩形" : kind==9 ? "橢圓" :
+        kind==6 ? (ellipseTool() ? "橢圓選取" : "矩形選取") : kind==7 ? "直線" : kind==8 ? "矩形" : kind==9 ? "橢圓" :
         kind==11 ? "文字" : "編輯物件");
     [kind] if (kind==8 || kind==9) {
         [uiRound,state] uiRound(185,14,38,28,state[15] ? 2513283 : 3750462);
@@ -588,7 +599,7 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,blendPopup,uiBlendMenu,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk] {
+unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,blendPopup,uiBlendMenu,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName] {
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
     [layerCount] var total = layerCount();
@@ -615,10 +626,17 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
         [uiLock,x,cy,layerLock,plane] uiLock(x+58,cy,layerLock(plane));
         [layerGroup,plane] var group = layerGroup(plane);
         [layerMask,plane] var clipped = layerMask(plane);
-        [label,x,cy,visible,group,clipped] label(x+77,cy-9,13,visible ? 16053750 : 8883867,
-            group==1 ? "A 組" : group==2 ? "B 組" : group==3 ? "C 組" : clipped ? "遮罩" : "圖層");
+        [layerNameLength,layerSlot,plane] if (layerNameLength(layerSlot(plane))) {
+            [group] if (group) {
+                [label,x,cy,group] label(x+11,cy-7,10,7715308,group==1 ? "A" : group==2 ? "B" : "C");
+            }
+            [drawLayerName,plane,x,cy,visible] drawLayerName(plane,x+77,cy-9,46,visible ? 16053750 : 8883867);
+        } else {
+            [label,x,cy,visible,group,clipped] label(x+77,cy-9,13,visible ? 16053750 : 8883867,
+                group==1 ? "A 組" : group==2 ? "B 組" : group==3 ? "C 組" : clipped ? "遮罩" : "圖層");
+            [label,x,cy,visible,uiValue,layerId,plane] label(x+107,cy-9,13,visible ? 16053750 : 8883867,uiValue(layerId(plane),""));
+        }
         [clipped] if (clipped) { [disk,x,cy] disk(x+71,cy,3,16700276); }
-        [label,x,cy,visible,uiValue,layerId,plane] label(x+107,cy-9,13,visible ? 16053750 : 8883867,uiValue(layerId(plane),""));
         [uiRound,x,cy,chosen] uiRound(x+126,cy-9,57,18,chosen ? 2513283 : 3750462);
         [label,x,cy,uiBlendName,layerMode,plane] label(x+133,cy-8,12,14935786,uiBlendName(layerMode(plane)));
         [line,x,cy] line(x+165,cy-1,x+169,cy+3,1,14935786);

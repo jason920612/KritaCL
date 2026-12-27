@@ -1,5 +1,7 @@
 buffer state[10];
-buffer selection[5];
+buffer selection[6];
+unverified proc selectionLeft(y) uses [selection] { [selection] return selection[1]; }
+unverified proc selectionRight(y) uses [selection] { [selection] return selection[3]; }
 buffer sampleLayer[1];
 unverified proc layerActive() uses [] { [] return 1; }
 unverified proc layerPointer(i) uses [sampleLayer] { [sampleLayer,i] return i==1 ? sampleLayer[0] : 0; }

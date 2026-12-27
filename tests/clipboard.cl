@@ -24,6 +24,26 @@ unverified proc checkExtentPaste(board) uses [selectBox,bucket,clipboardOn,paint
     [] return 0;
 }
 
+unverified proc checkEllipsePaste(board) uses [selectBox,selectEllipse,bucket,clipboardOn,clipSample,paintUndo,selection,layerCount] {
+    [selectBox] selectBox(90,90,98,98);
+    [bucket,clipboardOn,board] if (!bucket(90,90,65280,100) || !clipboardOn(board,0)) { [] return 51; }
+    [selectEllipse] selectEllipse(110,90,118,98);
+    [clipboardOn,board,clipSample,paintUndo] if (!clipboardOn(board,3) || clipSample(0,110,90) ||
+        clipSample(0,112,90)!=4278255360 || clipSample(0,114,94)!=4278255360 ||
+        !paintUndo()) { [] return 52; }
+    [selectEllipse] selectEllipse(90,90,98,98);
+    [clipboardOn,board,clipSample] if (!clipboardOn(board,1) || clipSample(0,94,94) ||
+        clipSample(0,90,90)!=4278255360) { [] return 53; }
+    // Cut preserves unselected pixels. Its floating paste brings back
+    // just the ellipse, leaving the corners of the new layer transparent.
+    [clipboardOn,board,clipSample,selection,layerCount] if (!clipboardOn(board,2) || selection[0] ||
+        selection[5] || layerCount()!=2 || clipSample(1,90,90) ||
+        clipSample(1,94,94)!=4278255360 || clipSample(1,98,98)) { [] return 54; }
+    [paintUndo,layerCount,clipSample] if (!paintUndo() || !paintUndo() || layerCount()!=1 ||
+        clipSample(0,94,94)!=4278255360 || !paintUndo()) { [] return 55; }
+    [] return 0;
+}
+
 unverified proc checkCopy(board) uses [clipboardOn,selection,selectBox,bucket,clipSample,layerToggleLock,layerToggle,msg1,ns,paintSaved,paintDirty,paintUndo,paintRedo] {
     [clipboardOn,board,selection] if (!clipboardOn(board,5) || selection[3]!=1199 ||
         selection[4]!=799 || !clipboardOn(board,6) || selection[0]) { [] return 11; }
@@ -102,7 +122,7 @@ unverified proc checkExternal(board) uses [msg,msg1,msg2,ns,classOf,clipboardOn,
     [] return 0;
 }
 
-unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,checkCopy,checkPaste,checkExternal,memFree,clipLocal,put,num,setExtent,restoreExtent,checkExtentPaste] {
+unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,checkCopy,checkPaste,checkExternal,memFree,clipLocal,put,num,setExtent,restoreExtent,checkExtentPaste,checkEllipsePaste] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [setExtent] var token = setExtent(2051,1000);
@@ -111,6 +131,7 @@ unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,checkC
     [board] if (!board) { [] return 3; }
     [checkExtentPaste,board] var failed = checkExtentPaste(board);
     [restoreExtent,token] restoreExtent(token);
+    [failed] if (!failed) { [checkEllipsePaste,board] failed = checkEllipsePaste(board); }
     [failed] if (!failed) { [checkCopy,board] failed = checkCopy(board); }
     [failed] if (!failed) { [checkPaste,board] failed = checkPaste(board); }
     [failed] if (!failed) { [checkExternal,board] failed = checkExternal(board); }

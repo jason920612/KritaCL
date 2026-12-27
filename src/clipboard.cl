@@ -26,7 +26,7 @@ unverified proc clipEncode(raw,w,h,format) uses [snapshot,releaseImage,msg,msg1,
     [data,msg] return data && msg(data,"length") ? data : 0;
 }
 
-unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
+unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,selectionLeft,selectionRight,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
     [board] if (!board) { [] return 0; }
     [editablePlane] var p = editablePlane();
     [p,cut,stackInfo] if (p<0 || cut && stackInfo[3014+p]) { [] return 0; }
@@ -41,7 +41,13 @@ unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,plan
     [planes,p,top,left,width] var src = planes[p]+(top*width+left)*4;
     [] var y = 0;
     [y,h] while (y<h) {
-        [copyMem,raw,y,w,src,width] copyMem(raw+y*w*4,src+y*width*4,w*4);
+        // The zero-filled allocation keeps all excluded corners transparent
+        // in both the private copy and the PNG on the pasteboard.
+        [selectionLeft,y,top,left] var x = selectionLeft(top+y)-left;
+        [selectionRight,y,top,left,x] var count = selectionRight(top+y)-left-x+1;
+        [count] if (count>0) {
+            [copyMem,raw,y,w,src,width,x,count] copyMem(raw+(y*w+x)*4,src+(y*width+x)*4,count*4);
+        }
         [y] y = y+1;
     }
     [clipHasPixels,raw,w,h,clipEncode] var data = clipHasPixels(raw,w*h) ? clipEncode(raw,w,h,4) : 0;
@@ -78,7 +84,7 @@ unverified proc clipOver(dst,src) uses [] {
 // Pasting into a selection centers the source there, then clips both axes.
 // A floating paste keeps its source location and drops the existing mask
 // so moveLayer can translate the new plane freely across the canvas.
-unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,deselect,editCommit,docWidth,docHeight] {
+unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,deselect,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [raw,w,h,left,top,width,height] if (!raw || w<1 || h<1 || w>width || h>height || left<0 || top<0 ||
@@ -113,7 +119,8 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,c
         [startX] var x = startX;
         [x,endX] while (x<endX) {
             [load32,raw,w,x,y] var ink = load32(raw,4*(y*w+x));
-            [ink] if (ink) {
+            [ink,floating,selection,selectionContains,left,top,x,y] if (ink &&
+                (floating || !selection[5] || selectionContains(left+x,top+y))) {
                 [top,left,x,y,width] var idx = (top+y)*width+left+x;
                 [load32,dst,idx] var base = load32(dst,4*idx);
                 [clipOver,base,ink] var color = clipOver(base,ink);

@@ -259,7 +259,7 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPane
     [changed] return changed;
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -270,7 +270,7 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction
     }
     [command,k] if (command && (k==12 || k==13)) { [] return 4; }
     [command,k] if (command && k==1) { [shift,option,state] return option ? 3 : shift ? 6 : state[19] ? 14 : 7; }
-    [command,k] if (command && k==31) { [] return 5; }
+    [command,k] if (command && k==31) { [option,shift] return option ? 17 : shift ? 8 : 16; }
     [k,state] if (k==53 && (state[10]==5 || state[10]==6)) { [state] state[10] = 0; [] return 1; }
     [k,state] if (k==53 && state[14]) { [togglePanels,w,h] return togglePanels(w,h); }
     [command,k] if (!command && k==40) { [vectorToggleMode] return vectorToggleMode(); }
@@ -321,6 +321,7 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction
     }
     [k] if (k==3 || k==5 || k==15) {
         [state] state[13] = 0;
+        [k] if (k==15) { [marquee,shift] marquee[0] = shift; }
         [state,k] state[3] = k==3 ? 4 : k==5 ? 5 : 6;
         [] return 1;
     }

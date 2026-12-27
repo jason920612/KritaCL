@@ -78,19 +78,24 @@ unverified proc afterOpen(kind,w,h) uses [draftEnd,leaveVectorMode,vectorReset,t
     [timeline] timeline[1] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
-unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowVectorReplace,allowClose,loadSVG,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
+unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVectorDocument,loadImageDocument,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
     [url] if (url<=0) {
         [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請一次開啟一個本機檔案"));
         [] return -1;
     }
     [msg,url] var ext = msg(msg(url,"pathExtension"),"lowercaseString");
     [msg1,ext,ns] var kind = msg1(ext,"isEqualToString:",ns("ora")) ? 8 :
-        msg1(ext,"isEqualToString:",ns("kra")) ? 12 : msg1(ext,"isEqualToString:",ns("svg")) ? 15 : 0;
+        msg1(ext,"isEqualToString:",ns("kra")) ? 12 : msg1(ext,"isEqualToString:",ns("svg")) ? 15 :
+        msg1(ext,"isEqualToString:",ns("png")) || msg1(ext,"isEqualToString:",ns("jpg")) ||
+        msg1(ext,"isEqualToString:",ns("jpeg")) ? 16 : 0;
     [pauseFrames] pauseFrames();
-    [kind,allowVectorReplace,allowClose] if (kind && !(kind==15 ? allowVectorReplace() : allowClose())) { [] return 0; }
-    [kind,loadSVG,loadORA,loadKRA,url] var ok = kind==8 ? loadORA(url) : kind==12 ? loadKRA(url) : kind==15 ? loadSVG(url) : 0;
-    [ok,kind] if (ok && kind==15) { [enterVectorEdit] enterVectorEdit(); }
-    [ok,kind] if (ok && kind!=15) { [afterOpen,kind,w,h] afterOpen(kind,w,h); }
+    [kind,allowClose] if (kind && !allowClose()) { [] return 0; }
+    [kind,openVectorDocument,loadORA,loadKRA,loadImageDocument,url] var ok = kind==8 ? loadORA(url) :
+        kind==12 ? loadKRA(url) : kind==15 ? openVectorDocument(url) : kind==16 ? loadImageDocument(url,0) : 0;
+    [ok] if (ok) {
+        [afterOpen,kind,w,h] afterOpen(kind==15 ? 8 : kind,w,h);
+        [kind] if (kind==15) { [enterVectorEdit] enterVectorEdit(); }
+    }
     [msg1,host,ok,msg,url,ns] msg1(host[1],"setTitle:",ok ? msg(url,"lastPathComponent") : ns("KritaCL   ·   無法載入這個檔案，已保留原稿"));
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [ok] return ok ? 1 : -1;
@@ -101,7 +106,7 @@ unverified proc idleUntil() uses [msgV,classOf,qvec,nextWake,timeline,pendingURL
     // A Finder Apple Event can run the delegate without returning NSEvent.
     [msgV,classOf,qvec] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,qvec(64,0,0,0));
 }
-unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,vectorDirty,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking] {
+unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,vectorDirty,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -127,6 +132,11 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
+        [action] if (action==16) {
+            [chooseDocument] var chosen = chooseDocument(0);
+            [chosen] if (chosen) { [acceptFile,chosen,w,h] acceptFile(chosen,w,h); }
+            [] action = 1;
+        }
         [action] if (action==3 || action>=5) {
             [action] var replace = action==8 || action==9 || action==12;
             [action,replace,allowVectorReplace,allowClose] if (action==15 ? allowVectorReplace() : !replace || allowClose()) {

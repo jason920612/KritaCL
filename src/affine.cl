@@ -29,12 +29,20 @@ unverified proc affineSin(degrees) uses [] {
     [sum,sign] return sign*((sum+64)/128);
 }
 
-unverified proc affineNearest(src,w,h,u,v,stride) uses [load32] {
+// Sampling coordinates are relative to the selection's bounding box.
+// Test every tap of an ellipse, so excluded corners never bleed inward.
+unverified proc affineTap(src,x,y,stride) uses [selection,selectionContains,load32] {
+    [selection,selectionContains,x,y] if (selection[5] &&
+        !selectionContains(x+selection[1],y+selection[2])) { [] return 0; }
+    [load32,src,x,y,stride] return load32(src,4*(y*stride+x));
+}
+
+unverified proc affineNearest(src,w,h,u,v,stride) uses [affineTap] {
     [u,v,w,h] if (u< -8388608 || v< -8388608 ||
         u>=w*16777216-8388608 || v>=h*16777216-8388608) { [] return 0; }
     [u] var x = (u+8388608)/16777216;
     [v] var y = (v+8388608)/16777216;
-    [load32,src,x,y,stride] return load32(src,4*(y*stride+x));
+    [affineTap,src,x,y,stride] return affineTap(src,x,y,stride);
 }
 
 // Interpolate premultiplied channels independently with the same four
@@ -57,7 +65,7 @@ unverified proc affineBlend(a,b,c,d,fx,fy) uses [] {
     [alpha,red,green,blue] return alpha*16777216+red*65536+green*256+blue;
 }
 
-unverified proc affineLinear(src,w,h,u,v,stride) uses [load32,affineBlend] {
+unverified proc affineLinear(src,w,h,u,v,stride) uses [affineTap,affineBlend] {
     [u,v,w,h] if (u<= -16777216 || v<= -16777216 || u>=w*16777216 || v>=h*16777216) { [] return 0; }
     // Add one pixel before rounding to Q16. This makes division floor
     // correctly on the left and top borders despite signed truncation.
@@ -68,20 +76,19 @@ unverified proc affineLinear(src,w,h,u,v,stride) uses [load32,affineBlend] {
     [x,y,w,h] if (x>=w || y>=h) { [] return 0; }
     [sx] var fx = sx%65536;
     [sy] var fy = sy%65536;
-    [x,y,stride] var offset = 4*(y*stride+x);
-    [x,y,load32,src,offset] var a = x>=0 && y>=0 ? load32(src,offset) : 0;
+    [x,y,affineTap,src,stride] var a = x>=0 && y>=0 ? affineTap(src,x,y,stride) : 0;
     [fx,fy] if (!fx && !fy) { [a] return a; }
     // Each tap is checked independently. Pixels outside the source
     // selection contribute transparent black, even on a populated plane.
-    [x,w,y,load32,src,offset] var b = x+1<w && y>=0 ? load32(src,offset+4) : 0;
-    [x,y,h,load32,src,offset,stride] var c = x>=0 && y+1<h ? load32(src,offset+4*stride) : 0;
-    [x,w,y,h,load32,src,offset,stride] var d = x+1<w && y+1<h ? load32(src,offset+4*stride+4) : 0;
+    [x,w,y,affineTap,src,stride] var b = x+1<w && y>=0 ? affineTap(src,x+1,y,stride) : 0;
+    [x,y,h,affineTap,src,stride] var c = x>=0 && y+1<h ? affineTap(src,x,y+1,stride) : 0;
+    [x,w,y,h,affineTap,src,stride] var d = x+1<w && y+1<h ? affineTap(src,x+1,y+1,stride) : 0;
     [affineBlend,a,b,c,d,fx,fy] return affineBlend(a,b,c,d,fx,fy);
 }
 
 // Percent scales are positive integers. The selection itself stays fixed.
 // One immutable source and one edit transaction cover both transforms.
-unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,stackInfo,selection,affineSin,editBegin,original,affineLinear,affineNearest,load32,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,stackInfo,selection,selectionLeft,selectionRight,affineSin,editBegin,original,affineLinear,affineNearest,load32,toolWrite,editCommit,docWidth,docHeight] {
     [scaleX,scaleY,degrees,bilinear] if (scaleX<1 || scaleX>1000 || scaleY<1 || scaleY>1000 ||
         degrees< -360 || degrees>360 || bilinear<0 || bilinear>1 ||
         (scaleX==100 && scaleY==100 && !(degrees%360))) { [] return 0; }
@@ -105,11 +112,13 @@ unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,
     [y,h] while (y<h) {
         // Twice the distance from the geometric center handles even and
         // odd dimensions uniformly. Advance unrounded numerators per row.
+        [selectionLeft,y,top,left] var x = selectionLeft(top+y)-left;
+        [selectionRight,y,top,left] var end = selectionRight(top+y)-left;
+        [x,w] var dx = 2*x+1-w;
         [y,h] var dy = 2*y+1-h;
-        [cosine,sine,w,dy] var along = 50*(cosine*(1-w)+sine*dy);
-        [cosine,sine,w,dy] var across = 50*(cosine*dy-sine*(1-w));
-        [] var x = 0;
-        [x,w] while (x<w) {
+        [cosine,sine,dx,dy] var along = 50*(cosine*dx+sine*dy);
+        [cosine,sine,dx,dy] var across = 50*(cosine*dy-sine*dx);
+        [x,end] while (x<=end) {
             [cx,along,scaleX] var u = cx+along/scaleX;
             [cy,across,scaleY] var v = cy+across/scaleY;
             [bilinear,affineLinear,affineNearest,src,w,h,u,v,stride] var color = bilinear ?

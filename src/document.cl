@@ -1,7 +1,7 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -16,6 +16,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
     [i] while (i<12) {
+        [layerNameClear,i] layerNameClear(i);
         [stackInfo,i] stackInfo[2+i] = i;
         [stackInfo,i,count,load32,metadata] stackInfo[14+i] = i<count ? load32(metadata,16*i) : 1;
         [stackInfo,i,count,load32,metadata] stackInfo[26+i] = i<count ? load32(metadata,16*i+4) : 100;
@@ -50,9 +51,10 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel] {
     [paintUp] paintUp();
     [state] state[10] = 0;
+    [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
     [kind] if (kind==9) {
         [memAlloc,docBytes] var blank = memAlloc(docBytes()+16);
@@ -99,6 +101,7 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPane
     [result] if (result) {
         [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
             kind>=20 ? "KritaCL   ·   影像已匯出" :
+            kind==17 ? "KritaCL   ·   已匯入新圖層" :
             kind==15 ? "KritaCL   ·   SVG 已開啟" : kind==14 ? "KritaCL   ·   SVG 已儲存" :
             kind==13 ? "KritaCL   ·   GIF 已匯出" : kind==12 ? "KritaCL   ·   KRA 分層副本已開啟" :
             kind==11 ? "KritaCL   ·   已匯出實驗性 KRA 副本" : kind==10 ? "KritaCL   ·   已匯入 KRA 合成圖" :

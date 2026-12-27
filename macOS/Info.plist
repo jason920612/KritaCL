@@ -7,8 +7,8 @@
     <key>CFBundleDisplayName</key><string>KritaCL</string>
     <key>CFBundleIdentifier</key><string>io.github.jason920612.KritaCL</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.10.0</string>
-    <key>CFBundleVersion</key><string>10</string>
+    <key>CFBundleShortVersionString</key><string>0.11.0</string>
+    <key>CFBundleVersion</key><string>11</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>CFBundleDevelopmentRegion</key><string>zh-Hant</string>
@@ -31,6 +31,12 @@
             <key>CFBundleTypeRole</key><string>Editor</string>
             <key>LSHandlerRank</key><string>Alternate</string>
             <key>LSItemContentTypes</key><array><string>public.svg-image</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Raster Image</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>public.png</string><string>public.jpeg</string></array>
         </dict>
     </array>
     <key>UTImportedTypeDeclarations</key>

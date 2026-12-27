@@ -125,13 +125,34 @@ unverified proc checkBorders(ptr) uses [affinePoint,selectBox,deselect,affineLay
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,checkTrig,checkScale,checkAngles,checkBorders,num,put] {
+unverified proc checkAffineEllipse(ptr) uses [selectBox,selectEllipse,affinePoint,bucket,affineLayer,affineAt,paintUndo] {
+    [selectBox] selectBox(410,310,418,318);
+    [bucket] bucket(410,310,65280,100);
+    [affinePoint] affinePoint(410,310,255,100);
+    [selectEllipse] selectEllipse(410,310,418,318);
+    [bucket] bucket(414,314,16711680,100);
+    // A flat red circle has quarter-turn symmetry, even when the bounding
+    // box contains an asymmetric blue corner outside it.
+    [affineLayer] if (affineLayer(100,100,90,0)) { [] return 51; }
+    [affineLayer,affineAt,ptr,paintUndo] if (!affineLayer(66,100,0,0) ||
+        affineAt(ptr,412,310) || affineAt(ptr,413,310)!=4294901760 ||
+        affineAt(ptr,410,310)!=4278190335 || !paintUndo()) { [] return 52; }
+    // At 80% the source lies halfway between x=411 (excluded) and
+    // x=412 (red). Excluded green must become transparency in this tap.
+    [affineLayer,affineAt,ptr,paintUndo] if (!affineLayer(80,100,0,1) ||
+        affineAt(ptr,412,310)!=2155872256 || affineAt(ptr,411,310)!=4278255360 ||
+        affineAt(ptr,410,310)!=4278190335 || !paintUndo()) { [] return 53; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,checkTrig,checkScale,checkAngles,checkBorders,checkAffineEllipse,num,put] {
     [nativeInit,setExtent,paintInit] if (!nativeInit() || !setExtent(1024,4096) || !paintInit()) { [] return 1; }
     [layerPointer] var ptr = layerPointer(0);
     [checkTrig] var failed = checkTrig();
     [failed] if (!failed) { [checkScale,ptr] failed = checkScale(ptr); }
     [failed] if (!failed) { [checkAngles,ptr] failed = checkAngles(ptr); }
     [failed] if (!failed) { [checkBorders,ptr] failed = checkBorders(ptr); }
+    [failed] if (!failed) { [checkAffineEllipse,ptr] failed = checkAffineEllipse(ptr); }
     [failed] if (failed) {
         [put] put("affine test failed ");
         [num,failed] num(failed);

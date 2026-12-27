@@ -1,0 +1,110 @@
+// Preserve alpha on both paths. Opening respects the orientation-correct
+// native dimensions. Adding a layer fits to the active canvas and can be
+// undone as a single edit. No live plane is touched before decoding ends.
+unverified proc insertRaster(pixels) uses [layerInsert,copyMem,planes,docBytes,docTiles,editTiles,stackInfo,editCommit] {
+    [layerInsert] var p = layerInsert();
+    [p] if (p<0) { [] return 0; }
+    [copyMem,planes,p,pixels,docBytes] copyMem(planes[p],pixels,docBytes());
+    [] var t = 0;
+    [docTiles,t] while (t<docTiles()) {
+        [stackInfo,p,t] stackInfo[3050+1152*p+t] = 1;
+        [editTiles,t] editTiles[t] = 1;
+        [t] t = t+1;
+    }
+    [editCommit] return editCommit(1);
+}
+
+unverified proc readImage(url,asLayer) uses [readRaster,abiCall,symbol,rasterDimensions,validExtent,scaledRaster,docHeight,docWidth,releaseImage] {
+    [readRaster,url] var data = readRaster(url);
+    [data] if (!data) { [] return 0; }
+    [abiCall,symbol,data] var source = abiCall(symbol("CGImageSourceCreateWithData"),data,0,0,0,0,0,0);
+    [source] if (!source) { [] return 0; }
+    [rasterDimensions,source] var dims = rasterDimensions(source);
+    [dims] var w = dims/32768;
+    [dims] var h = dims%32768;
+    [] var image = 0;
+    [dims,asLayer,validExtent,w,h] if (dims && (asLayer || validExtent(w,h))) {
+        [asLayer,docWidth,docHeight,w,h] var limit = asLayer ? (docWidth()>docHeight() ? docWidth() : docHeight()) : (w>h ? w : h);
+        [scaledRaster,source,limit] image = scaledRaster(source,limit);
+    }
+    [abiCall,symbol,source] abiCall(symbol("CFRelease"),source,0,0,0,0,0,0);
+    [image,asLayer] if (image && !asLayer) {
+        [abiCall,symbol,image] var width = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
+        [abiCall,symbol,image] var height = abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0);
+        [width,height,w,h] if (!((width==w && height==h) || (width==h && height==w))) {
+            [releaseImage,image] releaseImage(image);
+            [] return 0;
+        }
+    }
+    [image] return image;
+}
+
+unverified proc loadImageDocument(url,asLayer) uses [paintUp,readImage,abiCall,symbol,setExtent,restoreExtent,memAlloc,memFree,docBytes,placeRaster,releaseImage,insertRaster,replaceDocument,store32] {
+    [paintUp] paintUp();
+    [readImage,url,asLayer] var image = readImage(url,asLayer);
+    [image] if (!image) { [] return 0; }
+    [] var old = 0;
+    [asLayer] if (!asLayer) {
+        [abiCall,symbol,image] var w = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
+        [abiCall,symbol,image] var h = abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0);
+        [setExtent,w,h] old = setExtent(w,h);
+        [old] if (!old) { [releaseImage,image] releaseImage(image); [] return 0; }
+    }
+    [memAlloc,docBytes] var data = memAlloc(docBytes()+16);
+    [data,placeRaster,image] var ok = data && placeRaster(data+16,image,0);
+    [releaseImage,image] releaseImage(image);
+    [ok] if (ok) {
+        [store32,data] store32(data,0,1);
+        [store32,data] store32(data,4,100);
+        [asLayer,insertRaster,replaceDocument,data] ok = asLayer ? insertRaster(data+16) : replaceDocument(1,0,data+16,data);
+    }
+    [data] if (data) { [memFree,data] memFree(data); }
+    [old,ok] if (old && !ok) { [restoreExtent,old] restoreExtent(old); }
+    [ok] return ok;
+}
+
+unverified proc chooseDocument(asLayer) uses [msg,msg1,classOf,ns] {
+    [msg,classOf] var panel = msg(classOf("NSOpenPanel"),"openPanel");
+    [panel] if (!panel) { [] return 0; }
+    [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
+    [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
+    [msg1,panel,ns,asLayer] msg1(panel,"setMessage:",ns(asLayer ?
+        "匯入為新圖層，等比例置中並保留透明區域。" : "開啟 ORA、KRA、KritaCL SVG、PNG 或 JPEG。"));
+    [msg,classOf] var types = msg(classOf("NSMutableArray"),"array");
+    [msg1,types,ns] msg1(types,"addObject:",ns("png"));
+    [msg1,types,ns] msg1(types,"addObject:",ns("jpg"));
+    [msg1,types,ns] msg1(types,"addObject:",ns("jpeg"));
+    [asLayer] if (!asLayer) {
+        [msg1,types,ns] msg1(types,"addObject:",ns("ora"));
+        [msg1,types,ns] msg1(types,"addObject:",ns("kra"));
+        [msg1,types,ns] msg1(types,"addObject:",ns("svg"));
+    }
+    [msg1,panel,types] msg1(panel,"setAllowedFileTypes:",types);
+    [msg,panel] return msg(panel,"runModal")==1 ? msg(panel,"URL") : 0;
+}
+unverified proc addRasterPanel() uses [chooseDocument,loadImageDocument] {
+    [chooseDocument] var url = chooseDocument(1);
+    [url,loadImageDocument] return url ? (loadImageDocument(url,1) ? 1 : -1) : 0;
+}
+
+// SVG has its own canvas when opened via Finder or Open. The vector menu
+// can instead import a same-size sheet into the current paint document.
+unverified proc openVectorDocument(url) uses [readBoundedFile,msg,msg1,msg2,classOf,ns,setExtent,restoreExtent,svgStage,fileOperation,svgInstall] {
+    [readBoundedFile,url] var data = readBoundedFile(url,49152);
+    [data] if (!data) { [] return 0; }
+    [msg,msg2,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
+    [text] if (!text) { [] return 0; }
+    [msg1,text,ns] var fields = msg1(text,"componentsSeparatedByString:",ns("'"));
+    [msg,text] msg(text,"release");
+    [msg,fields] if (msg(fields,"count")<11) { [] return 0; }
+    [msg,msg1,fields] var w = msg(msg1(fields,"objectAtIndex:",3),"integerValue");
+    [msg,msg1,fields] var h = msg(msg1(fields,"objectAtIndex:",5),"integerValue");
+    [setExtent,w,h] var old = setExtent(w,h);
+    [old] if (!old) { [] return 0; }
+    [svgStage,data] var stage = svgStage(data);
+    [stage,fileOperation] if (!stage || fileOperation(9)!=1) {
+        [restoreExtent,old] restoreExtent(old);
+        [] return 0;
+    }
+    [svgInstall,stage] return svgInstall(stage-1);
+}

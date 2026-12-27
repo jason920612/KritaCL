@@ -285,7 +285,21 @@ unverified proc oraLegacyStack(stack,count) uses [msg1,oraIs,oraAttr,ns,oraPath]
     [] return 1;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,replaceDocument,docBytes] {
+// Both external formats list layers from top to bottom. Apply their
+// names only after the complete staged stack has replaced the document.
+// A verified synthetic paper node lies after these count real layers.
+unverified proc installNamedStack(stack,count,active,pixels,metadata) uses [replaceDocument,msg1,oraAttr,installLayerName] {
+    [replaceDocument,count,active,pixels,metadata] if (!replaceDocument(count,active,pixels,metadata)) { [] return 0; }
+    [] var i = 0;
+    [i,count] while (i<count) {
+        [msg1,stack,count,i] var layer = msg1(stack,"childAtIndex:",count-1-i);
+        [installLayerName,i,oraAttr,layer] installLayerName(i,oraAttr(layer,"name",""));
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,installNamedStack,docBytes] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -310,7 +324,7 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
         [selected] if (selected) { [i] active = i; }
         [i] i = i+1;
     }
-    [replaceDocument,count,active,pixels,metadata] return replaceDocument(count,active<0 ? count-1 : active,pixels,metadata);
+    [installNamedStack,stack,count,active,pixels,metadata] return installNamedStack(stack,count,active<0 ? count-1 : active,pixels,metadata);
 }
 
 unverified proc oraStage(root,members) uses [memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes] {

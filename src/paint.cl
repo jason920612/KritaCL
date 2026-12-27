@@ -27,8 +27,9 @@ buffer coverageStamp[1]; // persistent 64-bit epoch and strength per pixel
 // Store inverse pressure so the zero-initialized default is a full mouse
 // stroke. Smoothing is opt-in and is applied before rasterization.
 buffer penSettings[2];
-// Optional inclusive selection rectangle [active, left, top, right, bottom].
-buffer selection[5];
+// Optional marquee [active, left, top, right, bottom, ellipse].
+// Bounds include both endpoints. Ellipses use cached horizontal spans.
+buffer selection[6];
 
 unverified proc setPenPressure(value) uses [penSettings] {
     [penSettings,value] penSettings[0] = value>=256 ? 0 : value<=0 ? 256 : 256-value;
@@ -201,9 +202,8 @@ unverified proc brushMix(base,ink,alpha) uses [brushChannel] {
 // Reflect the coverage itself. This mirrors the tilted nib and even the
 // individual chalk grains. Check the selection after reflection so a
 // gesture outside it can still paint a reflected copy inside it.
-unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,coverageStamp,rasterOffset,load64,store64,load32,original,brushMix,store32,brushTile,editTiles,stackInfo,layerPixel] {
-    [selection,x,y] if (selection[0] && (x<selection[1] || y<selection[2] ||
-        x>selection[3] || y>selection[4])) { [] return 0; }
+unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,selectionContains,coverageStamp,rasterOffset,load64,store64,load32,original,brushMix,store32,brushTile,editTiles,stackInfo,layerPixel] {
+    [selection,selectionContains,x,y] if (selection[0] && !selectionContains(x,y)) { [] return 0; }
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [coverageStamp,pos] var stamp = coverageStamp[0]+2*pos;
     [load64,stamp,epoch,alpha] if (load64(stamp)>=epoch+alpha) { [] return 0; }

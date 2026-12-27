@@ -21,6 +21,7 @@ unverified proc checkKraXML(data) uses [msg,msg1,msg3,classOf,ns,oraIs,oraAttrib
         oraAttribute(top,"nodetype","paintlayer") && oraAttribute(top,"channellockflags","1110") &&
         oraAttribute(top,"compositeop","multiply") && oraAttribute(top,"opacity","13") &&
         oraAttribute(top,"visible","0") && oraAttribute(top,"selected","true") &&
+        oraAttribute(bottom,"name","星河 '雲' & <月> \"青\" 🌙") &&
         oraAttribute(bottom,"filename","layer1") && oraAttribute(bottom,"opacity","255") &&
         oraAttribute(bottom,"visible","1") && oraAttribute(paper,"filename","paper");
 }

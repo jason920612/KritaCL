@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -59,6 +59,9 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
         [msg2,manager,base] msg2(manager,"removeItemAtURL:error:",base,0);
     }
     [status] if (!status) { [checkExtents,url] status = checkExtents(url); }
+    [status] if (!status) { [checkRasterFiles,url] status = checkRasterFiles(url); }
+    [status] if (!status) { [checkLayerNames,url] status = checkLayerNames(url); }
+    [status] if (!status) { [checkStandaloneSVG,url] status = checkStandaloneSVG(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
@@ -216,5 +219,54 @@ unverified proc checkExtents(url) uses [newCanvas,docWidth,docHeight,checkSize,p
         }
         [i] i = i+1;
     }
+    [] return 0;
+}
+
+unverified proc checkRasterFiles(url) uses [newCanvas,shapeDraw,selectEllipse,exportImage,loadImageDocument,layerPointer,layerCount,paintUndo,paintRedo,docWidth,docHeight,load32,paintDirty,rasterOffset,saveORA] {
+    [newCanvas,shapeDraw,selectEllipse,exportImage,url] if (newCanvas(34,21)!=1 ||
+        !shapeDraw(8,0,0,33,20,0,16711680,50) || !selectEllipse(3,4,23,18) || !exportImage(url,4,100)) { [] return 111; }
+    [loadImageDocument,url,docWidth,docHeight,layerCount,paintDirty] if (!loadImageDocument(url,0) ||
+        docWidth()!=21 || docHeight()!=15 || layerCount()!=1 || paintDirty()) { [] return 112; }
+    [layerPointer] var bottom = layerPointer(0);
+    [load32,bottom,rasterOffset] var center = load32(bottom,rasterOffset(10,7));
+    [load32,bottom,center] if (load32(bottom,0) || center/16777216<127 || center/16777216>128 ||
+        center/65536%256!=center/16777216 || center%65536) { [] return 113; }
+    [loadImageDocument,url,layerCount,layerPointer,load32,center,rasterOffset] if (!loadImageDocument(url,1) ||
+        layerCount()!=2 || load32(layerPointer(1),0) || load32(layerPointer(1),rasterOffset(10,7))!=center) { [] return 114; }
+    [paintUndo,layerCount,paintRedo,paintDirty] if (!paintUndo() || layerCount()!=1 || paintDirty() ||
+        !paintRedo() || layerCount()!=2 || !paintDirty()) { [] return 115; }
+    [exportImage,url,newCanvas,loadImageDocument,docWidth,docHeight] if (!exportImage(url,1,100) || newCanvas(2,5)!=1 ||
+        !loadImageDocument(url,0) || docWidth()!=21 || docHeight()!=15) { [] return 116; }
+    [saveORA,loadImageDocument,url,docWidth,docHeight] if (!saveORA(url) || loadImageDocument(url,0) ||
+        docWidth()!=21 || docHeight()!=15) { [] return 117; }
+    [] return 0;
+}
+
+unverified proc checkLayerNames(url) uses [newCanvas,ns,msg1,renameLayer,layerName,paintUndo,paintRedo,layerAdd,layerShift,saveORA,loadORA,saveKRA,loadKRA,paintDirty] {
+    [ns] var title = ns("山與海 & <星空> '☾' 🎨");
+    [newCanvas,renameLayer,title,paintDirty] if (newCanvas(48,32)!=1 || !renameLayer(title) ||
+        !paintDirty()) { [] return 120; }
+    [msg1,layerName,title,paintUndo,paintRedo,paintDirty] if (!msg1(layerName(0),"isEqualToString:",title) ||
+        !paintUndo() || paintDirty() || msg1(layerName(0),"isEqualToString:",title) || !paintRedo()) { [] return 121; }
+    [layerAdd,layerShift,msg1,layerName,title] if (!layerAdd() || !layerShift(-1) ||
+        !msg1(layerName(1),"isEqualToString:",title)) { [] return 122; }
+    [saveORA,url,newCanvas,loadORA,msg1,layerName,title] if (!saveORA(url) || newCanvas(2,2)!=1 ||
+        !loadORA(url) || !msg1(layerName(1),"isEqualToString:",title)) { [] return 123; }
+    [saveKRA,url,newCanvas,loadKRA,msg1,layerName,title] if (!saveKRA(url) || newCanvas(1,3)!=1 ||
+        !loadKRA(url) || !msg1(layerName(1),"isEqualToString:",title)) { [] return 124; }
+    [newCanvas,msg1,layerName,title,layerAdd] if (newCanvas(3,3)!=1 || !layerAdd() ||
+        msg1(layerName(1),"isEqualToString:",title)) { [] return 125; }
+    [] return 0;
+}
+
+unverified proc checkStandaloneSVG(url) uses [newCanvas,vectorReset,vectorAdd,saveSVG,openVectorDocument,docWidth,docHeight,vectorCount,saveORA] {
+    [vectorReset] vectorReset();
+    [newCanvas,vectorAdd,saveSVG,url] if (newCanvas(55,88)!=1 || !vectorAdd(8,0,0,54,87,0,255,100) ||
+        !saveSVG(url) || newCanvas(3,4)!=1) { [] return 126; }
+    [vectorReset] vectorReset();
+    [openVectorDocument,url,docWidth,docHeight,vectorCount] if (!openVectorDocument(url) ||
+        docWidth()!=55 || docHeight()!=88 || vectorCount()!=1) { [] return 127; }
+    [saveORA,url,openVectorDocument,docWidth,docHeight,vectorCount] if (!saveORA(url) ||
+        openVectorDocument(url) || docWidth()!=55 || docHeight()!=88 || vectorCount()!=1) { [] return 128; }
     [] return 0;
 }

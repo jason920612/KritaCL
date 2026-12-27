@@ -6,6 +6,7 @@ unverified proc layerMask(i) uses [] { [i] return i==9 ? 12 : 0; }
 buffer state[10];
 buffer devices[12];
 buffer commits[1];
+buffer nameChecks[2];
 unverified proc drawUI(w,h) uses [] { [] return 0; }
 unverified proc layerCount() uses [] { [] return 12; }
 unverified proc layerActive() uses [] { [] return 7; }
@@ -15,6 +16,22 @@ unverified proc layerVisible(i) uses [] { [i] return i%3!=0; }
 unverified proc layerMode(i) uses [] { [i] return i%6; }
 unverified proc layerLock(i) uses [] { [i] return i%2; }
 unverified proc layerPointer(i) uses [devices] { [devices,i] return devices[i]; }
+
+unverified proc layerName(i) uses [ns,capture,put,num,finish,layerId] {
+    [i] if (i==11) { [ns] return ns("星河 '雲' & <月> \"青\" 🌙"); }
+    [i] if (i==5) { [ns] return ns("A &amp; B </layer> <?xml?>"); }
+    [capture] capture();
+    [put] put("圖層 ");
+    [num,layerId,i] num(layerId(i));
+    [ns,finish] return ns(finish());
+}
+
+unverified proc installLayerName(i,text) uses [nameChecks,commits,msg1,layerName,ns] {
+    [commits,ns,layerName,i] var expected = commits[0]==2 ? ns("紫 & <月> '葉' \"青\"") : layerName(i);
+    [msg1,text,expected] if (!msg1(text,"isEqualToString:",expected)) { [nameChecks] nameChecks[1] = 1; }
+    [nameChecks] nameChecks[0] = nameChecks[0]+1;
+    [] return 1;
+}
 
 unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup,assertNativeInstall,docBytes] {
     [commits] commits[0] = commits[0]+1;
@@ -104,7 +121,7 @@ unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docB
     [loadKRA,url,docWidth,w,docHeight,h] return loadKRA(url) && docWidth()==w && docHeight()==h ? 0 : 62;
 }
 
-unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA,variableKRA] {
+unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA,variableKRA,nameChecks] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -119,6 +136,7 @@ unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit
     [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,17,4096); }
     [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,4096,13); }
     [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,1,1); }
+    [status,nameChecks] if (!status && (nameChecks[0]!=49 || nameChecks[1])) { [] status = 63; }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");

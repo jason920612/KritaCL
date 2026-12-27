@@ -1,6 +1,6 @@
 // The 16,874 metadata cells are stored with each history snapshot.
 // Count and active index [0..1], logical-to-physical slots [2..13],
-// visibility [14..25], opacity [26..37], reserved [38..3001],
+// visibility [14..25], opacity [26..37], UTF-8 names [38..1201], reserved [1202..3001],
 // blend [3002..3013], alpha lock [3014..3025], mask source + 1 [3026..3037],
 // linked group number [3038..3049], tile tags [3050..16873]. Mask keys use physical slots.
 // A tag of 0 means empty, 2 means fully opaque, 1 requires a pixel check.
@@ -15,6 +15,87 @@ unverified proc layerSlot(i) uses [stackInfo] {
     [stackInfo,i] return i>=0 && i<stackInfo[0] ? stackInfo[2+i] : -1;
 }
 unverified proc layerId(i) uses [layerSlot] { [i,layerSlot] return layerSlot(i)+1; }
+
+// Every physical slot owns a length and 96 inline UTF-8 bytes. This keeps
+// history independent of the lifetime of NSStrings, files and UI objects.
+// Zero length means the slot's generated name, including after slot reuse.
+unverified proc layerNameLength(slot) uses [stackInfo] {
+    [slot,stackInfo] return slot<0 || slot>=12 ? 0 : stackInfo[38+slot*97];
+}
+unverified proc layerNameClear(slot) uses [stackInfo] {
+    [slot] if (slot<0 || slot>=12) { [] return 0; }
+    [slot] var base = 38+slot*97;
+    [] var i = 0;
+    [i] while (i<97) {
+        [stackInfo,base,i] stackInfo[base+i] = 0;
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+// Input and output use a zero-padded 100-byte staging buffer so even
+// the last four-byte access remains in bounds. Imports bypass history.
+unverified proc setLayerNameBytes(slot,raw,count,record) uses [stackInfo,load32,paintUp,editBegin,editCommit,layerNameClear] {
+    [slot,raw,count] if (slot<0 || slot>=12 || count<0 || count>96 || (!raw && count)) { [] return 0; }
+    [slot] var base = 38+slot*97;
+    [] var i = 0;
+    [stackInfo,base,count] if (stackInfo[base]==count) {
+        [i,count,stackInfo,base,load32,raw] while (i<count && stackInfo[base+1+i]==load32(raw,i)%256) { [i] i = i+1; }
+        [i,count] if (i==count) { [record] return !record; }
+    }
+    [record] if (record) {
+        [paintUp] paintUp();
+        [editBegin] editBegin(-1);
+    }
+    [layerNameClear,slot] layerNameClear(slot);
+    [stackInfo,base,count] stackInfo[base] = count;
+    [] i = 0;
+    [i,count] while (i<count) {
+        [stackInfo,base,i,load32,raw] stackInfo[base+1+i] = load32(raw,i)%256;
+        [i] i = i+1;
+    }
+    [record,editCommit] return record ? editCommit(0) : 1;
+}
+unverified proc readLayerNameBytes(slot,raw) uses [stackInfo,store32,layerNameLength] {
+    [layerNameLength,slot] var count = layerNameLength(slot);
+    [count,raw] if (!raw || !count) { [] return 0; }
+    [slot] var base = 39+slot*97;
+    [] var i = 0;
+    [i,count] while (i<count) {
+        [store32,raw,i,stackInfo,base] store32(raw,i,stackInfo[base+i]+256*stackInfo[base+i+1]+
+            65536*stackInfo[base+i+2]+16777216*stackInfo[base+i+3]);
+        [i] i = i+4;
+    }
+    [store32,raw,count] store32(raw,count,0);
+    [count] return count;
+}
+
+// Preserve a custom source name. Add " 副本" only if the complete UTF-8
+// suffix fits. An unnamed copy retains its own unique generated number.
+unverified proc copyLayerName(src,dst) uses [layerNameLength,stackInfo] {
+    [src,dst] if (src<0 || dst<0 || src>=12 || dst>=12 || src==dst) { [] return 0; }
+    [layerNameLength,src] var count = layerNameLength(src);
+    [count] if (!count) { [] return 0; }
+    [src] var from = 38+src*97;
+    [dst] var to = 38+dst*97;
+    [] var i = 0;
+    [i,count] while (i<=count) {
+        [stackInfo,to,i,from] stackInfo[to+i] = stackInfo[from+i];
+        [i] i = i+1;
+    }
+    [count] if (count<=89) {
+        [stackInfo,to,count] stackInfo[to] = count+7;
+        [to,count] var end = to+count;
+        [stackInfo,end] stackInfo[end+1] = 32;
+        [stackInfo,end] stackInfo[end+2] = 229;
+        [stackInfo,end] stackInfo[end+3] = 137;
+        [stackInfo,end] stackInfo[end+4] = 175;
+        [stackInfo,end] stackInfo[end+5] = 230;
+        [stackInfo,end] stackInfo[end+6] = 156;
+        [stackInfo,end] stackInfo[end+7] = 172;
+    }
+    [] return 1;
+}
 unverified proc layerVisible(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
     [p,stackInfo] return p<0 ? 0 : stackInfo[14+p];
@@ -203,13 +284,14 @@ unverified proc layerShift(delta) uses [paintUp,layerActive,layerSlot,stackInfo,
 // Hidden slots can still contain archived pixels after a stack merge.
 // Save the slot before recycling it so a single-plane snapshot is enough
 // for insert, duplicate, paste, merge or flatten, even after undo.
-unverified proc layerInsert() uses [paintUp,stackInfo,editBegin,clearPlane] {
+unverified proc layerInsert() uses [paintUp,stackInfo,editBegin,clearPlane,layerNameClear] {
     [paintUp] paintUp();
     [stackInfo] var n = stackInfo[0];
     [n] if (n<1 || n>=12) { [] return -1; }
     [stackInfo,n] var p = stackInfo[2+n];
     [editBegin,p] editBegin(p);
     [clearPlane,p] clearPlane(p);
+    [layerNameClear,p] layerNameClear(p);
     [stackInfo] var at = stackInfo[1]+1;
     [n] var i = n;
     [i,at] while (i>at) {
@@ -294,12 +376,13 @@ unverified proc layerImport(ptr) uses [paintUp,layerSlot,layerActive,planes,copy
 
 // These commands keep inactive slot data untouched until a later insert
 // explicitly snapshots and clears it. No additional history plane needed.
-unverified proc layerDuplicate() uses [layerSlot,layerActive,layerInsert,copyMem,planes,stackInfo,editTiles,editCommit,docBytes,docTiles] {
+unverified proc layerDuplicate() uses [layerSlot,layerActive,layerInsert,copyMem,planes,stackInfo,editTiles,editCommit,docBytes,docTiles,copyLayerName] {
     [layerSlot,layerActive] var src = layerSlot(layerActive());
     [src] if (src<0) { [] return 0; }
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
     [copyMem,planes,p,src,docBytes] copyMem(planes[p],planes[src],docBytes());
+    [copyLayerName,src,p] copyLayerName(src,p);
     [stackInfo,p,src] stackInfo[14+p] = stackInfo[14+src];
     [stackInfo,p,src] stackInfo[26+p] = stackInfo[26+src];
     [stackInfo,p,src] stackInfo[3002+p] = stackInfo[3002+src];

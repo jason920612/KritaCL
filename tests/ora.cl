@@ -4,6 +4,8 @@ unverified proc layerMask(i) uses [] { [] return 0; }
 // Upper is hidden and selected. Never bake its 5% opacity into its PNG.
 buffer state[10];
 buffer sampleLayers[2];
+buffer nameChecks[2];
+buffer installs[2];
 unverified proc drawUI(w,h) uses [] { [] return 0; }
 unverified proc layerCount() uses [] { [] return 2; }
 unverified proc layerActive() uses [] { [] return 1; }
@@ -13,6 +15,21 @@ unverified proc layerVisible(i) uses [] { [i] return !i; }
 unverified proc layerMode(i) uses [] { [i] return i ? 1 : 0; }
 unverified proc layerLock(i) uses [] { [i] return i; }
 unverified proc layerPointer(i) uses [sampleLayers] { [sampleLayers,i] return sampleLayers[i]; }
+
+unverified proc layerName(i) uses [capture,put,num,layerId,ns,finish] {
+    [i] if (!i) { [ns] return ns("星河 '雲' & <月> \"青\" 🌙"); }
+    [capture] capture();
+    [put] put("圖層 ");
+    [num,layerId,i] num(layerId(i));
+    [ns,finish] return ns(finish());
+}
+
+unverified proc installLayerName(i,text) uses [nameChecks,installs,msg1,layerName,ns] {
+    [installs,ns,layerName,i] var expected = installs[1]==1 ? ns(installs[0]==2 ? "" : "圖層 1") : layerName(i);
+    [msg1,text,expected] if (!msg1(text,"isEqualToString:",expected)) { [nameChecks] nameChecks[1] = 1; }
+    [nameChecks] nameChecks[0] = nameChecks[0]+1;
+    [] return 1;
+}
 
 unverified proc oraAttribute(node,key,value) uses [msg,msg1,ns] {
     [msg,msg1,node,ns,key] var s = msg(msg1(node,"attributeForName:",ns(key)),"stringValue");
@@ -36,6 +53,7 @@ unverified proc checkStack(data) uses [msg,msg1,msg3,classOf,ns,oraAttribute] {
         oraAttribute(top,"src","data/layer1.png") && oraAttribute(top,"opacity","0.05") &&
         oraAttribute(top,"composite-op","svg:multiply") && oraAttribute(top,"kritacl:alpha-locked","true") &&
         oraAttribute(top,"visibility","hidden") && oraAttribute(top,"selected","true") &&
+        oraAttribute(bottom,"name","星河 '雲' & <月> \"青\" 🌙") &&
         oraAttribute(bottom,"src","data/layer0.png") && oraAttribute(bottom,"opacity","1.00") &&
         oraAttribute(bottom,"visibility","visible") && oraAttribute(paper,"src","data/paper.png");
 }
@@ -84,7 +102,6 @@ unverified proc verifyMembers(reader,data,cell) uses [abiCall,symbol,msg,msg1,cl
     [abiCall,symbol,reader,cell] return abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)==1 ? 0 : 17;
 }
 
-buffer installs[2];
 unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,installs,docBytes,abiCall,symbol,sampleLayers] {
     [installs] installs[0] = installs[0]+1;
     [installs] if (installs[1]==2) {
@@ -190,7 +207,7 @@ unverified proc variableORA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docB
     [] return 0;
 }
 
-unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA] {
+unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -204,6 +221,7 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,4096,7); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,4095); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,1,1); }
+    [status,nameChecks] if (!status && (nameChecks[0]!=10 || nameChecks[1])) { [] status = 44; }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");

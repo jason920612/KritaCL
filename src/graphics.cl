@@ -148,3 +148,21 @@ unverified proc interfaceLayer(w,h,scale) uses [beginUI,drawUI,finishUI,surface,
     [surface,msg,ci] surface[2] = msg(ci,"retain");
     [surface] return surface[2];
 }
+
+// Elliptical selection outlines live only in the transient overlay.
+// Use a light line against a dark border to stay legible on any color.
+unverified proc marqueeOutline(x,y,w,h) uses [cg,vec,rgba,abiCall,surface,gfx] {
+    [] var pass = 0;
+    [pass] while (pass<2) {
+        [cg,rgba,pass] cg(8,rgba(pass ? 16777215 : 1052949));
+        [cg,vec,pass] cg(9,vec(pass ? 1 : 3,0,0,0));
+        [cg,vec,x,y,w,h] cg(23,vec(x,y,w,h));
+        [abiCall,gfx,surface] abiCall(gfx[12],surface[0],0,0,0,0,0,0);
+        [pass] pass = pass+1;
+    }
+    [] return 1;
+}
+unverified proc clipEllipse(x,y,w,h) uses [cg,vec,abiCall,surface,symbol] {
+    [cg,vec,x,y,w,h] cg(23,vec(x,y,w,h));
+    [abiCall,surface,symbol] return abiCall(symbol("CGContextClip"),surface[0],0,0,0,0,0,0);
+}

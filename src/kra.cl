@@ -28,7 +28,8 @@ unverified proc kraMode(mode) uses [] {
 
 // The ZIP mimetype is application/x-krita. The IMAGE element has a
 // different, historic MIME value. Syntax 2 requires a DOC doctype.
-unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight] {
+unverified proc kraXML(count) uses [capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf] {
+    [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [capture] capture();
     [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE DOC>\n");
     [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' xmlns:kritacl='urn:kritacl:document:1' editor='KritaCL' syntaxVersion='2.0'>\n");
@@ -40,8 +41,8 @@ unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kra
     [count] var i = count;
     [i] while (i>0) {
         [i] i = i-1;
-        [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' x='0' y='0' locked='0' channelflags='1111' name='圖層 ");
-        [num,layerId,i] num(layerId(i));
+        [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' x='0' y='0' locked='0' channelflags='1111' name='");
+        [appendXMLName,xml,i] if (!appendXMLName(xml,i)) { [] return 0; }
         [put] put("' filename='layer");
         [num,i] num(i+1);
         [put] put("' compositeop='");
@@ -64,7 +65,8 @@ unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kra
     }
     [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='1' locked='0' compositeop='normal'/>\n");
     [put] put("</layers>\n</IMAGE>\n</DOC>\n");
-    [msg1,ns,finish] return msg1(ns(finish()),"dataUsingEncoding:",4);
+    [msg1,xml,ns,finish] msg1(xml,"appendString:",ns(finish()));
+    [msg1,xml] return msg1(xml,"dataUsingEncoding:",4);
 }
 
 unverified proc kraMember(i,suffix) uses [capture,put,num,finish] {

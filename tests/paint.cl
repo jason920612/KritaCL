@@ -35,6 +35,42 @@ unverified proc checkExtents(img) uses [docBytes,docColumns,docTiles,rasterOffse
     [] return 0;
 }
 
+unverified proc checkLayerNames() uses [memAlloc,memFree,copyMem,utf,setLayerNameBytes,layerNameLength,readLayerNameBytes,layerNameClear,layerDuplicate,layerShift,layerSlot,layerDelete,layerAdd,layerCount,paintDirty,paintUndo,paintRedo,historyCursor,load32,store32] {
+    [memAlloc] var raw = memAlloc(100);
+    [raw] if (!raw) { [] return 190; }
+    [copyMem,utf,raw] copyMem(raw,utf("天空"),6);
+    [setLayerNameBytes,raw,layerNameClear,paintDirty] if (setLayerNameBytes(12,raw,6,1) ||
+        setLayerNameBytes(0,raw,97,1) || setLayerNameBytes(0,0,1,1) || layerNameClear(-1) ||
+        paintDirty()) { [] return 191; }
+    [setLayerNameBytes,raw,layerNameLength,paintDirty,paintUndo,paintRedo] if (!setLayerNameBytes(0,raw,6,1) ||
+        setLayerNameBytes(0,raw,6,1) || layerNameLength(0)!=6 || !paintDirty() ||
+        !paintUndo() || layerNameLength(0) || paintDirty() || !paintRedo()) { [] return 192; }
+    // A named duplicate keeps the source's six UTF-8 bytes and a complete
+    // seven-byte suffix. Reordering moves the name with its physical slot.
+    [layerDuplicate,readLayerNameBytes,raw,load32,layerShift,layerSlot,layerNameLength] if (!layerDuplicate() ||
+        readLayerNameBytes(1,raw)!=13 || load32(raw,6)!=32+229*256+137*65536+175*16777216 ||
+        load32(raw,10)!=230+156*256+172*65536 || !layerShift(-1) || layerSlot(0)!=1 ||
+        layerNameLength(layerSlot(0))!=13 || layerNameLength(layerSlot(1))!=6) { [] return 193; }
+    [layerDelete,layerAdd,layerNameLength,paintUndo] if (!layerDelete() || !layerAdd() ||
+        layerNameLength(1) || !paintUndo() || !paintUndo() || layerNameLength(1)!=13) { [] return 194; }
+    [paintUndo,paintDirty,layerCount,layerNameLength] if (!paintUndo() || !paintUndo() || !paintUndo() ||
+        paintDirty() || layerCount()!=1 || layerNameLength(0)) { [] return 195; }
+    // Direct installation belongs to document loading and never pushes
+    // an edit. Verify the maximum length and a shorter replacement.
+    [] var i = 0;
+    [i] while (i<96) {
+        [store32,raw,i] store32(raw,i,1094795585);
+        [i] i = i+4;
+    }
+    [setLayerNameBytes,raw,readLayerNameBytes,load32,layerNameClear,paintDirty,paintUndo] if (
+        !setLayerNameBytes(11,raw,96,0) || readLayerNameBytes(11,raw)!=96 || load32(raw,92)!=1094795585 ||
+        !setLayerNameBytes(11,raw,1,0) || readLayerNameBytes(11,raw)!=1 || load32(raw,0)!=65 ||
+        !layerNameClear(11) || paintDirty() || paintUndo()) { [] return 196; }
+    [historyCursor] historyCursor[2] = 0;
+    [memFree,raw] memFree(raw);
+    [] return 0;
+}
+
 unverified proc checkStroke(img) uses [paintDown,paintMove,paintUp,paintUndo,paintRedo,paintClear,pixelAt] {
     [pixelAt,img,paintUndo,paintRedo] if (pixelAt(img,0,0)!=4294967295 ||
         pixelAt(img,1199,799)!=4294967295 || paintUndo() || paintRedo()) { [] return 11; }
@@ -403,13 +439,14 @@ unverified proc checkSpacing(img) uses [brushSpacing,setBrushSpacing,brushLength
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put] {
+unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [setExtent] var token = setExtent(4096,1024);
     [paintInit] var img = paintInit();
     [img,token] if (!img || !token) { [] return 2; }
     [checkExtents,img] var failed = checkExtents(img);
     [restoreExtent,token] restoreExtent(token);
+    [failed] if (!failed) { [checkLayerNames] failed = checkLayerNames(); }
     [failed] if (!failed) { [checkStroke,img] failed = checkStroke(img); }
     [failed] if (!failed) { [checkMirror,img] failed = checkMirror(img); }
     [failed] if (!failed) { [checkMirrorNibs,img] failed = checkMirrorNibs(img); }

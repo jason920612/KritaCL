@@ -1,5 +1,8 @@
 // Headless input replay. Only the system drawing operations are replaced.
 // Check color wheel pixels at the red ring, white vertex and black vertex.
+unverified proc drawLayerName(i,x,y,width,rgb) uses [] { [] return 0; }
+unverified proc clipEllipse(x,y,w,h) uses [] { [] return 0; }
+unverified proc marqueeOutline(x,y,w,h) uses [] { [] return 0; }
 buffer wheelOK[1];
 buffer colorRequest[4];
 unverified proc colorDialog() uses [colorRequest,state,vectorWriteStyle] {
@@ -63,7 +66,7 @@ unverified proc testKeys() uses [keyEvent,keyReleased,state,scrollZoom,controlRe
         !pointerEvent(1,240,28,900,580) || state[1]!=1777707 ||
         !keyEvent(2,0,900,580) || state[1]!=0) { [] return 18; }
     [keyEvent] if (keyEvent(1,1572864,900,580)!=3 || keyEvent(1,1179648,900,580)!=6 ||
-        keyEvent(31,1048576,900,580)!=5) { [] return 19; }
+        keyEvent(31,1048576,900,580)!=16 || keyEvent(31,1572864,900,580)!=17) { [] return 19; }
     [controlResize] controlResize(900,580);
     [] return 0;
 }
@@ -387,7 +390,7 @@ unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,c
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool,testColorTool,testExtentGeometry] {
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool,testColorTool,testExtentGeometry,testEllipseGuide] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [testExtentGeometry] var failed = testExtentGeometry();
     [failed] if (failed) { [failed] return failed; }
@@ -395,7 +398,8 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [canvas] if (!canvas) { [] return 2; }
     [controlInit,canvas] controlInit(canvas,900,580);
     [drawUI] drawUI(900,580);
-    [testKeys] failed = testKeys();
+    [testEllipseGuide] failed = testEllipseGuide();
+    [failed] if (!failed) { [testKeys] failed = testKeys(); }
     [failed] if (!failed) { [testDock] failed = testDock(); }
     [failed] if (!failed) { [testColorTool] failed = testColorTool(); }
     [failed] if (!failed) { [testCanvas,canvas] failed = testCanvas(canvas); }
@@ -417,5 +421,18 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
         [failed] return failed;
     }
     [put] put("controller tests passed\n");
+    [] return 0;
+}
+
+unverified proc testEllipseGuide() uses [keyEvent,ellipseTool,beginTool,moveTool,state,selection,selectionContains,shapeDraw,load32,layerPointer,rasterOffset,paintUndo,deselect] {
+    [keyEvent,ellipseTool,beginTool,moveTool] if (!keyEvent(15,131072,900,580) || !ellipseTool() ||
+        !beginTool(31,25) || !moveTool(11,5,1)) { [] return 181; }
+    [state] state[10] = 0;
+    [selection,selectionContains] if (!selection[0] || !selection[5] || selectionContains(11,5) ||
+        !selectionContains(21,15)) { [] return 182; }
+    [shapeDraw,load32,layerPointer,rasterOffset] if (!shapeDraw(8,0,0,35,33,0,255,100) ||
+        load32(layerPointer(0),rasterOffset(11,5)) || load32(layerPointer(0),rasterOffset(21,15))!=4278190335) { [] return 183; }
+    [paintUndo,deselect,keyEvent,ellipseTool] if (!paintUndo() || !deselect() || !keyEvent(15,0,900,580) ||
+        ellipseTool() || !keyEvent(11,0,900,580)) { [] return 184; }
     [] return 0;
 }

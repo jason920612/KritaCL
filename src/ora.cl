@@ -1,5 +1,5 @@
 // OpenRaster 0.0.6, flat layers. Paths are logical indices
-// (bottom first). Display names preserve the layer IDs even after reordering.
+// (bottom first). Names belong to the XML, never to archive paths.
 unverified proc oraPath(i) uses [] {
     [i] return i==0 ? "data/layer0.png" : i==1 ? "data/layer1.png" :
         i==2 ? "data/layer2.png" : i==3 ? "data/layer3.png" :
@@ -15,9 +15,40 @@ unverified proc oraOperation(mode) uses [] {
         mode==4 ? "svg:darken" : "svg:lighten";
 }
 
-// Only fixed text, numeric values and fixed paths enter this XML.
+// Flush the current capture before asking for the layer name so even
+// generated names can use their own Codelang capture. Work on NSString
+// ranges between ASCII delimiters, keeping UTF-16 surrogate pairs intact.
+// Numeric escapes preserve whitespace that XML attributes normalize.
+unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,msg,capture] {
+    [msg1,xml,ns,finish] msg1(xml,"appendString:",ns(finish()));
+    [layerName,index] var name = layerName(index);
+    [msg1,name] var bytes = msg1(name,"lengthOfBytesUsingEncoding:",4);
+    [bytes] if (bytes<1 || bytes>96) { [] return 0; }
+    [msg,name] var n = msg(name,"length");
+    [] var start = 0;
+    [] var i = 0;
+    [i,n] while (i<n) {
+        [msg1,name,i] var c = msg1(name,"characterAtIndex:",i);
+        [c] if ((c<32 && c!=9 && c!=10 && c!=13) || c==65534 || c==65535) { [] return 0; }
+        [c] var entity = c==38 ? "&amp;" : c==60 ? "&lt;" : c==62 ? "&gt;" :
+            c==39 ? "&apos;" : c==34 ? "&quot;" : c==9 ? "&#9;" : c==10 ? "&#10;" : c==13 ? "&#13;" : "";
+        [entity] if (entity!="") {
+            [start,i] if (start<i) {
+                [msg1,xml,msg2,name,start,i] msg1(xml,"appendString:",msg2(name,"substringWithRange:",start,i-start));
+            }
+            [msg1,xml,ns,entity] msg1(xml,"appendString:",ns(entity));
+            [i] start = i+1;
+        }
+        [i] i = i+1;
+    }
+    [start,n] if (start<n) { [msg1,xml,name,start] msg1(xml,"appendString:",msg1(name,"substringFromIndex:",start)); }
+    [capture] capture();
+    [] return 1;
+}
+
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight] {
+unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf] {
+    [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [capture] capture();
     [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='");
     [num,docWidth] num(docWidth());
@@ -29,8 +60,8 @@ unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacit
     [total] var i = total;
     [i] while (i>0) {
         [i] i = i-1;
-        [put] put("    <layer name='圖層 ");
-        [num,layerId,i] num(layerId(i));
+        [put] put("    <layer name='");
+        [appendXMLName,xml,i] if (!appendXMLName(xml,i)) { [] return 0; }
         [put] put("' src='");
         [put,oraPath,i] put(oraPath(i));
         [put] put("' x='0' y='0' composite-op='");
@@ -58,7 +89,8 @@ unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacit
     // In the editor paper is always white below the transparent planes.
     // Make it a separate layer so other editors reproduce that appearance.
     [put] put("    <layer name='白紙' src='data/paper.png' x='0' y='0' opacity='1.00' visibility='visible'/>\n  </stack>\n</image>\n");
-    [msg1,ns,finish] return msg1(ns(finish()),"dataUsingEncoding:",4);
+    [msg1,xml,ns,finish] msg1(xml,"appendString:",ns(finish()));
+    [msg1,xml] return msg1(xml,"dataUsingEncoding:",4);
 }
 
 // Consumes the supplied CGImage reference. NSBitmapImageRep converts from

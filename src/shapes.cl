@@ -44,7 +44,7 @@ unverified proc shapeSamples(kind,dx,dy,w,h,radius) uses [ellipseSamples] {
     [outer,ellipseSamples,dx,dy,w,h,thick] return outer-ellipseSamples(dx,dy,w-thick,h-thick);
 }
 
-unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,editBegin,planes,stackInfo,shapeSamples,load32,toolColor,toolWrite,editCommit,docWidth,docHeight] {
+unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,selectionLeft,selectionRight,editBegin,planes,stackInfo,shapeSamples,load32,toolColor,toolWrite,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [kind,x0,x1,y0,y1,radius,rgb,opacity,width,height] if (kind<7 || kind>9 || x0<0 || x0>=width || x1<0 || x1>=width ||
@@ -82,8 +82,10 @@ unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,e
     [top] var y = top;
     [y,bottom] while (y<=bottom) {
         [y,cy] var dy = y*2>cy ? y*2-cy : cy-y*2;
-        [left] var x = left;
-        [x,right] while (x<=right) {
+        [selectionLeft,y] var x = selectionLeft(y);
+        [selectionRight,y] var end = selectionRight(y);
+        [x,left] if (x<left) { [left] x = left; }
+        [x,right,end] while (x<=right && x<=end) {
             [x,cx] var dx = x*2>cx ? x*2-cx : cx-x*2;
             [shapeSamples,kind,dx,dy,w,h,radius] var samples = shapeSamples(kind,dx,dy,w,h,radius);
             [samples] if (samples) {

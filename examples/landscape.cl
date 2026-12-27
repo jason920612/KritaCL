@@ -153,13 +153,22 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,state,ns,saveORA,interfaceLayer,composite,msgV,vec,savePNG,releaseImage] {
+unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,state,ns,saveORA,interfaceLayer,composite,msgV,vec,savePNG,releaseImage,installLayerName] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [msg,classOf] msg(classOf("NSApplication"),"sharedApplication");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
     [sampleArt] sampleArt();
+    [installLayerName,ns] installLayerName(0,ns("暮色"));
+    [installLayerName,ns] installLayerName(1,ns("夕陽與流雲"));
+    [installLayerName,ns] installLayerName(2,ns("遠山"));
+    [installLayerName,ns] installLayerName(3,ns("山嵐"));
+    [installLayerName,ns] installLayerName(4,ns("山脊"));
+    [installLayerName,ns] installLayerName(5,ns("湖面倒影"));
+    [installLayerName,ns] installLayerName(6,ns("近岸"));
+    [installLayerName,ns] installLayerName(7,ns("松林"));
+    [installLayerName,ns] installLayerName(8,ns("歸鳥"));
     [state] state[1] = 2637143;
     [msg1,classOf,ns] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/landscape.ora"));
     [saveORA,url,interfaceLayer] if (!saveORA(url) || !interfaceLayer(1180,730,1)) { [] return 3; }

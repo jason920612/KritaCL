@@ -251,7 +251,7 @@ unverified proc kraNativePaint(members,base,icc,layer,dst,scratch,seen) uses [or
     [kraNativeDevice,data,dst,w,h,left,top,scratch] return kraNativeDevice(data,dst,w,h,left,top,scratch);
 }
 
-unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,replaceDocument,docBytes] {
+unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,installNamedStack,docBytes] {
     [oraAttr,image] var name = oraAttr(image,"name","");
     [msg,name,msg1,ns] if (!msg(name,"length") || msg(name,"length")>128 || msg1(name,"containsString:",ns("/"))) { [] return 0; }
     [msg1,members,name,ns] var icc = msg1(members,"objectForKey:",msg1(name,"stringByAppendingString:",ns("/annotations/icc")));
@@ -273,7 +273,7 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
             !kraNativePaint(members,base,icc,layer,pixels+stride*i,scratch,seen)) { [] return 0; }
         [i] i = i+1;
     }
-    [replaceDocument,count,active,pixels,records] return replaceDocument(count,active<0 ? count-1 : active,pixels,records);
+    [installNamedStack,stack,count,active,pixels,records] return installNamedStack(stack,count,active<0 ? count-1 : active,pixels,records);
 }
 
 unverified proc kraNativeOpen(members,xml) uses [kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {

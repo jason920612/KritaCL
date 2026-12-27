@@ -55,7 +55,7 @@ unverified proc readRaster(url) uses [readLocalFile,msg,completeRaster] {
 
 // ImageIO determines the actual format. Check source dimensions before
 // decode, even when requesting only a thumbnail. Reject animated images.
-unverified proc validRaster(source) uses [abiCall,symbol,ns,msg,msg1,load64] {
+unverified proc rasterDimensions(source) uses [abiCall,symbol,ns,msg,msg1,load64] {
     [abiCall,symbol,source] var uti = abiCall(symbol("CGImageSourceGetType"),source,0,0,0,0,0,0);
     [msg1,uti,ns] if (!uti || (!msg1(uti,"isEqualToString:",ns("public.png")) &&
         !msg1(uti,"isEqualToString:",ns("public.jpeg")))) { [] return 0; }
@@ -65,14 +65,19 @@ unverified proc validRaster(source) uses [abiCall,symbol,ns,msg,msg1,load64] {
     [msg,msg1,props,load64,symbol] var width = msg(msg1(props,"objectForKey:",load64(symbol("kCGImagePropertyPixelWidth"))),"integerValue");
     [msg,msg1,props,load64,symbol] var height = msg(msg1(props,"objectForKey:",load64(symbol("kCGImagePropertyPixelHeight"))),"integerValue");
     [abiCall,symbol,props] abiCall(symbol("CFRelease"),props,0,0,0,0,0,0);
-    [width,height] return width>0 && height>0 && width<=16384 && height<=16384 && width*height<=48000000;
+    [width,height] return width>0 && height>0 && width<=16384 && height<=16384 && width*height<=48000000 ?
+        width*32768+height : 0;
 }
 
-unverified proc rasterThumbnail(source) uses [validRaster,msg,classOf,msg1,msg2,load64,symbol,abiCall,releaseImage,docWidth,docHeight] {
-    [validRaster,source] if (!validRaster(source)) { [] return 0; }
+unverified proc rasterThumbnail(source) uses [rasterDimensions,scaledRaster,docWidth,docHeight] {
+    [rasterDimensions,source] if (!rasterDimensions(source)) { [] return 0; }
+    [scaledRaster,source,docWidth,docHeight] return scaledRaster(source,docWidth()>docHeight() ? docWidth() : docHeight());
+}
+
+unverified proc scaledRaster(source,limit) uses [msg,classOf,msg1,msg2,load64,symbol,abiCall,releaseImage] {
     [msg,classOf] var options = msg(classOf("NSMutableDictionary"),"dictionary");
     [load64,symbol] var enabled = load64(symbol("kCFBooleanTrue"));
-    [msg1,classOf,docWidth,docHeight] var longest = msg1(classOf("NSNumber"),"numberWithInteger:",docWidth()>docHeight() ? docWidth() : docHeight());
+    [msg1,classOf,limit] var longest = msg1(classOf("NSNumber"),"numberWithInteger:",limit);
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceCreateThumbnailFromImageAlways")));
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceCreateThumbnailWithTransform")));
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceShouldCacheImmediately")));
@@ -87,7 +92,11 @@ unverified proc rasterThumbnail(source) uses [validRaster,msg,classOf,msg1,msg2,
 
 // Render on white at the largest aspect-preserving scale that fits.
 // Delay the single write to dst until after rendering has completed.
-unverified proc fitRaster(dst,image) uses [abiCall,abiVec,symbol,newBitmap,gfx,vec,rgba,copyMem,docWidth,docHeight,docBytes] {
+unverified proc fitRaster(dst,image) uses [placeRaster] {
+    [placeRaster,dst,image] return placeRaster(dst,image,1);
+}
+
+unverified proc placeRaster(dst,image,white) uses [abiCall,abiVec,symbol,newBitmap,gfx,vec,rgba,copyMem,docWidth,docHeight,docBytes] {
     [abiCall,symbol,image] var w = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
     [abiCall,symbol,image] var h = abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0);
     [w,h] if (w<1 || h<1 || w>4096 || h>4096) { [] return 0; }
@@ -98,8 +107,12 @@ unverified proc fitRaster(dst,image) uses [abiCall,abiVec,symbol,newBitmap,gfx,v
     [height] if (!height) { [] height = 1; }
     [newBitmap,docWidth,docHeight] var ctx = newBitmap(0,docWidth(),docHeight());
     [ctx] if (!ctx) { [] return 0; }
-    [abiVec,gfx,ctx,rgba] abiVec(gfx[5],ctx,0,0,0,0,0,rgba(16777215));
-    [abiVec,gfx,ctx,vec,docWidth,docHeight] abiVec(gfx[6],ctx,0,0,0,0,0,vec(0,0,docWidth(),docHeight()));
+    [white] if (white) {
+        [abiVec,gfx,ctx,rgba] abiVec(gfx[5],ctx,0,0,0,0,0,rgba(16777215));
+        [abiVec,gfx,ctx,vec,docWidth,docHeight] abiVec(gfx[6],ctx,0,0,0,0,0,vec(0,0,docWidth(),docHeight()));
+    } else {
+        [abiVec,symbol,ctx,vec,docWidth,docHeight] abiVec(symbol("CGContextClearRect"),ctx,0,0,0,0,0,vec(0,0,docWidth(),docHeight()));
+    }
     [abiVec,gfx,ctx,image,vec,width,height,docWidth,docHeight] abiVec(gfx[13],ctx,image,0,0,0,0,vec((docWidth()-width)/2,(docHeight()-height)/2,width,height));
     [abiCall,symbol,ctx] abiCall(symbol("CGContextFlush"),ctx,0,0,0,0,0,0);
     [abiCall,symbol,ctx] var pixels = abiCall(symbol("CGBitmapContextGetData"),ctx,0,0,0,0,0,0);
@@ -128,7 +141,7 @@ unverified proc openPanel(dst) uses [msg,msg1,classOf,ns,loadURL] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("圖片會等比例置中於 目前畫布，透明區域會填為白色。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("圖片會等比例置中於目前畫布，透明區域會填為白色。"));
     [msg1,classOf,ns] var png = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.png"));
     [msg1,classOf,ns] var jpg = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.jpeg"));
     [msg,classOf] var allowed = msg(classOf("NSMutableArray"),"array");

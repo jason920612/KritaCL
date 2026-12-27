@@ -126,7 +126,7 @@ unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symb
     [msg,stack,oraIs] return oraIs(msg(stack,"name"),"layers") && !msg(msg(stack,"attributes"),"count") ? stack : 0;
 }
 
-unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,ns,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraMode,store32] {
+unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraMode,store32] {
     [msg,node,oraIs,oraAttr] if (!oraIs(msg(node,"name"),"layer") || msg(node,"childCount") ||
         !oraIs(oraAttr(node,"nodetype",""),"paintlayer") || !oraIs(oraAttr(node,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(node,"x",""),"0") || !oraIs(oraAttr(node,"y",""),"0") ||
@@ -145,10 +145,9 @@ unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,ns,oraIs,oraAttr,or
     [oraNumber,oraAttr,node] var group = oraNumber(oraAttr(node,"kritacl:group","0"),0);
     [oraNumber,oraAttr,node] var mask = oraNumber(oraAttr(node,"kritacl:mask","0"),0);
     [group,mask,i] if (group<0 || group>3 || mask<0 || mask>12 || mask==i+1) { [] return -1; }
-    [msg1,name,ns,fields,oraIs,selected,group,mask] if (!msg1(name,"hasPrefix:",ns("圖層 ")) ||
+    [msg1,name] var bytes = msg1(name,"lengthOfBytesUsingEncoding:",4);
+    [bytes,fields,oraIs,selected,group,mask] if (bytes<1 || bytes>96 ||
         fields!=(oraIs(selected,"true") ? 13 : 12)+(group>0)+(mask>0)) { [] return -1; }
-    [oraNumber,msg1,name] var id = oraNumber(msg1(name,"substringFromIndex:",3),0);
-    [id] if (id<1 || id>12) { [] return -1; }
     [capture] capture();
     [put] put("layer");
     [num,i] num(i+1);
@@ -168,7 +167,7 @@ unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,ns,oraIs,oraAttr,or
     [oraIs,selected] return oraIs(selected,"true");
 }
 
-unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,replaceDocument,docBytes] {
+unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,installNamedStack,docBytes] {
     [msg1,members,ns] var icc = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
     [msg,icc,load32] if (msg(icc,"length")<128 || load32(msg(icc,"bytes"),36)!=1886610273) { [] return 0; }
     [] var active = -1;
@@ -187,7 +186,7 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
         [kraReadDevice,device,i,pixels,docBytes] if (!kraReadDevice(device,i<0 ? 0 : pixels+docBytes()*i)) { [] return 0; }
         [i] i = i+1;
     }
-    [active,replaceDocument,count,pixels,metadata] return active>=0 && replaceDocument(count,active,pixels,metadata);
+    [active,installNamedStack,stack,count,pixels,metadata] return active>=0 && installNamedStack(stack,count,active,pixels,metadata);
 }
 
 unverified proc loadKRA(url) uses [unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes] {
@@ -222,7 +221,7 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。外部 KRA 會裁掉畫布外像素，重新編號並解除編輯鎖定。不支援的檔案可嘗試匯入合成圖。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。"));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

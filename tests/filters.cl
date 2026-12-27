@@ -98,7 +98,47 @@ unverified proc geometricCases(ptr) uses [selectBox,bucket,rotateLayer,moveLayer
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,filterLayer,moveLayer,colorCases,convolutionCases,geometricCases,put,num] {
+unverified proc ellipseCases(ptr) uses [selectBox,selectEllipse,selection,selectionLeft,selectionRight,selectionContains,bucket,readSample,filterLayer,paintUndo,moveLayer,gradient,flipLayer,paintDown,paintUp,clearSelected,deselect] {
+    [selectBox] selectBox(400,400,408,408);
+    [bucket] bucket(400,400,65280,100);
+    [selectEllipse,selection,selectionLeft,selectionRight,selectionContains] if (!selectEllipse(408,408,400,400) ||
+        !selection[5] || selectEllipse(400,400,408,408) || selectionContains(400,400) ||
+        selectionLeft(400)!=402 || selectionRight(400)!=406 ||
+        !selectionContains(400,404) || selectionContains(404,409)) { [] return 41; }
+    // Outside corners stay green. A flood from inside cannot escape,
+    // and starting in the excluded portion must have no effect.
+    [bucket,readSample,ptr] if (bucket(400,400,255,100) || !bucket(404,404,16711680,100) ||
+        readSample(ptr,401,400)!=4278255360 || readSample(ptr,402,400)!=4294901760 ||
+        readSample(ptr,404,408)!=4294901760 || readSample(ptr,408,408)!=4278255360) { [] return 42; }
+    // Convolution clamps to the red edge. Reading even one green tap
+    // would change this otherwise constant ellipse.
+    [filterLayer,readSample,ptr,paintUndo] if (filterLayer(5) || filterLayer(6) ||
+        !filterLayer(0) || readSample(ptr,402,400)!=4278255615 ||
+        readSample(ptr,401,400)!=4278255360 || !paintUndo()) { [] return 43; }
+    [moveLayer,readSample,ptr,paintUndo] if (!moveLayer(1,0) || readSample(ptr,402,400) ||
+        readSample(ptr,403,400)!=4294901760 || readSample(ptr,401,400)!=4278255360 ||
+        !paintUndo()) { [] return 44; }
+    [gradient,flipLayer,readSample,ptr] if (!gradient(400,404,408,404,0,16777215,100) ||
+        readSample(ptr,400,404)!=4278190080 || !flipLayer(0) ||
+        readSample(ptr,400,404)!=4294967295 || readSample(ptr,400,400)!=4278255360) { [] return 45; }
+    [paintDown] paintDown(404,404,10,255,100,0);
+    [paintUp,readSample,ptr,clearSelected,paintUndo] if (!paintUp() ||
+        readSample(ptr,401,400)!=4278255360 || readSample(ptr,402,400)!=4278190335 ||
+        !clearSelected() || readSample(ptr,404,404) || readSample(ptr,408,408)!=4278255360 ||
+        !paintUndo() || readSample(ptr,404,404)!=4278190335) { [] return 46; }
+    [selectBox,selection,selectionContains] if (!selectBox(400,400,408,408) || selection[5] ||
+        !selectionContains(400,400)) { [] return 47; }
+    // Empty rows at the tip of a very thin ellipse cannot leak stale
+    // convolution data from the preceding selection.
+    [selectEllipse,selectionLeft,selectionRight,bucket,filterLayer,readSample,ptr] if (!selectEllipse(800,200,801,800) ||
+        selectionLeft(200)<=selectionRight(200) || !bucket(800,500,255,100) ||
+        filterLayer(5) || readSample(ptr,800,200) || readSample(ptr,800,500)!=4278190335) { [] return 48; }
+    [selectEllipse,selectionContains,deselect,selection] if (!selectEllipse(0,0,0,0) ||
+        !selectionContains(0,0) || selectionContains(1,0) || !deselect() || selection[5]) { [] return 49; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,filterLayer,moveLayer,colorCases,convolutionCases,geometricCases,ellipseCases,put,num] {
     // Maximum row length exercises every slot in the Gaussian line buffer.
     [nativeInit,setExtent,paintInit] if (!nativeInit() || !setExtent(4096,1024) || !paintInit()) { [] return 1; }
     [layerPointer] var ptr = layerPointer(0);
@@ -106,6 +146,7 @@ unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,filterL
     [colorCases,ptr] var failed = colorCases(ptr);
     [failed] if (!failed) { [convolutionCases,ptr] failed = convolutionCases(ptr); }
     [failed] if (!failed) { [geometricCases,ptr] failed = geometricCases(ptr); }
+    [failed] if (!failed) { [ellipseCases,ptr] failed = ellipseCases(ptr); }
     [failed] if (failed) {
         [put] put("filter test failed ");
         [num,failed] num(failed);

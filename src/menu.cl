@@ -37,9 +37,11 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,app] menuItem(app,"結束 KritaCL","q",1048576,4);
     [menuGroup,bar] var file = menuGroup(bar,"檔案");
     [menuItem,file] menuItem(file,"新增畫布…","n",1048576,9);
+    [menuItem,file] menuItem(file,"開啟…","o",1048576,117);
     [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
     [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
-    [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);
+    [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 為新圖層…","o",1572864,118);
+    [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 至目前圖層…","",0,5);
     [menuItem,file] menuItem(file,"匯入 KRA 合成圖至目前圖層…","",0,110);
     [menuItem,file] menuItem(file,"儲存目前的 ORA 或 SVG…","s",1048576,116);
     [menuItem,file] menuItem(file,"儲存完整專案 ORA…","",0,7);
@@ -92,6 +94,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,tools] menuItem(tools,"填色","f",0,23);
     [menuItem,tools] menuItem(tools,"線性漸層","g",0,25);
     [menuItem,tools] menuItem(tools,"矩形選取","r",0,35);
+    [menuItem,tools] menuItem(tools,"橢圓選取","r",131072,163);
     [menuItem,tools] menuItem(tools,"文字","z",0,26);
     [menuItem,tools] menuItem(tools,"直線","l",0,57);
     [menuItem,tools] menuItem(tools,"矩形","u",0,52);
@@ -120,6 +123,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,smooth] menuItem(smooth,"加強","",0,183);
     [menuGroup,bar] var layers = menuGroup(bar,"圖層");
     [menuItem,layers] menuItem(layers,"新增繪圖圖層","",0,130);
+    [menuItem,layers] menuItem(layers,"重新命名目前圖層…","",0,137);
     [menuItem,layers] menuItem(layers,"複製圖層","j",1048576,131);
     [menuItem,layers] menuItem(layers,"向下合併兩個正常圖層","e",1048576,132);
     [menuItem,layers] menuItem(layers,"平面化影像","",0,133);
@@ -219,11 +223,14 @@ unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel] {
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel] {
     [takeAction] var tag = takeAction();
     [tag] if (tag>=140 && tag<=147) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
+    [tag] if (tag==137) { [renameLayerPanel] renameLayerPanel(); [] return 1; }
+    [tag] if (tag==163) { [keyEvent,w,h] return keyEvent(15,131072,w,h); }
+    [tag] if (tag==117 || tag==118) { [tag] return tag-101; }
     [tag] if (tag==116) { [vectorMode] return vectorMode() ? 14 : 7; }
     [tag] if (tag==162) { [transformPanel] transformPanel(); [] return 1; }
     [tag] if (tag==161) { [showDrafts] showDrafts(); [] return 1; }
