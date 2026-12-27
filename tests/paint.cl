@@ -165,11 +165,100 @@ unverified proc checkTablet(img) uses [paintDown,paintMove,paintUp,pixelAt,setPe
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,paintSaved,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkCoverage,checkHistory,num,put] {
+// Stack two different mid-tones. Test both overlay branches in one pixel
+// and verify blend-mode history updates the rendered composite.
+unverified proc checkBlend(img) uses [layerSelect,paintDown,paintUp,pixelAt,layerSetMode,layerMode,paintUndo,paintRedo] {
+    [layerSelect] layerSelect(2);
+    [paintDown] paintDown(500,500,6,4227264,100,0);
+    [paintUp] paintUp();
+    [layerSelect] layerSelect(3);
+    [paintDown] paintDown(500,500,6,12615744,100,0);
+    [paintUp] paintUp();
+    [pixelAt,img,layerSetMode] if (pixelAt(img,500,500)!=4290805824 || layerSetMode(6)) { [] return 91; }
+    [pixelAt,img,layerSetMode] if (!layerSetMode(1) || pixelAt(img,500,500)!=4281352240) { [] return 92; }
+    [pixelAt,img,layerSetMode] if (!layerSetMode(2) || pixelAt(img,500,500)!=4291870928) { [] return 93; }
+    [pixelAt,img,layerSetMode] if (!layerSetMode(3) || pixelAt(img,500,500)!=4284514465) { [] return 94; }
+    [pixelAt,img,layerSetMode] if (!layerSetMode(4) || pixelAt(img,500,500)!=4282417216) { [] return 95; }
+    [pixelAt,img,layerSetMode] if (!layerSetMode(5) || pixelAt(img,500,500)!=4290805952) { [] return 96; }
+    [paintUndo,layerMode,pixelAt,img,paintRedo] if (!paintUndo() || layerMode(3)!=4 ||
+        pixelAt(img,500,500)!=4282417216 || !paintRedo() || layerMode(3)!=5) { [] return 97; }
+    [layerSetMode] layerSetMode(0);
+    [] return 0;
+}
+
+unverified proc checkLock(img) uses [paintDown,paintUp,layerToggleLock,layerLock,layerPointer,pixelAt,paintClear,paintUndo,paintRedo] {
+    [paintDown] paintDown(800,500,5,16711680,50,0);
+    [paintUp] paintUp();
+    [layerToggleLock,layerLock] if (!layerToggleLock(3) || !layerLock(3)) { [] return 101; }
+    [paintDown] paintDown(800,500,20,255,100,0);
+    [paintUp] paintUp();
+    [layerPointer] var ptr = layerPointer(3);
+    [pixelAt,img,ptr] if (pixelAt(ptr,800,500)!=2147483776 || pixelAt(ptr,815,500)!=0 ||
+        pixelAt(img,800,500)!=4286545919) { [] return 102; }
+    [paintClear,paintDown] if (paintClear() || paintDown(800,500,5,0,100,1)) { [] return 103; }
+    [paintUndo,layerLock,paintRedo,pixelAt,ptr] if (!paintUndo() || pixelAt(ptr,800,500)!=2155872256 ||
+        !paintUndo() || layerLock(3) || !paintRedo() || !layerLock(3)) { [] return 104; }
+    [] return 0;
+}
+
+unverified proc checkSelection(img) uses [layerToggleLock,layerPointer,pixelAt,selectBox,selection,paintDown,paintMove,paintUp,bucket,flipLayer,paintUndo,paintRedo,clearSelected,deselect] {
+    [layerToggleLock] layerToggleLock(3);
+    [layerPointer] var ptr = layerPointer(3);
+    // Drag backward across the bottom edge; bounds are inclusive and
+    // the brush touches the last partial tile without crossing the mask.
+    [selectBox,selection] if (!selectBox(1240,820,1170,780) || selection[3]!=1199 || selection[4]!=799) { [] return 111; }
+    [paintDown] paintDown(1185,700,2,0,100,0);
+    [paintMove] paintMove(1185,820);
+    [paintUp,pixelAt,ptr] if (!paintUp() || pixelAt(ptr,1185,779) || pixelAt(ptr,1185,799)!=4278190080) { [] return 112; }
+    // A vertical stroke separates two four-connected transparent regions.
+    [bucket] if (bucket(1169,782,255,100) || !bucket(1170,780,16711680,100) ||
+        bucket(1170,780,16711680,100)) { [] return 113; }
+    [pixelAt,ptr,img] if (pixelAt(ptr,1199,799) || pixelAt(ptr,1169,780) ||
+        pixelAt(img,1170,799)!=4294901760) { [] return 114; }
+    [flipLayer,pixelAt,ptr] if (!flipLayer(0) || pixelAt(ptr,1170,780) || pixelAt(ptr,1199,780)!=4294901760) {
+        [] return 115;
+    }
+    [clearSelected,paintUndo,paintRedo,pixelAt,ptr] if (!clearSelected() || clearSelected() || !paintUndo() ||
+        pixelAt(ptr,1199,780)!=4294901760 || !paintRedo() || pixelAt(ptr,1199,780)) { [] return 116; }
+    [deselect,selection] if (!deselect() || selection[0]) { [] return 117; }
+    [] return 0;
+}
+
+unverified proc checkGradient(img) uses [layerToggleLock,layerToggle,layerPointer,selectBox,deselect,gradient,flipLayer,clearSelected,bucket,pixelAt,paintUndo] {
+    [layerPointer] var ptr = layerPointer(3);
+    [selectBox] selectBox(100,100,104,104);
+    [gradient] if (gradient(100,100,100,100,0,255,100) || !gradient(100,100,100,104,0,16777215,100)) { [] return 121; }
+    [pixelAt,img,ptr] if (pixelAt(img,102,100)!=4278190080 || pixelAt(img,102,102)!=4286611584 ||
+        pixelAt(ptr,102,104)!=4294967295 || pixelAt(ptr,105,102)) { [] return 122; }
+    [flipLayer,pixelAt,img] if (!flipLayer(1) || pixelAt(img,102,104)!=4278190080 ||
+        pixelAt(img,102,100)!=4294967295) { [] return 123; }
+    [paintUndo,clearSelected,bucket] if (!paintUndo() || !clearSelected() || !bucket(100,100,16711680,50)) { [] return 124; }
+    [layerToggleLock] layerToggleLock(3);
+    [gradient,flipLayer,clearSelected,pixelAt,ptr] if (flipLayer(1) || clearSelected() ||
+        !gradient(100,100,100,104,255,0,100) || pixelAt(ptr,100,100)!=2147483776) { [] return 125; }
+    [layerToggle] layerToggle(3);
+    [gradient,bucket] if (gradient(100,100,104,104,0,255,100) || bucket(100,100,0,100)) { [] return 126; }
+    [deselect] deselect();
+    [] return 0;
+}
+
+// The full raster exactly fills the fixed queue. This also exercises the
+// partially populated tiles right and bottom and the maximum ramp extent.
+unverified proc checkFullRaster(img) uses [bucket,pixelAt,gradient,paintUndo,paintRedo] {
+    [bucket,pixelAt,img] if (!bucket(0,0,255,100) || pixelAt(img,1199,799)!=4278190335) { [] return 131; }
+    [gradient,pixelAt,img] if (!gradient(0,0,1199,799,0,16777215,100) ||
+        pixelAt(img,0,0)!=4278190080 || pixelAt(img,1199,799)!=4294967295) { [] return 132; }
+    [paintUndo,paintRedo,pixelAt,img] if (!paintUndo() || pixelAt(img,1199,799)!=4278190335 ||
+        !paintRedo() || pixelAt(img,1199,799)!=4294967295 || !paintUndo() || !paintUndo()) { [] return 133; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkCoverage,checkHistory,num,put] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var img = paintInit();
     [img] if (!img) { [] return 2; }
     [checkStroke,img] var failed = checkStroke(img);
+    [failed] if (!failed) { [checkFullRaster,img] failed = checkFullRaster(img); }
     [failed] if (!failed) { [checkCoverage,img] failed = checkCoverage(img); }
     [failed] if (!failed) { [checkHistory,img] failed = checkHistory(img); }
     [paintSaved] paintSaved();
@@ -177,6 +266,10 @@ unverified proc main() uses [nativeInit,paintInit,paintSaved,checkTablet,checkLa
     [failed] if (!failed) { [checkLayers,img] failed = checkLayers(img); }
     [failed] if (!failed) { [checkImport,img] failed = checkImport(img); }
     [failed] if (!failed) { [checkTablet,img] failed = checkTablet(img); }
+    [failed] if (!failed) { [checkBlend,img] failed = checkBlend(img); }
+    [failed] if (!failed) { [checkLock,img] failed = checkLock(img); }
+    [failed] if (!failed) { [checkSelection,img] failed = checkSelection(img); }
+    [failed] if (!failed) { [checkGradient,img] failed = checkGradient(img); }
     [failed] if (failed) {
         [put] put("paint test failed ");
         [num,failed] num(failed);

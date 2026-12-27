@@ -1,15 +1,21 @@
-// OpenRaster 0.0.6, flat normal-blend layers. Paths are logical indices
+// OpenRaster 0.0.6, flat layers. Paths are logical indices
 // (bottom first). Display names preserve the layer IDs even after reordering.
 unverified proc oraPath(i) uses [] {
     [i] return i==0 ? "data/layer0.png" : i==1 ? "data/layer1.png" :
         i==2 ? "data/layer2.png" : "data/layer3.png";
 }
 
+unverified proc oraOperation(mode) uses [] {
+    [mode] return mode==0 ? "svg:src-over" : mode==1 ? "svg:multiply" :
+        mode==2 ? "svg:screen" : mode==3 ? "svg:overlay" :
+        mode==4 ? "svg:darken" : "svg:lighten";
+}
+
 // Only fixed text, numeric values and fixed paths enter this XML.
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,oraPath,msg1,ns] {
+unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,oraOperation,oraPath,msg1,ns] {
     [capture] capture();
-    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='1200' h='800'>\n  <stack>\n");
+    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='1200' h='800' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='white'>\n  <stack>\n");
     [total] var i = total;
     [i] while (i>0) {
         [i] i = i-1;
@@ -17,13 +23,16 @@ unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacit
         [num,layerId,i] num(layerId(i));
         [put] put("' src='");
         [put,oraPath,i] put(oraPath(i));
-        [put] put("' x='0' y='0' composite-op='svg:src-over' opacity='");
+        [put] put("' x='0' y='0' composite-op='");
+        [put,oraOperation,layerMode,i] put(oraOperation(layerMode(i)));
+        [put] put("' opacity='");
         [layerOpacity,i] var percent = layerOpacity(i);
         [put,percent] put(percent==100 ? "1." : "0.");
         [num,percent] num(percent/10%10);
         [num,percent] num(percent%10);
         [put,layerVisible,i] put(layerVisible(i) ? "' visibility='visible'" : "' visibility='hidden'");
         [layerActive,i] if (i==layerActive()) { [put] put(" selected='true'"); }
+        [layerLock,i] if (layerLock(i)) { [put] put(" kritacl:alpha-locked='true'"); }
         [put] put("/>\n");
     }
     // In the editor paper is always white below the transparent planes.

@@ -1,21 +1,25 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,stackInfo,copyMem,planes,blankPlanes,layerTile,historyCursor,revision] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,blankPlanes,layerTile,historyCursor,revision] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>4 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
-        [load32,i,metadata] if (load32(metadata,i*8)>1 || load32(metadata,i*8+4)>100) { [] return 0; }
+        [load32,i,metadata] if (load32(metadata,i*16)>1 || load32(metadata,i*16+4)>100 ||
+            load32(metadata,i*16+8)>5 || load32(metadata,i*16+12)>1) { [] return 0; }
         [i] i = i+1;
     }
     [paintUp] paintUp();
+    [deselect] deselect();
     [stackInfo,count] stackInfo[0] = count;
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
     [i] while (i<4) {
         [stackInfo,i] stackInfo[2+i] = i;
-        [stackInfo,i,count,load32,metadata] stackInfo[6+i] = i<count ? load32(metadata,8*i) : 1;
-        [stackInfo,i,count,load32,metadata] stackInfo[10+i] = i<count ? load32(metadata,8*i+4) : 100;
+        [stackInfo,i,count,load32,metadata] stackInfo[6+i] = i<count ? load32(metadata,16*i) : 1;
+        [stackInfo,i,count,load32,metadata] stackInfo[10+i] = i<count ? load32(metadata,16*i+4) : 100;
+        [stackInfo,i,count,load32,metadata] stackInfo[1002+i] = i<count ? load32(metadata,16*i+8) : 0;
+        [stackInfo,i,count,load32,metadata] stackInfo[1006+i] = i<count ? load32(metadata,16*i+12) : 0;
         [copyMem,planes,i,count,pixels,blankPlanes] copyMem(planes[i],i<count ? pixels+3840000*i : blankPlanes[0],3840000);
         [] var t = 0;
         [t] while (t<247) {
@@ -38,9 +42,19 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,snapshot,savePanel,saveJpegPanel,releaseImage] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,snapshot,savePanel,saveJpegPanel,releaseImage,openOraPanel,replaceDocument,store32] {
     [paintUp] paintUp();
     [state] state[10] = 0;
+    [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
+    [kind] if (kind==9) {
+        [memAlloc] var blank = memAlloc(3840016);
+        [blank] if (!blank) { [] return -1; }
+        [store32,blank] store32(blank,0,1);
+        [store32,blank] store32(blank,4,100);
+        [replaceDocument,blank] var ok = replaceDocument(1,0,blank+16,blank);
+        [memFree,blank] memFree(blank);
+        [ok] return ok ? 1 : -1;
+    }
     [kind] if (kind==5) {
         [memAlloc] var dst = memAlloc(3840000);
         [dst] if (!dst) { [] return -1; }
@@ -66,6 +80,7 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns] {
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result] if (result) {
         [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
+            kind==9 ? "KritaCL   ·   未命名" : kind==8 ? "KritaCL   ·   ORA 已開啟" :
             kind==7 ? "KritaCL   ·   ORA 已儲存" : kind==5 ? "KritaCL   ·   已匯入目前圖層" :
             kind==3 ? "KritaCL   ·   PNG 已匯出" : "KritaCL   ·   JPEG 已匯出";
         [msg1,host,ns,title] msg1(host[1],"setTitle:",ns(title));

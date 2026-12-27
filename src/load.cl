@@ -26,7 +26,7 @@ unverified proc completeRaster(contents,bytes) uses [msg,load32] {
 
 // Check a regular file's size before reading. Bound the actual read too,
 // and reject the result if the file grew or shrank under us.
-unverified proc readRaster(url) uses [msg,msg1,msg2,classOf,load64,symbol,completeRaster] {
+unverified proc readLocalFile(url) uses [msg,msg1,msg2,classOf,load64,symbol] {
     [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
     [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
     [msg2,manager,msg,url] var attrs = msg2(manager,"attributesOfItemAtPath:error:",msg(url,"path"),0);
@@ -38,8 +38,12 @@ unverified proc readRaster(url) uses [msg,msg1,msg2,classOf,load64,symbol,comple
     [handle] if (!handle) { [] return 0; }
     [msg2,handle,bytes] var contents = msg2(handle,"readDataUpToLength:error:",bytes+1,0);
     [msg1,handle] msg1(handle,"closeAndReturnError:",0);
-    [msg,contents,bytes,completeRaster] return contents && msg(contents,"length")==bytes &&
-        completeRaster(contents,bytes) ? contents : 0;
+    [msg,contents,bytes] return contents && msg(contents,"length")==bytes ? contents : 0;
+}
+
+unverified proc readRaster(url) uses [readLocalFile,msg,completeRaster] {
+    [readLocalFile,url] var contents = readLocalFile(url);
+    [msg,contents,completeRaster] return contents && completeRaster(contents,msg(contents,"length")) ? contents : 0;
 }
 
 // ImageIO determines the actual format. Check source dimensions before

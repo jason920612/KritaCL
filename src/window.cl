@@ -10,6 +10,7 @@ unverified proc createWindow(w,h) uses [msg,msg1,msg2,msgV,vec,host,ns,classOf,a
         "initWithContentRect:styleMask:backing:defer:",15,2,0,0,vec(0,0,w,h));
     [host,window] host[1] = window;
     [msg1,window] msg1(window,"setReleasedWhenClosed:",0);
+    [msg1,window] msg1(window,"setAcceptsMouseMovedEvents:",1);
     [msg1,window,ns] msg1(window,"setTitle:",ns("KritaCL   ·   未命名"));
     [msgV,window,vec] msgV(window,"setContentMinSize:",0,0,0,0,vec(900,580,0,0));
     [msg,window] msg(window,"center");

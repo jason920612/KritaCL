@@ -12,10 +12,10 @@ buffer snapshotVersion[12];
 // Every transaction modifies at most one physical plane. Capture all stack
 // metadata, the affected plane (-1 for metadata only) and its dirty tiles.
 buffer editPlane[1];
-buffer editStack[1002];
+buffer editStack[1010];
 buffer editTiles[247];
 buffer historyPlane[12];
-buffer historyStack[12024];
+buffer historyStack[12120];
 buffer historyTiles[2964];
 
 // Pen state = down, changed, last X/Y, radius, premultiplied ink, opacity,
@@ -26,6 +26,8 @@ buffer coverageStamp[960000];
 // Store inverse pressure so the zero-initialized default is a full mouse
 // stroke. Smoothing is opt-in and is applied before rasterization.
 buffer penSettings[2];
+// Optional inclusive selection rectangle [active, left, top, right, bottom].
+buffer selection[5];
 
 unverified proc setPenPressure(value) uses [penSettings] {
     [penSettings,value] penSettings[0] = value>=256 ? 0 : value<=0 ? 256 : 256-value;
@@ -74,7 +76,7 @@ unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyM
     [editPlane,p] editPlane[0] = p;
     [p] if (p>=0) { [copyMem,original,planes,p] copyMem(original[0],planes[p],3840000); }
     [] var i = 0;
-    [i] while (i<1002) {
+    [i] while (i<1010) {
         [editStack,i,stackInfo] editStack[i] = stackInfo[i];
         [i] i = i+1;
     }
@@ -98,8 +100,8 @@ unverified proc editCommit(redraw) uses [historyCursor,historyPlane,editPlane,hi
         [original,spare] original[0] = spare;
     }
     [] var i = 0;
-    [i] while (i<1002) {
-        [historyStack,next,i,editStack] historyStack[next*1002+i] = editStack[i];
+    [i] while (i<1010) {
+        [historyStack,next,i,editStack] historyStack[next*1010+i] = editStack[i];
         [i] i = i+1;
     }
     [] i = 0;
@@ -151,10 +153,10 @@ unverified proc paintHistory(direction) uses [paintUp,historyCursor,snapshots,co
         [original,destination] original[0] = destination;
     }
     [] var i = 0;
-    [i] while (i<1002) {
+    [i] while (i<1010) {
         [stackInfo,i] var tmp = stackInfo[i];
-        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*1002+i];
-        [historyStack,chosen,i,tmp] historyStack[chosen*1002+i] = tmp;
+        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*1010+i];
+        [historyStack,chosen,i,tmp] historyStack[chosen*1010+i] = tmp;
         [i] i = i+1;
     }
     [] i = 0;
@@ -183,9 +185,10 @@ unverified proc brushMix(base,ink,alpha) uses [brushChannel] {
 // Rasterize the exact swept circle (capsule) between successive samples.
 // Its continuous footprint cannot leave gaps even on sparse input. Compute
 // squared distance to the segment in quarter-pixel-squared units.
-unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCoverage,rasterOffset,original,planes,load32,store32,brushMix,editPlane,brushTile,stackInfo,editTiles,layerPixel] {
+unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCoverage,rasterOffset,original,planes,load32,store32,brushMix,editPlane,brushTile,stackInfo,editTiles,layerPixel,selection] {
     [editPlane] var p = editPlane[0];
     [planes,p] var dst = planes[p];
+    [stackInfo,p] var locked = stackInfo[1006+p];
     [r0,r1] var r = r0>r1 ? r0 : r1;
     [pen] var ink = pen[5];
     [pen] var opacity = pen[6];
@@ -201,7 +204,13 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCov
     [right] if (right>1199) { [] right = 1199; }
     [top] if (top<0) { [] top = 0; }
     [bottom] if (bottom>799) { [] bottom = 799; }
-    [left,right,opacity] if (left>right || !opacity) { [] return 0; }
+    [selection] if (selection[0]) {
+        [left,selection] if (left<selection[1]) { [selection] left = selection[1]; }
+        [top,selection] if (top<selection[2]) { [selection] top = selection[2]; }
+        [right,selection] if (right>selection[3]) { [selection] right = selection[3]; }
+        [bottom,selection] if (bottom>selection[4]) { [selection] bottom = selection[4]; }
+    }
+    [left,right,top,bottom,opacity] if (left>right || top>bottom || !opacity) { [] return 0; }
     [opacity] var solid = (255*opacity+50)/100;
     [] var changed = 0;
     [top] var y = top;
@@ -235,7 +244,11 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCov
                 [alpha,coverageStamp,index,epoch] if (alpha && coverageStamp[index]<epoch+alpha) {
                     [coverageStamp,index,epoch,alpha] coverageStamp[index] = epoch+alpha;
                     [rasterOffset,x,y] var pos = rasterOffset(x,y);
-                    [brushMix,load32,original,pos,ink,alpha] var color = brushMix(load32(original[0],pos),ink,alpha);
+                    [load32,original,pos] var before = load32(original[0],pos);
+                    // Alpha lock paints toward ink premultiplied by the old
+                    // pixel alpha, so even translucent edge pixels keep it.
+                    [locked,brushMix,ink,before] var target = locked ? brushMix(0,ink,before/16777216) : ink;
+                    [brushMix,before,target,alpha] var color = brushMix(before,target,alpha);
                     [load32,dst,pos,color] if (load32(dst,pos)!=color) {
                         [store32,dst,pos,color] store32(dst,pos,color);
                         [brushTile,x,y] var tile = brushTile(x,y);
@@ -258,7 +271,7 @@ unverified proc paintDown(x,y,radius,rgb,opacity,erase) uses [paintUp,paper,pen,
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [stackInfo,p] if (!stackInfo[6+p] || !stackInfo[10+p]) { [] return 0; }
+    [stackInfo,p,erase] if (!stackInfo[6+p] || !stackInfo[10+p] || (erase && stackInfo[1006+p])) { [] return 0; }
     [editBegin,p] editBegin(p);
     [pen] pen[0] = 1;
     [pen] pen[1] = 0;

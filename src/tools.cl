@@ -1,0 +1,191 @@
+// A rectangular selection belongs to the workspace, independent of image
+// undo/redo. Coordinates are inclusive and always in the document's raster.
+unverified proc deselect() uses [paintUp,selection] {
+    [paintUp] paintUp();
+    [selection] var changed = selection[0];
+    [selection] selection[0] = 0;
+    [changed] return changed;
+}
+
+unverified proc selectBox(x0,y0,x1,y1) uses [paintUp,selection,deselect] {
+    [paintUp] paintUp();
+    [x0,x1] var left = x0<x1 ? x0 : x1;
+    [x0,x1] var right = x0>x1 ? x0 : x1;
+    [y0,y1] var top = y0<y1 ? y0 : y1;
+    [y0,y1] var bottom = y0>y1 ? y0 : y1;
+    [left,right,top,bottom] if (right<0 || bottom<0 || left>1199 || top>799) {
+        [deselect] return deselect();
+    }
+    [left] if (left<0) { [] left = 0; }
+    [top] if (top<0) { [] top = 0; }
+    [right] if (right>1199) { [] right = 1199; }
+    [bottom] if (bottom>799) { [] bottom = 799; }
+    [selection,left,top,right,bottom] if (selection[0] && selection[1]==left && selection[2]==top &&
+        selection[3]==right && selection[4]==bottom) { [] return 0; }
+    [selection] selection[0] = 1;
+    [selection,left] selection[1] = left;
+    [selection,top] selection[2] = top;
+    [selection,right] selection[3] = right;
+    [selection,bottom] selection[4] = bottom;
+    [] return 1;
+}
+
+unverified proc editablePlane() uses [paintUp,layerSlot,layerActive,stackInfo] {
+    [paintUp] paintUp();
+    [layerSlot,layerActive] var p = layerSlot(layerActive());
+    [p,stackInfo] return p>=0 && stackInfo[6+p] && stackInfo[10+p] ? p : -1;
+}
+
+// Each successful edit is a single transaction, recomposed only once.
+unverified proc toolWrite(p,index,color) uses [store32,planes,stackInfo,editTiles,brushTile] {
+    [store32,planes,p,index,color] store32(planes[p],index*4,color);
+    [brushTile,index] var t = brushTile(index%1200,index/1200);
+    [editTiles,t] editTiles[t] = 1;
+    [stackInfo,p,t] stackInfo[14+p*247+t] = 1;
+    [] return 1;
+}
+
+unverified proc toolColor(base,color,alpha,locked) uses [brushMix] {
+    [locked,brushMix,color,base] var target = locked ? brushMix(0,color,base/16777216) : color;
+    [brushMix,base,target,alpha] return brushMix(base,target,alpha);
+}
+
+// Exact-match, four-connected flood fill. Paint before enqueuing, so each
+// pixel can be queued once at most. Fixed space avoids recursion on large fills.
+buffer floodQueue[960000];
+unverified proc floodOffer(p,index,hit,color,tail) uses [load32,planes,toolWrite,floodQueue] {
+    [load32,planes,p,index,hit] if (load32(planes[p],index*4)!=hit) { [tail] return tail; }
+    [toolWrite,p,index,color] toolWrite(p,index,color);
+    [floodQueue,tail,index] floodQueue[tail] = index;
+    [tail] return tail+1;
+}
+
+unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,load32,planes,toolColor,stackInfo,editBegin,floodOffer,floodQueue,editCommit] {
+    [editablePlane] var p = editablePlane();
+    [p,rgb,opacity] if (p<0 || rgb<0 || opacity<1 || opacity>100) { [] return 0; }
+    [selection] var left = selection[0] ? selection[1] : 0;
+    [selection] var top = selection[0] ? selection[2] : 0;
+    [selection] var right = selection[0] ? selection[3] : 1199;
+    [selection] var bottom = selection[0] ? selection[4] : 799;
+    [x,y,left,right,top,bottom] if (x<left || x>right || y<top || y>bottom) { [] return 0; }
+    [x,y] var start = 1200*y+x;
+    [load32,p,planes,start] var hit = load32(planes[p],4*start);
+    [toolColor,hit,rgb,opacity,stackInfo,p] var color = toolColor(hit,4278190080+rgb%16777216,
+        (255*opacity+50)/100,stackInfo[1006+p]);
+    [color,hit] if (color==hit) { [] return 0; }
+    [editBegin,p] editBegin(p);
+    [floodOffer,p,start,hit,color] var tail = floodOffer(p,start,hit,color,0);
+    [] var head = 0;
+    [head,tail] while (head<tail) {
+        [floodQueue,head] var idx = floodQueue[head];
+        [idx,left] if (idx%1200>left) { [floodOffer,p,idx,hit,color,tail] tail = floodOffer(p,idx-1,hit,color,tail); }
+        [idx,right] if (idx%1200<right) { [floodOffer,p,idx,hit,color,tail] tail = floodOffer(p,idx+1,hit,color,tail); }
+        [idx,top] if (idx/1200>top) { [floodOffer,p,idx,hit,color,tail] tail = floodOffer(p,idx-1200,hit,color,tail); }
+        [idx,bottom] if (idx/1200<bottom) { [floodOffer,p,idx,hit,color,tail] tail = floodOffer(p,idx+1200,hit,color,tail); }
+        [head] head = head+1;
+    }
+    [editCommit] return editCommit(1);
+}
+
+// Precompute the 256 colors along the linear gradient. Projection is
+// clamped to the endpoints and rounded to the nearest ramp sample.
+buffer gradientColors[256];
+unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlane,brushCoord,gradientColors,brushMix,stackInfo,planes,selection,editBegin,load32,toolColor,toolWrite,editCommit] {
+    [editablePlane] var p = editablePlane();
+    [p,x0,y0,startRGB,endRGB,opacity] if (p<0 || x0<0 || x0>1199 || y0<0 || y0>799 ||
+        startRGB<0 || endRGB<0 || opacity<1 || opacity>100) { [] return 0; }
+    [brushCoord,x1,x0] var dx = brushCoord(x1)-x0;
+    [brushCoord,y1,y0] var dy = brushCoord(y1)-y0;
+    [dx,dy] var norm = dx*dx+dy*dy;
+    [norm] if (!norm) { [] return 0; }
+    [startRGB] var a = 4278190080+startRGB%16777216;
+    [endRGB] var b = 4278190080+endRGB%16777216;
+    [] var i = 0;
+    [i] while (i<256) {
+        [gradientColors,i,brushMix,a,b] gradientColors[i] = brushMix(a,b,i);
+        [i] i = i+1;
+    }
+    [stackInfo,p] var locked = stackInfo[1006+p];
+    [planes,p] var dst = planes[p];
+    [opacity] var alpha = (255*opacity+50)/100;
+    [selection] var left = selection[0] ? selection[1] : 0;
+    [selection] var y = selection[0] ? selection[2] : 0;
+    [selection] var right = selection[0] ? selection[3] : 1199;
+    [selection] var bottom = selection[0] ? selection[4] : 799;
+    [editBegin,p] editBegin(p);
+    [] var changed = 0;
+    [y,bottom] while (y<=bottom) {
+        [left] var x = left;
+        [x,x0,dx,y,y0,dy] var dot = (x-x0)*dx+(y-y0)*dy;
+        [x,right] while (x<=right) {
+            [x,y] var idx = y*1200+x;
+            [dot,norm] var t = dot<=0 ? 0 : dot>=norm ? 255 : (dot*255+norm/2)/norm;
+            [load32,dst,idx] var base = load32(dst,idx*4);
+            [toolColor,base,gradientColors,t,alpha,locked] var color = toolColor(base,gradientColors[t],alpha,locked);
+            [base,color] if (base!=color) {
+                [toolWrite,p,idx,color] toolWrite(p,idx,color);
+                [] changed = 1;
+            }
+            [x] x = x+1;
+            [dot,dx] dot = dot+dx;
+        }
+        [y] y = y+1;
+    }
+    [changed,editCommit] return changed ? editCommit(1) : 0;
+}
+
+unverified proc flipLayer(vertical) uses [editablePlane,stackInfo,planes,selection,editBegin,load32,toolWrite,editCommit] {
+    [editablePlane] var p = editablePlane();
+    [p,stackInfo] if (p<0 || stackInfo[1006+p]) { [] return 0; }
+    [planes,p] var dst = planes[p];
+    [selection] var left = selection[0] ? selection[1] : 0;
+    [selection] var top = selection[0] ? selection[2] : 0;
+    [selection] var right = selection[0] ? selection[3] : 1199;
+    [selection] var bottom = selection[0] ? selection[4] : 799;
+    [vertical,top,bottom] var lastY = vertical ? top+(bottom-top+1)/2-1 : bottom;
+    [vertical,left,right] var lastX = vertical ? right : left+(right-left+1)/2-1;
+    [editBegin,p] editBegin(p);
+    [] var changed = 0;
+    [top] var y = top;
+    [y,lastY] while (y<=lastY) {
+        [left] var x = left;
+        [x,lastX] while (x<=lastX) {
+            [x,y] var idx = y*1200+x;
+            [vertical,top,bottom,y,x,left,right] var opposite = vertical ?
+                (top+bottom-y)*1200+x : y*1200+left+right-x;
+            [load32,dst,idx] var a = load32(dst,idx*4);
+            [load32,dst,opposite] var b = load32(dst,opposite*4);
+            [a,b] if (a!=b) {
+                [toolWrite,p,idx,b] toolWrite(p,idx,b);
+                [toolWrite,p,opposite,a] toolWrite(p,opposite,a);
+                [] changed = 1;
+            }
+            [x] x = x+1;
+        }
+        [y] y = y+1;
+    }
+    [changed,editCommit] return changed ? editCommit(1) : 0;
+}
+
+unverified proc clearSelected() uses [editablePlane,stackInfo,planes,selection,paintClear,editBegin,load32,toolWrite,editCommit] {
+    [editablePlane] var p = editablePlane();
+    [p,stackInfo] if (p<0 || stackInfo[1006+p]) { [] return 0; }
+    [selection] if (!selection[0]) { [paintClear] return paintClear(); }
+    [editBegin,p] editBegin(p);
+    [planes,p] var dst = planes[p];
+    [] var changed = 0;
+    [selection] var y = selection[2];
+    [y,selection] while (y<=selection[4]) {
+        [selection,y] var idx = y*1200+selection[1];
+        [y,selection] var end = y*1200+selection[3];
+        [idx,end] while (idx<=end) {
+            [load32,dst,idx] if (load32(dst,idx*4)) {
+                [toolWrite,p,idx] toolWrite(p,idx,0);
+                [] changed = 1;
+            }
+            [idx] idx = idx+1;
+        }
+        [y] y = y+1;
+    }
+    [changed,editCommit] return changed ? editCommit(1) : 0;
+}

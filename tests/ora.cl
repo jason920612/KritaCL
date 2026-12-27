@@ -8,6 +8,8 @@ unverified proc layerActive() uses [] { [] return 1; }
 unverified proc layerId(i) uses [] { [i] return 2-i; }
 unverified proc layerOpacity(i) uses [] { [i] return i ? 5 : 100; }
 unverified proc layerVisible(i) uses [] { [i] return !i; }
+unverified proc layerMode(i) uses [] { [i] return i ? 1 : 0; }
+unverified proc layerLock(i) uses [] { [i] return i; }
 unverified proc layerPointer(i) uses [sampleLayers] { [sampleLayers,i] return sampleLayers[i]; }
 
 unverified proc oraAttribute(node,key,value) uses [msg,msg1,ns] {
@@ -30,6 +32,7 @@ unverified proc checkStack(data) uses [msg,msg1,msg3,classOf,ns,oraAttribute] {
     [msg1,children] var paper = msg1(children,"objectAtIndex:",2);
     [oraAttribute,top,bottom,paper] return oraAttribute(top,"name","圖層 1") &&
         oraAttribute(top,"src","data/layer1.png") && oraAttribute(top,"opacity","0.05") &&
+        oraAttribute(top,"composite-op","svg:multiply") && oraAttribute(top,"kritacl:alpha-locked","true") &&
         oraAttribute(top,"visibility","hidden") && oraAttribute(top,"selected","true") &&
         oraAttribute(bottom,"src","data/layer0.png") && oraAttribute(bottom,"opacity","1.00") &&
         oraAttribute(bottom,"visibility","visible") && oraAttribute(paper,"src","data/paper.png");
@@ -79,7 +82,59 @@ unverified proc verifyMembers(reader,data,cell) uses [abiCall,symbol,msg,msg1,cl
     [abiCall,symbol,reader,cell] return abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)==1 ? 0 : 17;
 }
 
-unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLayers,saveORA,msg,msg1,classOf,load32,verifyMembers] {
+buffer installs[2];
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,installs] {
+    [installs] installs[0] = installs[0]+1;
+    [installs] if (installs[1]) {
+        [count,active,load32,pixels,metadata] return count==1 && active==0 &&
+            load32(pixels,0)==2155872256 && load32(metadata,0)==1 &&
+            load32(metadata,4)==100 && !load32(metadata,8) && !load32(metadata,12);
+    }
+    [count,active,load32,pixels,metadata] return count==2 && active==1 &&
+        load32(pixels,0)==2155872256 && !load32(pixels,12) &&
+        !load32(pixels,3840000) && load32(pixels,3840012)==4278255360 &&
+        load32(metadata,0)==1 && load32(metadata,4)==100 && !load32(metadata,8) && !load32(metadata,12) &&
+        !load32(metadata,16) && load32(metadata,20)==5 && load32(metadata,24)==1 && load32(metadata,28)==1;
+}
+
+// A standard archive without the KritaCL extensions, an old two-plane
+// archive and a stack with an invalid upper layer all use the same PNGs.
+unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,zipEntry,zipFinish,msg2,loadORA,installs] {
+    [oraUnpack,data] var members = oraUnpack(data);
+    [msg1,members,ns] var red = msg1(members,"objectForKey:",ns("data/layer0.png"));
+    [msg1,members,ns] var white = msg1(members,"objectForKey:",ns("data/paper.png"));
+    [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
+    [installs] installs[1] = 1;
+    [] var i = 0;
+    [i] while (i<3) {
+        [i] var xml = i==0 ? "<image w='1200' h='800'><stack><layer src='data/layer0.png'/></stack></image>" :
+            i==1 ? "<image w='1200' h='800'><stack><layer name='圖層 1' src='data/layer0.png'/><layer name='白紙' src='data/paper.png'/></stack></image>" :
+            "<image w='1200' h='800'><stack><layer src='data/missing.png'/><layer src='data/layer0.png'/></stack></image>";
+        [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
+        [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
+        [zipEntry,archive,dir,mime,red,white,msg1,ns,xml,zipFinish,msg2,url] if (
+            !zipEntry(archive,dir,"mimetype",mime) ||
+            !zipEntry(archive,dir,"stack.xml",msg1(ns(xml),"dataUsingEncoding:",4)) ||
+            !zipEntry(archive,dir,"data/layer0.png",red) ||
+            !zipEntry(archive,dir,"data/paper.png",white) ||
+            !zipFinish(archive,dir,4) || !msg2(archive,"writeToURL:atomically:",url,1)) { [] return 26; }
+        [loadORA,url,i] if (loadORA(url)!=(i<2)) { [i] return 27+i; }
+        [i] i = i+1;
+    }
+    [installs] return installs[0]==3 ? 0 : 30;
+}
+
+unverified proc oraReopenTest(data,url) uses [loadORA,installs,msg,msg1,msg2,ns,oraXML,store32,testStackVariants] {
+    [loadORA,url,installs] if (!loadORA(url) || installs[0]!=1) { [] return 23; }
+    [msg1,ns] var dtd = msg1(ns("<!DOCTYPE image><image w='1200' h='800'><stack/></image>"),"dataUsingEncoding:",4);
+    [oraXML,dtd] if (oraXML(dtd)) { [] return 24; }
+    [msg,data] var broken = msg(msg(data,"mutableCopy"),"autorelease");
+    [store32,msg,broken] store32(msg(broken,"mutableBytes"),38,0);
+    [msg2,broken,url,loadORA,installs] if (!msg2(broken,"writeToURL:atomically:",url,1) || loadORA(url) || installs[0]!=1) { [] return 25; }
+    [testStackVariants,data,url] return testStackVariants(data,url);
+}
+
+unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLayers,saveORA,msg,msg1,classOf,load32,verifyMembers,oraReopenTest] {
     [state,ptr] state[9] = ptr;
     [sampleLayers,ptr] sampleLayers[0] = ptr+3840000;
     [sampleLayers,ptr] sampleLayers[1] = ptr+7680000;
@@ -99,7 +154,7 @@ unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLa
     [reader] if (!reader) { [] return 22; }
     [verifyMembers,reader,data,ptr] var status = verifyMembers(reader,data,ptr);
     [abiCall,symbol,reader] abiCall(symbol("archive_read_free"),reader,0,0,0,0,0,0);
-    [status] return status;
+    [status,oraReopenTest,data,url] return status ? status : oraReopenTest(data,url);
 }
 
 unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put] {

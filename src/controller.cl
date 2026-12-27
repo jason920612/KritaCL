@@ -1,6 +1,7 @@
 // Shared view state. [0..4] brush radius, RGB, opacity, tool, zoom percent.
 // [5..9] canvas rectangle in window points (top left origin), image pointer.
-// [10..14] active drag, pan anchor x/y, tool + 1 during Space, canvas-only.
+// [10..14] drag (1 stroke, 2 pan, 3 slider, 4 palette, 5 guide), pan anchor x/y,
+// previous tool + 1 during Space, canvas-only.
 // Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close, 5 import, 6 JPEG, 7 ORA.
 buffer state[64];
 
@@ -9,7 +10,8 @@ unverified proc fitPercent(w,h,border) uses [uiClamp] {
     [h,border] var zy = (h-24-border*82)/8;
     [uiClamp,zx,zy] return uiClamp(zx<zy ? zx : zy,1,800);
 }
-unverified proc controlResize(w,h) uses [state,fitPercent,paintUp] {
+unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers] {
+    [dismissPickers] dismissPickers();
     [paintUp] paintUp();
     [state] state[10] = 0;
     // Always allow a pasteboard margin of at least twelve points.
@@ -74,7 +76,8 @@ unverified proc controlZoom(w,h,requested) uses [zoomAround,state] {
 
 // Wheel zoom is relative to the pixel under the cursor. Ignore momentum
 // while the brush owns a stroke, or the controls own a slider.
-unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround] {
+unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOpen,blendPopup] {
+    [popupOpen,blendPopup] if (popupOpen() || blendPopup[0]) { [] return 0; }
     [state,x,y,w,h,delta] if (!delta || state[10] || (!state[14] && (x<52 || x>=w-248 || y<56 || y>=h-26))) {
         [] return 0;
     }
@@ -84,10 +87,10 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround] {
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,paintClear,controlZoom,controlResize] {
+unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize] {
     [action] if (action==2) { [paintUndo] return paintUndo(); }
     [action] if (action==3) { [paintRedo] return paintRedo(); }
-    [action] if (action==4) { [paintClear] return paintClear()*2; }
+    [action] if (action==4) { [clearSelected] return clearSelected()*2; }
     [action] if (action==5) { [] return 3; }
     [action] if (action==6) { [controlZoom,w,h,state] return controlZoom(w,h,state[4]*4/5); }
     [action] if (action==7) { [controlResize,w,h] return controlResize(w,h); }
@@ -97,7 +100,7 @@ unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,paintC
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown] {
+unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -114,6 +117,7 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     }
     [state,x] var col = (x-state[5])*100/state[4];
     [state,y] var row = (y-state[6])*100/state[4];
+    [state] if (state[3]>=4) { [beginTool,col,row] return beginTool(col,row); }
     [state] if (state[3]==2) {
         [state,load32,rasterOffset,col,row] state[1] = load32(state[9],rasterOffset(col,row))%16777216;
         [state] state[3] = 0;
@@ -123,7 +127,10 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     [paintDown,col,row,state] return 2*paintDown(col,row,state[0],state[1],state[2],state[3]==1);
 }
 
-unverified proc pointerEvent(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas] {
+unverified proc pointerEvent(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool] {
+    [kind,popupOpen] if (kind==3 || popupOpen()) {
+        [popupEvent,kind,x,y,w,h] return popupEvent(kind,x,y,w,h);
+    }
     [kind] if (kind==1) { [controlPress,x,y,w,h] return controlPress(x,y,w,h); }
     [kind] if (kind!=2 && kind!=6) { [] return 0; }
     [state] var drag = state[10];
@@ -135,12 +142,13 @@ unverified proc pointerEvent(kind,x,y,w,h) uses [controlPress,state,paintMove,pa
     [drag] if (drag==2) {
         [positionCanvas,w,h,state,x,y] return positionCanvas(w,h,x-state[11],y-state[12]);
     }
-    [drag] if (drag!=1) { [] return 0; }
+    [drag] if (drag!=1 && drag!=5) { [] return 0; }
     // Capture remains with the brush through mouse-up. Crossing the toolbar
     // must not activate its controls, nor paint underneath a hidden panel.
     [state] var border = 1-state[14];
     [uiClamp,x,w,state,border] var col = (uiClamp(x,52*border,w-1-248*border)-state[5])*100/state[4];
     [uiClamp,y,h,state,border] var row = (uiClamp(y,56*border,h-1-26*border)-state[6])*100/state[4];
+    [drag] if (drag==5) { [moveTool,col,row,kind] return moveTool(col,row,kind==2); }
     [paintMove,col,row] var changed = paintMove(col,row);
     [kind,paintUp] if (kind==2 && paintUp()) { [] return 2; }
     [changed] return 2*changed;
@@ -153,14 +161,29 @@ unverified proc keyReleased(keyCode) uses [state] {
     [] return 1;
 }
 
-unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth] {
+unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
     [keyCode] var k = keyCode;
+    [popupOpen,blendPopup] if (popupOpen() || blendPopup[0]) {
+        [dismissPickers] dismissPickers();
+        [k] if (k==53) { [] return 1; }
+    }
     [command,k] if (command && (k==12 || k==13)) { [] return 4; }
     [command,k] if (command && k==1) { [shift,option] return option ? 3 : shift ? 6 : 7; }
     [command,k] if (command && k==31) { [] return 5; }
+    [k,state] if (k==53 && state[10]==5) { [state] state[10] = 0; [] return 1; }
+    [command,k,selection] if ((command && k==2) || (k==53 && selection[0])) {
+        [state] state[10] = 0;
+        [deselect] deselect();
+        [] return 1;
+    }
+    [command,k] if (command && k==0) {
+        [state] state[10] = 0;
+        [selectBox] selectBox(0,0,1199,799);
+        [] return 1;
+    }
     [command,k] if (command && k==6) {
         [state] state[10] = 0;
         [controlAction,shift,w,h] return controlAction(shift ? 3 : 2,w,h);
@@ -172,6 +195,16 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [state,controlAction,co
         [controlAction,k,w,h] return controlAction(k==29 || k==82 ? 7 : k==24 || k==69 ? 8 : 6,w,h);
     }
     [command] if (command) { [] return 0; }
+    [k] if (k==51 || k==117) {
+        [state] state[10] = 0;
+        [clearSelected] clearSelected();
+        [] return 1;
+    }
+    [k] if (k==3 || k==5 || k==15) {
+        [state] state[13] = 0;
+        [state,k] state[3] = k==3 ? 4 : k==5 ? 5 : 6;
+        [] return 1;
+    }
     [k,state] if (k==48 || (k==53 && state[14])) { [togglePanels,w,h] return togglePanels(w,h); }
     [k] if (k==9) { [toggleSmooth] toggleSmooth(); [] return 1; }
     [k] if (k==7) { [uiSwapColors] return uiSwapColors(); }

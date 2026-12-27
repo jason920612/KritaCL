@@ -1,8 +1,9 @@
 // Stack metadata: count, active index, logical-to-physical slots [2..5],
-// visibility [6..9], opacity [10..13], then 247 tile tags per physical slot.
+// visibility [6..9], opacity [10..13], 247 tile tags per physical slot,
+// blend mode [1002..1005], alpha lock [1006..1009].
 // A tag of 0 means empty, 2 means fully opaque, 1 requires a pixel check.
 // A stroke can conservatively leave tag 1 on a completely erased tile.
-buffer stackInfo[1002];
+buffer stackInfo[1010];
 buffer planes[4];
 buffer blankPlanes[2]; // immutable transparent and opaque white templates
 
@@ -24,6 +25,14 @@ unverified proc layerPointer(i) uses [layerSlot,planes] {
     [layerSlot,i] var p = layerSlot(i);
     [p,planes] return p<0 ? 0 : planes[p];
 }
+unverified proc layerMode(i) uses [layerSlot,stackInfo] {
+    [layerSlot,i] var p = layerSlot(i);
+    [p,stackInfo] return p<0 ? 0 : stackInfo[1002+p];
+}
+unverified proc layerLock(i) uses [layerSlot,stackInfo] {
+    [layerSlot,i] var p = layerSlot(i);
+    [p,stackInfo] return p<0 ? 0 : stackInfo[1006+p];
+}
 unverified proc layerSelect(i) uses [paintUp,layerSlot,stackInfo] {
     [paintUp] paintUp();
     [layerSlot,i,stackInfo] if (layerSlot(i)<0 || stackInfo[1]==i) { [] return 0; }
@@ -31,13 +40,29 @@ unverified proc layerSelect(i) uses [paintUp,layerSlot,stackInfo] {
     [] return 1;
 }
 
-unverified proc layerOver(bg,fg,pct) uses [compositeChannel] {
+unverified proc layerChannel(bg,fg,a,pct,mode) uses [compositeChannel,blendColor] {
+    [mode] if (!mode) { [compositeChannel,bg,fg,a,pct] return compositeChannel(bg,fg,a,pct); }
+    [a,fg] var ink = (fg*255+a/2)/a;
+    [blendColor,bg,ink,mode] var mixed = blendColor(bg,ink,mode);
+    [a,pct,mixed,bg] return (mixed*a*pct+bg*(25500-a*pct)+12750)/25500;
+}
+
+unverified proc layerOver(bg,fg,pct,mode) uses [layerChannel] {
     [fg] var a = fg/16777216;
     [a,pct] if (!a || !pct) { [bg] return bg; }
-    [a,pct] if (a==255 && pct==100) { [fg] return fg; }
-    [bg,fg,a,pct,compositeChannel] var red = compositeChannel(bg/65536%256,fg/65536%256,a,pct);
-    [bg,fg,a,pct,compositeChannel] var green = compositeChannel(bg/256%256,fg/256%256,a,pct);
-    [bg,fg,a,pct,compositeChannel] var blue = compositeChannel(bg%256,fg%256,a,pct);
+    // An opaque normal source has no per-pixel alpha term, so opacity
+    // changes on imported photographs avoid three channel calls per pixel.
+    [a,mode] if (a==255 && !mode) {
+        [pct] if (pct==100) { [fg] return fg; }
+        [pct] var inv = 100-pct;
+        [bg,fg,pct,inv] return 4278190080+
+            ((bg/65536%256*inv+fg/65536%256*pct+50)/100)*65536+
+            ((bg/256%256*inv+fg/256%256*pct+50)/100)*256+
+            (bg%256*inv+fg%256*pct+50)/100;
+    }
+    [bg,fg,a,pct,mode,layerChannel] var red = layerChannel(bg/65536%256,fg/65536%256,a,pct,mode);
+    [bg,fg,a,pct,mode,layerChannel] var green = layerChannel(bg/256%256,fg/256%256,a,pct,mode);
+    [bg,fg,a,pct,mode,layerChannel] var blue = layerChannel(bg%256,fg%256,a,pct,mode);
     [red,green,blue] return 4278190080+65536*red+256*green+blue;
 }
 
@@ -48,7 +73,7 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,planes,layerOver,load32,sto
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,stackInfo] var p = stackInfo[2+i];
         [stackInfo,p,tile] if (stackInfo[6+p] && stackInfo[10+p] && stackInfo[14+p*247+tile]) {
-            [layerOver,rgb,load32,planes,p,pos,stackInfo] rgb = layerOver(rgb,load32(planes[p],pos),stackInfo[10+p]);
+            [layerOver,rgb,load32,planes,p,pos,stackInfo] rgb = layerOver(rgb,load32(planes[p],pos),stackInfo[10+p],stackInfo[1002+p]);
         }
         [i] i = i+1;
     }
@@ -67,7 +92,7 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
     [] var floor = 0;
     [i,floor] while (i && !floor) {
         [stackInfo,i] var slotId = stackInfo[1+i];
-        [stackInfo,slotId,tile] if (stackInfo[6+slotId] && stackInfo[10+slotId]==100 &&
+        [stackInfo,slotId,tile] if (stackInfo[6+slotId] && stackInfo[10+slotId]==100 && !stackInfo[1002+slotId] &&
             stackInfo[14+247*slotId+tile]==2) {
             [planes,slotId] base = planes[slotId];
             [i] floor = i;
@@ -85,6 +110,7 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
     [i,stackInfo] while (i<stackInfo[0]) {
         [stackInfo,i] var p = stackInfo[2+i];
         [stackInfo,p] var pct = stackInfo[10+p];
+        [stackInfo,p] var mode = stackInfo[1002+p];
         [stackInfo,p,pct,tile] if (stackInfo[6+p] && pct && stackInfo[14+247*p+tile]) {
             [planes,p] var src = planes[p];
             [top] y = top;
@@ -94,8 +120,8 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
                 [offset,end] while (offset<end) {
                     [load32,src,offset] var fg = load32(src,offset);
                     [fg] if (fg) {
-                        [store32,dst,offset,layerOver,load32,fg,pct]
-                            store32(dst,offset,layerOver(load32(dst,offset),fg,pct));
+                        [store32,dst,offset,layerOver,load32,fg,pct,mode]
+                            store32(dst,offset,layerOver(load32(dst,offset),fg,pct,mode));
                     }
                     [offset] offset = offset+4;
                 }
@@ -136,6 +162,25 @@ unverified proc layerSetOpacity(percent) uses [paintUp,layerSlot,layerActive,edi
     [editCommit] return editCommit(1);
 }
 
+unverified proc layerSetMode(mode) uses [paintUp,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
+    [paintUp] paintUp();
+    [layerSlot,layerActive] var p = layerSlot(layerActive());
+    [p,mode,stackInfo] if (p<0 || mode<0 || mode>5 || mode==stackInfo[1002+p]) { [] return 0; }
+    [editBegin] editBegin(-1);
+    [markLayer,p] markLayer(p);
+    [stackInfo,p,mode] stackInfo[1002+p] = mode;
+    [editCommit] return editCommit(1);
+}
+
+unverified proc layerToggleLock(i) uses [paintUp,layerSlot,editBegin,stackInfo,editCommit] {
+    [paintUp] paintUp();
+    [layerSlot,i] var p = layerSlot(i);
+    [p] if (p<0) { [] return 0; }
+    [editBegin] editBegin(-1);
+    [stackInfo,p] stackInfo[1006+p] = !stackInfo[1006+p];
+    [editCommit] return editCommit(0);
+}
+
 unverified proc layerShift(delta) uses [paintUp,layerActive,layerSlot,stackInfo,editBegin,markLayer,editCommit] {
     [paintUp] paintUp();
     [delta] if (delta!=1 && delta!= -1) { [] return 0; }
@@ -170,6 +215,8 @@ unverified proc layerAdd() uses [paintUp,stackInfo,editBegin,editCommit] {
     [stackInfo,at] stackInfo[1] = at;
     [stackInfo,p] stackInfo[6+p] = 1;
     [stackInfo,p] stackInfo[10+p] = 100;
+    [stackInfo,p] stackInfo[1002+p] = 0;
+    [stackInfo,p] stackInfo[1006+p] = 0;
     [editCommit] return editCommit(0);
 }
 
@@ -202,10 +249,10 @@ unverified proc layerDelete() uses [paintUp,stackInfo,layerActive,layerSlot,edit
     [editCommit] return editCommit(1);
 }
 
-unverified proc paintClear() uses [paintUp,layerSlot,layerActive,planes,load32,editBegin,clearPlane,editCommit] {
+unverified proc paintClear() uses [paintUp,layerSlot,layerActive,planes,load32,editBegin,clearPlane,editCommit,stackInfo] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p] if (p<0) { [] return 0; }
+    [p,stackInfo] if (p<0 || stackInfo[1006+p]) { [] return 0; }
     [planes,p] var dst = planes[p];
     [] var offset = 0;
     [offset,load32,dst] while (offset<3840000 && !load32(dst,offset)) { [offset] offset = offset+4; }
@@ -220,7 +267,7 @@ unverified proc paintClear() uses [paintUp,layerSlot,layerActive,planes,load32,e
 unverified proc layerImport(ptr) uses [paintUp,layerSlot,layerActive,planes,copyMem,editBegin,stackInfo,editTiles,editCommit] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,ptr,planes] if (p<0 || !ptr || ptr==planes[p]) { [] return 0; }
+    [p,ptr,planes,stackInfo] if (p<0 || !ptr || ptr==planes[p] || stackInfo[1006+p]) { [] return 0; }
     [editBegin,p] editBegin(p);
     [copyMem,planes,p,ptr] copyMem(planes[p],ptr,3840000);
     [] var t = 0;

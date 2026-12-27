@@ -34,6 +34,8 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuGroup,bar] var app = menuGroup(bar,"KritaCL");
     [item,app] item(app,"結束 KritaCL","q",1048576,4);
     [menuGroup,bar] var file = menuGroup(bar,"檔案");
+    [item,file] item(file,"新增畫布","n",1048576,9);
+    [item,file] item(file,"開啟 OpenRaster…","o",1179648,8);
     [item,file] item(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);
     [item,file] item(file,"儲存分層檔案…","s",1048576,7);
     [item,file] item(file,"匯出 PNG…","s",1572864,3);
@@ -42,7 +44,11 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuGroup,bar] var edit = menuGroup(bar,"編輯");
     [item,edit] item(edit,"復原","z",1048576,12);
     [item,edit] item(edit,"重做","z",1179648,13);
-    [item,edit] item(edit,"清空目前圖層","",0,14);
+    [item,edit] item(edit,"清除選取範圍或目前圖層","",0,14);
+    [item,edit] item(edit,"全選","a",1048576,81);
+    [item,edit] item(edit,"取消選取","d",1048576,82);
+    [item,edit] item(edit,"水平翻轉","",0,83);
+    [item,edit] item(edit,"垂直翻轉","",0,84);
     [menuGroup,bar] var view = menuGroup(bar,"檢視");
     [item,view] item(view,"符合視窗","0",0,17);
     [item,view] item(view,"放大","+",0,18);
@@ -53,6 +59,9 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [item,tools] item(tools,"橡皮擦","e",0,34);
     [item,tools] item(tools,"滴管","i",0,54);
     [item,tools] item(tools,"平移","h",0,24);
+    [item,tools] item(tools,"填色","f",0,23);
+    [item,tools] item(tools,"線性漸層","g",0,25);
+    [item,tools] item(tools,"矩形選取","r",0,35);
     [item,tools] item(tools,"筆跡平滑","v",0,29);
     [msg1,host,bar] msg1(host[0],"setMainMenu:",bar);
     [msg,bar] msg(bar,"release");
@@ -66,8 +75,10 @@ unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
     [darwinIntrinsics] darwinIntrinsics[4] = 0;
     [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction] {
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer] {
     [takeAction] var tag = takeAction();
+    [tag] if (tag==81 || tag==82) { [keyEvent,tag,w,h] return keyEvent(tag==81 ? 0 : 2,1048576,w,h); }
+    [tag] if (tag==83 || tag==84) { [flipLayer,tag] return flipLayer(tag-83); }
     [tag] if (tag>=20) { [keyEvent,tag,w,h] return keyEvent(tag-20,0,w,h); }
     [tag] if (tag==19) { [keyEvent,w,h] return keyEvent(48,0,w,h); }
     [tag] if (tag>=10) { [controlAction,tag,w,h] return controlAction(tag-10,w,h); }

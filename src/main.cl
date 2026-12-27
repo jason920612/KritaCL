@@ -6,22 +6,26 @@ unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,fileCommand] {
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure] {
+unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
             [msg,event] var key = msg(event,"keyCode");
+            [msg,event] var mods = msg(event,"modifierFlags");
+            [mods,key] if (mods/1048576%2 && key==45) { [] return 9; }
+            [mods,key] if (mods/1048576%2 && mods/131072%2 && key==31) { [] return 8; }
             [msg,event,key] if (msg(event,"isARepeat") && (key==48 || key==14 || key==9 || key==7)) { [] return 0; }
-            [keyEvent,key,msg,event,w,h] return keyEvent(key,msg(event,"modifierFlags"),w,h);
+            [keyEvent,key,mods,w,h] return keyEvent(key,mods,w,h);
         }
         [kind] if (kind==11) { [keyReleased,msg,event] return keyReleased(msg(event,"keyCode")); }
-        [kind] if (kind==1 || kind==2 || kind==6 || kind==22) {
+        [kind] if (kind>=1 && kind<=7 || kind==22) {
             [dimension,event] var x = dimension(event,"locationInWindow",0);
             [dimension,event,h] var y = h-1-dimension(event,"locationInWindow",1);
             [kind] if (kind==22) {
                 [scrollZoom,dimension,event,x,y,w,h] return scrollZoom(dimension(event,"scrollingDeltaY",0),x,y,w,h);
             }
-            [state,x,y,w,h,kind] if (state[10] || kind==1 && x>=2 && x<w-2 && y>=0 && y<h-2) {
+            [state,x,y,w,h,kind,popupOpen] if (popupOpen() || state[10] && kind!=5 ||
+                (kind==1 || kind==3) && x>=2 && x<w-2 && y>=0 && y<h-2) {
                 [kind] if (kind==1 || kind==6) {
                     [setPenPressure,msg,event,abiPressure,cocoa,sel] setPenPressure(msg(event,"subtype")==1 ?
                         abiPressure(cocoa[0],event,sel("pressure")) : 256);
@@ -50,7 +54,12 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
-        [action] if (action==3 || action>=5) { [fileCommand,action] fileCommand(action); [] action = 1; }
+        [action] if (action==3 || action>=5) {
+            [action,allowClose] if (action<8 || allowClose()) {
+                [fileCommand,action] if (fileCommand(action) && action>=8) { [controlResize,w,h] controlResize(w,h); }
+            }
+            [] action = 1;
+        }
         [msg,host,action] if (action==4 || !msg(host[1],"isVisible") && !msg(host[1],"isMiniaturized") && !msg(host[0],"isHidden")) {
             [allowClose] if (allowClose()) { [] done = 1; }
             else {

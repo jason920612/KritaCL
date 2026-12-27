@@ -67,7 +67,7 @@ unverified proc testCanvas(canvas) uses [state,pointerEvent,scrollZoom,load32,ra
     [pointerEvent,state] if (!pointerEvent(1,26,230,900,580) || state[3]!=3 ||
         pointerEvent(1,352,305,900,580) || !pointerEvent(2,382,315,900,580) ||
         state[5]!=94 || state[6]!=123) { [] return 37; }
-    [pointerEvent,state] if (!pointerEvent(1,26,291,900,580) || state[5]!=64 || state[6]!=113) { [] return 38; }
+    [pointerEvent,state] if (!pointerEvent(1,26,435,900,580) || state[5]!=64 || state[6]!=113) { [] return 38; }
     [pointerEvent] if (pointerEvent(1,826,410,900,580)!=2 || pointerEvent(1,26,28,900,580)!=1 ||
         pointerEvent(1,67,28,900,580)!=1) { [] return 39; }
     [] return 0;
@@ -98,7 +98,7 @@ unverified proc testLayerControls() uses [pointerEvent,layerCount,layerActive,la
 unverified proc testPanels() uses [keyEvent,state,pointerEvent,scrollZoom,smoothing] {
     [smoothing] var before = smoothing();
     [keyEvent,pointerEvent,smoothing,before] if (!keyEvent(9,0,900,580) || smoothing()==before ||
-        !pointerEvent(1,26,348,900,580) || smoothing()!=before) { [] return 50; }
+        !pointerEvent(1,26,497,900,580) || smoothing()!=before) { [] return 50; }
     [keyEvent,state] if (!keyEvent(48,0,900,580) || !state[14] ||
         state[4]!=69 || state[5]!=36 || state[6]!=14) { [] return 51; }
     // The old save button area belongs to the canvas now.
@@ -113,7 +113,61 @@ unverified proc testPanels() uses [keyEvent,state,pointerEvent,scrollZoom,smooth
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels] {
+unverified proc testPalette() uses [pointerEvent,popupOpen,state,drawPopup,keyEvent] {
+    [pointerEvent,popupOpen] if (!pointerEvent(3,350,260,900,580) || !popupOpen() ||
+        !pointerEvent(4,350,260,900,580) || !popupOpen()) { [] return 61; }
+    [drawPopup] drawPopup(900,580);
+    [pointerEvent,state,popupOpen] if (!pointerEvent(1,404,260,900,580) ||
+        state[1]!=16777215 || state[3] || popupOpen()) { [] return 62; }
+    [pointerEvent,state,popupOpen] if (!pointerEvent(3,350,260,900,580) ||
+        !pointerEvent(7,350,155,900,580) || !pointerEvent(4,350,155,900,580) ||
+        state[0]!=16 || state[2]!=100 || popupOpen() || state[10]) { [] return 63; }
+    [pointerEvent,popupOpen,keyEvent,state] if (!pointerEvent(3,10,10,900,580) || !pointerEvent(4,10,10,900,580) ||
+        !popupOpen() || !keyEvent(53,0,900,580) || popupOpen() || state[10]) { [] return 64; }
+    [] return 0;
+}
+
+unverified proc testTools(canvas) uses [state,pointerEvent,keyEvent,selection,toolOverlayOpen,drawToolOverlay,load32,rasterOffset] {
+    [pointerEvent,state] if (!pointerEvent(1,26,374,900,580) || state[3]!=6) { [] return 71; }
+    [pointerEvent,toolOverlayOpen] if (!pointerEvent(1,400,329,900,580) ||
+        !pointerEvent(6,352,305,900,580) || !toolOverlayOpen()) { [] return 72; }
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [pointerEvent,selection] if (!pointerEvent(2,352,305,900,580) || !selection[0] ||
+        selection[1]!=600 || selection[2]!=400 || selection[3]!=700 || selection[4]!=450) { [] return 73; }
+    [keyEvent,state,pointerEvent,load32,canvas,rasterOffset] if (!keyEvent(3,0,900,580) || state[3]!=4 ||
+        pointerEvent(1,355,310,900,580)!=2 || load32(canvas,rasterOffset(700,450))!=4294901760 ||
+        load32(canvas,rasterOffset(701,450))!=4294967295) { [] return 74; }
+    [keyEvent,pointerEvent,state] if (!keyEvent(5,0,900,580) || state[3]!=5 ||
+        !pointerEvent(1,352,305,900,580) || !pointerEvent(6,400,329,900,580)) { [] return 75; }
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [pointerEvent,load32,canvas,rasterOffset] if (!pointerEvent(2,400,329,900,580) ||
+        load32(canvas,rasterOffset(600,400))!=4294901760 ||
+        load32(canvas,rasterOffset(700,450))!=4294967295) { [] return 76; }
+    [keyEvent,load32,canvas,rasterOffset,selection] if (!keyEvent(51,0,900,580) ||
+        load32(canvas,rasterOffset(600,400))!=4294967295 || !selection[0] ||
+        !keyEvent(2,1048576,900,580) || selection[0]) { [] return 77; }
+    [keyEvent,selection,toolOverlayOpen] if (!keyEvent(0,1048576,900,580) || selection[3]!=1199 ||
+        selection[4]!=799 || !keyEvent(53,0,900,580) || toolOverlayOpen()) { [] return 78; }
+    [keyEvent,pointerEvent,toolOverlayOpen] if (!keyEvent(15,0,900,580) ||
+        !pointerEvent(1,352,305,900,580) || !keyEvent(53,0,900,580) ||
+        pointerEvent(2,408,300,900,580) || toolOverlayOpen() || !keyEvent(11,0,900,580)) { [] return 79; }
+    [] return 0;
+}
+
+unverified proc testBlending() uses [pointerEvent,layerLock,layerMode,drawUI,keyEvent,blendPopup] {
+    [pointerEvent,layerLock] if (!pointerEvent(1,710,536,900,580) || !layerLock(0) ||
+        !pointerEvent(1,710,536,900,580) || layerLock(0)) { [] return 81; }
+    [pointerEvent,blendPopup] if (!pointerEvent(1,804,536,900,580) || !blendPopup[0]) { [] return 82; }
+    [drawUI] drawUI(900,580);
+    [pointerEvent,blendPopup,layerMode] if (!pointerEvent(1,810,300,900,580) ||
+        blendPopup[0] || layerMode(0)!=1) { [] return 83; }
+    [pointerEvent,blendPopup,keyEvent,layerMode] if (!pointerEvent(1,804,536,900,580) ||
+        !keyEvent(53,0,900,580) || blendPopup[0] || !keyEvent(6,1048576,900,580) ||
+        layerMode(0)) { [] return 84; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 2; }
@@ -122,8 +176,11 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [testKeys] var failed = testKeys();
     [failed] if (!failed) { [testDock] failed = testDock(); }
     [failed] if (!failed) { [testCanvas,canvas] failed = testCanvas(canvas); }
+    [failed] if (!failed) { [testTools,canvas] failed = testTools(canvas); }
     [failed] if (!failed) { [testLayerControls] failed = testLayerControls(); }
+    [failed] if (!failed) { [testBlending] failed = testBlending(); }
     [failed] if (!failed) { [testPanels] failed = testPanels(); }
+    [failed] if (!failed) { [testPalette] failed = testPalette(); }
     [failed] if (failed) {
         [put] put("controller test failed ");
         [num,failed] num(failed);

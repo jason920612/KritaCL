@@ -90,3 +90,22 @@ fn brushSmooth implements BrushSmooth {
     return [previous,requested] = requested>previous+16 ? requested-8 :
         previous>requested+16 ? requested+8 : (previous+requested)/2;
 }
+
+// Blend modes work in straight color. The background beneath a plane is
+// always opaque because of white paper. 0 normal, 1 multiply, 2 screen,
+// 3 overlay, 4 darken, 5 lighten.
+intent BlendColor(base:0..255,ink:0..255,mode:0..5) -> 0..255 {
+    uses [];
+    ensures result==(mode==0 ? ink :
+        mode==1 ? (base*ink+127)/255 :
+        mode==2 ? 255-((255-base)*(255-ink)+127)/255 :
+        mode==3 ? (base<128 ? (2*base*ink+127)/255 : 255-(2*(255-base)*(255-ink)+127)/255) :
+        mode==4 ? (ink<base ? ink : base) : (ink>base ? ink : base));
+}
+fn blendColor implements BlendColor {
+    return [mode,base,ink] = mode==0 ? ink :
+        mode==1 ? (base*ink+127)/255 :
+        mode==2 ? 255-((255-base)*(255-ink)+127)/255 :
+        mode==3 ? (base<128 ? (2*base*ink+127)/255 : 255-(2*(255-base)*(255-ink)+127)/255) :
+        mode==4 ? (ink<base ? ink : base) : (ink>base ? ink : base);
+}

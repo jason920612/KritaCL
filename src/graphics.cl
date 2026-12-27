@@ -78,7 +78,7 @@ unverified proc uiBlit(ptr,x,y) uses [snapshot,abiVec,gfx,surface,vec,releaseIma
     [releaseImage,image] return releaseImage(image);
 }
 
-unverified proc interfaceLayer(w,h,scale) uses [surface,newBitmap,cg,vec,abiCall,gfx,msg,msg1,msg2,classOf,drawUI,releaseImage] {
+unverified proc beginUI(w,h,scale) uses [surface,newBitmap,cg,vec,abiCall,gfx,msg,msg1,msg2,classOf] {
     [surface,newBitmap,w,h,scale] surface[0] = newBitmap(0,w*scale,h*scale);
     [surface] if (!surface[0]) { [] return 0; }
     [surface,h] surface[1] = h;
@@ -87,14 +87,23 @@ unverified proc interfaceLayer(w,h,scale) uses [surface,newBitmap,cg,vec,abiCall
     [classOf] var graphics = classOf("NSGraphicsContext");
     [msg,graphics] msg(graphics,"saveGraphicsState");
     [msg1,msg2,graphics,surface] msg1(graphics,"setCurrentContext:",msg2(graphics,"graphicsContextWithCGContext:flipped:",surface[0],0));
-    [drawUI,w,h] drawUI(w,h);
-    [msg,graphics] msg(graphics,"restoreGraphicsState");
+    [] return 1;
+}
+unverified proc finishUI() uses [msg,classOf,abiCall,gfx,surface,msg1,releaseImage] {
+    [msg,classOf] msg(classOf("NSGraphicsContext"),"restoreGraphicsState");
     [abiCall,gfx,surface] var image = abiCall(gfx[3],surface[0],0,0,0,0,0,0);
     [abiCall,gfx,surface] abiCall(gfx[2],surface[0],0,0,0,0,0,0);
     [surface] surface[0] = 0;
     [image] if (!image) { [] return 0; }
-    [surface] if (surface[2]) { [msg,surface] msg(surface[2],"release"); }
-    [surface,msg,msg1,classOf,image] surface[2] = msg(msg1(classOf("CIImage"),"imageWithCGImage:",image),"retain");
+    [msg1,classOf,image] var ci = msg1(classOf("CIImage"),"imageWithCGImage:",image);
     [releaseImage,image] releaseImage(image);
+    [ci] return ci;
+}
+unverified proc interfaceLayer(w,h,scale) uses [beginUI,drawUI,finishUI,surface,msg] {
+    [beginUI,w,h,scale] if (!beginUI(w,h,scale)) { [] return 0; }
+    [drawUI,w,h] drawUI(w,h);
+    [finishUI] var ci = finishUI();
+    [surface] if (surface[2]) { [msg,surface] msg(surface[2],"release"); }
+    [surface,msg,ci] surface[2] = msg(ci,"retain");
     [surface] return surface[2];
 }
