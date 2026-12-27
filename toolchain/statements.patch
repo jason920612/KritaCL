@@ -1,6 +1,7 @@
 --- a/compiler/syntax.cl
 +++ b/compiler/syntax.cl
-@@ -331,10 +331,10 @@
+@@ -215,12 +215,12 @@
+ buffer stTop[1];
 -buffer action[16384];
 -buffer stLine[16384];
 -buffer deps[16384];
@@ -21,15 +22,8 @@
 +buffer after[32768];
 +buffer variable[32768];
 +buffer varLine[32768];
-@@ -347,3 +347,6 @@
-     [json] if (json) { [need] need("["); }
--    [storeRow,stTop] var i = storeRow(stTop,16383);
-+    // Checked declarations are resolved before reading the raw suffix.
-+    // Their row numbers also serve as descriptors, with 16384 and
-+    // above reserved for formal parameters. Raw rows are never descriptors.
-+    [storeRow,stTop,safe] var i = storeRow(stTop,safe ? 16383 : 32767);
-     [i] if (!i) { [error] error("limit"); }
-@@ -400,3 +403,3 @@
+
+@@ -232,3 +232,3 @@
  buffer loanTerms[16];
 -buffer guardPairs[16384];
 +buffer guardPairs[32768];
@@ -69,13 +63,13 @@
      uses [];
 --- a/compiler/graph.cl
 +++ b/compiler/graph.cl
-@@ -102,3 +102,4 @@
+@@ -60,3 +60,4 @@
              else {
 -                [showRange,i,json] showRange(i,json);
 +                // High rows can only belong to raw procedures.
 +                [i] if (i<16384) { [showRange,i,json] showRange(i,json); }
                  [json] if (!json) { [put] put(" = "); }
-@@ -113,3 +114,3 @@
+@@ -71,3 +72,3 @@
              [put,json] put(json ? "," : ") ");
 -            [json,invExpr,i] if (json!=2 && invExpr[i]) {
 +            [json,invExpr,i] if (json!=2 && i<16384 && invExpr[i]) {
@@ -94,3 +88,12 @@
 -                        varUnit[l ? target[l] : i]=="$string",!spec[f],"03070b0f13171b1f23272b2f33373b3f43474b4f53575b5f63676b6f73777b7f83878b8f93979b9fa3a7abafb3b7bbbfc3c7cbcfd3d7dbdfe3e7ebeff3f7fbff"));
 +                        spec[f] && varUnit[l ? target[l] : i]=="$string",!spec[f],"03070b0f13171b1f23272b2f33373b3f43474b4f53575b5f63676b6f73777b7f83878b8f93979b9fa3a7abafb3b7bbbfc3c7cbcfd3d7dbdfe3e7ebeff3f7fbff"));
                  [width] if (width) {
+--- a/compiler/macos/parser.cl
++++ b/compiler/macos/parser.cl
+@@ -126,3 +126,5 @@
+     [json] if (json) { [need] need("["); }
+-    [storeRow,stTop] var i = storeRow(stTop,16383);
++    // Only checked declarations use row IDs as descriptors.
++    // IDs starting at 16384 in those descriptors refer to formal parameters.
++    [storeRow,stTop,safe] var i = storeRow(stTop,safe ? 16383 : 32767);
+     [stLine,i,wire,row,currentToken,error] stLine[i] = i ? (wire[1] ? stLine[i-1] : row(currentToken)) : error("limit");

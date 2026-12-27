@@ -267,7 +267,7 @@
      uses [];
 --- a/compiler/syntax.cl
 +++ b/compiler/syntax.cl
-@@ -178,13 +178,21 @@
+@@ -153,13 +153,21 @@
  buffer eTop[1];
 -buffer op[131072];
 -buffer val[131072];
@@ -298,24 +298,6 @@
 +unverified proc make(k,v,at) uses [issue,nextIndex,eTop,rawExpressions,newExpression,markResult,op,val,loc,height] {
 +    [nextIndex,eTop,rawExpressions] var e = nextIndex(eTop[0],rawExpressions[0] ? 262144 : 131072);
      [e] if (!e) { [issue,at] issue(at,"limit","expressions"); }
-@@ -201,3 +209,3 @@
- // Otherwise positive forms are graph nodes, and -9 and -8 are source brackets and calls.
--unverified proc readOperands(k,nameOrFirst,at,depth,level,form) uses [error,readWord,peek,issue,graphExpr,parseExpr,pendingSlot,saveOperand,pendingArgs,eTop,need,op,val,make,takeOperand,currentToken,readyTag,saveDirect,childEdge,attachOperand,count,height,child] {
-+unverified proc readOperands(k,nameOrFirst,at,depth,level,form) uses [error,readWord,peek,issue,graphExpr,parseExpr,pendingSlot,saveOperand,pendingArgs,eTop,need,op,val,make,takeOperand,currentToken,readyTag,saveDirect,childEdge,attachOperand,count,height,child,childHigh] {
-     [] var n = 0;
-@@ -231,4 +239,10 @@
-         [childEdge,e,j] var edgeId = childEdge(e,j);
--        [attachOperand,count,e,height,child,edgeId,eTop,a] var attached = attachOperand(
--            count[e,1],height[e,1],child[edgeId,1],e,eTop[0],a,height[a],edgeId);
-+        [] var attached = 0;
-+        [edgeId] if (edgeId<1048576) {
-+            [attachOperand,count,e,height,child,edgeId,eTop,a] attached = attachOperand(
-+                count[e,1],height[e,1],child[edgeId,1],e,eTop[0],a,height[a],edgeId);
-+        } else {
-+            [attachOperand,count,e,height,childHigh,edgeId,eTop,a] attached = attachOperand(
-+                count[e,1],height[e,1],childHigh[edgeId-1048576,1],e,eTop[0],a,height[a],edgeId);
-+        }
-         [attached] if (!attached) {
 --- a/compiler/views.cl
 +++ b/compiler/views.cl
 @@ -317,3 +317,3 @@
@@ -323,3 +305,44 @@
 -buffer writeSite[131072];
 +buffer writeSite[262144];
  // The bound child already identifies each written array. Only the
+--- a/compiler/macos/parser.cl
++++ b/compiler/macos/parser.cl
+@@ -36,3 +36,3 @@
+ // -10 a span, and -11 a prepared access or subscript addition.
+-unverified proc readOperands(k,nameOrFirst,at,depth,level,form) uses [armDelay,armTagError,issue,armPayload,armOperandFloor,wire,error,readWord,peek,graphExpr,parseExpr,pendingSlot,saveOperand,pendingArgs,eTop,need,op,val,make,currentToken,readyTag,armOperands,childEdge,armConsume,count,height,child] {
++unverified proc readOperands(k,nameOrFirst,at,depth,level,form) uses [armDelay,armTagError,issue,armPayload,armOperandFloor,wire,error,readWord,peek,graphExpr,parseExpr,pendingSlot,saveOperand,pendingArgs,eTop,need,op,val,make,currentToken,readyTag,armOperands,childEdge,armConsume,count,height,child,childHigh] {
+     [pendingSlot,level] var base=pendingSlot(level,0);
+@@ -67,4 +67,10 @@
+     [j,n] while (j<n) {
+-        [armConsume,count,height,child,childEdge,e,eTop,pendingArgs,base,j] j=armConsume(
+-            count[e,1],height[e,1],child[childEdge(e,j),1],e,eTop,pendingArgs[base+j,1],height[pendingArgs[base+j]],j);
++        [childEdge,e,j] var edgeId=childEdge(e,j);
++        [edgeId] if (edgeId<1048576) {
++            [armConsume,count,height,child,edgeId,e,eTop,pendingArgs,base,j] j=armConsume(
++                count[e,1],height[e,1],child[edgeId,1],e,eTop,pendingArgs[base+j,1],height[pendingArgs[base+j]],j);
++        } else {
++            [armConsume,count,height,childHigh,edgeId,e,eTop,pendingArgs,base,j] j=armConsume(
++                count[e,1],height[e,1],childHigh[edgeId-1048576,1],e,eTop,pendingArgs[base+j,1],height[pendingArgs[base+j]],j);
++        }
+         [j] if (j<0) { [error] return error("limit"); }
+--- a/compiler/macos/lanes.cl
++++ b/compiler/macos/lanes.cl
+@@ -155,4 +155,4 @@
+
+-intent ArmConsume(sizeCell[1]: 0..8, levelCell[1]: -64..64, edgeCell[1]: 0..131071,
+-    parentNode: 1..131071, lastNode[1]: 1..131071, saved[1]: 0..131071,
++intent ArmConsume(sizeCell[1]: 0..8, levelCell[1]: -64..64, edgeCell[1]: 0..262143,
++    parentNode: 1..262143, lastNode[1]: 1..262143, saved[1]: 0..262143,
+     subHeight: -64..64, position: 0..7) -> -1..8 {
+@@ -179,4 +179,4 @@
+ // A source infix has finished all its operands before reaching the reader.
+-intent ArmOperands<i64>(cells[3]:0..131071, first:-131071..138961788665855, second:0..131071,
+-        third:-11..131071, latest[1]:0..131071) -> 0..3 {
++intent ArmOperands<i64>(cells[3]:0..262143, first:-262143..138961788665855, second:0..262143,
++        third:-11..262143, latest[1]:0..262143) -> 0..3 {
+     uses [SaveDirect];
+@@ -203,3 +203,3 @@
+
+-intent ArmPayload<i64>(value:-131071..138961788665855) -> 0..65535 {
++intent ArmPayload<i64>(value:-262143..138961788665855) -> 0..65535 {
+     uses [];

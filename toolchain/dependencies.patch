@@ -1,6 +1,6 @@
 --- a/compiler/syntax.cl
 +++ b/compiler/syntax.cl
-@@ -125,6 +125,8 @@
+@@ -100,6 +100,8 @@
  // Each edge declaration is checked for exact set equality.
 -buffer edge[65536];
 +// Positions use 17 bits each. The spelling IDs in edge and the keys
@@ -11,12 +11,12 @@
 -buffer seen[65536];
 +buffer seen[131072];
  buffer edgeTop[1];
-@@ -142,3 +144,3 @@
+@@ -117,3 +119,3 @@
      // Slot zero is empty. Only a failed short scan builds the index.
 -    [d,list] var stop = d==-65535 ? list : 0;
 +    [d,list] var stop = d==-131071 ? list : 0;
      [edge,stop] while (edge[stop]) {
-@@ -155,3 +157,3 @@
+@@ -130,3 +132,3 @@
      [need] need("[");
 -    [edgeTop,nextIndex] var base = nextIndex(edgeTop[0],65536);
 +    [edgeTop,nextIndex] var base = nextIndex(edgeTop[0],131072);

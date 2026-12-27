@@ -1,7 +1,6 @@
 --- a/compiler/syntax.cl
 +++ b/compiler/syntax.cl
-@@ -303,9 +303,9 @@
- // Common function index. Parameters and local slots are scoped per function.
+@@ -183,7 +183,7 @@
  buffer nf[1];
 -buffer fnName[2049];
 -buffer fnLine[2049];
@@ -14,30 +13,22 @@
 +buffer uses[4097];
 +buffer local[262208];
  // The three namespaces have independent tables indexed by interned text.
- // Zero denotes absence and cannot be registered as a symbol.
-@@ -316,5 +316,5 @@
- // the 1024-entry proof tables and their original index contracts intact.
+@@ -196,3 +196,3 @@
  unverified proc readDeclaration(isIntent,raw) uses [nextIndex,nf,ns,error,row,currentToken,readWord,registerSymbol,intentIndex,intentName,intentLine,fnIndex,fnName,fnLine,issue] {
 -    [nextIndex,isIntent,ns,nf,raw] var id = nextIndex(isIntent ? ns[0] : nf[0],raw ? 2049 : 1025);
 +    [nextIndex,isIntent,ns,nf,raw] var id = nextIndex(isIntent ? ns[0] : nf[0],raw ? 4097 : 1025);
      [id] if (!id) { [error] error("limit"); }
-     [row,currentToken] var at = row(currentToken);
-@@ -332,5 +332,5 @@
- // Intent parameters use spec indices, raw procedure parameters use the
+@@ -212,3 +212,3 @@
  // disjoint tail of the function table. Keep locations after parsing ends.
 -buffer argLine[16392];
 +buffer argLine[32776];
  // Per-name slot hints are shared across functions. A hit must still match
- // the name and the active prefix of the current function's local row.
-@@ -343,5 +343,5 @@
- buffer bufLine[513];
+@@ -223,3 +223,3 @@
  buffer size[513];
 -buffer body[2049];
 +buffer body[4097];
  buffer stTop[1];
- buffer action[32768];
-@@ -419,9 +419,9 @@
- buffer loanTerms[16];
+@@ -243,7 +243,7 @@
  buffer guardPairs[32768];
 -buffer lastGuard[2049];
 +buffer lastGuard[4097];
@@ -48,11 +39,9 @@
 +buffer scratch[4097];
 +buffer literalCount[4097];
  // A checked callee needs an ordinary boundary (1), a direct writer (2),
- // both (3), or neither (0). Call slots start at zero. Only the producer
 --- a/compiler/bounds.cl
 +++ b/compiler/bounds.cl
-@@ -6,7 +6,7 @@
- buffer intentLine[1025];
+@@ -7,5 +7,5 @@
  buffer impl[1025];
 -buffer spec[2049];
 +buffer spec[4097];
@@ -60,20 +49,16 @@
 -buffer exempt[2049];
 +buffer exempt[4097];
  buffer inputs[1025];
- buffer parameter[8200];
-@@ -18,10 +18,10 @@
- buffer post[1025];
+@@ -19,3 +19,3 @@
  buffer multiResult[1025];
 -buffer nodeCount[2049];
 +buffer nodeCount[4097];
  buffer nodeName[32800];
- buffer nodeLine[32800];
- buffer nodeExpr[32800];
+@@ -24,3 +24,3 @@
  buffer nodeDeps[32800];
 -buffer split[2049];
 +buffer split[4097];
  buffer splitSlot[1025];
- buffer cut[1025];
 --- a/compiler/units.cl
 +++ b/compiler/units.cl
 @@ -223,4 +223,4 @@

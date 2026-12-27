@@ -186,11 +186,11 @@ make package
 make run
 ```
 
-KritaCL 使用 [Codelang 1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
+KritaCL 使用 [Codelang 1.382](https://github.com/jason920612/codelang/tree/d4098e752694faa9368a3cfa71fe92c970f14aff)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
 
-首次建置時，Mac 1.245.1 種子無法直接容納新版編譯器的運算式，建置流程會先編譯一個[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)，再用它重建 1.381。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.381/bootstrap/macos-arm64.sha256)，套用 KritaCL 的 Darwin 擴充後還會比對兩代自舉結果、簽章與容量測試。
+首次建置會從 Mac 1.245.1 種子開始。為配合運算式數量和驗證上限，建置流程會依序編譯[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)、[1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263) 及 1.382。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.382/bootstrap/macos-arm64.sha256)。套用 KritaCL 的 Darwin 擴充後，還會比對兩代自舉結果、檢查簽章並執行容量與[整數向量測試](toolchain/lanes.cl)。
 
-若現有 Codelang 工作區已包含 v1.381 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
+若現有 Codelang 工作區已包含 v1.382 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
 
 ## 自由變形
 
