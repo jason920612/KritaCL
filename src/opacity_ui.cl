@@ -14,7 +14,7 @@ unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,op
     [badge] if (!badge) { [id,selection] return id<=1 || (id==2 && selection[0]); }
     [id] if (id<=2) { [] return 0; }
     [id] if (id==3) { [badge] return badge==1; }
-    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo] return badge==1 && !layerLock(i) && layerId(i)!=stackInfo[1202]; }
+    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo] return badge==1 && !layerLock(i) && !stackInfo[2491+layerId(i)] && layerId(i)!=stackInfo[1202]; }
     [id] if (id==9) { [selection] return selection[0]; }
     [id] if (id>=10) { [opacityEditing] return opacityEditing(); }
     [] return 1;

@@ -6,6 +6,16 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Try a live filter layer
+
+1. Choose **File → Open Filter Example “Two-Tone Dusk”**. Drag the divider across the sky to compare the original with Duotone. Pick shadow and highlight colors or enter hex values. Reduce opacity to bring back the original colors. In taller windows the luminance chart uses samples from the preview.
+2. Press **Tab** to switch sliders. Use the arrow keys to adjust by one step or hold **Shift** for ten. Press **Return** to apply or **Esc** to cancel. Click the blue **ƒx** in the layer list to edit the effect later. The release sample `dusk.ora` starts with Duotone at 82% opacity above eight paint layers.
+3. In your own project, select a layer and press **⌥⌘F** or choose **Filters → New Filter Layer…**. An existing selection becomes a paintable mask, including any feathering. The filter changes the composite below it in the same group. Vectors remain above the effect.
+
+Choose from Tone, Invert, Grayscale, Sepia, RGB gains, Threshold, Posterize and Duotone. Animation playback and export apply visible filters above each cel in its group or an enclosing group. Only paint layers count as cels.
+
+**Keep your editable project in ORA.** Other editors may ignore KritaCL filter settings. If a project contains a filter layer, even a hidden one, PSD and KRA export offer a single merged 8-bit copy. The original project stays editable.
+
 ## Paint the sunrise through a mask
 
 1. Choose **File → Open Mask Example “Starlit Dawn”**. The eight-layer illustration opens with the transparency mask on **Sky** ready to paint.
@@ -71,7 +81,7 @@ KritaCL writes a separate recovery copy about once a minute when you have unsave
 
 ## Limits and building from source
 
-Documents support up to 12 paint layers and 12 groups. Each side can be up to 4,096 pixels, with a total limit of 4,194,304 pixels. Both 2,048 × 2,048 and 4,096 × 1,024 fit.
+Documents support 12 layers shared between paint and filters, plus 12 groups. Each side can be up to 4,096 pixels, with a total limit of 4,194,304 pixels. Both 2,048 × 2,048 and 4,096 × 1,024 fit.
 
 With Apple’s Command Line Tools installed, run these commands from the repository root.
 
@@ -81,4 +91,4 @@ make toolchain-version
 make check
 ```
 
-The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.368](https://github.com/jason920612/codelang/tree/5a454f540ba27b0389baa5bbfd836bcf3b48ef37). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

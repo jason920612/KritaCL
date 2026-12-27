@@ -144,7 +144,7 @@ unverified proc folderBindMask(id,index) uses [paintUp,folderExists,folderContai
     [layerSlot,index] var p = layerSlot(index);
     [folderExists,id,p,index,folderContains] if (!folderExists(id) || (index!= -1 && p<0) || folderContains(id,index)) { [] return 0; }
     [id] var ref = 1237+6*(id-1);
-    [stackInfo,ref,p] if (stackInfo[ref]==p+1) { [] return 0; }
+    [stackInfo,ref,p] if ((p>=0 && stackInfo[2492+p]) || stackInfo[ref]==p+1) { [] return 0; }
     [editBegin] editBegin(-1);
     [stackInfo,ref,p] stackInfo[ref] = p+1;
     [markStack] markStack();

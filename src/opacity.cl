@@ -134,7 +134,7 @@ unverified proc opacityUp(changed) uses [editPlane,opacityState,editStack,stackI
 // Bake only the attached coverage into the premultiplied raster. Linked
 // alpha, layer opacity, blending and the selection remain independent.
 unverified proc opacityBake(p) uses [stackInfo,editBegin,planes,docBytes,load32,brushMix,store32,markStack,docTiles,editCommit] {
-    [stackInfo,p] if (stackInfo[1202]==p+1 || stackInfo[3014+p] || stackInfo[2480+p]) { [] return 0; }
+    [stackInfo,p] if (stackInfo[2492+p] || stackInfo[1202]==p+1 || stackInfo[3014+p] || stackInfo[2480+p]) { [] return 0; }
     [editBegin,p] editBegin(p);
     [planes,p] var pixels = planes[p];
     [stackInfo,p] var ptr = stackInfo[2468+p];

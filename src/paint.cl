@@ -465,7 +465,7 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [opacityE
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [opacityEditing] var masking = opacityEditing();
-    [stackInfo,p,erase,folderContribution,masking] if (p<0 || !folderContribution(p,-1) || (!masking && (stackInfo[1202]==p+1 || (erase && stackInfo[3014+p])))) { [] return 0; }
+    [stackInfo,p,erase,folderContribution,masking] if (p<0 || !folderContribution(p,-1) || (!masking && (stackInfo[2492+p] || stackInfo[1202]==p+1 || (erase && stackInfo[3014+p])))) { [] return 0; }
     [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }
     [masking] if (masking) {
         [opacityDown,p] if (!opacityDown(p)) { [] return 0; }

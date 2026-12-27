@@ -119,6 +119,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("開啟範例「山湖暮色」","Open Example “Mountain Lake at Dusk”"),"",0,189);
     [menuItem,file,tr] menuItem(file,tr("開啟羽化範例「星環夜色」","Open Feathering Example “Night Halo”"),"",0,198);
     [menuItem,file,tr] menuItem(file,tr("開啟遮罩範例「星海破曉」","Open Mask Example “Starlit Dawn”"),"",0,199);
+    [menuItem,file,tr] menuItem(file,tr("開啟濾鏡圖層範例「暮色雙調」","Open Filter Example “Two-Tone Dusk”"),"",0,442);
     [menuItem,file,tr] menuItem(file,tr("開啟自由變形範例「衛星移位」","Open Free Transform Example “Moving Moons”"),"",0,421);
     [menuItem,file,tr] menuItem(file,tr("開啟動畫範例「錦鯉躍水」","Open Animation Example “Leaping Koi”"),"",0,193);
     [menuItem,file,tr] menuItem(file,tr("開啟 OpenRaster…","Open ORA (OpenRaster)…"),"o",1179648,8);
@@ -262,6 +263,8 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,layers,tr] menuItem(layers,tr("移出連動組","Unlink Layer Visibility"),"",0,155);
     [menuItem,layers,tr] menuItem(layers,tr("連動顯示或隱藏組內圖層","Toggle Linked Layers’ Visibility"),"",0,156);
     [menuGroup,bar,tr] var filters = menuGroup(bar,tr("濾鏡","Filters"));
+    [menuItem,filters,tr] menuItem(filters,tr("新增濾鏡圖層…","New Filter Layer…"),"f",1572864,440);
+    [menuItem,filters,tr] menuItem(filters,tr("編輯濾鏡圖層…","Edit Filter Layer…"),"",0,441);
     [menuItem,filters,tr] menuItem(filters,tr("16 位元原圖調色…","Adjust 16-Bit Original…"),"",0,186);
     [menuItem,filters,tr] menuItem(filters,tr("反相","Invert"),"",0,100);
     [menuItem,filters,tr] menuItem(filters,tr("灰階","Grayscale"),"",0,101);
@@ -396,7 +399,7 @@ unverified proc refreshBrushMenu() uses [refreshOpacityMenu,refreshSelectionMenu
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [warp,takeAction,state,blendPopup,dismissPickers,menuCommand] {
+unverified proc eventAction(w,h) uses [fxState,warp,takeAction,state,blendPopup,dismissPickers,menuCommand] {
     [takeAction] var tag = takeAction();
     [tag] if (!tag) { [] return 0; }
     // A native menu interrupts a panel drag. Erase its insertion guide
@@ -404,11 +407,16 @@ unverified proc eventAction(w,h) uses [warp,takeAction,state,blendPopup,dismissP
     [state,blendPopup] var redraw = state[10]==9 || blendPopup[0];
     [state] if (state[10]==9) { [state] state[10] = 0; }
     [redraw] if (redraw) { [dismissPickers] dismissPickers(); }
-    [warp] var wasTransforming = warp[0];
+    [warp,fxState] var wasTransforming = warp[0]+fxState[0];
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
-    [redraw,result,wasTransforming,warp] return (redraw || wasTransforming!=warp[0]) && result<=2 ? 1 : result;
+    [redraw,result,wasTransforming,warp,fxState] return (redraw || wasTransforming!=warp[0]+fxState[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+    [fxState] if (fxState[0]) {
+        [tag] if (tag==12) { [fxCancel] return fxCancel(); }
+        [tag] if (tag==440 || tag==441) { [] return 2; }
+        [fxResolve] if (!fxResolve()) { [] return 1; }
+    }
     [warp,tag] if (warp[0] || tag==420) {
         [warpMenu,tag] var handled = warpMenu(tag);
         [handled] if (handled>=0) { [handled] return handled; }
@@ -438,6 +446,8 @@ unverified proc menuCommand(tag,w,h) uses [warp,warpMenu,opacityUI,opacityEditin
     [tag] if (tag==196 || tag==197) { [cycleBlend,tag] return cycleBlend(tag==196 ? -1 : 1); }
     [tag] if (tag==195) { [toggleMirrorView] return toggleMirrorView(); }
     [tag] if (tag>=430 && tag<=432) { [tag] return tag-385; }
+    [tag] if (tag==440 || tag==441) { [fxOpen,tag] return fxOpen(tag==441); }
+    [tag] if (tag==442) { [] return 48; }
     [tag] if (tag==421) { [] return 44; }
     [tag] if (tag==199) { [] return 43; }
     [tag] if (tag==198) { [] return 42; }

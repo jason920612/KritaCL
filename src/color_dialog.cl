@@ -147,27 +147,31 @@ unverified proc colorApply(rgb) uses [state,rememberColor,vectorWriteStyle] {
     [] return 1;
 }
 
-unverified proc colorDialog() uses [tr,state,paintUp,dismissPickers,msg,classOf,msg1,ns,colorHex,colorAccessory,parseColor,colorApply] {
+unverified proc colorDialog() uses [state,paintUp,dismissPickers,colorApply,askColor,tr] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [dismissPickers] dismissPickers();
+    [colorApply,askColor,tr,state] return colorApply(askColor(tr("設定前景色","Set Foreground Color"),state[1]));
+}
+
+unverified proc askColor(title,initial) uses [tr,msg,classOf,msg1,ns,colorHex,colorAccessory,parseColor] {
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-    [msg1,classOf,ns,colorHex,state] var field = msg1(classOf("NSTextField"),"textFieldWithString:",ns(colorHex(state[1])));
-    [alert,field] if (!alert || !field) { [] return 0; }
-    [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("設定前景色","Set Foreground Color")));
+    [msg1,classOf,ns,colorHex,initial] var field = msg1(classOf("NSTextField"),"textFieldWithString:",ns(colorHex(initial)));
+    [alert,field] if (!alert || !field) { [] return -1; }
+    [msg1,alert,ns,title] msg1(alert,"setMessageText:",ns(title));
     [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("輸入六位十六進位色碼，例如 #3B82F6。","Enter a six-digit hex color such as #3B82F6.")));
     [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
     [tr,msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancel,msg,ns] msg1(cancel,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
-    [colorAccessory,alert,field,state] if (!colorAccessory(alert,field,state[1])) { [] return 0; }
+    [colorAccessory,alert,field,initial] if (!colorAccessory(alert,field,initial)) { [] return -1; }
     [msg,alert] var answer = msg(alert,"runModal");
     [answer] while (answer==1000) {
         [parseColor,msg,field] var rgb = parseColor(msg(field,"stringValue"));
-        [rgb] if (rgb>=0) { [colorApply,rgb] return colorApply(rgb); }
+        [rgb] if (rgb>=0) { [rgb] return rgb; }
         [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("色碼須有六位數，限用 0–9 和 A–F。","Enter six characters using 0–9 and A–F.")));
         [msg1,msg,alert,field] msg1(msg(alert,"window"),"makeFirstResponder:",field);
         [msg1,field] msg1(field,"selectText:",0);
         [msg,alert] answer = msg(alert,"runModal");
     }
-    [] return 0;
+    [] return -1;
 }

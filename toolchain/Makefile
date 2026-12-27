@@ -2,14 +2,14 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.367
-CL_REV := bddf4abf2deb35ba26d64d076698b1c5ed98d469
-CL_SOURCE_SHA := 3a4fdc1ef645dc90f53479fad78ef50aa2d012807493f8c5506605b72f0ac46c
+CL_VERSION := 1.368
+CL_REV := 5a454f540ba27b0389baa5bbfd836bcf3b48ef37
+CL_SOURCE_SHA := 3e66f72e92bf6499dd8a08e1032fe68b68122ef2fa162bfff4c64f271e0d44b5
 CL_STOCK_SHA := 95a1d4ce96fbadfd937a94e4909924f5b80cb8f72f0faab8de1372dc65454c0d
-CL_DESKTOP_SHA := ed3db386c0b2f7e1c871f2b55c044d5d2100c0833a692b48e8c8426d16a15e67
+CL_DESKTOP_SHA := 2fc1836d6e75fd17df75ef48f0bdace3fdbd83c1795e4a611ff40bc4e01be676
 
 # The published Apple Silicon seed exhausts its expression table while
-# compiling v1.367 directly. Bootstrap the last pinned Mac compiler first.
+# compiling v1.368 directly. Bootstrap the last pinned Mac compiler first.
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_RELEASE := codelang-1.245.1-macos-arm64
@@ -23,13 +23,15 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # The 2048 definition rows include a checked prefix of at most 1024.
 # Raw statements extend the table to 32767 entries. Checked statements
 # keep their 16383-row limit so array descriptors never alias parameters.
-# Dependency, expression, token and native image limits stay fixed.
+# Dependency lists, including their terminators, share 131071 slots.
+# The checked prefix still fits in 65535 slots. Expression, token and
+# native image limits stay fixed.
 CL_UPSTREAM_CONTRACTS_SHA := 031c5199590887b05266738afcd282872beba04e23c77e13b4e39a267d3780ba
-CL_CONTRACTS_SHA := 121e3061b10f4df27f5642ce912d712331a0ad036ac26fe7ac9237be7d342fe8
-CL_EFFECTS_SHA := fc6a74cc8ee157c0d141f1f3f1d5e425650e210efb9d71132e2afc994c448456
-CL_LIMITS_SHA := ce621964eb2f80b6b9ad34aa02e7d41b0207dacfc36f64c7935becc902e0c58e
+CL_CONTRACTS_SHA := dd8b85b7cbfcd0d7b6179f269ef4e8b17fe3e3c742b29abee97368c84f8902de
+CL_EFFECTS_SHA := 0075517d062d36b8feb3d1b80bb4d5383b1d4b47f82afefe40e6b9a0a3fb02fe
+CL_LIMITS_SHA := d66c12eefa0ca1d68ab3f934743a5bfd5fe5b4a168eeab15d18d16704414dec3
 
-build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/abi.cl toolchain/capacity.cl
+build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/abi.cl toolchain/capacity.cl
 	@set -eu; \
 	test "$$(uname -sm)" = 'Darwin arm64' || { echo 'Apple Silicon macOS required' >&2; exit 1; }; \
 	mkdir -p build; \
@@ -70,6 +72,7 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.pa
 	codesign --verify --strict stock; \
 	patch -s -F0 -p1 < "$$root/toolchain/desktop.patch"; \
 	patch -s -F0 -p1 < "$$root/toolchain/statements.patch"; \
+	patch -s -F0 -p1 < "$$root/toolchain/dependencies.patch"; \
 	cp "$$root/toolchain/abi.cl" compiler/macos/desktop.cl; \
 	check_sha $(CL_UPSTREAM_CONTRACTS_SHA) compiler/macos_contracts.json; \
 	./stock preview-contracts compiler/macos.clproj > compiler/macos_contracts.json; \
@@ -148,5 +151,26 @@ define verify_capacity
 	reject rows.cl ': limit'; \
 	./capacity checked-rows > checked-rows.cl; \
 	reject checked-rows.cl 'checked-rows.cl:16386: limit' --strict; \
+	./capacity edges > edges.cl; \
+	"$$compiler" effects edges.cl > effects; \
+	grep -Fq '"reads":["q0","q1","q2","q3","q4","q5","q6","q7"],"writes":["q7"],"calls":["sink","dense"]' effects; \
+	"$$compiler" source edges.cl > expanded.cl; \
+	"$$compiler" build edges.cl edgeProbe --allow-procedures -o edgeProbe; \
+	"$$compiler" build expanded.cl edgeProbe --allow-procedures -o expanded; \
+	cmp edgeProbe expanded; \
+	./edgeProbe; \
+	./capacity next-edge >> edges.cl; \
+	reject edges.cl 'edges.cl:13112: limit'; \
+	./capacity overflow-edges > edges.cl; \
+	reject edges.cl 'edges.cl:13112: limit'; \
+	./capacity missing-edge > edges.cl; \
+	reject edges.cl 'edges.cl:13111: missing-dependency q7'; \
+	./capacity duplicate-edge > edges.cl; \
+	reject edges.cl 'edges.cl:13111: duplicate q0'; \
+	./capacity checked-edges > checked-edges.cl; \
+	"$$compiler" check checked-edges.cl --strict > out; \
+	grep -Fqx 'VERIFIED testChecked127 implements Checked127 (1 symbolic path)' out; \
+	./capacity checked-edge-overflow > checked-edges.cl; \
+	reject checked-edges.cl 'checked-edges.cl:13364: limit' --strict; \
 	echo 'Desktop capacity checks passed')
 endef

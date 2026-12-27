@@ -101,7 +101,7 @@ unverified proc editablePlane() uses [opacityEditing,folderContribution,paintUp,
     [paintUp] paintUp();
     [opacityEditing] if (opacityEditing()) { [] return -1; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,stackInfo,folderContribution] return p>=0 && stackInfo[1202]!=p+1 && folderContribution(p,-1) ? p : -1;
+    [p,stackInfo,folderContribution] return p>=0 && !stackInfo[2492+p] && stackInfo[1202]!=p+1 && folderContribution(p,-1) ? p : -1;
 }
 
 // Each successful edit is a single transaction, recomposed only once.

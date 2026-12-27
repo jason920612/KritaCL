@@ -29,6 +29,7 @@ unverified proc selectionCopyRows(dst,src,left,top,w,h) uses [copyMem,docWidth] 
     [] return 1;
 }
 buffer sampleLayer[1];
+unverified proc adjustKind(i) uses [] { [] return 0; }
 unverified proc layerActive() uses [] { [] return 1; }
 unverified proc layerPointer(i) uses [sampleLayer] { [sampleLayer,i] return i==1 ? sampleLayer[0] : 0; }
 unverified proc drawUI(w,h) uses [] { [] return 0; }

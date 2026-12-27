@@ -22,15 +22,15 @@ unverified proc apngFinish(chunk,size) uses [abiCall,symbol,store32,exportSwap] 
     [] return 1;
 }
 
-unverified proc apngControl(output,index,sequence,fps) uses [apngChunk,store32,exportSwap,layerCount,apngFinish,celHold,docWidth,docHeight] {
+unverified proc apngControl(output,index,sequence,fps) uses [apngChunk,store32,exportSwap,celCount,apngFinish,celHold,celLayer,docWidth,docHeight] {
     [index] if (!index) {
         [apngChunk,output] var loop = apngChunk(output,"acTL",8);
         [loop] if (!loop) { [] return 0; }
         // Zero plays means repeat forever.
-        [store32,loop,exportSwap,layerCount] store32(loop,8,exportSwap(layerCount()));
+        [store32,loop,exportSwap,celCount] store32(loop,8,exportSwap(celCount()));
         [apngFinish,loop] apngFinish(loop,8);
     }
-    [celHold,index] var hold = celHold(index);
+    [celHold,celLayer,index] var hold = celHold(celLayer(index));
     [hold] if (hold<1 || hold>240) { [] return 0; }
     [apngChunk,output] var frame = apngChunk(output,"fcTL",26);
     [frame] if (!frame) { [] return 0; }
@@ -44,8 +44,8 @@ unverified proc apngControl(output,index,sequence,fps) uses [apngChunk,store32,e
 
 // Return the next sequence number or zero on failure. fcTL and every
 // fdAT share a sequence. IDAT is the only frame payload without a number.
-unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,snapshot,docWidth,docHeight,encodeBitmap,releaseImage,msg,completeRaster,load32,exportSwap,msg2,apngControl,apngChunk,store32,copyMem,apngFinish] {
-    [animationPixels,index] var pixels = animationPixels(index,0);
+unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,celLayer,snapshot,docWidth,docHeight,encodeBitmap,releaseImage,msg,completeRaster,load32,exportSwap,msg2,apngControl,apngChunk,store32,copyMem,apngFinish] {
+    [animationPixels,celLayer,index] var pixels = animationPixels(celLayer(index),0);
     [pixels] if (!pixels) { [] return 0; }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
     [image] if (!image) { [] return 0; }
@@ -87,8 +87,8 @@ unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,snaps
     [at,length,started,sequence] return at==length-12 && started ? sequence : 0;
 }
 
-unverified proc saveAPNG(url,fps) uses [msg,layerCount,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish,msg2] {
-    [layerCount] var count = layerCount();
+unverified proc saveAPNG(url,fps) uses [msg,celCount,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish,msg2] {
+    [celCount] var count = celCount();
     [url,msg,fps,count] if (!url || !msg(url,"isFileURL") || fps<1 || fps>60 || count<1 || count>12) { [] return 0; }
     [library] if (!library("/usr/lib/libz.1.dylib")) { [] return 0; }
     [msg,classOf] var output = msg(classOf("NSMutableData"),"data");
@@ -114,13 +114,13 @@ unverified proc saveAPNG(url,fps) uses [msg,layerCount,library,classOf,animation
     [end,apngFinish,msg2,output,url] return end && apngFinish(end,0) && msg2(output,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
-unverified proc saveAPNGPanel(fps) uses [classOf,msg,msg1,ns,saveAPNG,tr] {
-    [fps] if (fps<1 || fps>60) { [] return -1; }
+unverified proc saveAPNGPanel(fps) uses [celCount,classOf,msg,msg1,ns,saveAPNG,tr] {
+    [fps,celCount] if (fps<1 || fps>60 || !celCount()) { [] return -1; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "依圖層由下往上循環播放，保留每格停留時間與畫布底色。包含隱藏圖層，套用各層的遮罩，略過混合模式與群組效果。",
-        "Loop through all layers from bottom to top, including hidden layers. Frame timing and the canvas background are preserved. Layer masks are applied. Blend modes and group effects are skipped.")));
+        "由下往上循環播放繪圖層，包含隱藏層。保留停留時間與底色，套用遮罩與可見濾鏡圖層，略過繪圖層混合模式與群組效果。",
+        "Loop through paint layers including hidden ones, bottom to top, with frame timing, canvas background, masks and visible filter layers. Paint blend modes and group effects are skipped.")));
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.png","Untitled.png")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出 APNG","Export APNG")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

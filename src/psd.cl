@@ -43,7 +43,9 @@ unverified proc psdModeID(p,i) uses [psdMode,psdKey] {
 
 // An editable KritaCL alpha source can refer to an arbitrary layer.
 // Photoshop clipping groups cannot generally express that relationship.
-unverified proc psdCanExport() uses [layerCount,layerMask,folderMask,kraSheetMode,state] {
+unverified proc psdCanExport() uses [stackInfo,layerCount,layerMask,folderMask,kraSheetMode,state] {
+    // Never serialize a live filter as an ordinary empty raster.
+    [stackInfo] if (stackInfo[2540]) { [] return 0; }
     [layerCount] var count = layerCount();
     [state,count,kraSheetMode] if (!state[9] || count<1 || count>12 || (count==12 && kraSheetMode())) { [] return 0; }
     [] var i = 0;

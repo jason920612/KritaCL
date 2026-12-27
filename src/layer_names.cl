@@ -5,7 +5,7 @@ unverified proc defaultLayerName(slot) uses [tr,msg,msg1,classOf,ns] {
     [tr,msg1,ns,indexLabel] return msg1(ns(tr("圖層 ","Layer ")),"stringByAppendingString:",indexLabel);
 }
 
-unverified proc layerName(i) uses [layerSlot,layerNameLength,memAlloc,readLayerNameBytes,msg1,classOf,memFree,defaultLayerName] {
+unverified proc layerName(i) uses [adjustKind,fxName,ns,layerSlot,layerNameLength,memAlloc,readLayerNameBytes,msg1,classOf,memFree,defaultLayerName] {
     [layerSlot,i] var slot = layerSlot(i);
     [slot] if (slot<0) { [] return 0; }
     [layerNameLength,slot] if (layerNameLength(slot)) {
@@ -17,6 +17,7 @@ unverified proc layerName(i) uses [layerSlot,layerNameLength,memAlloc,readLayerN
             [title] if (title) { [title] return title; }
         }
     }
+    [adjustKind,i] if (adjustKind(i)) { [ns,fxName,adjustKind,i] return ns(fxName(adjustKind(i))); }
     [defaultLayerName,slot] return defaultLayerName(slot);
 }
 

@@ -331,8 +331,8 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraOpacity,oraIs,m
 }
 
 // Check both metadata and pixel content before removing a white sheet.
-unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraMaskRef,oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes,oraNumber] {
-    [oraMaskRef,node] if (oraMaskRef(node)) { [] return 0; }
+unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraAdjustRef,oraMaskRef,oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes,oraNumber] {
+    [oraMaskRef,node,oraAdjustRef] if (oraMaskRef(node) || oraAdjustRef(node,0) || oraAdjustRef(node,1)) { [] return 0; }
     [oraIs,oraAttr,node,oraNumber] if (!oraIs(oraAttr(node,"src",""),"data/paper.png") ||
         oraNumber(oraAttr(node,"opacity","1"),1)!=100 || oraNumber(oraAttr(node,"kritacl:hold","1"),0)!=1) { [] return 0; }
     [oraDecodeLayer,node,members,pixels,metadata] if (oraDecodeLayer(node,members,pixels,metadata)!=0) { [] return 0; }
@@ -377,7 +377,7 @@ unverified proc installStackRecords(stack,count,active,pixels,metadata,transpare
     [] return 1;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,installMaskedStack,docBytes,store32,load32,installCelHold] {
+unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,oraAdjustInstall,folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,installMaskedStack,docBytes,store32,load32,installCelHold] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -417,8 +417,10 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [folderStageCheck,
         [selected] if (selected) { [i] active = i; }
         [i] i = i+1;
     }
+    [oraAdjustStage,root,stack,count,members,metadata] if (!oraAdjustStage(root,stack,count,members,metadata)) { [] return 0; }
     [installMaskedStack,stack,count,active,pixels,metadata,transparent,members] if (
         !installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members)) { [] return 0; }
+    [oraAdjustInstall,count,transparent] oraAdjustInstall(count,transparent);
     [] i = 0;
     [i,count] while (i<count) {
         [installCelHold,i,load32,holds] installCelHold(i,load32(holds,4*i));
@@ -470,8 +472,8 @@ unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA,tr] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "開啟最多 12 個繪圖圖層與 12 個隔離群組的 OpenRaster 檔案。每邊上限 4096 像素，總像素上限 4,194,304。",
-        "Open an OpenRaster file with up to 12 paint layers and 12 isolated groups. The image can be up to 4,096 px per side and 4,194,304 pixels in total.")));
+        "開啟 OpenRaster 檔案。繪圖與濾鏡圖層合計最多 12 層，另可有 12 個隔離群組。每邊上限 4096 像素，總像素上限 4,194,304。",
+        "Open an OpenRaster file with up to 12 paint or filter layers and 12 isolated groups. The image can be up to 4,096 px per side and 4,194,304 pixels in total.")));
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
     [ora] if (ora) {
         [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));

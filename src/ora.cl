@@ -52,7 +52,7 @@ unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,fol
 }
 
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraMaskAttribute,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
+unverified proc oraStack(total) uses [oraAdjustRoot,oraAdjustAttribute,folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraMaskAttribute,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -63,6 +63,7 @@ unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,fin
     [put] put("' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='");
     [put,hidden] put(hidden ? "transparent'" : "white'");
     [projectAttributes] projectAttributes();
+    [oraAdjustRoot,total] if (!oraAdjustRoot(total)) { [finish] finish(); [] return 0; }
     [selection] if (selection[0]) { [put] put(" kritacl:selection='KritaCL/selection.bin'"); }
     [put] put(">\n  <stack>\n");
     [total] var i = total;
@@ -88,6 +89,7 @@ unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,fin
         [put,layerVisible,i] put(layerVisible(i) ? "' visibility='visible'" : "' visibility='hidden'");
         [layerActive,i] if (i==layerActive()) { [put] put(" selected='true'"); }
         [oraMaskAttribute,i] oraMaskAttribute(i);
+        [oraAdjustAttribute,i] oraAdjustAttribute(i);
         [layerLock,i] if (layerLock(i)) { [put] put(" kritacl:alpha-locked='true'"); }
         [celHold,i] var duration = celHold(i);
         [duration] if (duration<1 || duration>240) { [finish] finish(); [] return 0; }
@@ -160,7 +162,7 @@ unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchivePass(bake) uses [oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
+unverified proc oraArchivePass(bake) uses [layerSlot,stackInfo,oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
     [layerCount] var total = layerCount();
     [state,total,layerActive] if (!state[9] ||
         total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
@@ -184,10 +186,13 @@ unverified proc oraArchivePass(bake) uses [oraMaskCount,oraMaskPreview,oraMaskWr
         [layerPointer,i] var pixels = layerPointer(i);
         [pixels] if (!pixels) { [] return 0; }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-        [oraMaskPreview,i,pixels,bake] var ptr = oraMaskPreview(i,pixels,bake);
+        // An adjustment device is always blank. Its mask needs coverage
+        // only, never a second copy of the entire empty paint plane.
+        [bake,stackInfo,layerSlot,i] var previewMask = bake && !stackInfo[2492+layerSlot(i)];
+        [oraMaskPreview,i,pixels,previewMask] var ptr = oraMaskPreview(i,pixels,previewMask);
         [ptr,oraPNG,snapshot,w,h] var data = ptr ? oraPNG(snapshot(ptr,w,h)) : 0;
-        [zipEntry,archive,directory,oraPath,i,data,oraMaskWrite,bake] var added =
-            zipEntry(archive,directory,oraPath(i),data) && oraMaskWrite(archive,directory,i,data,bake);
+        [zipEntry,archive,directory,oraPath,i,data,oraMaskWrite,previewMask] var added =
+            zipEntry(archive,directory,oraPath(i),data) && oraMaskWrite(archive,directory,i,data,previewMask);
         [msg,pool] msg(pool,"drain");
         [added] if (!added) { [] return 0; }
         [i] i = i+1;
@@ -223,8 +228,8 @@ unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "儲存完整專案。其他編輯器可能無法還原向量、連動標籤、遮罩與「排除」混合模式。",
-        "Save the complete project. Other editors may not preserve vector artwork, layer links, masks, or the Exclusion blend mode.")));
+        "儲存完整專案。其他編輯器可能無法還原濾鏡圖層、向量、連動標籤、遮罩與「排除」混合模式。",
+        "Save the complete project. Other editors may not preserve filter layers, vector artwork, layer links, masks, or the Exclusion blend mode.")));
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.ora","Untitled.ora")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("儲存","Save")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

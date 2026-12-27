@@ -189,12 +189,13 @@ unverified proc oraMaskAdopt(stage,count) uses [load64,opacityAdopt,layerSlot,st
     [] return 1;
 }
 
-unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members) uses [memAlloc,oraMaskStage,deepPreviewMatches,docBytes,commitMaskedStack] {
+unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members) uses [oraAdjustPixels,memAlloc,oraMaskStage,deepPreviewMatches,docBytes,commitMaskedStack] {
     [memAlloc,count] var stage = memAlloc(count*16);
     [stage] if (!stage) { [] return 0; }
     [oraMaskStage,stack,count,pixels,members,stage] var ok = oraMaskStage(stack,count,pixels,members,0,stage);
     [ok] if (ok) {
-        [deepPreviewMatches,stack,count,pixels,docBytes] ok = deepPreviewMatches(stack,count,pixels,pixels+12*docBytes());
+        [oraAdjustPixels,deepPreviewMatches,stack,count,pixels,docBytes] ok = oraAdjustPixels(pixels,count) &&
+            deepPreviewMatches(stack,count,pixels,pixels+12*docBytes());
     }
     [commitMaskedStack,stack,count,active,pixels,metadata,transparent,stage,ok] return
         commitMaskedStack(stack,count,active,pixels,metadata,transparent,stage,ok);

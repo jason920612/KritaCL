@@ -135,13 +135,34 @@ unverified proc oraFolderNode(node,parent) uses [oraOpacity,oraIs,oraAttr,oraNum
         oraMode(node),oraIs(visible,"visible"),mask,oraAttr(node,"name",""));
 }
 
+// On some macOS versions NSXMLElement.copy treats the local name "mask"
+// as a suffix match for "opacity-mask", dropping one when both occur on
+// the same leaf. If copying lost an attribute, rebuild them in reverse
+// order. Reject an incomplete copy before any layer can be installed.
+unverified proc oraCopyLeaf(node) uses [msg,msg1,classOf] {
+    [msg,node] var copy = msg(msg(node,"copy"),"autorelease");
+    [msg,node] var attrs = msg(node,"attributes");
+    [msg,attrs] var count = msg(attrs,"count");
+    [msg,copy,count] if (msg(msg(copy,"attributes"),"count")==count) { [copy] return copy; }
+    [msg,classOf] var fields = msg(classOf("NSMutableArray"),"array");
+    [count] var i = count;
+    [i] while (i) {
+        [i] i = i-1;
+        [msg,msg1,attrs,i] var attr = msg(msg(msg1(attrs,"objectAtIndex:",i),"copy"),"autorelease");
+        [attr] if (!attr) { [] return 0; }
+        [msg1,fields,attr] msg1(fields,"addObject:",attr);
+    }
+    [msg1,copy,fields] msg1(copy,"setAttributes:",fields);
+    [msg,copy,count] return msg(msg(copy,"attributes"),"count")==count ? copy : 0;
+}
+
 // A bounded depth-first walk produces a flat XML view for the existing
 // decoding, paper verification, layer naming and 16-bit source checks.
 // Preserve the original XML even if a later raster or SVG fails validation.
 buffer oraBranches[26];
-unverified proc oraFlatRoot(root) uses [oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders] {
+unverified proc oraFlatRoot(root) uses [oraCopyLeaf,oraAdjustRef,oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders] {
     [folderStageReset] folderStageReset();
-    [oraMaskRef,root] if (oraMaskRef(root)) { [] return 0; }
+    [oraMaskRef,root,oraAdjustRef] if (oraMaskRef(root) || oraAdjustRef(root,0)) { [] return 0; }
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [msg,stack,oraIs] if (!oraIs(msg(stack,"name"),"stack") || !msg(stack,"childCount")) { [] return 0; }
     [msg,classOf] var leaves = msg(classOf("NSMutableArray"),"array");
@@ -152,7 +173,8 @@ unverified proc oraFlatRoot(root) uses [oraMaskRef,folderStageReset,oraBranches,
         [oraBranches,id] var branch = oraBranches[2*id];
         [oraBranches,id] var at = oraBranches[2*id+1];
         [msg,branch] var length = msg(branch,"childCount");
-        [length,oraMaskRef,branch] if (length<1 || length>13 || oraMaskRef(branch)) { [] return 0; }
+        [length,oraMaskRef,branch,oraAdjustRef] if (length<1 || length>13 || oraMaskRef(branch) ||
+            oraAdjustRef(branch,0) || oraAdjustRef(branch,1)) { [] return 0; }
         [at,length] if (at==length) {
             [xmlFolders,id] id = id ? xmlFolders[6*id] : -1;
         } else {
@@ -167,7 +189,9 @@ unverified proc oraFlatRoot(root) uses [oraMaskRef,folderStageReset,oraBranches,
             } else {
                 [oraIs,msg,node,folderStageLeaf,id] if (!oraIs(msg(node,"name"),"layer") ||
                     msg(node,"childCount") || !folderStageLeaf(id)) { [] return 0; }
-                [msg1,leaves,msg,node] msg1(leaves,"addObject:",msg(msg(node,"copy"),"autorelease"));
+                [oraCopyLeaf,node] var leaf = oraCopyLeaf(node);
+                [leaf] if (!leaf) { [] return 0; }
+                [msg1,leaves,leaf] msg1(leaves,"addObject:",leaf);
             }
         }
     }

@@ -91,3 +91,19 @@ unverified proc englishPreview() uses [uiLanguage,loadORA,ns,msg1,classOf,nameBu
     [timelineCommand] timelineCommand(0);
     [renderLandscapePreview] return renderLandscapePreview(1180,730,"build/english-timeline.png");
 }
+
+unverified proc fxExample() uses [msg1,classOf,ns,loadORA,layerSelect,resetSelection,fxBegin,fxChoose,renderLandscapePreview,fxState,fxApply,saveORA,adjustKind,layerActive,paintUndo,paintRedo,uiLanguage,fxCancel,layerOpacity] {
+    [msg1,classOf,ns] var source = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/twilight.ora"));
+    [msg1,classOf,ns] var target = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/dusk.ora"));
+    [loadORA,source,layerSelect] if (!loadORA(source) || !layerSelect(7)) { [] return 0; }
+    [resetSelection] resetSelection();
+    [fxBegin,fxChoose,renderLandscapePreview,fxState] if (!fxBegin(0) || !fxChoose(8) ||
+        !renderLandscapePreview(1320,800,"build/filters.png") || fxState[15]) { [] return 0; }
+    [fxState] fxState[5] = 82;
+    [fxApply,saveORA,target,paintUndo,paintRedo,loadORA,adjustKind,layerActive,layerOpacity] if (!fxApply() ||
+        !saveORA(target) || !paintUndo() || !paintRedo() || !loadORA(target) ||
+        adjustKind(layerActive())!=8 || layerOpacity(layerActive())!=82) { [] return 0; }
+    [uiLanguage] uiLanguage[0] = 1;
+    [fxBegin,fxChoose,renderLandscapePreview,fxCancel] return fxBegin(1) && fxChoose(5) &&
+        renderLandscapePreview(900,580,"build/filters-small.png") && fxCancel();
+}

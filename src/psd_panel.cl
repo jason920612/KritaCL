@@ -74,7 +74,8 @@ unverified proc psdPanel(kind) uses [psdHasDisabledMask,msg,msg1,classOf,ns,tr,p
     [msg,panel] return msg(panel,"runModal")==1 ? msg(panel,"URL") : 0;
 }
 
-unverified proc savePSDPanel() uses [psdPanel,savePSD] {
+unverified proc savePSDPanel() uses [stackInfo,adjustCopyPanel,psdPanel,savePSD] {
+    [stackInfo] if (stackInfo[2540]) { [adjustCopyPanel] return adjustCopyPanel(47); }
     [psdPanel] var url = psdPanel(47);
     [url,savePSD] return !url ? 0 : savePSD(url) ? 1 : -1;
 }

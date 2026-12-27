@@ -79,7 +79,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -100,6 +100,7 @@ check: build/clself
 	    if test "$$name" = language; then entry=testLanguage; fi; \
 	    if test "$$name" = warp; then entry=testWarp; fi; \
 	    if test "$$name" = psd; then entry=testPSD; fi; \
+	    if test "$$name" = adjust; then entry=testAdjust; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -114,6 +115,7 @@ smoke: app example
 	$(BIN) --smoke-halo
 	$(BIN) --smoke-mask
 	$(BIN) --smoke-transform
+	$(BIN) --smoke-filters
 	$(BIN) --smoke-english -KritaCL.InterfaceLanguage en
 	@set -eu; \
 	$(CL) build language-tests.clproj smokeLanguage --allow-procedures -o build/smoke-language-$$$$; \
@@ -135,6 +137,7 @@ example: build/example build/halo.ora build/twilight.ora build/twilight.kra buil
 	build/example --mask-preview
 	build/example --english
 	build/example --transform
+	build/example --filters
 
 package: app
 	@set -eu; \

@@ -19,6 +19,8 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
     [folderReset] folderReset();
     [folderUIReset] folderUIReset();
     [stackInfo] stackInfo[1206] = 0;
+    [] var cell = 2492;
+    [cell] while (cell<=2540) { [stackInfo,cell] stackInfo[cell] = 0; [cell] cell = cell+1; }
     [stackInfo,count] stackInfo[0] = count;
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
@@ -61,9 +63,10 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [savePSDPanel,paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
+unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel,paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
     [paintUp] paintUp();
     [state] state[10] = 0;
+    [kind,stackInfo] if (kind==11 && stackInfo[2540]) { [adjustCopyPanel] return adjustCopyPanel(11); }
     [kind] if (kind==47) { [savePSDPanel] return savePSDPanel(); }
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
@@ -114,12 +117,13 @@ unverified proc fileOperation(kind) uses [savePSDPanel,paintUp,state,memAlloc,op
     [] return -1;
 }
 
-unverified proc fileCommand(kind) uses [fileOperation,msg1,host,newCanvasPanel,showSavedProject,statusTitle] {
+unverified proc fileCommand(kind) uses [stackInfo,fileOperation,msg1,host,newCanvasPanel,showSavedProject,statusTitle] {
     [fileOperation,kind,newCanvasPanel] var result = kind==9 ? newCanvasPanel() : fileOperation(kind);
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result,kind,showSavedProject] if (result==1 && (kind==7 || kind==41) && showSavedProject()) { [] return 1; }
     [result] if (result) {
-        [result,kind,statusTitle] var title = result<0 ? statusTitle("KritaCL   ·   檔案操作失敗","KritaCL   ·   File operation failed") :
+        [result,kind,statusTitle,stackInfo] var title = result<0 ? statusTitle("KritaCL   ·   檔案操作失敗","KritaCL   ·   File operation failed") :
+            (kind==11 || kind==47) && stackInfo[2540] ? statusTitle("KritaCL   ·   已匯出合成副本","KritaCL   ·   Merged copy exported") :
             kind==47 ? statusTitle("KritaCL   ·   已匯出分層 PSD 副本","KritaCL   ·   Layered PSD copy exported") :
             kind==41 ? statusTitle("KritaCL   ·   ORA 已另存","KritaCL   ·   ORA saved as a new file") :
             kind==38 ? statusTitle("KritaCL   ·   APNG 已匯出","KritaCL   ·   APNG exported") :

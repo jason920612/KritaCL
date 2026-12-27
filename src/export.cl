@@ -2,8 +2,9 @@
 // Kind 5 composites all visible layers in RGBA16 over transparent black.
 // Kinds 3 and 4 export the active layer, preserving the original alpha
 // independent of the visibility and opacity used when compositing it.
-unverified proc exportValid(kind,scale) uses [selection,docWidth,docHeight] {
+unverified proc exportValid(kind,scale) uses [adjustKind,layerActive,selection,docWidth,docHeight] {
     [scale] if (scale!=50 && scale!=100 && scale!=200) { [] return 0; }
+    [kind,adjustKind,layerActive] if ((kind==3 || kind==4) && adjustKind(layerActive())) { [] return 0; }
     [kind] if (kind==5) { [scale] return scale==100; }
     [kind] if (kind!=4) { [kind] return kind>=0 && kind<4; }
     [selection,docWidth,docHeight] return selection[0] && selection[1]>=0 && selection[2]>=0 &&

@@ -1,3 +1,36 @@
+// Cels are paint layers in stack order. A layer index still addresses
+// the editable layer and its saved hold. Playback phases, timeline cards
+// and animation file records use dense zero-based cel ordinals.
+unverified proc celCount() uses [stackInfo] {
+    [stackInfo] return stackInfo[0]-stackInfo[2540];
+}
+unverified proc celLayer(ordinal) uses [celCount,layerCount,adjustKind] {
+    [ordinal,celCount] if (ordinal<0 || ordinal>=celCount()) { [] return -1; }
+    [] var i = 0;
+    [i,layerCount] while (i<layerCount()) {
+        [adjustKind,i] if (!adjustKind(i)) {
+            [ordinal] if (!ordinal) { [i] return i; }
+            [ordinal] ordinal = ordinal-1;
+        }
+        [i] i = i+1;
+    }
+    [] return -1;
+}
+unverified proc celOrdinal(index) uses [layerCount,adjustKind] {
+    [index,layerCount,adjustKind] if (index<0 || index>=layerCount() || adjustKind(index)) { [] return -1; }
+    [] var rank = 0;
+    [index] while (index) {
+        [index] index = index-1;
+        [adjustKind,index] if (!adjustKind(index)) { [rank] rank = rank+1; }
+    }
+    [rank] return rank;
+}
+unverified proc celLinked(index) uses [celOrdinal,celLayer,layerMask] {
+    [celOrdinal,index] var rank = celOrdinal(index);
+    [rank,layerMask,celLayer,index] return rank>=0 &&
+        (layerMask(celLayer(rank-1))==index+1 || layerMask(celLayer(rank+1))==index+1);
+}
+
 // A hold is measured in frames, rather than milliseconds, so changing
 // project FPS retimes the whole sequence. Holds follow their physical
 // layers through reordering, duplication, deletion and history swaps.
@@ -5,16 +38,16 @@ unverified proc celHold(index) uses [layerSlot,stackInfo] {
     [layerSlot,index] var slot = layerSlot(index);
     [slot,stackInfo] return slot>=0 && stackInfo[1207+slot] ? stackInfo[1207+slot] : 1;
 }
-unverified proc installCelHold(index,hold) uses [layerSlot,stackInfo] {
+unverified proc installCelHold(index,hold) uses [layerSlot,stackInfo,adjustKind] {
     [layerSlot,index] var slot = layerSlot(index);
-    [slot,hold] if (slot<0 || hold<1 || hold>240) { [] return 0; }
+    [slot,hold,adjustKind,index] if (slot<0 || hold<1 || hold>240 || adjustKind(index)) { [] return 0; }
     [slot,hold,stackInfo] stackInfo[1207+slot] = hold==1 ? 0 : hold;
     [] return 1;
 }
-unverified proc changeCelHold(hold) uses [paintUp,layerActive,celHold,editBegin,installCelHold,editCommit] {
+unverified proc changeCelHold(hold) uses [paintUp,layerActive,adjustKind,celHold,editBegin,installCelHold,editCommit] {
     [paintUp] paintUp();
     [layerActive] var index = layerActive();
-    [hold,celHold,index] if (hold<1 || hold>240 || hold==celHold(index)) { [] return 0; }
+    [hold,celHold,index,adjustKind] if (adjustKind(index) || hold<1 || hold>240 || hold==celHold(index)) { [] return 0; }
     [editBegin] editBegin(-1);
     [installCelHold,index,hold] installCelHold(index,hold);
     [editCommit] return editCommit(0);
@@ -28,18 +61,44 @@ buffer animationPreview[1];
 // mask samples the active stroke.
 buffer onionCache[6]; // pixels, revision, index, width, height, paper
 
+// Ordinary cels remain independent of the visibility of their own paint
+// layer. Apply visible filters above them in the same group or an ancestor.
+// An adjustment changes color only, never the silhouette used by onion skin.
+// Per step: physical filter slot, opacity, linked alpha pointer, attached mask.
+buffer celEffects[48];
+unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContains,folderOf,folderContribution,celEffects,planes,renderMaskMap] {
+    [stackInfo] if (!stackInfo[2540]) { [] return 0; }
+    [] var n = 0;
+    [index] var i = index+1;
+    [i,layerCount] while (i<layerCount()) {
+        [layerSlot,i] var p = layerSlot(i);
+        [stackInfo,p,folderContribution,folderContains,folderOf,i,index] if (stackInfo[2492+p] &&
+            folderContribution(p,-1) && folderContains(folderOf(i),index)) {
+            [stackInfo,p] var source = stackInfo[3026+p];
+            [celEffects,n,p] celEffects[n] = p;
+            [celEffects,n,stackInfo,p] celEffects[n+1] = stackInfo[26+p];
+            [celEffects,n,source,planes] celEffects[n+2] = source ? planes[source-1] : 0;
+            [celEffects,n,renderMaskMap,p] celEffects[n+3] = renderMaskMap(p);
+            [n] n = n+4;
+        }
+        [i] i = i+1;
+    }
+    [n] return n;
+}
+
 // Frame preview, ghosts and both animation encoders consume the same
 // premultiplied image. A temporary bitmap owns the masked copy, leaving
 // the plane and the current frame preview untouched on export.
-unverified proc celImage(index) uses [layerSlot,planes,stackInfo,renderMaskMap,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix] {
+unverified proc celImage(index) uses [layerSlot,planes,stackInfo,renderMaskMap,celPlan,celEffects,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix] {
     [layerSlot,index] var p = layerSlot(index);
-    [p] if (p<0) { [] return 0; }
+    [p,stackInfo] if (p<0 || stackInfo[2492+p]) { [] return 0; }
+    [celPlan,index] var end = celPlan(index);
     [planes,p] var src = planes[p];
     [stackInfo,p,planes] var link = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
     [renderMaskMap,p] var map = renderMaskMap(p);
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [map,link] if (!map && !link) { [snapshot,src,w,h] return snapshot(src,w,h); }
+    [map,link,end] if (!map && !link && !end) { [snapshot,src,w,h] return snapshot(src,w,h); }
     [newBitmap,w,h] var ctx = newBitmap(0,w,h);
     [ctx] if (!ctx) { [] return 0; }
     [abiCall,symbol,ctx] var dst = abiCall(symbol("CGBitmapContextGetData"),ctx,0,0,0,0,0,0);
@@ -52,6 +111,12 @@ unverified proc celImage(index) uses [layerSlot,planes,stackInfo,renderMaskMap,s
             [color] if (color) {
                 [renderCoverage,link,map,pos] var weight = renderCoverage(link,map,pos);
                 [weight] if (weight<255) { [weight,brushMix,color] color = weight ? brushMix(0,color,weight) : 0; }
+                [] var j = 0;
+                [j,end,color] while (j<end && color) {
+                    [adjustSample,celEffects,j,color,pos] color = adjustSample(celEffects[j],color,pos,celEffects[j+1],
+                        celEffects[j+2],celEffects[j+3]);
+                    [j] j = j+4;
+                }
             }
             [store32,dst,pos,color] store32(dst,pos,color);
             [pos] pos = pos+4;
@@ -103,11 +168,10 @@ unverified proc onionTint(context,index,previous) uses [layerOpacity,celImage,do
     [] return 1;
 }
 
-unverified proc onionBackground(index) uses [onionCache,revision,layerActive,layerMask,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
+unverified proc onionBackground(index) uses [onionCache,revision,layerActive,celLinked,celOrdinal,celLayer,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [pen,layerActive,index,layerMask] var cacheable = !pen[0] || (index==layerActive() &&
-        layerMask(index-1)!=index+1 && layerMask(index+1)!=index+1);
+    [pen,layerActive,index,celLinked] var cacheable = !pen[0] || (index==layerActive() && !celLinked(index));
     [cacheable,onionCache,revision,index,w,h,transparentPaper] if (cacheable && onionCache[5]==transparentPaper() && onionCache[1]==revision[0] &&
         onionCache[2]==index && onionCache[3]==w && onionCache[4]==h) { [onionCache] return onionCache[0]; }
     [onionCache] if (!onionCache[0]) { [onionCache,memAlloc] onionCache[0] = memAlloc(16777216); }
@@ -118,7 +182,8 @@ unverified proc onionBackground(index) uses [onionCache,revision,layerActive,lay
     [newBitmap,dst,w,h] var context = newBitmap(dst,w,h);
     [context] if (!context) { [] return 0; }
     // Invalid neighbors have zero opacity. Never wrap at either end.
-    [onionTint,context,index] var ok = onionTint(context,index-1,1) && onionTint(context,index+1,0);
+    [celOrdinal,index] var rank = celOrdinal(index);
+    [onionTint,context,rank,celLayer] var ok = onionTint(context,celLayer(rank-1),1) && onionTint(context,celLayer(rank+1),0);
     [abiCall,gfx,context] abiCall(gfx[2],context,0,0,0,0,0,0);
     [ok] if (!ok) { [] return 0; }
     [cacheable] if (cacheable) {
@@ -132,12 +197,12 @@ unverified proc onionBackground(index) uses [onionCache,revision,layerActive,lay
 }
 
 // Stable pointer, owned by this module, valid until the next frame.
-unverified proc animationPixels(index,onion) uses [layerCount,animationPreview,memAlloc,blankPlanes,transparentPaper,onionBackground,composeCel] {
-    [index,layerCount] if (index<0 || index>=layerCount()) { [] return 0; }
+unverified proc animationPixels(index,onion) uses [celCount,celOrdinal,animationPreview,memAlloc,blankPlanes,transparentPaper,onionBackground,composeCel] {
+    [index,celOrdinal] if (celOrdinal(index)<0) { [] return 0; }
     [animationPreview] if (!animationPreview[0]) {
         [animationPreview,memAlloc] animationPreview[0] = memAlloc(16777216);
     }
-    [onion,layerCount,animationPreview] if (onion && layerCount()>1 && animationPreview[0]) {
+    [onion,celCount,animationPreview] if (onion && celCount()>1 && animationPreview[0]) {
         [onionBackground,index] var bg = onionBackground(index);
         [bg] if (bg) { [composeCel,index,animationPreview,bg] return composeCel(index,animationPreview[0],bg); }
     }
@@ -169,16 +234,16 @@ unverified proc playbackStep(count,mode,once,phase,steps) uses [playbackPeriod] 
 // GIF delays are whole centiseconds. Round cumulative timestamps so a
 // 12 fps loop of 12 cels lasts one second. Some viewers stretch a delay
 // below 2 cs to 100 ms, so the exported rate tops out at 50 fps.
-unverified proc gifTicks(i,fps) uses [celHold] {
-    [fps,i] if (fps<1 || fps>60 || i<0 || i>=12) { [] return 0; }
+unverified proc gifTicks(i,fps) uses [celHold,celLayer,celCount] {
+    [fps,i,celCount] if (fps<1 || fps>60 || i<0 || i>=celCount()) { [] return 0; }
     [fps] if (fps>50) { [] fps = 50; }
     [] var first = 0;
     [] var j = 0;
     [j,i] while (j<i) {
-        [first,celHold,j] first = first+celHold(j);
+        [first,celHold,celLayer,j] first = first+celHold(celLayer(j));
         [j] j = j+1;
     }
-    [first,i,fps,celHold] return ((first+celHold(i))*100+fps/2)/fps-(first*100+fps/2)/fps;
+    [first,i,fps,celHold,celLayer] return ((first+celHold(celLayer(i)))*100+fps/2)/fps-(first*100+fps/2)/fps;
 }
 
 unverified proc gifProperties(key,value) uses [msg2,classOf,load64,symbol] {
@@ -186,8 +251,8 @@ unverified proc gifProperties(key,value) uses [msg2,classOf,load64,symbol] {
     [msg2,classOf,gif,load64,symbol] return msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",gif,load64(symbol("kCGImagePropertyGIFDictionary")));
 }
 
-unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,snapshot,msg3,classOf,gifTicks,gifProperties,load64,symbol,abiCall,releaseImage,docWidth,docHeight] {
-    [composeFrame,index,scratch] if (!composeFrame(index,scratch)) { [] return 0; }
+unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,celLayer,snapshot,msg3,classOf,gifTicks,gifProperties,load64,symbol,abiCall,releaseImage,docWidth,docHeight] {
+    [composeFrame,celLayer,index,scratch] if (!composeFrame(celLayer(index),scratch)) { [] return 0; }
     [snapshot,scratch,docWidth,docHeight] var frame = snapshot(scratch,docWidth(),docHeight());
     [frame] if (!frame) { [] return 0; }
     [msg3,classOf,gifTicks,index,fps] var delay = msg3(classOf("NSDecimalNumber"),"decimalNumberWithMantissa:exponent:isNegative:",gifTicks(index,fps),-2,0);
@@ -197,8 +262,8 @@ unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,snapsho
     [] return 1;
 }
 
-unverified proc saveGIF(url,fps) uses [layerCount,msg,classOf,gifTicks,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
-    [layerCount] var count = layerCount();
+unverified proc saveGIF(url,fps) uses [celCount,msg,classOf,gifTicks,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
+    [celCount] var count = celCount();
     [url,msg,count,gifTicks,fps] if (!url || !msg(url,"isFileURL") || !gifTicks(count-1,fps)) { [] return 0; }
     // ImageIO completes encoding in memory before the atomic file replace.
     [msg,classOf] var data = msg(classOf("NSMutableData"),"data");
@@ -225,8 +290,8 @@ unverified proc saveGIFPanel(fps) uses [gifTicks,classOf,msg,msg1,ns,saveGIF,tr]
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "依各格停留時間由下往上輸出，包含隱藏圖層。使用白底，套用各層的遮罩，略過混合模式與群組效果。",
-        "Export all layers from bottom to top, including hidden layers, using each frame’s duration. The animation has a white background. Layer masks are applied. Blend modes and group effects are skipped.")));
+        "依停留時間由下往上輸出繪圖層，包含隱藏層。使用白底，套用遮罩與可見濾鏡圖層，略過繪圖層混合模式與群組效果。",
+        "Export paint layers including hidden ones, bottom to top on white, with frame timing, masks and visible filter layers. Paint blend modes and group effects are skipped.")));
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.gif","Untitled.gif")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出動畫","Export Animation")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

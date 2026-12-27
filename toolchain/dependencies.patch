@@ -1,0 +1,162 @@
+--- a/compiler/syntax.cl
++++ b/compiler/syntax.cl
+@@ -125,6 +125,8 @@
+ // Each edge declaration is checked for exact set equality.
+-buffer edge[65536];
++// Positions use 17 bits each. The spelling IDs in edge and the keys
++// into edgeIndex stay at 16 bits.
++buffer edge[131072];
+ // Seen entries carry the resolved spec on a contract's uses list.
+ // Pure body reads carry slot + 2. Calls and other lists use marker 1.
+-buffer seen[65536];
++buffer seen[131072];
+ buffer edgeTop[1];
+@@ -142,3 +144,3 @@
+     // Slot zero is empty. Only a failed short scan builds the index.
+-    [d,list] var stop = d==-65535 ? list : 0;
++    [d,list] var stop = d==-131071 ? list : 0;
+     [edge,stop] while (edge[stop]) {
+@@ -155,3 +157,3 @@
+     [need] need("[");
+-    [edgeTop,nextIndex] var base = nextIndex(edgeTop[0],65536);
++    [edgeTop,nextIndex] var base = nextIndex(edgeTop[0],131072);
+     [base] if (!base) { [error] error("limit"); }
+--- a/compiler/edge_rules.cl
++++ b/compiler/edge_rules.cl
+@@ -226,4 +226,4 @@
+ // empty list and the last legal sentinel both use the same rule.
+-intent FinishEdges(cursorCell[1]: 0..65535, first: 1..65535, stop: 1..65535,
+-                   terminal: 0..65535, marker: 0..1024) -> 1..65535 {
++intent FinishEdges(cursorCell[1]: 0..131071, first: 1..131071, stop: 1..131071,
++                   terminal: 0..65535, marker: 0..1024) -> 1..131071 {
+     uses [];
+@@ -239,10 +239,10 @@
+ // A negative position is a hit. The last cell is always a terminator,
+-// so -65535 can only request indexing after eight misses. A zero name
++// so -131071 can only request indexing after eight misses. A zero name
+ // instead asks for the first unused declaration, with no scan cutoff.
+-// -65536 requests a lookup in the owner's already published interval.
+-intent ScanEdge(first: 1..65535, position: 1..65535, declared: 0..65535,
+-                requested: 0..65535, binding: 0..1024, cached: 0..65535) -> -65536..65535 {
++// -131072 requests a lookup in the owner's already published interval.
++intent ScanEdge(first: 1..131071, position: 1..131071, declared: 0..65535,
++                requested: 0..65535, binding: 0..1024, cached: 0..131071) -> -131072..131071 {
+     uses [];
+-    requires first < position + 1 && (declared == 0 ? binding == 0 : position < 65535);
+-    ensures result == (requested != 0 && cached == first ? -65536 : declared == 0 ? 0 : requested != 0 && position >= first + 8 ? -65535 :
++    requires first < position + 1 && (declared == 0 ? binding == 0 : position < 131071);
++    ensures result == (requested != 0 && cached == first ? -131072 : declared == 0 ? 0 : requested != 0 && position >= first + 8 ? -131071 :
+         (requested == 0 && binding == 0 || requested == declared) ? -position : position + 1);
+@@ -250,3 +250,3 @@
+ proc scanEdge implements ScanEdge {
+-    [requested,cached,first] if (requested != 0 && cached == first) { [] return -65536; }
++    [requested,cached,first] if (requested != 0 && cached == first) { [] return -131072; }
+     [declared] if (declared == 0) { [] return 0; }
+@@ -255,3 +255,3 @@
+     }
+-    [position,first] if (position - first >= 8) { [] return -65535; }
++    [position,first] if (position - first >= 8) { [] return -131071; }
+     [declared,requested,position] return declared != requested ? position + 1 : -position;
+@@ -262,7 +262,7 @@
+ // Both positions are absolute. Zero denotes an empty index.
+-intent IndexEdge<i64>(positions[1]: 0..4294967295, owner: 0..1,
+-                      position: 1..65534) -> 2..65535 {
++intent IndexEdge<i64>(positions[1]: 0..17179869183, owner: 0..1,
++                      position: 1..131070) -> 2..131071 {
+     uses [];
+-    updates positions[0] = owner == 1 ? position * 65536 + positions[0] % 65536 :
+-        (positions[0] / 65536) * 65536 + position;
++    updates positions[0] = owner == 1 ? position * 131072 + positions[0] % 131072 :
++        (positions[0] / 131072) * 131072 + position;
+     ensures result == position + 1;
+@@ -270,6 +270,6 @@
+ proc indexEdge implements IndexEdge {
+-    [positions] var localPos: 0..65535 = positions[0] % 65536;
+-    [positions] var ownerPos: 0..65535 = positions[0] / 65536;
++    [positions] var localPos: 0..131071 = positions[0] % 131072;
++    [positions] var ownerPos: 0..131071 = positions[0] / 131072;
+     [positions,owner,position,localPos,ownerPos] positions[0] =
+-        owner == 0 ? ownerPos * 65536 + position : position * 65536 + localPos;
++        owner == 0 ? ownerPos * 131072 + position : position * 131072 + localPos;
+     [position] return position + 1;
+@@ -279,18 +279,18 @@
+ // in the same list is a duplicate. Leave the terminator free on error.
+-intent DeclareEdge<i64>(positions[1]: 0..4294967295, entry[1]: 0..65535,
+-                        first: 1..65535, position: 1..65535, key: 1..65535) -> -1..65535 {
++intent DeclareEdge<i64>(positions[1]: 0..17179869183, entry[1]: 0..65535,
++                        first: 1..131071, position: 1..131071, key: 1..65535) -> -1..131071 {
+     uses [];
+-    requires entry[0] == 0 && first < position + 1 && positions[0] % 65536 < position;
+-    updates entry[0] = positions[0] % 65536 >= first || position == 65535 ? 0 : key;
+-    updates positions[0] = positions[0] % 65536 >= first || position == 65535 ?
+-        positions[0] : (positions[0] / 65536) * 65536 + position;
+-    ensures result == (positions[0] % 65536 >= first ? -1 : position == 65535 ? 0 : position + 1);
++    requires entry[0] == 0 && first < position + 1 && positions[0] % 131072 < position;
++    updates entry[0] = positions[0] % 131072 >= first || position == 131071 ? 0 : key;
++    updates positions[0] = positions[0] % 131072 >= first || position == 131071 ?
++        positions[0] : (positions[0] / 131072) * 131072 + position;
++    ensures result == (positions[0] % 131072 >= first ? -1 : position == 131071 ? 0 : position + 1);
+ }
+ proc declareEdge implements DeclareEdge {
+-    [positions] var previous: 0..65535 = positions[0] % 65536;
++    [positions] var previous: 0..131071 = positions[0] % 131072;
+     [previous,first] var duplicate = previous >= first ? 1 : 0;
+-    [duplicate,position] var accepted = duplicate == 0 && position < 65535 ? 1 : 0;
++    [duplicate,position] var accepted = duplicate == 0 && position < 131071 ? 1 : 0;
+     [entry,accepted,key] entry[0] = accepted == 1 ? key : 0;
+     [positions,accepted,position] positions[0] = accepted == 1 ?
+-        (positions[0] / 65536) * 65536 + position : positions[0];
++        (positions[0] / 131072) * 131072 + position : positions[0];
+     [duplicate] if (duplicate == 1) { [] return -1; }
+@@ -301,18 +301,18 @@
+ // Only a newly built index publishes both endpoints. The end is exclusive.
+-intent IndexedEdge<i64>(packed: 0..4294967295, owner: 0..1, first: 0..65535,
+-                        active[4]: 0..65535, probe: -65536..0, stop: 0..65535) -> 0..65534 {
++intent IndexedEdge<i64>(packed: 0..17179869183, owner: 0..1, first: 0..131071,
++                        active[4]: 0..131071, probe: -131072..0, stop: 0..131071) -> 0..131070 {
+     uses [];
+-    requires (probe == -65535 ? first > 0 && first < stop : stop == 0) &&
+-        (probe != -65536 || first > 0 && active[owner] == first && first < active[owner+2]);
+-    updates active[owner] = probe == -65535 ? first : active[owner];
+-    updates active[owner+2] = probe == -65535 ? stop : active[owner+2];
+-    ensures result == (probe >= -65534 ? -probe : owner == 0 ?
+-        (first <= packed % 65536 && packed % 65536 < (probe == -65535 ? stop : active[owner+2]) ? packed % 65536 : 0) :
+-        (first <= packed / 65536 && packed / 65536 < (probe == -65535 ? stop : active[owner+2]) ? packed / 65536 : 0));
++    requires (probe == -131071 ? first > 0 && first < stop : stop == 0) &&
++        (probe != -131072 || first > 0 && active[owner] == first && first < active[owner+2]);
++    updates active[owner] = probe == -131071 ? first : active[owner];
++    updates active[owner+2] = probe == -131071 ? stop : active[owner+2];
++    ensures result == (probe >= -131070 ? -probe : owner == 0 ?
++        (first <= packed % 131072 && packed % 131072 < (probe == -131071 ? stop : active[owner+2]) ? packed % 131072 : 0) :
++        (first <= packed / 131072 && packed / 131072 < (probe == -131071 ? stop : active[owner+2]) ? packed / 131072 : 0));
+ }
+ proc indexedEdge implements IndexedEdge {
+-    [active,owner,probe,first] active[owner] = probe == -65535 ? first : active[owner];
+-    [active,owner,probe,stop] active[owner+2] = probe == -65535 ? stop : active[owner+2];
+-    [probe] if (probe >= -65534) { [probe] return -probe; }
+-    [owner,packed] var position: 0..65535 = owner == 1 ? packed / 65536 : packed % 65536;
++    [active,owner,probe,first] active[owner] = probe == -131071 ? first : active[owner];
++    [active,owner,probe,stop] active[owner+2] = probe == -131071 ? stop : active[owner+2];
++    [probe] if (probe >= -131070) { [probe] return -probe; }
++    [owner,packed] var position: 0..131071 = owner == 1 ? packed / 131072 : packed % 131072;
+     [position,first,active,owner] if (position < first || position >= active[owner+2]) { [] return 0; }
+--- a/compiler/units.cl
++++ b/compiler/units.cl
+@@ -221,3 +221,3 @@
+ // drains listedMode, including cells which were only read.
+-buffer edgeMode[65536];
++buffer edgeMode[131072];
+ buffer listedMode[513];
+--- a/compiler/project.cl
++++ b/compiler/project.cl
+@@ -40,3 +40,3 @@
+ // index, even when the first file contains only an entry point or buffers.
+-unverified proc loadProgram(root) uses [files,lex,read,readWord,manifest,fileCount,len,issue,sourcePosition,cursor,setToken,tokens,peek,error,readPure,tails,field,wire,integer,need,ns,nf,pureCount,resolve,verify,graphProcs,checkProcs,currentToken] {
++unverified proc loadProgram(root) uses [files,lex,read,readWord,manifest,fileCount,len,issue,sourcePosition,cursor,setToken,tokens,peek,error,readPure,tails,field,wire,integer,need,ns,nf,pureCount,edgeTop,resolve,verify,graphProcs,checkProcs,currentToken] {
+     [files,root] files[0] = root;
+@@ -77,2 +77,5 @@
+     [pureCount,nf] pureCount[0] = nf[0];
++    // The checked call graph stores 16-bit edge positions. Only the
++    // raw procedures read after verify() can use the upper half.
++    [edgeTop] if (edgeTop[0]>65535) { [error] error("limit"); }
+     [resolve] resolve();

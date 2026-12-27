@@ -111,7 +111,7 @@ unverified proc warpBegin() uses [warp,warpJob,state,paintUp,pauseFrames,dismiss
     [p,folderContribution] if (p<0 || !folderContribution(p,-1)) { [] return 0; }
     [opacityEditing,stackInfo,p,selection] var mode = opacityEditing() ? 2 :
         (stackInfo[2468+p] && !selection[0] ? 1 : 0);
-    [mode,p,stackInfo] if (mode!=2 && (stackInfo[1202]==p+1 || stackInfo[3014+p])) { [] return 0; }
+    [mode,p,stackInfo] if (mode!=2 && (stackInfo[2492+p] || stackInfo[1202]==p+1 || stackInfo[3014+p])) { [] return 0; }
     [warpBounds,p,mode] if (!warpBounds(p,mode)) { [] return 0; }
     [warpJob,p] warpJob[0] = p;
     [warpJob,revision] warpJob[1] = revision[0];
@@ -161,7 +161,7 @@ unverified proc warpTileChanged(t,src,dst,compare,bytes) uses [docColumns,docWid
 // Substitute the staged pointers only for the duration of synchronous
 // composition. No callbacks, window messages or document edits run here.
 // Use the existing compositors, including linked masks, folders and cels.
-unverified proc warpCompose(p) uses [layerActive,layerMask,onionCache,warpJob,planes,paper,stackInfo,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels] {
+unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,planes,paper,stackInfo,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels] {
     [planes,p] var src = planes[p];
     [paper] var canvas = paper[0];
     [stackInfo,p] var map = stackInfo[2468+p];
@@ -172,8 +172,7 @@ unverified proc warpCompose(p) uses [layerActive,layerMask,onionCache,warpJob,pl
         // An adjacent cel may use the moving plane's alpha as a mask.
         // Its onion pixels then change without a document revision.
         [layerActive] var index = layerActive();
-        [warpJob,index,layerMask] var linked = warpJob[5] &&
-            (layerMask(index-1)==index+1 || layerMask(index+1)==index+1);
+        [warpJob,index,celLinked] var linked = warpJob[5] && celLinked(index);
         [linked] if (linked) { [onionCache] onionCache[3] = 0; }
         [framePixels] var frame = framePixels();
         [linked] if (linked) { [onionCache] onionCache[3] = 0; }

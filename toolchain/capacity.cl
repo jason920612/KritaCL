@@ -112,9 +112,70 @@ unverified proc statementFixture(overflow) uses [put] {
     [put] return put("[ink,shadow] ink[0] = shadow;\n[grab,ink] return grab(ink)==9 ? 0 : 2;\n}\n");
 }
 
-unverified proc capacity() uses [statementFixture,nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
+// A dense series of nine-name statements crosses the old boundary and
+// forces both the owner's ordered index and each statement index to be
+// used in the high half. The last legal entry is a sentinel. Make the
+// probe read every buffer and write one to check the effect table too.
+unverified proc dependencyFixture(overflow,missing) uses [put] {
+    // Three slots in sink. Two for dense's uses, eight initializers,
+    // two padding assignments, 13103 ten-slot calls and one return.
+    [put] put("unverified proc sink(a,b,c,d,e,f,g,h) uses [] { [h] return h; }\n");
+    [put] put("unverified proc dense() uses [sink] { [] var a=0; [] var b=1; [] var c=2; [] var d=3; [] var e=4; [] var f=5; [] var g=6; [] var h=7;\n");
+    [put] put("[] a=0; [] a=0;\n");
+    [] var i = 0;
+    [i] while (i<13103) {
+        [put] put("[a,b,c,d,e,f,g,h,sink] sink(a,b,c,d,e,f,g,h);\n");
+        [i] i = i+1;
+    }
+    [overflow] if (overflow) { [put] put("[] a=0;\n"); }
+    [put] put("[] return 0; }\n");
+    // Another 11+2+2+10 slots make 131071. Names are looked up out of
+    // order, including accesses to the last buffer and the ninth name.
+    [put] put("buffer q0[1]; buffer q1[1]; buffer q2[1]; buffer q3[1]; buffer q4[1]; buffer q5[1]; buffer q6[1]; buffer q7[1];\n");
+    [put] put("unverified proc edgeProbe() uses [q0,q1,q2,q3,q4,q5,q6,q7,sink,dense] {\n");
+    [put] put("[dense] dense(); [q7] q7[0]=9;\n");
+    [put] put("[q0,q1,q2,q3,q4,q5,q6,");
+    [missing] if (missing!=1) { [put,missing] put(missing==2 ? "q0," : "q7,"); }
+    [put] return put("sink] return sink(q0[0],q1[0],q2[0],q3[0],q4[0],q5[0],q6[0],q7[0])==9 ? 0 : 3; }\n");
+}
+
+// Checked procedures keep the 65535-slot graph prefix. Each empty uses
+// and four-slot return cost five slots together. The 127 bodies with
+// 102 assertions cost 515 each, and the last uses the final 130 slots.
+unverified proc checkedDependencies(overflow) uses [put,num] {
+    [] var i = 0;
+    [i] while (i<128) {
+        [put] put("intent Checked");
+        [num,i] num(i);
+        [put] put("(a:0..0,b:0..0,c:0..0,d:0..0) -> 0..0 { uses []; ensures result==0; }\n");
+        [put] put("proc testChecked");
+        [num,i] num(i);
+        [put] put(" implements Checked");
+        [num,i] num(i);
+        [put] put(" {\n");
+        [] var j = 0;
+        [j,i] while (j<(i==127 ? 25 : 102)) {
+            [put] put("[a,b,c,d] assert a+b+c+d==0;\n");
+            [j] j = j+1;
+        }
+        [put,overflow,i] put(overflow && i==127 ? "[a,b,c,d] return a+b+c+d; }\n" : "[a,b,c] return a+b+c; }\n");
+        [i] i = i+1;
+    }
+    [] return 0;
+}
+
+unverified proc capacity() uses [dependencyFixture,checkedDependencies,statementFixture,nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
     [nargs] if (nargs()!=2) { [] return 2; }
     [arg] var key = arg(1);
+    [key] if (key=="edges" || key=="overflow-edges" || key=="missing-edge" || key=="duplicate-edge") {
+        [dependencyFixture,key] return dependencyFixture(key=="overflow-edges",key=="duplicate-edge" ? 2 : key=="missing-edge");
+    }
+    [key] if (key=="next-edge") {
+        [put] return put("unverified proc beyond() uses [] { [] return 1; }\n");
+    }
+    [key] if (key=="checked-edges" || key=="checked-edge-overflow") {
+        [checkedDependencies,key] return checkedDependencies(key=="checked-edge-overflow");
+    }
     [key] if (key=="rows" || key=="overflow") {
         [statementFixture,key] return statementFixture(key=="overflow");
     }

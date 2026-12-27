@@ -153,7 +153,7 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt,twilightCopy,englishPreview,warpExample] {
+unverified proc example() uses [fxExample,cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt,twilightCopy,englishPreview,warpExample] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [nargs,arg] var resource = nargs()==2 && (arg(1)=="--resource" || arg(1)=="--halo" || arg(1)=="--mask" || (arg(1)=="--mask-kra" || arg(1)=="--mask-psd"));
@@ -164,6 +164,11 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
         [haloArt,resource] var made = haloArt(resource);
         [msg,pool] msg(pool,"drain");
         [made] return made ? 0 : 7;
+    }
+    [nargs,arg] if (nargs()==2 && arg(1)=="--filters") {
+        [fxExample] var adjusted = fxExample();
+        [msg,pool] msg(pool,"drain");
+        [adjusted] return adjusted ? 0 : 12;
     }
     [nargs,arg] if (nargs()==2 && arg(1)=="--transform") {
         [warpExample] var transformed = warpExample();
@@ -222,12 +227,12 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
 }
 
 // Use the same interface and composite graph that go to the Metal drawable.
-unverified proc renderLandscapePreview(w,h,path) uses [warp,drawWarp,controlResize,interfaceLayer,msg1,classOf,composite,msgV,vec,ns,savePNG,releaseImage,toolOverlayOpen,beginUI,beginOverlayClip,dockLeft,dockSpan,concatView,drawToolOverlay,endOverlayClip,finishUI,timeline,drawTimeline] {
+unverified proc renderLandscapePreview(w,h,path) uses [fxState,drawAdjust,warp,drawWarp,controlResize,interfaceLayer,msg1,classOf,composite,msgV,vec,ns,savePNG,releaseImage,toolOverlayOpen,beginUI,beginOverlayClip,dockLeft,dockSpan,concatView,drawToolOverlay,endOverlayClip,finishUI,timeline,drawTimeline] {
     [controlResize,w,h] controlResize(w,h);
     [interfaceLayer,w,h] if (!interfaceLayer(w,h,1)) { [] return 0; }
     [msg1,classOf] var ctx = msg1(classOf("CIContext"),"contextWithOptions:",0);
     [composite,w,h] var ci = composite(w,h,1);
-    [warp,toolOverlayOpen,timeline] if (warp[0] || toolOverlayOpen() || timeline[0]) {
+    [fxState,warp,toolOverlayOpen,timeline] if (fxState[0] || warp[0] || toolOverlayOpen() || timeline[0]) {
         [beginUI,w,h] if (!beginUI(w,h,1)) { [] return 0; }
         [warp,toolOverlayOpen] if (!warp[0] && toolOverlayOpen()) {
             [beginOverlayClip,dockLeft,dockSpan,w,h] beginOverlayClip(dockLeft(),26,dockSpan(w,1),h-82);
@@ -237,6 +242,7 @@ unverified proc renderLandscapePreview(w,h,path) uses [warp,drawWarp,controlResi
         }
         [timeline] if (timeline[0]) { [drawTimeline,w,h] drawTimeline(w,h); }
         [warp] if (warp[0]) { [drawWarp,w,h] drawWarp(w,h); }
+        [fxState] if (fxState[0]) { [drawAdjust,w,h] drawAdjust(w,h); }
         [msg1,finishUI,ci] ci = msg1(finishUI(),"imageByCompositingOverImage:",ci);
     }
     [msgV,ctx,ci,vec,w,h] var image = msgV(ctx,"createCGImage:fromRect:",ci,0,0,0,vec(0,0,w,h));
