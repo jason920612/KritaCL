@@ -57,11 +57,11 @@ unverified proc validDraft(url) uses [msg,msg1,classOf,ns] {
 // A name alone never authorizes cleanup. Bind the autosave marker to
 // the exact file that was written, even across process restarts. Compare
 // the bytes with a freshly generated record, never parse external data.
-unverified proc draftInfo(url) uses [msg,msg1,msg2,classOf,ns] {
+unverified proc draftInfo(url) uses [msg,msg1,msg2,classOf,ns,projectFileLimit] {
     [msg,msg2,classOf,url] var info = msg2(msg(classOf("NSFileManager"),"defaultManager"),
         "attributesOfItemAtPath:error:",msg(url,"path"),0);
-    [info,msg,msg1,ns] return info && msg1(msg(info,"fileType"),"isEqualToString:",ns("NSFileTypeRegular")) &&
-        msg(info,"fileSize")>=76 && msg(info,"fileSize")<=335544320 ? info : 0;
+    [info,msg,msg1,ns,projectFileLimit] return info && msg1(msg(info,"fileType"),"isEqualToString:",ns("NSFileTypeRegular")) &&
+        msg(info,"fileSize")>=76 && msg(info,"fileSize")<=projectFileLimit() ? info : 0;
 }
 unverified proc draftIdentity(url) uses [validDraft,msg,projectIdentity] {
     [validDraft,url,msg] if (!validDraft(url) || msg(msg(url,"lastPathComponent"),"length")!=53) { [] return 0; }

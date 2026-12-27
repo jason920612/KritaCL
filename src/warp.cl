@@ -7,7 +7,7 @@
 // differs, [13] valid preview, [14] timeline, [15] solo, [16..23] geometry.
 // [24..27] Space, pan capture and the two pan anchors.
 buffer warpJob[28];
-buffer warpTiles[2432];
+buffer warpTiles[8448];
 
 unverified proc warpCancel() uses [warp,warpJob,memFree] {
     [] var i = 5;

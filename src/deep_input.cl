@@ -115,7 +115,7 @@ unverified proc deepRGBA(image,w,h) uses [msg1,classOf,msg,abiCall,gfx,symbol,ab
     [data] return data;
 }
 
-unverified proc deepReadImage(source,png) uses [abiCall,symbol,msg,msg1,msg2,ns,load64,validExtent,classOf,deepRGBA,releaseImage,deepOrient,deepDimensions] {
+unverified proc deepReadImage(source,png) uses [rasterRejected,abiCall,symbol,msg,msg1,msg2,ns,load64,validExtent,classOf,deepRGBA,releaseImage,deepOrient,deepDimensions] {
     [abiCall,symbol,source] var type = abiCall(symbol("CGImageSourceGetType"),source,0,0,0,0,0,0);
     [msg1,type,ns,png,abiCall,symbol,source] if (!msg1(type,"isEqualToString:",ns(png ? "public.png" : "public.tiff")) ||
         abiCall(symbol("CGImageSourceGetCount"),source,0,0,0,0,0,0)!=1) { [] return 0; }
@@ -128,7 +128,8 @@ unverified proc deepReadImage(source,png) uses [abiCall,symbol,msg,msg1,msg2,ns,
     [msg1,props,load64,symbol] var tag = msg1(props,"objectForKey:",load64(symbol("kCGImagePropertyOrientation")));
     [tag,msg] var orientation = tag ? msg(tag,"integerValue") : 1;
     [abiCall,symbol,props] abiCall(symbol("CFRelease"),props,0,0,0,0,0,0);
-    [validExtent,w,h,floating,bits,png,orientation] if (!validExtent(w,h) || floating ||
+    [w,h,validExtent] if (w>0 && h>0 && !validExtent(w,h)) { [rasterRejected] return rasterRejected(1); }
+    [w,h,floating,bits,png,orientation] if (w<1 || h<1 || floating ||
         (bits!=16 && (png || bits!=8)) || orientation<1 || orientation>8) { [] return 0; }
     [msg2,classOf,load64,symbol] var options = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",
         load64(symbol("kCFBooleanTrue")),load64(symbol("kCGImageSourceShouldCacheImmediately")));
@@ -152,9 +153,9 @@ unverified proc deepReadImage(source,png) uses [abiCall,symbol,msg,msg1,msg2,ns,
     [output] return output;
 }
 
-// RGBA16 at the canvas limit takes 72 MiB. Allow another 8 MiB for
+// RGBA16 at the canvas limit takes 253.125 MiB. Leave room for
 // headers, color profiles and compression overhead on standalone files.
-unverified proc deepFileLimit() uses [] { [] return 83886080; }
+unverified proc deepFileLimit() uses [] { [] return 285212672; }
 
 unverified proc deepInput(data) uses [msg,deepFileLimit,load32,completeRaster,deepTiffComplete,abiCall,symbol,deepReadImage] {
     [msg,data] var n = msg(data,"length");

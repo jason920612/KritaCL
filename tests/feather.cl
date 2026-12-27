@@ -89,9 +89,12 @@ unverified proc checkMorphology() uses [createCanvas,selectBox,selectAdjustedMap
         !selectAdjust(3,2) || selectionWeight(0,0)!=255 || selectionWeight(2,2) || !selectUndo() ||
         !selectAdjust(2,128) || selection[0] || !selectUndo() || !selection[0]) { [] return 1263; }
     // Degenerate axes must stay connected under very large dilation.
-    [createCanvas,selectBox,selectAdjust,selectionWeight,selection] if (createCanvas(4096,1,1)!=1 ||
-        !selectBox(4095,0,4095,0) || !selectAdjust(1,128) || selection[1]!=3967 ||
-        !selectionWeight(3967,0) || !selectionWeight(4095,0)) { [] return 1264; }
+    [createCanvas,selectBox,selectAdjust,selectionWeight,selection] if (createCanvas(7680,1,1)!=1 ||
+        !selectBox(7679,0,7679,0) || !selectAdjust(1,128) || selection[1]!=7551 ||
+        !selectionWeight(7551,0) || !selectionWeight(7679,0)) { [] return 1264; }
+    [createCanvas,selectBox,selectAdjust,selectionWeight,selection] if (createCanvas(1,7680,1)!=1 ||
+        !selectBox(0,7679,0,7679) || !selectAdjust(1,128) || selection[2]!=7551 ||
+        !selectionWeight(0,7551) || !selectionWeight(0,7679)) { [] return 1294; }
     [] return 0;
 }
 

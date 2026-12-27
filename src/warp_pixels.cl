@@ -201,7 +201,7 @@ unverified proc warpShift(src,dst,map,stride,dx,dy) uses [warp,docHeight,selecti
 }
 
 // Inverse-map only the output footprint. At worst a doubled offset is
-// 40959, so a rotated Q24 numerator times a 4096 px width fits 64 bits.
+// 48127, so a rotated Q24 numerator times a 7680 px width fits 64 bits.
 // Advance unrounded numerators to avoid cumulative drift on long rows.
 unverified proc warpResample(src,dst,map,stride) uses [warp,affineSin,docHeight,warpBilinear,warpPick,warpPlace,store32,load32] {
     [warp] var w = warp[3];

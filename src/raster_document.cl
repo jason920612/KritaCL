@@ -14,9 +14,10 @@ unverified proc insertRaster(pixels) uses [layerInsert,copyMem,docBytes,docTiles
     [editCommit] return editCommit(1);
 }
 
-unverified proc readImage(data,asLayer) uses [completeRaster,msg,abiCall,symbol,rasterDimensions,validExtent,scaledRaster,docHeight,docWidth,releaseImage] {
+unverified proc readImage(data,asLayer) uses [rasterRejected,rasterFileLimit,completeRaster,msg,abiCall,symbol,rasterDimensions,validExtent,scaledRaster,docHeight,docWidth,releaseImage] {
     [msg,data] var size = msg(data,"length");
-    [size,data,completeRaster] if (size>67108864 || !completeRaster(data,size)) { [] return 0; }
+    [size,rasterFileLimit] if (size>rasterFileLimit()) { [rasterRejected,rasterFileLimit] return rasterRejected(rasterFileLimit()); }
+    [size,data,completeRaster] if (!completeRaster(data,size)) { [] return 0; }
     [abiCall,symbol,data] var source = abiCall(symbol("CGImageSourceCreateWithData"),data,0,0,0,0,0,0);
     [source] if (!source) { [] return 0; }
     [rasterDimensions,source] var dims = rasterDimensions(source);
@@ -26,7 +27,7 @@ unverified proc readImage(data,asLayer) uses [completeRaster,msg,abiCall,symbol,
     [dims,asLayer,validExtent,w,h] if (dims && (asLayer || validExtent(w,h))) {
         [asLayer,docWidth,docHeight,w,h] var limit = asLayer ? (docWidth()>docHeight() ? docWidth() : docHeight()) : (w>h ? w : h);
         [scaledRaster,source,limit] image = scaledRaster(source,limit);
-    }
+    } else { [dims] if (dims) { [rasterRejected] rasterRejected(1); } }
     [abiCall,symbol,source] abiCall(symbol("CFRelease"),source,0,0,0,0,0,0);
     [image,asLayer] if (image && !asLayer) {
         [abiCall,symbol,image] var width = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
@@ -48,8 +49,8 @@ unverified proc hasTransparency(pixels) uses [docBytes,load32] {
     }
     [] return 0;
 }
-unverified proc loadImageDocument(url,asLayer) uses [loadRasterData,readLocalFile] {
-    [loadRasterData,readLocalFile,url,asLayer] return loadRasterData(readLocalFile(url),asLayer);
+unverified proc loadImageDocument(url,asLayer) uses [loadRasterData,readBoundedFile,rasterFileLimit] {
+    [loadRasterData,readBoundedFile,rasterFileLimit,url,asLayer] return loadRasterData(readBoundedFile(url,rasterFileLimit()),asLayer);
 }
 unverified proc loadRasterData(contents,asLayer) uses [finishStroke,readImage,abiCall,symbol,setExtent,restoreExtent,memAlloc,memFree,docBytes,placeRaster,releaseImage,insertRaster,replaceDocument,store32,hasTransparency,setPaperTransparent] {
     [finishStroke] if (!finishStroke()) { [] return 0; }

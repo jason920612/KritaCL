@@ -1,6 +1,6 @@
 // A failed open must leave a differently sized document, its selection,
 // timing, active layer and undo history untouched.
-unverified proc checkAnimationRollback(data,gif) uses [createCanvas,selectBox,bucket,timeline,msg,msg2,classOf,openAnimation,docWidth,docHeight,frameRate,layerCount,layerPointer,load32,paintUndo,paintDirty,selection,transparentPaper,exportSwap,store32,apngFinish] {
+unverified proc checkAnimationRollback(data,gif) uses [createCanvas,selectBox,bucket,timeline,msg,msg2,classOf,openAnimation,docWidth,docHeight,frameRate,layerCount,layerPointer,load32,paintUndo,paintDirty,selection,transparentPaper,exportSwap,store32,apngFinish,rasterLimitIssue] {
     [createCanvas,selectBox,bucket] if (createCanvas(3,4,0)!=1 || !selectBox(0,0,1,1) ||
         !bucket(0,0,65280,100)) { [] return 231; }
     [timeline] timeline[2] = 6;
@@ -19,7 +19,9 @@ unverified proc checkAnimationRollback(data,gif) uses [createCanvas,selectBox,bu
         // Reject both over-capacity and missing frames, even with a correct CRC.
         [store32,q,at,exportSwap] store32(q,at+8,exportSwap(4294967295));
         [apngFinish,q,at] apngFinish(q+at,8);
-        [openAnimation,changed] if (openAnimation(changed)!= -1) { [] return 234; }
+        [rasterLimitIssue] rasterLimitIssue[0] = 0;
+        [openAnimation,changed,rasterLimitIssue] if (openAnimation(changed)!= -1 || rasterLimitIssue[0]!=9) { [] return 234; }
+        [rasterLimitIssue] rasterLimitIssue[0] = 0;
         [store32,q,at,exportSwap] store32(q,at+8,exportSwap(4));
         [apngFinish,q,at] apngFinish(q+at,8);
         [openAnimation,changed] if (openAnimation(changed)!= -1) { [] return 235; }
@@ -72,16 +74,68 @@ unverified proc checkAnimationPatch() uses [msg,classOf,createCanvas,bucket,laye
     [] return 0;
 }
 
+// A hand-packed 1 x 5 GIF with a global red/blue palette. Frame one
+// interlaces rows 0,4,2,1,3 and splits one code across two sub-blocks.
+// Frame two uses a local green/transparent palette on rows 2 and 3
+// and restores the previous canvas. Frame three changes row 0 to blue
+// then restores its red background. Frame four changes row 4 to red.
+unverified proc checkGIFPatches() uses [msg,classOf,msg2,ns,openAnimation,layerCount,docWidth,docHeight,layerPointer,load32,store32,rasterLimitIssue] {
+    [msg,msg2,classOf,ns] var data = msg(msg2(msg(classOf("NSMutableData"),"alloc"),"initWithBase64EncodedString:options:",
+        ns("R0lGODlhAQAFAIAAAP8AAAAA/yH5BAQKAAEALAAAAAABAAUAQAIBBARDMEQBACH5BA0KAAEALAAAAgABAAIAgAD/AP8A/wICBFMAIfkECAoAAQAsAAAAAAEAAQAAAgJMAQAh+QQECgABACwAAAQAAQABAAACAkQBADs="),0),"autorelease");
+    [msg,data,openAnimation,layerCount,docWidth,docHeight] if (msg(data,"length")!=122 ||
+        openAnimation(data)!=1 || layerCount()!=4 || docWidth()!=1 || docHeight()!=5) { [] return 3251; }
+    [] var i = 0;
+    [i] while (i<4) {
+        [layerPointer,i] var src = layerPointer(i);
+        [] var row = 0;
+        [row] while (row<5) {
+            [row,i] var blue = row==1 || (row==4 && i!=3) || (row==0 && i==2);
+            [row,i,blue] var color = row==2 && i==1 ? 4278255360 : blue ? 4278190335 : 4294901760;
+            [src,load32,row,color] if (!src || load32(src,row*4)!=color) { [] return 3252; }
+            [row] row = row+1;
+        }
+        [i] i = i+1;
+    }
+    // Corrupt only the last image, keeping the sub-block count, terminator
+    // and trailer intact. Try an undefined code, bad palette index, missing
+    // end code, output overrun and early end. No prefix may be installed.
+    [msg,data] var bytes = msg(data,"mutableBytes");
+    // Four 8K frames would exceed the staging limit. Reject the
+    // descriptor before allocating the canvas and report the reason.
+    [store32,bytes] store32(bytes,6,4320*65536+7680);
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
+    [openAnimation,data,rasterLimitIssue,docWidth,layerCount] if (openAnimation(data)!= -1 ||
+        rasterLimitIssue[0]!=9 || docWidth()!=1 || layerCount()!=4) { [] return 3258; }
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
+    [store32,bytes] store32(bytes,6,5*65536+1);
+    [] i = 0;
+    [i] while (i<5) {
+        [i] var codes = i==0 ? 380 : i==1 ? 340 : i==2 ? 260 : i==3 ? 2564 : 44;
+        [store32,bytes,codes] store32(bytes,118,59*16777216+codes);
+        [openAnimation,data,layerCount,load32,layerPointer] if (openAnimation(data)!= -1 ||
+            layerCount()!=4 || load32(layerPointer(1),8)!=4278255360) { [i] return 3253+i; }
+        [i] i = i+1;
+    }
+    [] return 0;
+}
+
 // At the pixel and height limits each inflated RGBA8 frame contains
-// 36 MiB of pixels plus exactly 4,096 filter bytes, even for sparse art.
-unverified proc checkLargeAPNG(url) uses [createCanvas,paintLineDown,paintUp,layerAdd,saveAPNG,openImageFile,docWidth,docHeight,layerCount,layerPointer,load32,docBytes] {
-    [createCanvas,paintLineDown,paintUp,layerAdd,saveAPNG,url] if (createCanvas(2304,4096,1)!=1 ||
-        !paintLineDown(2303,4095,3,255,100) || !paintUp() || !layerAdd() ||
+// 126.5625 MiB of pixels plus exactly 7,680 filter bytes, even for sparse art.
+unverified proc checkLargeAPNG(url) uses [createCanvas,paintLineDown,paintUp,layerAdd,saveAPNG,saveGIF,openImageFile,docWidth,docHeight,layerCount,layerPointer,load32,docBytes] {
+    [createCanvas,paintLineDown,paintUp,layerAdd,saveAPNG,url] if (createCanvas(4320,7680,1)!=1 ||
+        !paintLineDown(4319,7679,3,255,100) || !paintUp() || !layerAdd() ||
         !paintLineDown(0,0,3,16711680,100) || !paintUp() || !saveAPNG(url,12)) { [] return 3234; }
     [createCanvas,openImageFile,url,docWidth,docHeight,layerCount] if (createCanvas(3,2,1)!=1 ||
-        openImageFile(url,0)!=2 || docWidth()!=2304 || docHeight()!=4096 || layerCount()!=2) { [] return 3235; }
-    [load32,layerPointer,docBytes] return !load32(layerPointer(0),0) && load32(layerPointer(0),docBytes()-4)==4278190335 &&
-        load32(layerPointer(1),0)==4294901760 && !load32(layerPointer(1),docBytes()-4) ? 0 : 3236;
+        openImageFile(url,0)!=2 || docWidth()!=4320 || docHeight()!=7680 || layerCount()!=2) { [] return 3235; }
+    [load32,layerPointer,docBytes] if (load32(layerPointer(0),0) || load32(layerPointer(0),docBytes()-4)!=4278190335 ||
+        load32(layerPointer(1),0)!=4294901760 || load32(layerPointer(1),docBytes()-4)) { [] return 3236; }
+    // Reuse those exact two frames. GIF composites on white.
+    [saveGIF,url] if (!saveGIF(url,12)) { [] return 3247; }
+    [createCanvas,openImageFile,url] if (createCanvas(3,2,1)!=1 || openImageFile(url,0)!=2) { [] return 3249; }
+    [docWidth,docHeight,layerCount] if (docWidth()!=4320 || docHeight()!=7680 || layerCount()!=2) { [] return 3250; }
+    [load32,layerPointer,docBytes] return load32(layerPointer(0),0)==4294967295 &&
+        load32(layerPointer(0),docBytes()-4)==4278190335 && load32(layerPointer(1),0)==4294901760 &&
+        load32(layerPointer(1),docBytes()-4)==4294967295 ? 0 : 3248;
 }
 
 // The first 12 frames are no longer a complete document. Compare
@@ -126,10 +180,11 @@ unverified proc checkManyCels(url) uses [createCanvas,layerAdd,bucket,installCel
     [] return 0;
 }
 
-unverified proc checkAnimationRead(url) uses [checkManyCels,animationCapacity,createCanvas,bucket,layerAdd,selectBox,layerToggle,layerSetOpacity,installCelHold,saveAPNG,saveGIF,readProjectFile,openAnimation,encodeBitmap,snapshot,releaseImage,layerPointer,checkAnimationRollback,layerCount,layerActive,layerVisible,frameRate,celHold,docWidth,docHeight,load32,rasterOffset,paintDirty,paintUndo,selection,transparentPaper,checkAnimationPatch,checkLargeAPNG,msg,classOf] {
-    [animationCapacity] if (animationCapacity(2304,4096)!=12 || animationCapacity(1200,800)!=117 ||
-        animationCapacity(1,1)<100 || animationCapacity(1,1)>1638 ||
-        animationCapacity(4096,4096) || animationCapacity(0,0)) { [] return 3237; }
+unverified proc checkAnimationRead(url) uses [checkGIFPatches,checkManyCels,animationCapacity,createCanvas,bucket,layerAdd,selectBox,layerToggle,layerSetOpacity,installCelHold,saveAPNG,saveGIF,readProjectFile,openAnimation,encodeBitmap,snapshot,releaseImage,layerPointer,checkAnimationRollback,layerCount,layerActive,layerVisible,frameRate,celHold,docWidth,docHeight,load32,rasterOffset,paintDirty,paintUndo,selection,transparentPaper,checkAnimationPatch,checkLargeAPNG,msg,classOf] {
+    [animationCapacity] if (animationCapacity(2304,4096)!=12 || animationCapacity(1200,800)!=112 ||
+        animationCapacity(1,1)<100 || animationCapacity(1,1)>744 ||
+        animationCapacity(3508,4961)!=6 || animationCapacity(7680,4320)!=3 ||
+        animationCapacity(7680,4321) || animationCapacity(0,0)) { [] return 3237; }
     [createCanvas,bucket] if (createCanvas(19,13,1)!=1 || !bucket(0,0,16711680,100)) { [] return 238; }
     // A still PNG follows the existing static decoder. A one-cel APNG
     // exported by KritaCL is readable as an ordinary PNG, too.
@@ -169,7 +224,8 @@ unverified proc checkAnimationRead(url) uses [checkManyCels,animationCapacity,cr
     [load32,layerPointer,blue,rasterOffset] if (load32(layerPointer(0),0)!=4294901760 ||
         load32(layerPointer(1),0)!=4294967295 || blue%256!=255 || blue/256%256<126 ||
         blue/256%256>129 || load32(layerPointer(2),rasterOffset(18,12))!=4278255360) { [] return 249; }
-    [checkAnimationPatch] result = checkAnimationPatch();
+    [checkGIFPatches] result = checkGIFPatches();
+    [result] if (!result) { [checkAnimationPatch] result = checkAnimationPatch(); }
     [result] if (result) { [result] return result; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [checkLargeAPNG,url] result = checkLargeAPNG(url);

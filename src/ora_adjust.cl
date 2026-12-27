@@ -62,7 +62,7 @@ unverified proc oraAdjustRef(node,root) uses [msg1,ns] {
 unverified proc oraAdjustText(attr) uses [oraIs,msg] {
     [oraIs,msg,attr] return oraIs(msg(attr,"URI"),"urn:kritacl:document:1") ? msg(attr,"stringValue") : 0;
 }
-// oraNumber is capped at 4096. Duotone colors need up to eight digits.
+// oraNumber is capped at the maximum canvas side. Duotone colors need up to eight digits.
 // Keep a single canonical spelling for each integer, including zero.
 unverified proc oraAdjustNumber(s) uses [msg,msg1] {
     [msg,s] var n = msg(s,"length");

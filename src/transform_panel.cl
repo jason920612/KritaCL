@@ -74,8 +74,7 @@ unverified proc createCanvas(w,h,transparent) uses [newCanvas,setPaperTransparen
     [result] return result;
 }
 
-// The A4 buttons are complete paper presets. Both orientations honor
-// the transparent background checkbox and ignore the custom fields.
+// Canvas presets and custom dimensions share the same density validation.
 unverified proc createPrintCanvas(w,h,clear,ppi) uses [validResolution,createCanvas,setResolution] {
     [validResolution,ppi,clear] if (!validResolution(ppi) || clear<0 || clear>1) { [] return -1; }
     [createCanvas,w,h,clear] var result = createCanvas(w,h,clear);
@@ -89,15 +88,41 @@ unverified proc createA4(landscape,clear) uses [createPrintCanvas] {
         landscape ? 2480 : 3508,clear,300000);
 }
 
-unverified proc newCanvasPanel() uses [tr,msg,msg1,msg3,msgV,vec,classOf,ns,transformField,transformNumber,createPrintCanvas,createA4,validExtent,uiValue,docWidth,docHeight,docXRes,resolutionText,parseResolution,transparentPaper] {
+// Presets own both dimensions and density. All choices honor the
+// transparent background checkbox, including 8K UHD at the default 72 ppi.
+unverified proc createCanvasPreset(choice,clear) uses [createA4,createPrintCanvas] {
+    [choice] if (choice==1 || choice==2) { [createA4,choice,clear] return createA4(choice-1,clear); }
+    [choice] if (choice==3 || choice==4) {
+        [createPrintCanvas,choice,clear] return createPrintCanvas(choice==3 ? 3508 : 4961,choice==3 ? 4961 : 3508,clear,300000);
+    }
+    [choice] if (choice==5) { [createPrintCanvas,clear] return createPrintCanvas(7680,4320,clear,72000); }
+    [] return -1;
+}
+
+unverified proc newCanvasPanel() uses [tr,msg,msg1,msg3,msgV,vec,classOf,ns,transformField,transformNumber,createPrintCanvas,createCanvasPreset,maxCanvasSide,maxPlaneBytes,validExtent,uiValue,docWidth,docHeight,docXRes,resolutionText,parseResolution,transparentPaper,capture,put,num,finish] {
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [alert] if (!alert) { [] return -1; }
     [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("新增畫布","New Canvas")));
     [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr(
-        "A4 為 2480 × 3508 像素，解析度 300 ppi。或自訂下列尺寸，每邊最多 4096 像素，面積上限為 9,437,184 像素。",
-        "A4 uses 2480 × 3508 pixels at 300 ppi. For a custom size, enter up to 4096 pixels per side and 9,437,184 pixels in total.")));
-    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,148)),"autorelease");
+        "選擇預設尺寸，或選「自訂」並輸入寬、高與解析度。每邊最多 7680 像素，總計最多 33,177,600 像素。",
+        "Choose a preset or select Custom to use the fields below. Each side can be up to 7680 pixels, with a total of up to 33,177,600 pixels.")));
+    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,186)),"autorelease");
     [view] if (!view) { [] return -1; }
+    [tr,msg1,classOf,ns] var caption = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("尺寸","Preset")));
+    [msg,msgV,classOf,vec] var preset = msg(msgV(msg(classOf("NSPopUpButton"),"alloc"),
+        "initWithFrame:pullsDown:",0,0,0,0,vec(54,149,262,28)),"autorelease");
+    [caption,preset] if (!caption || !preset) { [] return -1; }
+    [msgV,caption,vec] msgV(caption,"setFrame:",0,0,0,0,vec(0,152,54,21));
+    [msg1,preset,ns,tr] msg1(preset,"setAccessibilityLabel:",ns(tr("預設尺寸","Canvas preset")));
+    [msg1,preset,ns,tr] msg1(preset,"addItemWithTitle:",ns(tr("自訂","Custom")));
+    [msg1,preset,ns,tr] msg1(preset,"addItemWithTitle:",ns(tr("A4 直式 · 2480 × 3508 · 300 ppi","A4 Portrait · 2480 × 3508 · 300 ppi")));
+    [msg1,preset,ns,tr] msg1(preset,"addItemWithTitle:",ns(tr("A4 橫式 · 3508 × 2480 · 300 ppi","A4 Landscape · 3508 × 2480 · 300 ppi")));
+    [msg1,preset,ns,tr] msg1(preset,"addItemWithTitle:",ns(tr("A3 直式 · 3508 × 4961 · 300 ppi","A3 Portrait · 3508 × 4961 · 300 ppi")));
+    [msg1,preset,ns,tr] msg1(preset,"addItemWithTitle:",ns(tr("A3 橫式 · 4961 × 3508 · 300 ppi","A3 Landscape · 4961 × 3508 · 300 ppi")));
+    [msg1,preset,ns] msg1(preset,"addItemWithTitle:",ns("8K UHD · 7680 × 4320 · 72 ppi"));
+    [msg1,preset] msg1(preset,"selectItemAtIndex:",0);
+    [msg1,view,caption] msg1(view,"addSubview:",caption);
+    [msg1,view,preset] msg1(view,"addSubview:",preset);
     [tr,transformField,view,uiValue,docWidth] var width = transformField(view,114,tr("自訂寬度（像素）","Custom width (px)"),uiValue(docWidth(),""));
     [tr,transformField,view,uiValue,docHeight] var height = transformField(view,79,tr("自訂高度（像素）","Custom height (px)"),uiValue(docHeight(),""));
     [tr,transformField,view,resolutionText,docXRes] var density = transformField(view,44,tr("自訂解析度（ppi）","Custom resolution (ppi)"),resolutionText(docXRes()));
@@ -110,30 +135,44 @@ unverified proc newCanvasPanel() uses [tr,msg,msg1,msg3,msgV,vec,classOf,ns,tran
     [msg1,clear,transparentPaper] msg1(clear,"setState:",transparentPaper());
     [msg1,view,clear] msg1(view,"addSubview:",clear);
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
-    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("建立自訂畫布","Create Custom Canvas")));
-    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("A4 直式 · 300 ppi","A4 Portrait · 300 ppi")));
-    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("A4 橫式 · 300 ppi","A4 Landscape · 300 ppi")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("建立畫布","Create Canvas")));
     [tr,msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancel,msg,ns] msg1(cancel,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
     [msg1,msg,alert,width] msg1(msg(alert,"window"),"setInitialFirstResponder:",width);
     [msg,alert] var answer = msg(alert,"runModal");
-    [answer] while (answer>=1000 && answer<=1002) {
+    [answer] while (answer==1000) {
         [msg,clear] var transparent = msg(clear,"state")==1;
-        [answer] if (answer>1000) { [answer,transparent,createA4] return createA4(answer-1001,transparent); }
-        [transformNumber,width] var w = transformNumber(width,1,4096);
-        [transformNumber,height] var h = transformNumber(height,1,4096);
-        [parseResolution,msg,density] var ppi = parseResolution(msg(density,"stringValue"));
-        [validExtent,w,h] if (!validExtent(w,h)) {
+        [msg,preset] var choice = msg(preset,"indexOfSelectedItem");
+        [choice,transformNumber,width,maxCanvasSide] var w = choice ? 0 : transformNumber(width,1,maxCanvasSide());
+        [choice,transformNumber,height,maxCanvasSide] var h = choice ? 0 : transformNumber(height,1,maxCanvasSide());
+        [choice,parseResolution,msg,density] var ppi = choice ? 0 : parseResolution(msg(density,"stringValue"));
+        [choice,w,h,ppi,validExtent] if (choice || (validExtent(w,h) && ppi)) {
+            [choice,transparent,createCanvasPreset,createPrintCanvas,w,h,ppi] var result = choice ?
+                createCanvasPreset(choice,transparent) : createPrintCanvas(w,h,transparent,ppi);
+            [result] if (result>=0) { [result] return result; }
             [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr(
-                "請輸入 1 到 4096 的整數，寬乘高不可超過 9,437,184。",
-                "Enter whole dimensions from 1 to 4096. Width times height cannot exceed 9,437,184.")));
+                "無法建立畫布。請嘗試較小的尺寸，或釋放記憶體後再試。",
+                "Couldn’t create the canvas. Try a smaller size or free up memory and try again.")));
+        } else { [w,h,maxCanvasSide] if (w>maxCanvasSide() || h>maxCanvasSide()) {
+            [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr(
+                "寬度和高度都須為 1 到 7680 之間的整數。",
+                "Enter a whole number from 1 to 7680 for each dimension.")));
+            [msg1,msg,alert,w,maxCanvasSide,width,height] msg1(msg(alert,"window"),"makeFirstResponder:",w>maxCanvasSide() ? width : height);
+        } else { [w,h,validExtent] if (!validExtent(w,h)) {
+            [capture] capture();
+            [tr,put] put(tr("總像素超過 33,177,600。若寬度為 ","This exceeds 33,177,600 pixels. At a width of "));
+            [num,w] num(w);
+            [tr,put] put(tr(" 像素，高度最多為 "," pixels, the maximum height is "));
+            [num,maxPlaneBytes,w] num(maxPlaneBytes()/4/w);
+            [tr,put] put(tr(" 像素。"," pixels."));
+            [msg1,alert,ns,finish] msg1(alert,"setInformativeText:",ns(finish()));
+            [msg1,msg,alert,height] msg1(msg(alert,"window"),"makeFirstResponder:",height);
         } else {
-            [ppi] if (ppi) { [createPrintCanvas,w,h,transparent,ppi] return createPrintCanvas(w,h,transparent,ppi); }
             [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr(
                 "請輸入 1 到 1000000 ppi 的數值，例如 300 或 118.11。解析度保留至小數第三位。",
                 "Enter 1 to 1000000 ppi, such as 300 or 118.11. Resolution is rounded to three decimal places.")));
             [msg1,msg,alert,density] msg1(msg(alert,"window"),"makeFirstResponder:",density);
-        }
+        } } }
         [msg,alert] answer = msg(alert,"runModal");
     }
     [] return 0;

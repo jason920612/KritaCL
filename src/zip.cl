@@ -10,6 +10,24 @@ buffer zipOverBudget[1];
 // A hundred escaped names and per-layer mask records can exceed 32 KiB.
 unverified proc oraStackLimit() uses [] { [] return 2097152; }
 
+// Keep the former 45 MiB + header budget for legacy masks with baked
+// originals. Larger images use the original PNG plus byte coverage.
+unverified proc zipMaskLimit() uses [] { [] return 47185948; }
+// A native KRA pixelselection has 8-bit tiles with per-tile framing.
+unverified proc zipKraMaskLimit() uses [] { [] return 37748736; }
+
+// Both encoder and decoder use the same ceiling before allocating an
+// extra compression or inflation buffer. Only ORA has raw RGBA16.
+unverified proc rasterZipLimit(key,kra) uses [msg1,ns,oraStackLimit,maxPlaneBytes,zipMaskLimit,zipKraMaskLimit,rasterFileLimit] {
+    [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("stack.xml"))) { [oraStackLimit] return oraStackLimit(); }
+    [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("KritaCL/source.rgba16"))) { [maxPlaneBytes] return 2*maxPlaneBytes(); }
+    [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [maxPlaneBytes] return maxPlaneBytes()/4+36; }
+    [msg1,key,ns] if (msg1(key,"hasPrefix:",ns("KritaCL/opacity/"))) { [zipMaskLimit] return zipMaskLimit(); }
+    [msg1,key,ns] if (msg1(key,"hasSuffix:",ns(".pixelselection"))) { [zipKraMaskLimit] return zipKraMaskLimit(); }
+    [kra,msg1,key,ns] if (kra==1 && !msg1(key,"isEqualToString:",ns("mergedimage.png"))) { [] return 8388608; }
+    [rasterFileLimit] return rasterFileLimit();
+}
+
 // libz compress2 emits an RFC 1950 wrapper around raw DEFLATE. With no
 // preset dictionary, skip its 2-byte header and final 4-byte Adler-32.
 // ZIP supplies its own CRC-32 over the original data. Reserve the first
@@ -33,7 +51,7 @@ unverified proc zipDeflate(data,size) uses [msg,load32,msg1,classOf,store64,abiC
     [scratch] return scratch;
 }
 
-unverified proc zipEntry(output,directory,name,data) uses [oraStackLimit,zipOverBudget,zipCrc,library,symbol,msg,ns,msg1,msg2,classOf,abiCall,store32,zipDeflate,load64] {
+unverified proc zipEntry(output,directory,name,data) uses [rasterRejected,rasterZipLimit,projectFileLimit,zipOverBudget,zipCrc,library,symbol,msg,ns,msg1,msg2,classOf,abiCall,store32,zipDeflate,load64] {
     [zipCrc] if (!zipCrc[0]) {
         [library] if (!library("/usr/lib/libz.1.dylib")) { [] return 0; }
         [zipCrc,symbol] zipCrc[0] = symbol("crc32");
@@ -43,17 +61,14 @@ unverified proc zipEntry(output,directory,name,data) uses [oraStackLimit,zipOver
     [msg,data] var size = msg(data,"length");
     [msg,output] var offset = msg(output,"length");
     [offset] if (!offset) { [zipOverBudget] zipOverBudget[0] = 0; }
-    // Most entries are at most one tiled 36 MiB plane. Only raw RGBA16
-    // and a mask with its original BGRA data need a larger allowance.
-    [name,msg1,ns,oraStackLimit] var limit = name=="stack.xml" ? oraStackLimit() :
-        name=="KritaCL/source.rgba16" ? 75497472 :
-        msg1(ns(name),"hasPrefix:",ns("KritaCL/opacity/")) ? 47185948 : 41943040;
-    [n,size,limit] if (n<1 || n>255 || size<1 || size>limit) { [] return 0; }
+    [rasterZipLimit,ns,name] var limit = rasterZipLimit(ns(name),0);
+    [size,limit] if (size>limit) { [rasterRejected,name] return rasterRejected(name=="stack.xml" ? 6 : 5); }
+    [n,size] if (n<1 || n>255 || size<1) { [] return 0; }
     [abiCall,zipCrc,msg,data,size] var crc = abiCall(zipCrc[0],0,msg(data,"bytes"),size,0,0,0,0);
     [offset,name,zipDeflate,data,size] var compressed = offset && name!="mimetype" ? zipDeflate(data,size) : 0;
     [compressed] var method = compressed ? 8 : 0;
     [compressed,load64,msg,size] var packed = compressed ? load64(msg(compressed,"bytes"))-6 : size;
-    [offset,n,packed] if (offset+n+packed+30>335544320) {
+    [offset,n,packed,projectFileLimit] if (offset+n+packed+30>projectFileLimit()) {
         [zipOverBudget] zipOverBudget[0] = 1;
         [] return 0;
     }
@@ -94,7 +109,7 @@ unverified proc zipEntry(output,directory,name,data) uses [oraStackLimit,zipOver
     [msg,output,offset,n,packed] return msg(output,"length")==offset+30+n+packed;
 }
 
-unverified proc zipFinish(output,directory,count) uses [zipOverBudget,msg1,classOf,msg,store32,load32] {
+unverified proc zipFinish(output,directory,count) uses [zipOverBudget,msg1,classOf,msg,store32,load32,projectFileLimit] {
     // The all-ones entry count is reserved for ZIP64.
     [count] if (count<1 || count>=65535) { [] return 0; }
     [msg1,classOf] var trailer = msg1(classOf("NSMutableData"),"dataWithLength:",22);
@@ -114,7 +129,7 @@ unverified proc zipFinish(output,directory,count) uses [zipOverBudget,msg1,class
         [at,load32,entries] at = at+46+load32(entries,at+28)%65536;
     }
     [at,size,records,count] if (at!=size || records!=count) { [] return 0; }
-    [start,size,expanded] if (start+size+22>335544320 || expanded>335544320) {
+    [start,size,expanded,projectFileLimit] if (start+size+22>projectFileLimit() || expanded>projectFileLimit()) {
         [zipOverBudget] zipOverBudget[0] = 1;
         [] return 0;
     }

@@ -3,7 +3,7 @@ unverified proc pixelAt(img,x,y) uses [load32,rasterOffset] {
     [load32,img,rasterOffset,x,y] return load32(img,rasterOffset(x,y));
 }
 
-// Exercise the final byte at maximum capacity, then switch between empty
+// Exercise the former 4K plane boundary, then switch between empty
 // canvases without clearing the pen epoch or reallocating the planes.
 unverified proc checkExtents(img) uses [docBytes,docColumns,docTiles,rasterOffset,brushTile,pixelAt,paintDown,paintUp,paintUndo,paintRedo,bucket,setExtent,selectBox,selection,deselect,setBrushSymmetry,historyCursor] {
     [docBytes,docColumns,docTiles,rasterOffset,brushTile,pixelAt,img] if (docBytes()!=37748736 ||
@@ -13,7 +13,7 @@ unverified proc checkExtents(img) uses [docBytes,docColumns,docTiles,rasterOffse
         pixelAt(img,4095,2303)!=4278190080 || !paintUndo()) { [] return 182; }
     [bucket,pixelAt,img,paintUndo] if (!bucket(4095,2303,255,100) || pixelAt(img,0,0)!=4278190335 ||
         !paintUndo() || pixelAt(img,4095,2303)!=4294967295) { [] return 183; }
-    [setExtent,docTiles,brushTile] if (setExtent(4096,2305) || !setExtent(4033,1039) ||
+    [setExtent,docTiles,brushTile] if (setExtent(7680,4321) || !setExtent(4033,1039) ||
         docTiles()!=1088 || brushTile(4032,1038)!=1087) { [] return 184; }
     [selectBox,selection] if (!selectBox(4032,1038,9000,9000) ||
         selection[3]!=4032 || selection[4]!=1038) { [] return 185; }

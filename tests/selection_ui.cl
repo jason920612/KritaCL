@@ -68,8 +68,11 @@ unverified proc checkOutlineScales(cols,rows) uses [selectionOutlineScale] {
         [selectionOutlineScale,cols,rows,zoom] var scale = selectionOutlineScale(cols,rows,zoom);
         [cols,scale] var w = (cols*scale+99)/100;
         [rows,scale] var h = (rows*scale+99)/100;
-        [scale,zoom,w,h] if (scale<(zoom<100 ? zoom : 100) || scale>zoom ||
+        [scale,zoom,w,h,cols,rows] if (scale<1 || (cols*rows<=9437184 && scale<(zoom<100 ? zoom : 100)) || scale>zoom ||
             w>8192 || h>8192 || w*h>9437184) { [] return 0; }
+        // Oversize documents use every available percentage point.
+        [cols,rows,scale,zoom] if (cols*rows>9437184 && scale<zoom &&
+            ((cols*(scale+1)+99)/100)*((rows*(scale+1)+99)/100)<=9437184) { [] return 0; }
         [zoom] zoom = zoom+1;
     }
     [] return 1;
@@ -150,7 +153,8 @@ unverified proc checkSelectionUI() uses [state,marquee,selection,selectionContai
     [marquee] marquee[2] = 0;
     [keyEvent,historyCursor,edits,selection] if (!keyEvent(2,1048576,960,620) || !keyEvent(15,0,960,620) ||
         !keyEvent(11,0,960,620) || historyCursor[1]!=edits || selection[0]) { [] return 1220; }
-    [checkOutlineScales] if (!checkOutlineScales(4096,1) || !checkOutlineScales(1,4096) ||
+    [checkOutlineScales] if (!checkOutlineScales(7680,1) || !checkOutlineScales(1,7680) ||
+        !checkOutlineScales(7680,4320) || !checkOutlineScales(3508,4961) ||
         !checkOutlineScales(4096,2304) || !checkOutlineScales(2304,4096) ||
         !checkOutlineScales(2480,3508) || !checkOutlineScales(3508,2480)) { [] return 1222; }
     [checkA4Outline] if (!checkA4Outline(2480,3508,100,0) || !checkA4Outline(3508,2480,800,1)) { [] return 1223; }

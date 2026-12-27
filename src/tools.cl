@@ -1,8 +1,8 @@
 // The marquee belongs to the workspace, independent of image undo/redo.
 // Cache the inclusive span on each selected ellipse row. Rows near either
 // tip of a very thin ellipse can be empty (left > right).
-buffer ellipseLeft[4096];
-buffer ellipseRight[4096];
+buffer ellipseLeft[7680];
+buffer ellipseRight[7680];
 
 unverified proc selectionLeft(y) uses [selection,ellipseLeft] {
     [selection] if (!selection[0]) { [] return 0; }
@@ -161,7 +161,7 @@ unverified proc floodOffer(p,index,hit,color,tail) uses [load32,toolWrite,floodQ
     [tail] return tail+1;
 }
 
-unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionContains,load32,tileView,toolColor,editBegin,floodOffer,floodQueue,editCommit,docWidth,docHeight,memAlloc,store32,selectedWrite,slotLock] {
+unverified proc bucket(x,y,rgb,opacity) uses [maxPlaneBytes,editablePlane,selection,selectionContains,load32,tileView,toolColor,editBegin,floodOffer,floodQueue,editCommit,docWidth,docHeight,memAlloc,store32,selectedWrite,slotLock] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
@@ -177,7 +177,7 @@ unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionC
     [toolColor,hit,rgb,opacity,p,slotLock] var color = toolColor(hit,4278190080+rgb%16777216,
         (255*opacity+50)/100,slotLock(p));
     [color,hit] if (color==hit) { [] return 0; }
-    [floodQueue] if (!floodQueue[0]) { [floodQueue,memAlloc] floodQueue[0] = memAlloc(37748736); }
+    [floodQueue] if (!floodQueue[0]) { [floodQueue,memAlloc,maxPlaneBytes] floodQueue[0] = memAlloc(maxPlaneBytes()); }
     [floodQueue] if (!floodQueue[0]) { [] return 0; }
     [editBegin,p] editBegin(p);
     [floodOffer,p,start,hit,color] var tail = floodOffer(p,start,hit,color,0);

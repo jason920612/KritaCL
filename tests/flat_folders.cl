@@ -52,6 +52,6 @@ unverified proc planeState(p) uses [] { [] return 2; }
 unverified proc planeHome(p) uses [] { [] return 0; }
 unverified proc tileTally(dir,n) uses [] { [n] return n; }
 unverified proc tileFreePlane(dir) uses [] { [] return 1; }
-unverified proc fixtureLayerData(pixels,index) uses [load64,docBytes] {
-    [pixels,index,load64,docBytes] return pixels<0 ? load64(-pixels+index*19456) : pixels+index*docBytes();
+unverified proc fixtureLayerData(pixels,index) uses [load64,docBytes,tileDirBytes] {
+    [pixels,index,load64,docBytes,tileDirBytes] return pixels<0 ? load64(-pixels+index*tileDirBytes()) : pixels+index*docBytes();
 }

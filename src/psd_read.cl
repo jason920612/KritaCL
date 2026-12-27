@@ -96,12 +96,12 @@ unverified proc psdReadTag(k,p,n,slot) uses [psdKey,psdU32,psdRecords,psdModeID,
         psdKey(k,0,"infx") || psdKey(k,0,"LMsk");
 }
 
-unverified proc psdReadRect(p,slot) uses [psdS32,psdRecords] {
+unverified proc psdReadRect(p,slot) uses [psdS32,psdRecords,maxPlaneBytes] {
     [psdS32,p] var x = psdS32(p,4);
     [psdS32,p] var y = psdS32(p,0);
     [psdS32,p,x] var w = psdS32(p,12)-x;
     [psdS32,p,y] var h = psdS32(p,8)-y;
-    [w,h] if (w<0 || h<0 || w>30000 || h>30000 || w*h>16777216) { [] return 0; }
+    [w,h,maxPlaneBytes] if (w<0 || h<0 || w>30000 || h>30000 || w*h>maxPlaneBytes()/4) { [] return 0; }
     [psdRecords,slot,x] psdRecords[slot] = x;
     [psdRecords,slot,y] psdRecords[slot+1] = y;
     [psdRecords,slot,w] psdRecords[slot+2] = w;
@@ -211,10 +211,10 @@ unverified proc psdReadSizes(p,n,slot) uses [psdRecords,psdU16,psdU32] {
 
 // Read bottom-up descriptors, then walk them backward to reuse the
 // validated preorder tree installer used by ORA and KRA.
-unverified proc psdReadStack(p,n,layers) uses [psdRecords,psdReadRecord,psdReadSizes,load32,folderStageReset,folderStageAdd,folderStageLeaf,xmlFolders] {
+unverified proc psdReadStack(p,n,layers) uses [psdRecords,psdReadRecord,psdReadSizes,load32,folderStageReset,folderStageAdd,folderStageLeaf,xmlFolders,psdFileLimit,rasterRejected] {
     [] var pos = 0;
     [] var slot = 0;
-    [] var budget = 335544320;
+    [psdFileLimit] var budget = psdFileLimit();
     [] var paintCount = 0;
     [slot,layers] while (slot<layers*32) {
         [] var i = 0;
@@ -230,7 +230,8 @@ unverified proc psdReadStack(p,n,layers) uses [psdRecords,psdReadRecord,psdReadS
             [paintCount] paintCount = paintCount+1;
             [psdRecords,slot,budget] budget = budget-4*psdRecords[slot+2]*psdRecords[slot+3]-
                 psdRecords[slot+6]*psdRecords[slot+7];
-            [budget,paintCount] if (budget<0 || paintCount>13) { [] return 0; }
+            [budget] if (budget<0) { [rasterRejected] return rasterRejected(10); }
+            [paintCount] if (paintCount>13) { [] return 0; }
         }
         [slot] slot = slot+32;
     }
@@ -425,10 +426,12 @@ unverified proc psdReadInstall(pixels,count,layers,target) uses [docBytes,psdRec
     [] return 1;
 }
 
-unverified proc psdReadLayers(p,n,layers,target) uses [psdReadStack,docBytes,memAlloc,psdReadInstall,memFree,load64] {
+unverified proc psdReadLayers(p,n,layers,target) uses [psdReadStack,docBytes,memAlloc,psdReadInstall,memFree,load64,copyPlanesFit,docWidth,docHeight] {
     [layers] if (layers<1 || layers>37) { [] return 0; }
     [psdReadStack,p,n,layers] var count = psdReadStack(p,n,layers);
-    [count] if (!count) { [] return 0; }
+    // A tiny off-canvas rectangle still occupies one full plane
+    // during import. Count paper too until its pixels are verified.
+    [copyPlanesFit,docWidth,docHeight,count] if (!copyPlanesFit(docWidth(),docHeight(),count)) { [] return 0; }
     [docBytes,count] var size = (docBytes()+16)*count;
     [memAlloc,size,count] var pixels = memAlloc(size+16*count);
     [pixels] if (!pixels) { [] return 0; }
@@ -515,17 +518,21 @@ unverified proc psdReadBody(p,n,channels,mergedOnly) uses [psdU32,psdReadResourc
         psdReadLayers(p+pos+6,info-2,layers,target);
 }
 
-unverified proc psdRead(data,mergedOnly) uses [psdResetICC,msg,psdKey,psdU16,psdU32,openExtent,memAlloc,copyMem,psdReadBody,memFree,restoreExtent] {
+unverified proc psdRead(data,mergedOnly) uses [psdResetICC,msg,psdKey,psdU16,psdU32,openExtent,memAlloc,copyMem,psdReadBody,memFree,restoreExtent,psdFileLimit,validExtent,rasterRejected] {
     [psdResetICC] psdResetICC();
     [msg,data] var n = msg(data,"length");
-    [n] if (n<40 || n>335544320) { [] return 0; }
+    [n,psdFileLimit] if (n>psdFileLimit()) { [rasterRejected,psdFileLimit] return rasterRejected(psdFileLimit()); }
+    [n] if (n<40) { [] return 0; }
     [msg,data] var src = msg(data,"bytes");
     [src,psdKey,psdU16,psdU32] if (!src || !psdKey(src,0,"8BPS") ||
         psdU16(src,4)!=1 || psdU32(src,6) || psdU16(src,10) ||
         psdU16(src,22)!=8 || psdU16(src,24)!=3 || psdU32(src,26)) { [] return 0; }
     [psdU16,src] var channels = psdU16(src,12);
     [channels] if (channels!=3 && channels!=4) { [] return 0; }
-    [openExtent,psdU32,src] var previous = openExtent(psdU32(src,18),psdU32(src,14));
+    [psdU32,src] var w = psdU32(src,18);
+    [psdU32,src] var h = psdU32(src,14);
+    [w,h,validExtent] if (w && h && !validExtent(w,h)) { [rasterRejected] return rasterRejected(1); }
+    [openExtent,w,h] var previous = openExtent(w,h);
     [previous] if (!previous) { [] return 0; }
     [memAlloc,n] var p = memAlloc(n+4);
     [p,copyMem,src,n,psdReadBody,channels,mergedOnly] var ok = p && copyMem(p,src,n) && psdReadBody(p,n,channels,mergedOnly);

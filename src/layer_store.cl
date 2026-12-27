@@ -19,8 +19,8 @@ unverified proc putRecordWord(i,value) uses [store64,stackBank] { [store64,stack
 
 // Zero is empty, one is mixed, two is opaque. Filling or erasing can
 // conservatively leave a mixed tag on an empty tile.
-unverified proc slotTag(p,tile) uses [load32,stackBank] { [load32,stackBank,p,tile] return load32(stackBank[2],9728*p+4*tile); }
-unverified proc putSlotTag(p,tile,value) uses [store32,stackBank] { [store32,stackBank,p,tile,value] return store32(stackBank[2],9728*p+4*tile,value); }
+unverified proc slotTag(p,tile) uses [load32,stackBank,tileCapacity] { [load32,stackBank,p,tile,tileCapacity] return load32(stackBank[2],(4*tileCapacity())*p+4*tile); }
+unverified proc putSlotTag(p,tile,value) uses [store32,stackBank,tileCapacity] { [store32,stackBank,p,tile,value,tileCapacity] return store32(stackBank[2],(4*tileCapacity())*p+4*tile,value); }
 unverified proc orderSlot(p) uses [load64,stackBank] { [load64,stackBank,p] return load64(stackBank[1]+1792*p); }
 unverified proc putOrderSlot(p,value) uses [store64,stackBank] { [store64,stackBank,p,value] return store64(stackBank[1]+1792*p,value); }
 unverified proc slotVisible(p) uses [load64,stackBank] { [load64,stackBank,p] return load64(stackBank[1]+1792*p+8); }
@@ -82,6 +82,26 @@ unverified proc putRenderInk(p,value) uses [store64,stackBank] { [store64,stackB
 unverified proc celStep(p) uses [load64,stackBank] { [load64,stackBank,p] return load64(stackBank[22]+8*p); }
 unverified proc putCelStep(p,value) uses [store64,stackBank] { [store64,stackBank,p,value] return store64(stackBank[22]+8*p,value); }
 
+// Each slot needs a 1792-byte record and 4 bytes per tile tag.
+// The edit snapshot includes both. The preview saves only the record.
+unverified proc stackSlotBytes() uses [tileCapacity] { [tileCapacity] return 1792+4*tileCapacity(); }
+unverified proc undoRowBytes() uses [] { [] return 131072; }
+unverified proc undoPageBytes() uses [] { [] return 65536; }
+// Each slot has virtual room for the largest stride. For <= 2432 tiles
+// touch just the original 64 KiB row and 32 KiB extension. A row retains
+// the greater of the two tile counts across a resize or dormant slot reuse.
+buffer historyStartTiles[1];
+buffer historySpan[100];
+unverified proc tileClass(n) uses [tileCapacity] { [n,tileCapacity] return n<=2432 ? 2432 : tileCapacity(); }
+unverified proc undoHeader(slot) uses [tileClass,historySpan] { [tileClass,historySpan,slot] return 8*tileClass(historySpan[slot]); }
+unverified proc undoTagOffset(slot) uses [undoHeader] { [undoHeader,slot] return undoHeader(slot)+128+12*1792; }
+unverified proc pageCharge(slot) uses [historySpan,undoPageBytes] { [historySpan,slot,undoPageBytes] return historySpan[slot]<=2432 ? 32768 : undoPageBytes(); }
+unverified proc editSpan(p) uses [planeExtent,docTiles] {
+    [p,planeExtent] var size = p<0 ? 0 : planeExtent(p);
+    [size] var tiles = ((size/8192+63)/64)*((size%8192+63)/64);
+    [tiles,docTiles] return tiles>docTiles() ? tiles : docTiles();
+}
+
 // Reserve before an edit begins. A new bank and the additional native
 // windows must both exist before the current bank is changed. Anonymous
 // mappings reserve address space only. Existing window addresses never
@@ -94,6 +114,7 @@ unverified proc layerReserve(needed) uses [stackBank,layerResize] {
     [needed] if (needed>68719476736) { [] return 0; }
     [] var n = 12;
     [n,needed] while (n<needed) { [n] n = n*2; }
+    [n] if (n>68719476736) { [] return 0; }
     [layerResize,n] return layerResize(n);
 }
 
@@ -106,24 +127,24 @@ unverified proc layerCompact(needed) uses [stackBank,layerResize] {
     [n,stackBank,layerResize] return n==stackBank[0] || layerResize(n);
 }
 
-unverified proc layerResize(n) uses [stackBank,abiCall,symbol,copyMem,tileState,historyPresent,historyPages,planeHome,putPlaneAt,putPlaneHome,planeAt,putOrderSlot] {
+unverified proc layerResize(n) uses [stackBank,abiCall,symbol,copyMem,tileState,historyPresent,historyPages,planeHome,putPlaneAt,putPlaneHome,planeAt,putOrderSlot,undoPageBytes,stackSlotBytes,tileDirBytes,maxPlaneBytes,tileCapacity,pageCharge] {
     [stackBank] var old = stackBank[0];
-    [n] var history = (n/12-1)*3276800;
-    [n] var stride = ((24832+5128+19456)*n+16383)/16384*16384;
+    [n,undoPageBytes] var history = (n/12-1)*(100*undoPageBytes());
+    [n,stackSlotBytes,tileDirBytes] var stride = (((2*stackSlotBytes()+1792)+5128+tileDirBytes())*n+16383)/16384*16384;
     [stride,history] var bytes = stride+history;
     [abiCall,symbol,bytes] var base = abiCall(symbol("mmap"),0,bytes,3,4098,-1,0,0);
     [base] if (base<=0) { [] return 0; }
-    [abiCall,symbol,n,old] var windows = n<=old ? 0 : abiCall(symbol("mmap"),0,(n-old)*37748736,3,4098,-1,0,0);
+    [abiCall,symbol,n,old,maxPlaneBytes] var windows = n<=old ? 0 : abiCall(symbol("mmap"),0,(n-old)*maxPlaneBytes(),3,4098,-1,0,0);
     [windows,n,old] if (n>old && windows<=0) {
         [abiCall,symbol,base,bytes] abiCall(symbol("munmap"),base,bytes,0,0,0,0,0);
         [] return 0;
     }
-    [base,n] var work = base+24832*n;
+    [base,n,stackSlotBytes] var work = base+(2*stackSlotBytes()+1792)*n;
     [work,n] var dirs = work+5128*n;
     [base,stride] var extra = base+stride;
     [old] if (old) {
         [n,old] var kept = n<old ? n : old;
-        [copyMem,dirs,tileState,kept] copyMem(dirs,tileState[0],19456*kept);
+        [copyMem,dirs,tileState,kept,tileDirBytes] copyMem(dirs,tileState[0],tileDirBytes()*kept);
         // Only the five persistent columns travel with the windows.
         // Rendering scratch and mask accounting will be rebuilt.
         [] var i = 0;
@@ -133,15 +154,15 @@ unverified proc layerResize(n) uses [stackBank,abiCall,symbol,copyMem,tileState,
         }
         [n,old] if (n>old) {
             [copyMem,base,stackBank,old] copyMem(base,stackBank[1],1792*old);
-            [copyMem,base,n,stackBank,old] copyMem(base+1792*n,stackBank[2],9728*old);
+            [copyMem,base,n,stackBank,old,tileCapacity] copyMem(base+1792*n,stackBank[2],(4*tileCapacity())*old);
             [copyMem,work,n,stackBank,old] copyMem(work+40*n,stackBank[14],816*old);
             // Untouched pages in the new mapping stay demand-zero.
             [] i = 0;
             [i] while (i<100) {
                 [] var page = 1;
                 [historyPresent,i,page,historyPages] while (historyPresent[i] && page<historyPages[i]) {
-                    [page,i] var offset = ((page-1)*100+i)*32768;
-                    [copyMem,extra,offset,stackBank] copyMem(extra+offset,stackBank[6]+offset,32768);
+                    [page,i,undoPageBytes] var offset = ((page-1)*100+i)*undoPageBytes();
+                    [copyMem,extra,offset,stackBank,pageCharge,i] copyMem(extra+offset,stackBank[6]+offset,pageCharge(i));
                     [page] page = page+1;
                 }
                 [i] i = i+1;
@@ -149,7 +170,7 @@ unverified proc layerResize(n) uses [stackBank,abiCall,symbol,copyMem,tileState,
         } else {
             [n] i = n;
             [i,old] while (i<old) {
-                [abiCall,symbol,planeHome,i] abiCall(symbol("munmap"),planeHome(i),37748736,0,0,0,0,0);
+                [abiCall,symbol,planeHome,i,maxPlaneBytes] abiCall(symbol("munmap"),planeHome(i),maxPlaneBytes(),0,0,0,0,0);
                 [i] i = i+1;
             }
         }
@@ -158,9 +179,9 @@ unverified proc layerResize(n) uses [stackBank,abiCall,symbol,copyMem,tileState,
     [stackBank,n] stackBank[0] = n;
     [stackBank,base] stackBank[1] = base;
     [stackBank,base,n] stackBank[2] = base+1792*n;
-    [stackBank,base,n] stackBank[3] = base+11520*n;
-    [stackBank,base,n] stackBank[4] = base+13312*n;
-    [stackBank,base,n] stackBank[5] = base+23040*n;
+    [stackBank,base,n,stackSlotBytes] stackBank[3] = base+stackSlotBytes()*n;
+    [stackBank,base,n,stackSlotBytes] stackBank[4] = base+(stackSlotBytes()+1792)*n;
+    [stackBank,base,n,stackSlotBytes] stackBank[5] = base+(2*stackSlotBytes())*n;
     [stackBank,extra] stackBank[6] = extra;
     [stackBank,bytes] stackBank[7] = bytes;
     [stackBank,work] stackBank[9] = work; // planeAt
@@ -180,7 +201,7 @@ unverified proc layerResize(n) uses [stackBank,abiCall,symbol,copyMem,tileState,
     [tileState,dirs] tileState[0] = dirs;
     [old] var p = old;
     [p,n] while (p<n) {
-        [putPlaneAt,p,windows,old] putPlaneAt(p,windows+37748736*(p-old));
+        [putPlaneAt,p,windows,old,maxPlaneBytes] putPlaneAt(p,windows+maxPlaneBytes()*(p-old));
         [putPlaneHome,p,planeAt] putPlaneHome(p,planeAt(p));
         [putOrderSlot,p] putOrderSlot(p,p);
         [p] p = p+1;
@@ -188,14 +209,14 @@ unverified proc layerResize(n) uses [stackBank,abiCall,symbol,copyMem,tileState,
     [] return 1;
 }
 
-unverified proc snapshotStack(restore) uses [stackInfo,editStack,copyMem,stackBank] {
+unverified proc snapshotStack(restore) uses [stackInfo,editStack,copyMem,stackBank,stackSlotBytes] {
     [] var i = 0;
     [i] while (i<11) {
         [restore] if (restore) { [stackInfo,i,editStack] stackInfo[i] = editStack[i]; }
         else { [editStack,i,stackInfo] editStack[i] = stackInfo[i]; }
         [i] i = i+1;
     }
-    [restore] if (restore) { [copyMem,stackBank] copyMem(stackBank[1],stackBank[3],11520*stackBank[0]); }
-    else { [copyMem,stackBank] copyMem(stackBank[3],stackBank[1],11520*stackBank[0]); }
+    [restore] if (restore) { [copyMem,stackBank,stackSlotBytes] copyMem(stackBank[1],stackBank[3],stackSlotBytes()*stackBank[0]); }
+    else { [copyMem,stackBank,stackSlotBytes] copyMem(stackBank[3],stackBank[1],stackSlotBytes()*stackBank[0]); }
     [] return 1;
 }

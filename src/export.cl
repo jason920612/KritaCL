@@ -2,18 +2,24 @@
 // Kind 5 composites all visible layers in RGBA16 over transparent black.
 // Kinds 3 and 4 export the active layer, preserving the original alpha
 // independent of the visibility and opacity used when compositing it.
-unverified proc exportValid(kind,scale) uses [adjustKind,layerActive,selection,docWidth,docHeight] {
+unverified proc exportValid(kind,scale) uses [exportFits,adjustKind,layerActive,selection,docWidth,docHeight] {
     [scale] if (scale!=50 && scale!=100 && scale!=200) { [] return 0; }
     [kind,adjustKind,layerActive] if ((kind==3 || kind==4) && adjustKind(layerActive())) { [] return 0; }
     [kind] if (kind==5) { [scale] return scale==100; }
-    [kind] if (kind!=4) { [kind] return kind>=0 && kind<4; }
-    [selection,docWidth,docHeight] return selection[0] && selection[1]>=0 && selection[2]>=0 &&
-        selection[3]>=selection[1] && selection[4]>=selection[2] && selection[3]<docWidth() && selection[4]<docHeight();
+    [kind] if (kind!=4) { [kind,scale,exportFits] return kind>=0 && kind<4 && exportFits(kind,scale); }
+    [selection,docWidth,docHeight,exportFits,kind,scale] return selection[0] && selection[1]>=0 && selection[2]>=0 &&
+        selection[3]>=selection[1] && selection[4]>=selection[2] && selection[3]<docWidth() && selection[4]<docHeight() && exportFits(kind,scale);
 }
 
 unverified proc exportSize(kind,scale,axis) uses [selection,docWidth,docHeight] {
     [kind,axis,selection,docWidth,docHeight] var n = kind==4 ? selection[axis+3]-selection[axis+1]+1 : axis ? docHeight() : docWidth();
     [n,scale] return (n*scale+50)/100;
+}
+
+// Preserve the previous maximum export size, including 200% crops.
+// A 200% full 8K TIFF would require nearly 1 GiB for a single bitmap.
+unverified proc exportFits(kind,scale) uses [exportSize] {
+    [kind,scale,exportSize] return exportSize(kind,scale,0)*exportSize(kind,scale,1)<=37748736;
 }
 
 // Snapshot just the selected pixels. The zero-filled destination keeps
@@ -44,7 +50,8 @@ unverified proc exportSource(kind) uses [layerRead,layerActive,state,snapshot,ab
 }
 
 // Resample the high-precision composite only if requested.
-unverified proc exportRender(kind,scale) uses [exportSource,exportSize,abiCall,gfx,newBitmap,symbol,abiVec,vec,releaseImage,visibleSheet,transparentPaper,rgba,vectorToContext,qvec,docWidth,docHeight] {
+unverified proc exportRender(kind,scale) uses [exportValid,exportSource,exportSize,abiCall,gfx,newBitmap,symbol,abiVec,vec,releaseImage,visibleSheet,transparentPaper,rgba,vectorToContext,qvec,docWidth,docHeight] {
+    [exportValid,kind,scale] if (!exportValid(kind,scale)) { [] return 0; }
     [exportSource,kind] var image = exportSource(kind);
     [kind,visibleSheet] var sheet = (kind<3 || kind==5) && visibleSheet();
     [kind,transparentPaper] var flatten = kind==1 && transparentPaper();
@@ -183,8 +190,15 @@ unverified proc exportImage(url,kind,scale) uses [swapVerifyLayers,exportValid,m
     [data,msg2,url] return data && msg2(data,"writeToURL:atomically:",url,1);
 }
 
-unverified proc exportPanel(kind,scale) uses [exportValid,msg,classOf,msg1,ns,capture,put,num,exportSize,finish,exportImage,transparentPaper,visibleSheet,tr] {
-    [exportValid,kind,scale] if (!exportValid(kind,scale)) { [] return -1; }
+unverified proc exportPanel(kind,scale) uses [rasterRejected,reportRasterLimit,exportFits,exportValid,msg,classOf,msg1,ns,capture,put,num,exportSize,finish,exportImage,transparentPaper,visibleSheet,tr] {
+    [exportValid,kind,scale] if (!exportValid(kind,scale)) {
+        [kind,scale,exportFits] if (kind>=0 && kind<=4 && scale==200 && !exportFits(kind,scale)) {
+            [rasterRejected] rasterRejected(7);
+            [reportRasterLimit] reportRasterLimit();
+            [] return 0;
+        }
+        [] return -1;
+    }
     [msg,classOf] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [kind] var ext = kind==1 ? "jpg" : kind==2 ? "tiff" : "png";

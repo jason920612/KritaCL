@@ -57,7 +57,7 @@ unverified proc alphaInvalidFixtures(dst) uses [alphaFixture,alphaLzfFixture,kra
         load32(dst,0)!=4294967295) { [] return 1828; }
     [kraMaskPixels,alphaLzfFixture,alphaFixture,dst] if (
         kraMaskPixels(alphaLzfFixture(alphaFixture("1\n1,0,LZF,54\n"),0),0,0,0,dst,4,1) ||
-        kraMaskPixels(alphaLzfFixture(alphaFixture("1\n0,-4160,LZF,54\n"),0),0,0,0,dst,4,1) ||
+        kraMaskPixels(alphaLzfFixture(alphaFixture("1\n0,-7744,LZF,54\n"),0),0,0,0,dst,4,1) ||
         kraMaskPixels(alphaLzfFixture(alphaFixture("1\n0,0,RAW,54\n"),0),0,0,0,dst,4,1) ||
         kraMaskPixels(alphaLzfFixture(alphaFixture("2\n0,0,LZF,54\n"),0),0,0,0,dst,4,1)) { [] return 1829; }
     [alphaFixture] var empty = alphaFixture("0\n");
@@ -67,8 +67,8 @@ unverified proc alphaInvalidFixtures(dst) uses [alphaFixture,alphaLzfFixture,kra
         kraMaskPixels(msg(classOf("NSData"),"data"),0,0,0,dst,4,1)) { [] return 1830; }
     [msg1,ns] var colorDevice = msg1(ns("VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA 0\n"),"dataUsingEncoding:",4);
     [kraMaskPixels,colorDevice,dst,empty] if (kraMaskPixels(colorDevice,0,0,0,dst,4,1) ||
-        kraMaskPixels(empty,0,0,0,dst,0,1) || kraMaskPixels(empty,0,0,0,dst,4096,4096) ||
-        kraMaskPixels(empty,0,4097,0,dst,1,1) || kraMaskPixels(empty,0,0,-4097,dst,1,1)) { [] return 1831; }
+        kraMaskPixels(empty,0,0,0,dst,0,1) || kraMaskPixels(empty,0,0,0,dst,7680,4321) ||
+        kraMaskPixels(empty,0,7681,0,dst,1,1) || kraMaskPixels(empty,0,0,-7681,dst,1,1)) { [] return 1831; }
     [load32,dst] return load32(dst,0)==4294967295 ? 0 : 1832;
 }
 
@@ -104,8 +104,8 @@ unverified proc testKraMaskPixels() uses [msg,msg1,classOf,store32,load32,alphaF
     [alphaRawFixture,alphaFixture] data = alphaRawFixture(alphaFixture("1\n0,-64,LZF,4097\n"));
     [kraMaskPixels,data,dst,load32] if (!kraMaskPixels(data,0,-63,65,dst,1,4) ||
         load32(dst,0)!=63*256+127*65536+191*16777216) { [] return 1807; }
-    [alphaLzfFixture,alphaFixture] data = alphaLzfFixture(alphaFixture("1\n4096,-4096,LZF,54\n"),0);
-    [kraMaskPixels,data,dst,load32] if (!kraMaskPixels(data,0,-4096,4096,dst,4,1) ||
+    [alphaLzfFixture,alphaFixture] data = alphaLzfFixture(alphaFixture("1\n7680,7680,LZF,54\n"),0);
+    [kraMaskPixels,data,dst,load32] if (!kraMaskPixels(data,0,-7680,-7680,dst,4,1) ||
         load32(dst,0)!=1+64*256+128*65536+255*16777216) { [] return 1808; }
     [alphaInvalidFixtures,dst] return alphaInvalidFixtures(dst);
 }

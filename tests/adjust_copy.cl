@@ -1,9 +1,9 @@
 // Compare the complete layer metadata, physical slots, active history
 // branches and vector revision before and after each export attempt.
 buffer copySnapshot[2];
-unverified proc copyStateMatches(save) uses [layerCapacity,memFree,copySnapshot,memAlloc,stackInfo,recordWord,planeAt,revision,historyCursor,vectorState,store64,load64] {
+unverified proc copyStateMatches(save) uses [layerCapacity,memFree,copySnapshot,memAlloc,stackInfo,recordWord,planeAt,revision,historyCursor,vectorState,store64,load64,stackSlotBytes] {
     [layerCapacity] var n = layerCapacity();
-    [n] var total = 11+1440*n+n+14;
+    [n,stackSlotBytes] var total = 11+(stackSlotBytes()/8)*n+n+14;
     [save] if (save) {
         [memFree,copySnapshot] memFree(copySnapshot[0]);
         [copySnapshot,memAlloc,total] copySnapshot[0] = memAlloc(8*total);
@@ -12,7 +12,7 @@ unverified proc copyStateMatches(save) uses [layerCapacity,memFree,copySnapshot,
     [copySnapshot,total] if (!copySnapshot[0] || copySnapshot[1]!=total) { [] return 0; }
     [] var i = 0;
     [i,total] while (i<total) {
-        [i,n] var k = i-11-1440*n;
+        [i,n,stackSlotBytes] var k = i-11-(stackSlotBytes()/8)*n;
         [i,stackInfo,k,recordWord,n,planeAt,revision,historyCursor,vectorState] var v = i<11 ? stackInfo[i] : k<0 ? recordWord(i-11) :
             k<n ? planeAt(k) : k<n+3 ? revision[k-n] :
             k<n+6 ? historyCursor[k-n-3] : vectorState[k-n-6];

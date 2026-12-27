@@ -42,7 +42,24 @@ unverified proc checkRasterFiles(pngURL,jpgURL,raw,dst) uses [rasterFixture,snap
     [] return 0;
 }
 
-unverified proc testImport() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkRasterFiles,put] {
+// The orientation-preserving decoder and fit path must keep a long
+// thin image at its native size, including its very last sample.
+unverified proc importLongEdge(url,raw,dst,w,h) uses [setExtent,store32,snapshot,savePNG,releaseImage,loadURL,load32,restoreExtent] {
+    [setExtent,w,h] var old = setExtent(w,h);
+    [old] if (!old) { [] return 0; }
+    [w,h] var end = 4*(w*h-1);
+    [store32,raw] store32(raw,0,4294901760);
+    [store32,raw,end] store32(raw,end,4278255360);
+    [snapshot,raw,w,h] var image = snapshot(raw,w,h);
+    [image,savePNG,url] var saved = image && savePNG(image,url);
+    [image] if (image) { [releaseImage,image] releaseImage(image); }
+    [saved,loadURL,dst,url,load32,end] var ok = saved && loadURL(dst,url) &&
+        load32(dst,0)==4294901760 && load32(dst,end)==4278255360;
+    [restoreExtent,old] restoreExtent(old);
+    [ok] return ok;
+}
+
+unverified proc testImport() uses [importLongEdge,cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkRasterFiles,put] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -54,6 +71,8 @@ unverified proc testImport() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,
     [msg1,rootURL,ns] var pngURL = msg1(rootURL,"URLByAppendingPathExtension:",ns("png"));
     [msg1,rootURL,ns] var jpgURL = msg1(rootURL,"URLByAppendingPathExtension:",ns("jpg"));
     [checkRasterFiles,pngURL,jpgURL,raw] var status = checkRasterFiles(pngURL,jpgURL,raw,raw+3840000);
+    [status,importLongEdge,pngURL,raw] if (!status && (!importLongEdge(pngURL,raw,raw+3840000,7680,17) ||
+        !importLongEdge(pngURL,raw,raw+3840000,17,7680))) { [] status = 12; }
     [msg2,manager,pngURL] msg2(manager,"removeItemAtURL:error:",pngURL,0);
     [msg2,manager,jpgURL] msg2(manager,"removeItemAtURL:error:",jpgURL,0);
     [memFree,raw] memFree(raw);

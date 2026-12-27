@@ -169,13 +169,13 @@ unverified proc onionTint(context,index,previous) uses [layerOpacity,celImage,do
     [] return 1;
 }
 
-unverified proc onionBackground(index) uses [onionCache,revision,layerActive,celLinked,celOrdinal,celLayer,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
+unverified proc onionBackground(index) uses [onionCache,revision,layerActive,celLinked,celOrdinal,celLayer,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx,maxPlaneBytes] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [pen,layerActive,index,celLinked] var cacheable = !pen[0] || (index==layerActive() && !celLinked(index));
     [cacheable,onionCache,revision,index,w,h,transparentPaper] if (cacheable && onionCache[5]==transparentPaper() && onionCache[1]==revision[0] &&
         onionCache[2]==index && onionCache[3]==w && onionCache[4]==h) { [onionCache] return onionCache[0]; }
-    [onionCache] if (!onionCache[0]) { [onionCache,memAlloc] onionCache[0] = memAlloc(37748736); }
+    [onionCache] if (!onionCache[0]) { [onionCache,memAlloc,maxPlaneBytes] onionCache[0] = memAlloc(maxPlaneBytes()); }
     [onionCache] var dst = onionCache[0];
     [dst] if (!dst) { [] return 0; }
     [onionCache] onionCache[3] = 0;
@@ -198,10 +198,10 @@ unverified proc onionBackground(index) uses [onionCache,revision,layerActive,cel
 }
 
 // Stable pointer, owned by this module, valid until the next frame.
-unverified proc animationPixels(index,onion) uses [celCount,celOrdinal,animationPreview,memAlloc,blankPlanes,transparentPaper,onionBackground,composeCel] {
+unverified proc animationPixels(index,onion) uses [celCount,celOrdinal,animationPreview,memAlloc,blankPlanes,transparentPaper,onionBackground,composeCel,maxPlaneBytes] {
     [index,celOrdinal] if (celOrdinal(index)<0) { [] return 0; }
     [animationPreview] if (!animationPreview[0]) {
-        [animationPreview,memAlloc] animationPreview[0] = memAlloc(37748736);
+        [animationPreview,memAlloc,maxPlaneBytes] animationPreview[0] = memAlloc(maxPlaneBytes());
     }
     [onion,celCount,animationPreview] if (onion && celCount()>1 && animationPreview[0]) {
         [onionBackground,index] var bg = onionBackground(index);
@@ -234,14 +234,14 @@ unverified proc playbackStep(count,mode,once,phase,steps) uses [playbackPeriod] 
 
 // Treat each decoded cel as a complete RGBA8 canvas, even for a tiny
 // GIF patch. Keep the old worst case of 432 MiB of staged pixel data.
-// A second, 512 MiB allowance charges full 64x64 tiles and 320 KiB per
+// A second, 512 MiB allowance charges full 64x64 tiles and 704 KiB per
 // slot for the layer directory, records and history pages. This also
 // bounds the number of 1x1 frames before allocating any timing records.
 unverified proc animationCapacity(w,h) uses [validExtent] {
     [validExtent,w,h] if (!validExtent(w,h)) { [] return 0; }
     [w,h] var raw = 452984832/(w*h*4);
     [w,h] var tiles = ((w+63)/64)*((h+63)/64);
-    [tiles] var staged = 536870912/(tiles*16384+327680);
+    [tiles] var staged = 536870912/(tiles*16384+720896);
     [raw,staged] return raw<staged ? raw : staged;
 }
 unverified proc celCapacity() uses [animationCapacity,docWidth,docHeight] {
@@ -302,9 +302,9 @@ unverified proc gifAdd(destination,scratch,index,ticks) uses [composeFrame,snaps
     [] return 1;
 }
 
-unverified proc saveGIF(url,fps) uses [swapVerifyLayers,celCount,celCapacity,msg,classOf,gifDelay,celLayer,celHold,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
+unverified proc encodeGIF(fps) uses [swapVerifyLayers,celCount,celCapacity,msg,classOf,gifDelay,celLayer,celHold,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,docBytes] {
     [celCount] var count = celCount();
-    [url,msg,count,celCapacity,fps] if (!url || !msg(url,"isFileURL") || fps<1 || fps>60 || count<1 || count>celCapacity()) { [] return 0; }
+    [count,celCapacity,fps] if (fps<1 || fps>60 || count<1 || count>celCapacity()) { [] return 0; }
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     // ImageIO completes encoding in memory before the atomic file replace.
     [msg,classOf] var data = msg(classOf("NSMutableData"),"data");
@@ -341,18 +341,48 @@ unverified proc saveGIF(url,fps) uses [swapVerifyLayers,celCount,celCapacity,msg
     [abiCall,symbol,source,count] ok = !abiCall(symbol("CGImageSourceGetStatus"),source,0,0,0,0,0,0) &&
         abiCall(symbol("CGImageSourceGetCount"),source,0,0,0,0,0,0)==count;
     [abiCall,symbol,source] abiCall(symbol("CFRelease"),source,0,0,0,0,0,0);
-    [ok,msg2,data,url] return ok && msg2(data,"writeToURL:atomically:",url,1) ? 1 : 0;
+    [ok,data] return ok ? data : 0;
+}
+
+unverified proc saveGIF(url,fps) uses [msg,encodeGIF,msg2] {
+    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [encodeGIF,fps] var data = encodeGIF(fps);
+    [data,msg2,url] return data && msg2(data,"writeToURL:atomically:",url,1) ? 1 : 0;
+}
+
+// A large animation may fit the decoded-frame budget but exceed the
+// container limit. Prepare it once before asking for a destination.
+unverified proc presentAnimationCopy(panel,data) uses [msg,classOf,msg1,ns,tr,msg2] {
+    [data] if (!data) {
+        [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+        [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("無法建立動畫副本","Could not prepare the animation")));
+        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr(
+            "沒有寫入檔案。GIF 和 APNG 的檔案上限為 256 MiB。請檢查記憶體和暫存磁碟，或先儲存 ORA，再縮小畫布或分段匯出。",
+            "No file was written. GIF and APNG files are limited to 256 MiB. Check memory and your scratch disk, or save an ORA and export at a smaller size or in shorter sequences.")));
+        [msg,alert] msg(alert,"runModal");
+        [] return 0;
+    }
+    [msg,panel] var response = msg(panel,"runModal");
+    [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
+    [msg,panel] var url = msg(panel,"URL");
+    [url,msg,msg2,data] return url && msg(url,"isFileURL") && msg2(data,"writeToURL:atomically:",url,1) ? 1 : -1;
 }
 
 // Match the other export panels: 1 saved, 0 cancelled, -1 error.
-unverified proc saveGIFPanel(fps) uses [gifTicks,animationLimitAlert,classOf,msg,msg1,ns,saveGIF,tr] {
+unverified proc saveGIFPanel(fps) uses [gifTicks,animationLimitAlert,classOf,msg,msg1,ns,encodeGIF,presentAnimationCopy,tr,docBytes] {
     [gifTicks,fps] if (!gifTicks(0,fps)) { [] return -1; }
     [animationLimitAlert] if (animationLimitAlert()) { [] return 0; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+    [ns,tr] var info = ns(tr(
         "依停留時間由下往上輸出繪圖層，包含隱藏層。使用白底，套用遮罩與可見濾鏡圖層，略過繪圖層混合模式與群組效果。檔案上限 256 MiB。",
-        "Export paint layers including hidden ones, bottom to top on white, with frame timing, masks and visible filter layers. Paint blend modes and group effects are skipped. File limit 256 MiB.")));
+        "Export paint layers including hidden ones, bottom to top on white, with frame timing, masks and visible filter layers. Paint blend modes and group effects are skipped. File limit 256 MiB."));
+    [docBytes] if (docBytes()>37748736) {
+        [msg1,info,ns,tr] info = msg1(info,"stringByAppendingString:",ns(tr(
+            "\n部分 Mac 應用程式無法開啟大型 GIF。與他人分享前，請先確認能否播放，或改用 APNG。",
+            "\nSome Mac apps cannot open large GIFs. Check playback before sharing or use APNG.")));
+    }
+    [msg1,panel,info] msg1(panel,"setMessage:",info);
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.gif","Untitled.gif")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出動畫","Export Animation")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
@@ -363,7 +393,5 @@ unverified proc saveGIFPanel(fps) uses [gifTicks,animationLimitAlert,classOf,msg
     } else {
         [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("gif")));
     }
-    [msg,panel] var response = msg(panel,"runModal");
-    [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
-    [saveGIF,msg,panel,fps] return saveGIF(msg(panel,"URL"),fps) ? 1 : -1;
+    [presentAnimationCopy,panel,encodeGIF,fps] return presentAnimationCopy(panel,encodeGIF(fps));
 }

@@ -173,10 +173,10 @@ unverified proc clipTIFF(source) uses [abiCall,symbol,msg,msg1,ns,load64,msg2,cl
 
 // External data is centered without enlarging it. Preserve alpha when
 // drawing it into a temporary premultiplied BGRA buffer.
-unverified proc clipRender(image,floating) uses [abiCall,symbol,memAlloc,newBitmap,memFree,abiVec,gfx,vec,clipInstall,docWidth,docHeight] {
+unverified proc clipRender(image,floating) uses [maxCanvasSide,abiCall,symbol,memAlloc,newBitmap,memFree,abiVec,gfx,vec,clipInstall,docWidth,docHeight] {
     [abiCall,symbol,image] var w = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
     [abiCall,symbol,image] var h = abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0);
-    [w,h] if (w<1 || h<1 || w>4096 || h>4096) { [] return 0; }
+    [w,h,maxCanvasSide] if (w<1 || h<1 || w>maxCanvasSide() || h>maxCanvasSide()) { [] return 0; }
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [w,h,width,height] if (w>width || h>height) {
@@ -202,7 +202,7 @@ unverified proc clipRender(image,floating) uses [abiCall,symbol,memAlloc,newBitm
     [ok] return ok;
 }
 
-unverified proc clipPaste(board,floating) uses [clipLocal,msg,clipInstall,msg1,ns,completeRaster,abiCall,symbol,clipTIFF,rasterThumbnail,clipRender,releaseImage,docWidth,docHeight] {
+unverified proc clipPaste(board,floating) uses [rasterFileLimit,clipLocal,msg,clipInstall,msg1,ns,completeRaster,abiCall,symbol,clipTIFF,rasterThumbnail,clipRender,releaseImage,docWidth,docHeight] {
     [board] if (!board) { [] return 0; }
     [clipLocal,board,msg,docWidth,docHeight] if (clipLocal[0] && board==clipLocal[5] &&
         msg(board,"changeCount")==clipLocal[6] && docWidth()==clipLocal[7] && docHeight()==clipLocal[8]) {
@@ -213,7 +213,7 @@ unverified proc clipPaste(board,floating) uses [clipLocal,msg,clipInstall,msg1,n
     [tiff] if (tiff) { [msg1,board,ns] data = msg1(board,"dataForType:",ns("public.tiff")); }
     [data] if (!data) { [] return 0; }
     [msg,data] var bytes = msg(data,"length");
-    [bytes,tiff,completeRaster,data] if (bytes<8 || bytes>67108864 || !tiff && !completeRaster(data,bytes)) { [] return 0; }
+    [bytes,tiff,completeRaster,data,rasterFileLimit] if (bytes<8 || bytes>rasterFileLimit() || !tiff && !completeRaster(data,bytes)) { [] return 0; }
     [abiCall,symbol,data] var source = abiCall(symbol("CGImageSourceCreateWithData"),data,0,0,0,0,0,0);
     [source] if (!source) { [] return 0; }
     [tiff,clipTIFF,source,rasterThumbnail] var image = tiff ? clipTIFF(source) : rasterThumbnail(source);

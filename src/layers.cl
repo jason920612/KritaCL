@@ -151,10 +151,10 @@ unverified proc layerLock(i) uses [layerSlot,slotLock] {
     [layerSlot,i] var p = layerSlot(i);
     [p,slotLock] return p<0 ? 0 : slotLock(p);
 }
-unverified proc layerSelect(i) uses [opacityExit,finishStroke,layerSlot,stackInfo,swapFetch,tileState] {
+unverified proc layerSelect(i) uses [opacityExit,finishStroke,layerSlot,stackInfo,swapFetch,tileState,tileDirBytes,tileCapacity] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,i,stackInfo] if (layerSlot(i)<0 || stackInfo[1]==i) { [] return 0; }
-    [swapFetch,tileState,layerSlot,i] if (!swapFetch(tileState[0]+19456*layerSlot(i),2432)) { [] return 0; }
+    [swapFetch,tileState,layerSlot,i,tileDirBytes,tileCapacity] if (!swapFetch(tileState[0]+tileDirBytes()*layerSlot(i),tileCapacity())) { [] return 0; }
     [opacityExit] opacityExit();
     [stackInfo,i] stackInfo[1] = i;
     [] return 1;
@@ -321,7 +321,7 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,
 
 // History and layer operations redraw only marked tiles. First copy the
 // highest fully opaque source (or paper), then blend nonempty layers above.
-unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome] {
+unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome,tileDirBytes] {
     [stackInfo] if (stackInfo[7] || stackInfo[8]) { [folderTile,tile] return folderTile(tile); }
     [tile,docColumns] var left = tile%docColumns()*64;
     [tile,docColumns] var top = tile/docColumns()*64;
@@ -336,8 +336,8 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,pape
         [slotId,tile,renderMaskMap,slotVisible,slotOpacity,slotMode,slotLink,slotTag] if (slotVisible(slotId) && slotOpacity(slotId)==100 && !slotMode(slotId) && !slotLink(slotId) &&
             slotTag(slotId,tile)==2 && !renderMaskMap(slotId)) {
             [slotId,planeState,planeAt,planeHome] packed = !planeState(slotId) && planeAt(slotId)==planeHome(slotId);
-            [packed,load64,tileState,slotId,tile,planeAt] base = packed ?
-                load64(tileState[0]+19456*slotId+8*tile) : planeAt(slotId);
+            [packed,load64,tileState,slotId,tile,planeAt,tileDirBytes] base = packed ?
+                load64(tileState[0]+tileDirBytes()*slotId+8*tile) : planeAt(slotId);
             [base] if (!base) { [blankPlanes] base = blankPlanes[0]; }
             [i] floor = i;
         }
@@ -357,7 +357,7 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,pape
         [p,slotMode] var mode = slotMode(p);
         [p,pct,tile,slotVisible,slotTag] if (slotVisible(p) && pct && slotTag(p,tile)) {
             [p,planeState,planeAt,planeHome] packed = !planeState(p) && planeAt(p)==planeHome(p);
-            [packed,load64,tileState,p,tile,planeAt] var src = packed ? load64(tileState[0]+19456*p+8*tile) : planeAt(p);
+            [packed,load64,tileState,p,tile,planeAt,tileDirBytes] var src = packed ? load64(tileState[0]+tileDirBytes()*p+8*tile) : planeAt(p);
             [p,slotLink] var mask = slotLink(p);
             [renderMaskMap,p] var map = renderMaskMap(p);
             [top] y = top;

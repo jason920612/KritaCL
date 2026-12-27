@@ -83,7 +83,18 @@ $(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist 
 run: app
 	open $(APP)
 
-.PHONY: bench bench-history bench-swap bench-swap-a4
+.PHONY: bench bench-history bench-swap bench-swap-a4 bench-large
+bench-large: build/clself
+	@set -eu; \
+	dir=$$(mktemp -d "$$PWD/build/large.XXXXXXXX"); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	$(CL) build a4-tests.clproj benchLargeCanvas --allow-procedures -o "$$dir/run"; \
+	for mode in 4k a3 8k; do \
+	    echo "$$mode"; \
+	    /usr/bin/time -l "$$dir/run" --$$mode >"$$dir/measure" 2>&1 || { cat "$$dir/measure"; exit 1; }; \
+	    grep -E ' OK$$| real |peak memory footprint' "$$dir/measure"; \
+	done
+
 # Optional full A4 replay. Record one CRC per plane and one for the
 # composite at each step instead of writing 10 GB of uncompressed traces.
 bench-swap-a4: build/clself

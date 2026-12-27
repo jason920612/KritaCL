@@ -269,7 +269,7 @@ unverified proc psdWriteFile(p,icc,limit,rows,n) uses [psdWriteKind,psdWritePos,
 // (< 512 bytes each including both names), and their compression words.
 // Each channel is at most as large as its raw form. The vector scratch
 // used by kraSheetPixels is consumed before projectPixels reuses it.
-unverified proc psdEncode() uses [swapVerifyLayers,psdCanExport,psdWriteOrder,layerCount,kraSheetMode,transparentPaper,oraMaskCount,abiCall,symbol,gfx,msg,docBytes,memAlloc,psdWriteFile,msg3,classOf,memFree] {
+unverified proc psdEncode() uses [swapVerifyLayers,psdCanExport,psdWriteOrder,layerCount,kraSheetMode,transparentPaper,oraMaskCount,abiCall,symbol,gfx,msg,docBytes,memAlloc,psdWriteFile,msg3,classOf,memFree,psdFileLimit] {
     [psdCanExport,gfx] if (!psdCanExport() || !gfx[0]) { [] return 0; }
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [psdWriteOrder] var rows = psdWriteOrder();
@@ -281,7 +281,7 @@ unverified proc psdEncode() uses [swapVerifyLayers,psdCanExport,psdWriteOrder,la
     [docBytes] var n = docBytes()/4;
     [layerCount,kraSheetMode,transparentPaper] var raster = layerCount()+(kraSheetMode() ? 1 : 0)+1-transparentPaper();
     [size,raster,masks,transparentPaper,n] var limit = 65536+size+(4*raster+masks+3+transparentPaper())*n;
-    [size,limit,memAlloc] var p = size>=132 && size<=1048576 && limit<=335544320 ? memAlloc(limit+4) : 0;
+    [size,limit,memAlloc,psdFileLimit] var p = size>=132 && size<=1048576 && limit<=psdFileLimit() ? memAlloc(limit+4) : 0;
     [p,psdWriteFile,icc,limit,rows,n] var used = p ? psdWriteFile(p,icc,limit,rows,n) : 0;
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);
     [used,limit] if (!used || used>limit) { [memFree,p] memFree(p); [] return 0; }

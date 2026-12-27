@@ -219,8 +219,8 @@ unverified proc checkSize(url,w,h) uses [projectPixels,layerCount,newCanvas,afte
 unverified proc checkExtents(url) uses [newCanvas,docWidth,docHeight,checkSize,put,num] {
     [docWidth] var oldWidth = docWidth();
     [docHeight] var oldHeight = docHeight();
-    [newCanvas,docWidth,docHeight,oldWidth,oldHeight] if (newCanvas(0,10)!= -1 || newCanvas(4097,1)!= -1 ||
-        newCanvas(4096,2305)!= -1 || docWidth()!=oldWidth || docHeight()!=oldHeight) { [] return 90; }
+    [newCanvas,docWidth,docHeight,oldWidth,oldHeight] if (newCanvas(0,10)!= -1 || newCanvas(7681,1)!= -1 ||
+        newCanvas(7680,4321)!= -1 || docWidth()!=oldWidth || docHeight()!=oldHeight) { [] return 90; }
     [] var i = 0;
     [i] while (i<4) {
         [i] var w = i==0 ? 1 : i==1 ? 257 : i==2 ? 1920 : 4096;

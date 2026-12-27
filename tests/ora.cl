@@ -137,7 +137,7 @@ unverified proc replaceGrouped(count,active,pixels,metadata,grouped) uses [load3
 
 // A standard archive without the KritaCL extensions, an old two-plane
 // archive and a stack with an invalid upper layer all use the same PNGs.
-unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,zipEntry,zipFinish,msg2,loadORA,installs,docWidth,docHeight,transparentPaper,celHold,installCelHold] {
+unverified proc testStackVariants(data,url) uses [rasterLimitIssue,oraUnpack,msg1,ns,classOf,msg,zipEntry,zipFinish,msg2,loadORA,installs,docWidth,docHeight,transparentPaper,celHold,installCelHold] {
     [oraUnpack,data] var members = oraUnpack(data);
     [msg1,members,ns] var red = msg1(members,"objectForKey:",ns("data/layer0.png"));
     [msg1,members,ns] var white = msg1(members,"objectForKey:",ns("data/paper.png"));
@@ -149,8 +149,8 @@ unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,
         [i] var xml = i==0 ? "<image w='1200' h='800'><stack><layer src='data/layer0.png'/></stack></image>" :
             i==1 ? "<image w='1200' h='800'><stack><layer name='圖層 1' src='data/layer0.png'/><layer name='白紙' src='data/paper.png'/></stack></image>" :
             i==2 ? "<image w='1600' h='810'><stack><layer src='data/missing.png'/><layer src='data/layer0.png'/></stack></image>" :
-            i==3 ? "<image w='4096' h='2305'><stack><layer src='data/layer0.png'/></stack></image>" :
-            "<image w='4097' h='800'><stack><layer src='data/layer0.png'/></stack></image>";
+            i==3 ? "<image w='7680' h='4321'><stack><layer src='data/layer0.png'/></stack></image>" :
+            "<image w='7681' h='800'><stack><layer src='data/layer0.png'/></stack></image>";
         [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
         [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
         [zipEntry,archive,dir,mime,red,white,msg1,ns,xml,zipFinish,msg2,url] if (
@@ -159,7 +159,9 @@ unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,
             !zipEntry(archive,dir,"data/layer0.png",red) ||
             !zipEntry(archive,dir,"data/paper.png",white) ||
             !zipFinish(archive,dir,4) || !msg2(archive,"writeToURL:atomically:",url,1)) { [] return 26; }
+        [rasterLimitIssue] rasterLimitIssue[0] = 0;
         [loadORA,url,i] if (loadORA(url)!=(i<2)) { [i] return 27+i; }
+        [rasterLimitIssue,i] if (rasterLimitIssue[0]!=(i>=3)) { [] return 49; }
         [transparentPaper,i,celHold] if (transparentPaper()!=(i==0) || celHold(0)!=1) { [] return 33; }
         [docWidth,docHeight] if (docWidth()!=1200 || docHeight()!=800) { [] return 32; }
         [i] i = i+1;
@@ -383,16 +385,52 @@ unverified proc testManyOra() uses [msg,msg1,classOf,ns,oraRender,manyOraXML,zip
         zipFinish(duplicate,dir,259) && !oraUnpack(duplicate);
 }
 
+// Simulate declared sizes in a small central directory. Never ask the
+// inflater to allocate these records. Test the 576 MiB ordinary budget
+// separately from the 640 MiB total shared by ORA and KRA.
+unverified proc testOraZipBudget() uses [msg,msg1,classOf,ns,zipEntry,oraPath,oraMaskPath,zipFinish,store32,oraZipLayout,rasterLimitIssue] {
+    [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
+    [msg1,ns] var mime = msg1(ns("image/openraster"),"dataUsingEncoding:",4);
+    [zipEntry,archive,dir,mime] if (!zipEntry(archive,dir,"mimetype",mime)) { [] return 0; }
+    [] var i = 0;
+    [] var layer = 0;
+    [i] while (i<4) {
+        [msg,dir] layer = msg(dir,"length")+24;
+        [zipEntry,archive,dir,oraPath,i,mime] if (!zipEntry(archive,dir,oraPath(i),mime)) { [] return 0; }
+        [store32,msg,dir,layer,i,mime] store32(msg(dir,"mutableBytes"),layer,150994944-(i==3 ? msg(mime,"length") : 0));
+        [i] i = i+1;
+    }
+    [] var mask = 0;
+    [i] while (i<6) {
+        [msg,dir] mask = msg(dir,"length")+24;
+        [zipEntry,archive,dir,oraMaskPath,i,mime] if (!zipEntry(archive,dir,oraMaskPath(i-4),mime)) { [] return 0; }
+        [store32,msg,dir,mask] store32(msg(dir,"mutableBytes"),mask,33554432);
+        [i] i = i+1;
+    }
+    [msg,archive] var start = msg(archive,"length");
+    [zipFinish,archive,dir,oraZipLayout] if (!zipFinish(archive,dir,7) ||
+        oraZipLayout(archive,0)!=7 || oraZipLayout(archive,2)!=7) { [] return 0; }
+    [msg,archive,start] var records = msg(archive,"mutableBytes")+start;
+    [store32,records,mask] store32(records,mask,33554433);
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
+    [oraZipLayout,archive,rasterLimitIssue] if (oraZipLayout(archive,0) || rasterLimitIssue[0]!=4) { [] return 0; }
+    [store32,records,mask] store32(records,mask,33554431);
+    [store32,records,layer,msg,mime] store32(records,layer,150994945-msg(mime,"length"));
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
+    [oraZipLayout,archive,rasterLimitIssue] return !oraZipLayout(archive,0) && rasterLimitIssue[0]==4;
+}
+
 // A syntactically valid manifest at the size boundary parses, but one
 // additional space prevents both writing and reading.
-unverified proc testOraXMLLimit() uses [msg1,msg3,ns,msg,classOf,oraXML,zipEntry] {
+unverified proc testOraXMLLimit() uses [rasterLimitIssue,msg1,msg3,ns,msg,classOf,oraXML,zipEntry] {
     [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
     [msg3,ns] var padded = msg3(ns("<image><stack/></image>"),"stringByPaddingToLength:withString:startingAtIndex:",2097152,ns(" "),0);
     [msg1,padded] var data = msg1(padded,"dataUsingEncoding:",4);
     [msg1,padded,ns] var excess = msg1(msg1(padded,"stringByAppendingString:",ns(" ")),"dataUsingEncoding:",4);
-    [oraXML,data,excess,zipEntry,archive,dir] return oraXML(data) && !oraXML(excess) &&
-        zipEntry(archive,dir,"stack.xml",data) && !zipEntry(archive,dir,"stack.xml",excess);
+    [oraXML,data,excess,zipEntry,archive,dir,rasterLimitIssue] return oraXML(data) && !oraXML(excess) &&
+        zipEntry(archive,dir,"stack.xml",data) && !zipEntry(archive,dir,"stack.xml",excess) && rasterLimitIssue[0]==6;
 }
 
 // Check literal interchange names, including our non-baseline Exclusion
@@ -423,7 +461,7 @@ unverified proc checkOraOperators() uses [fixtureMode,oraXML,oraStack,msg1,ns,or
     [rejected] return rejected;
 }
 
-unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods,testManyOra,testOraXMLLimit,checkOraTransparent,checkOraOperators] {
+unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods,testManyOra,testOraXMLLimit,testOraZipBudget,checkOraTransparent,checkOraOperators] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -437,9 +475,10 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [status] if (!status) { [checkOraTransparent,url,ptr] status = checkOraTransparent(url,ptr); }
     [status,testZipMethods] if (!status && !testZipMethods()) { [] status = 45; }
     [status,testManyOra] if (!status && !testManyOra()) { [] status = 47; }
+    [status,testOraZipBudget] if (!status && !testOraZipBudget()) { [] status = 50; }
     [status,testOraXMLLimit] if (!status && !testOraXMLLimit()) { [] status = 48; }
-    [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,4096,7); }
-    [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,4095); }
+    [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,7680,7); }
+    [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,7679); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,1,1); }
     [status,checkOraOperators] if (!status && !checkOraOperators()) { [] status = 46; }
     [status,nameChecks] if (!status && (nameChecks[0]!=12 || nameChecks[1])) { [] status = 44; }

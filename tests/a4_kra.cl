@@ -1,8 +1,9 @@
-// A4 uses 39 x 55 tiles in portrait. Force all 2,145 paint tiles and
-// mask tiles into the file, including the partial tiles on both edges.
-unverified proc a4KraPaint(w,h) uses [createA4,docWidth,docHeight,docTiles,docXRes,docYRes,shapeDraw,layerAdd,installLayerName,ns,shapeLine,opacityCommand,opacityExit,paintUndo,paintRedo,layerPointer,load32,layerSlot,docBytes,slotMap] {
-    [createA4,w,h,docWidth,docHeight,docTiles,docXRes,docYRes] if (createA4(w>h,1)!=1 ||
-        docWidth()!=w || docHeight()!=h || docTiles()!=2145 || docXRes()!=300000 || docYRes()!=300000) { [] return 3101; }
+// A4 uses 39 x 55 tiles and A3 uses 55 x 78 in portrait. Force all
+// paint and mask tiles into the file, including both partial edges.
+unverified proc a4KraPaint(w,h) uses [createCanvasPreset,docWidth,docHeight,docTiles,docXRes,docYRes,shapeDraw,layerAdd,installLayerName,ns,shapeLine,opacityCommand,opacityExit,paintUndo,paintRedo,layerPointer,load32,layerSlot,docBytes,slotMap] {
+    [w,h] var a3 = w==4961 || h==4961;
+    [createCanvasPreset,a3,w,h,docWidth,docHeight,docTiles,docXRes,docYRes] if (createCanvasPreset((a3 ? 3 : 1)+(w>h),1)!=1 ||
+        docWidth()!=w || docHeight()!=h || docTiles()!=(a3 ? 4290 : 2145) || docXRes()!=300000 || docYRes()!=300000) { [] return 3101; }
     [shapeDraw,w,h,layerAdd,installLayerName,ns] if (!shapeDraw(8,0,0,w-1,h-1,0,65280,100) ||
         !installLayerName(0,ns("綠色底圖")) || !layerAdd() || !installLayerName(1,ns("線條 & 遮罩"))) { [] return 3102; }
     [docBytes] var end = docBytes()-4;
@@ -51,9 +52,9 @@ unverified proc a4KraRoundTrip(url,w,h) uses [a4KraPaint,saveKRA,docBytes,memAll
     [status] return status;
 }
 
-// Change one field of a valid 4096 x 3 document, then rebuild the ZIP
+// Change one field of a valid 7680 x 3 document, then rebuild the ZIP
 // directory and CRCs. The first rejected size is just one row over
-// 9,437,184 pixels. A damaged device fails after temporary resize.
+// 33,177,600 pixels. A damaged device fails after temporary resize.
 unverified proc a4KraVariant(members,url,variant) uses [msg,msg1,msg2,classOf,ns,zipEntry,zipFinish] {
     [msg,classOf] var out = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
@@ -69,7 +70,7 @@ unverified proc a4KraVariant(members,url,variant) uses [msg,msg1,msg2,classOf,ns
             [msg,xml] msg(xml,"autorelease");
             [ns,variant] var old = ns(variant==1 ? "height='3'" : variant==2 ? "y-res='299.099'" :
                 " x-res='300.125' y-res='299.099'");
-            [ns,variant] var replacement = ns(variant==1 ? "height='2305'" : variant==2 ? "y-res='0'" : "");
+            [ns,variant] var replacement = ns(variant==1 ? "height='4321'" : variant==2 ? "y-res='0'" : "");
             [msg1,xml,old] if (!msg1(xml,"containsString:",old)) { [] return 0; }
             [msg1,msg2,xml,old,replacement] data = msg1(msg2(xml,"stringByReplacingOccurrencesOfString:withString:",
                 old,replacement),"dataUsingEncoding:",4);
@@ -84,7 +85,7 @@ unverified proc a4KraVariant(members,url,variant) uses [msg,msg1,msg2,classOf,ns
 }
 
 unverified proc a4KraRollback(url) uses [createCanvas,setResolution,bucket,saveKRA,loadKRA,docXRes,docYRes,unpackRasterZip,readProjectFile,paintUndo,paintRedo,selectEllipse,selectFeather,selectMap,revision,historyCursor,a4KraVariant,docWidth,docHeight,load32,layerPointer,selectUndo,selectRedo] {
-    [createCanvas,setResolution,bucket,saveKRA,url,loadKRA,docXRes,docYRes] if (createCanvas(4096,3,1)!=1 ||
+    [createCanvas,setResolution,bucket,saveKRA,url,loadKRA,docXRes,docYRes] if (createCanvas(7680,3,1)!=1 ||
         !setResolution(300125,299099) || !bucket(0,0,255,100) || !saveKRA(url) || createCanvas(1,1,0)!=1 ||
         !loadKRA(url) || docXRes()!=300125 || docYRes()!=299099) { [] return 3112; }
     [unpackRasterZip,readProjectFile,url] var members = unpackRasterZip(readProjectFile(url),2);
@@ -121,6 +122,11 @@ unverified proc testA4KRA() uses [msg,msg1,msg2,classOf,ns,a4KraRoundTrip,a4KraR
     [status] if (!status) {
         [msg,classOf] pool = msg(classOf("NSAutoreleasePool"),"new");
         [a4KraRoundTrip,url] status = a4KraRoundTrip(url,3508,2480);
+        [msg,pool] msg(pool,"drain");
+    }
+    [status] if (!status) {
+        [msg,classOf] pool = msg(classOf("NSAutoreleasePool"),"new");
+        [a4KraRoundTrip,url] status = a4KraRoundTrip(url,3508,4961);
         [msg,pool] msg(pool,"drain");
     }
     [status] if (!status) { [a4KraRollback,url] status = a4KraRollback(url); }

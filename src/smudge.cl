@@ -18,7 +18,7 @@ unverified proc smudgeMix(a,b,t) uses [] {
 buffer smudgeCells[161604];
 buffer smudgeState[2]; // contact serial, foreground load in 0..255
 // Defer the writes until all four paths have sampled the same image.
-// A record packs a 12-bit row, 12-bit column and the final BGRA8 pixel.
+// A record packs the linear pixel index above the final BGRA8 pixel.
 buffer smudgeChanges[161604];
 
 // Replenish a fifth of a wet sample with pigment at the new location.
@@ -98,7 +98,7 @@ unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHe
                         [tail,strength,denom] var amount = (tail*tail*strength+denom/2)/denom;
                         [smudgeTransfer,base,held,amount,locked] var out = smudgeTransfer(base,held,amount,locked);
                         [out,base] if (out!=base) {
-                            [smudgeChanges,count,y,x,out] smudgeChanges[count] = (y*4096+x)*4294967296+out;
+                            [smudgeChanges,count,y,w,x,out] smudgeChanges[count] = (y*w+x)*4294967296+out;
                             [count] count = count+1;
                         }
                     }
@@ -138,12 +138,13 @@ unverified proc smudgeDab(x,y,radius) uses [pen,editPlane,brushSurface,smudgeSta
     [mirror] if (mirror==3) {
         [smudgePath,docWidth,x,docHeight,y,radius,dst,locked,count] count = smudgePath(docWidth()-1-x,docHeight()-1-y,radius,3,dst,locked,count);
     }
+    [docWidth] var stride = docWidth();
     [] var changed = 0;
     [] var i = 0;
     [i,count] while (i<count) {
         [smudgeChanges,i] var record = smudgeChanges[i];
         [record] var point = record/4294967296;
-        [wetWrite,p,dst,point,record] if (wetWrite(p,dst,point%4096,point/4096,record%4294967296)) { [] changed = 1; }
+        [wetWrite,p,dst,point,stride,record] if (wetWrite(p,dst,point%stride,point/stride,record%4294967296)) { [] changed = 1; }
         [i] i = i+1;
     }
     [changed] return changed;

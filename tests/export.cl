@@ -126,7 +126,31 @@ unverified proc checkExports(url,ptr,icc) uses [state,sampleLayer,selection,stor
     [load32,ptr,sampleLayer] return load32(ptr,0)==4294901760 && load32(sampleLayer[0],4*(11*1200+35))==2155872256 ? 0 : 61;
 }
 
-unverified proc testExport() uses [cocoaInit,graphicsInit,msg,msg1,msg2,classOf,memAlloc,abiCall,symbol,gfx,checkExports,memFree,put] {
+// The previous maximum 200% bitmap still fits. Verify the next pixel
+// and an 8K full-canvas upscale are rejected before a render or write.
+// A small selection at the same zoom remains exportable.
+unverified proc checkExportLimits(url) uses [readLocalFile,setExtent,restoreExtent,exportValid,exportImage,selection,msg1] {
+    [readLocalFile,url] var before = readLocalFile(url);
+    [setExtent] var old = setExtent(7680,4320);
+    [old,before] if (!old || !before) { [] return 0; }
+    [exportValid,exportImage,url,msg1,before,readLocalFile] var ok = exportValid(0,100) &&
+        exportValid(1,50) && exportValid(2,100) && exportValid(5,100) &&
+        !exportValid(0,200) && !exportValid(2,200) && !exportValid(3,200) &&
+        !exportImage(url,2,200) && msg1(before,"isEqualToData:",readLocalFile(url));
+    [selection] selection[0] = 1;
+    [selection] selection[1] = 0;
+    [selection] selection[2] = 0;
+    [selection] selection[3] = 4095;
+    [selection] selection[4] = 2303;
+    [ok,exportValid] ok = ok && exportValid(4,200);
+    [selection] selection[3] = 4096;
+    [ok,exportValid] ok = ok && !exportValid(4,200);
+    [selection] selection[0] = 0;
+    [restoreExtent,old] restoreExtent(old);
+    [ok] return ok;
+}
+
+unverified proc testExport() uses [checkExportLimits,cocoaInit,graphicsInit,msg,msg1,msg2,classOf,memAlloc,abiCall,symbol,gfx,checkExports,memFree,put] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -137,6 +161,7 @@ unverified proc testExport() uses [cocoaInit,graphicsInit,msg,msg1,msg2,classOf,
     [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
     [msg1,msg,manager,token] var url = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [checkExports,url,ptr,icc] var status = checkExports(url,ptr,icc);
+    [status,checkExportLimits,url] if (!status && !checkExportLimits(url)) { [] status = 62; }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);
     [memFree,ptr] memFree(ptr);

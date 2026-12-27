@@ -78,20 +78,25 @@ unverified proc kraNativeTile(p,n,tmp,dst,x,y,w,h) uses [load32,kraLzf,kraByte,s
     [] return 1;
 }
 
-// Tile origins are signed pixel offsets. Bias by 4096 to pack the value
+// Reserve one grid location per aligned origin, including both extrema.
+unverified proc kraGridWidth() uses [maxCanvasSide] {
+    [maxCanvasSide] return 2*(maxCanvasSide()/64)+1;
+}
+
+// Tile origins are signed pixel offsets. Bias by the side limit to pack the value
 // beside the next header offset, checking alignment even off canvas.
-unverified proc kraTileOrigin(p,n,pos) uses [kraByte,kraDecimal] {
+unverified proc kraTileOrigin(p,n,pos) uses [kraByte,kraDecimal,maxCanvasSide] {
     [pos,n] if (pos>=n) { [] return -1; }
     [kraByte,p,n,pos] var negative = kraByte(p,n,pos)==45;
     [kraDecimal,p,n,pos,negative] var field = kraDecimal(p,n,pos+negative,44);
     [field] var value = field%65536;
-    [field,value] if (field<0 || value>4096 || value%64) { [] return -1; }
-    [field,negative,value] return field/65536*65536+4096+(negative ? 0-value : value);
+    [field,value,maxCanvasSide] if (field<0 || value>maxCanvasSide() || value%64) { [] return -1; }
+    [field,negative,value,maxCanvasSide] return field/65536*65536+maxCanvasSide()+(negative ? 0-value : value);
 }
 
 // Both paint devices and pixel selections use the same v2 tile stream.
 // Scratch holds one unpacked BGRA tile followed by the shared origin grid.
-unverified proc kraReadTiles(data,dst,w,h,left,top,scratch,alpha) uses [msg,len,abiCall,symbol,utf,kraDecimal,kraTileOrigin,load32,store32,kraNativeTile,kraAlphaTile] {
+unverified proc kraReadTiles(data,dst,w,h,left,top,scratch,alpha) uses [msg,len,abiCall,symbol,utf,kraDecimal,kraTileOrigin,load32,store32,kraNativeTile,kraAlphaTile,kraGridWidth,maxCanvasSide,tileCapacity] {
     [alpha] var header = alpha ? "VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 1\nDATA " :
         "VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA ";
     [msg,data] var n = msg(data,"length");
@@ -101,13 +106,14 @@ unverified proc kraReadTiles(data,dst,w,h,left,top,scratch,alpha) uses [msg,len,
         abiCall(compare,p,utf(header),len(header),0,0,0,0)) { [] return 0; }
     [kraDecimal,p,n,len,header] var first = kraDecimal(p,n,len(header),10);
     [first] var count = first%65536;
-    // At most 2432 tiles per device including cropped or offset tiles.
-    // Raw BGRA tiles plus ASCII headers fit in a 40 MiB ZIP member.
-    [first,count] if (first<0 || count>2432) { [] return 0; }
+    // Include cropped and offset tiles in the device limit.
+    [first,count,tileCapacity] if (first<0 || count>tileCapacity()) { [] return 0; }
     [first] var pos = first/65536;
     // Tiles may be in any order. One word per possible grid position.
     [scratch] var seen = scratch+16384;
-    [abiCall,symbol,seen] abiCall(symbol("memset"),seen,0,129*129*4,0,0,0,0);
+    [kraGridWidth] var grid = kraGridWidth();
+    [maxCanvasSide] var bias = maxCanvasSide();
+    [abiCall,symbol,seen,grid] abiCall(symbol("memset"),seen,0,grid*grid*4,0,0,0,0);
     [count] while (count>0) {
         [kraTileOrigin,p,n,pos] var fieldX = kraTileOrigin(p,n,pos);
         [fieldX] if (fieldX<0) { [] return 0; }
@@ -115,7 +121,7 @@ unverified proc kraReadTiles(data,dst,w,h,left,top,scratch,alpha) uses [msg,len,
         [fieldY] if (fieldY<0) { [] return 0; }
         [fieldX] var x = fieldX%65536;
         [fieldY] var y = fieldY%65536;
-        [x,y] var key = 4*(x/64+y/64*129);
+        [x,y,grid] var key = 4*(x/64+y/64*grid);
         [load32,seen,key] if (load32(seen,key)) { [] return 0; }
         [store32,seen,key] store32(seen,key,1);
         [fieldY] pos = fieldY/65536;
@@ -125,9 +131,9 @@ unverified proc kraReadTiles(data,dst,w,h,left,top,scratch,alpha) uses [msg,len,
         [size] pos = size/65536;
         [size] size = size%65536;
         [pos,size,n] if (pos+size>n) { [] return 0; }
-        [alpha,kraAlphaTile,kraNativeTile,p,pos,size,scratch,dst,x,left,y,top,w,h] var valid = alpha ?
-            kraAlphaTile(p+pos,size,scratch,dst,x-4096+left,y-4096+top,w,h) :
-            kraNativeTile(p+pos,size,scratch,dst,x-4096+left,y-4096+top,w,h);
+        [alpha,kraAlphaTile,kraNativeTile,p,pos,size,scratch,dst,x,left,y,top,w,h,bias] var valid = alpha ?
+            kraAlphaTile(p+pos,size,scratch,dst,x-bias+left,y-bias+top,w,h) :
+            kraNativeTile(p+pos,size,scratch,dst,x-bias+left,y-bias+top,w,h);
         [valid] if (!valid) { [] return 0; }
         [pos,size] pos = pos+size;
         [count] count = count-1;
@@ -304,20 +310,21 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
     [kraCommitMasks,stack,count,active,pixels,records,members,base] return kraCommitMasks(stack,count,active<0 ? count-1 : active,pixels,records,1,members,base);
 }
 
-unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,openExtent,restoreExtent,docBytes,parseResolution,setResolution] {
+unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraReadNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,openExtent,restoreExtent,docBytes,parseResolution,setResolution,copyPlanesFit,kraGridWidth] {
     [kraNativeXML,xml] var image = kraNativeXML(xml);
     [image] if (!image) { [] return 0; }
-    [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
-    [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
+    [oraReadNumber,oraAttr,image] var w = oraReadNumber(oraAttr(image,"width",""),0,2147483647);
+    [oraReadNumber,oraAttr,image] var h = oraReadNumber(oraAttr(image,"height",""),0,2147483647);
     [parseResolution,oraAttr,image] var xr = parseResolution(oraAttr(image,"x-res","72"));
     [parseResolution,oraAttr,image] var yr = parseResolution(oraAttr(image,"y-res","72"));
     [xr,yr] if (!xr || !yr) { [] return 0; }
     [kraFlatStack,kraNativeLayers,image] var stack = kraFlatStack(kraNativeLayers(image),0);
     [msg,stack] var count = msg(stack,"childCount");
-    [count] if (count<1 || count>12) { [] return 0; }
+    [count,copyPlanesFit,w,h] if (count>12 || !copyPlanesFit(w,h,count)) { [] return 0; }
     [openExtent,w,h] var previous = openExtent(w,h);
     [previous] if (!previous) { [] return 0; }
-    [memAlloc,count,docBytes] var pixels = memAlloc(count*(docBytes()+16)+16384+129*129*4);
+    [kraGridWidth] var grid = kraGridWidth();
+    [memAlloc,count,docBytes,grid] var pixels = memAlloc(count*(docBytes()+16)+16384+grid*grid*4);
     [pixels,kraNativeInstall,members,image,stack,count] var ok = pixels && kraNativeInstall(members,image,stack,count,pixels);
     [pixels] if (pixels) { [memFree,pixels] memFree(pixels); }
     [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }

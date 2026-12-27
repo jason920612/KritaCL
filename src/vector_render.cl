@@ -55,8 +55,8 @@ unverified proc vectorToContext(ctx,overrideIndex,x0,y0,x1,y1) uses [vectorCount
     [] return 1;
 }
 
-unverified proc vectorBitmap(base) uses [vectorSurface,memAlloc,copyMem,newBitmap,docBytes,docWidth,docHeight] {
-    [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc] vectorSurface[0] = memAlloc(37748736); }
+unverified proc vectorBitmap(base) uses [maxPlaneBytes,vectorSurface,memAlloc,copyMem,newBitmap,docBytes,docWidth,docHeight] {
+    [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc,maxPlaneBytes] vectorSurface[0] = memAlloc(maxPlaneBytes()); }
     [vectorSurface] var dst = vectorSurface[0];
     [dst,base] if (!dst || base==dst) { [] return 0; }
     [copyMem,dst,base,docBytes] copyMem(dst,base,docBytes());

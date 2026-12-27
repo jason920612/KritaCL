@@ -110,7 +110,7 @@ unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,textCo
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 2; }
     [textSizeCase] if (!textSizeCase(319,191) || !textSizeCase(191,319) ||
-        !textSizeCase(4096,1024) || !textSizeCase(1024,4096)) { [] return 51; }
+        !textSizeCase(7680,1344) || !textSizeCase(1344,7680)) { [] return 51; }
     [paintInit] if (!paintInit()) { [] return 3; }
     [textControlCases] var failed = textControlCases();
     [failed] if (!failed) { [textInvalidCases] failed = textInvalidCases(); }

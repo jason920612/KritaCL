@@ -1,8 +1,8 @@
 // A PSD is always an interchange copy. Neither reading it nor exporting
 // it binds a Save URL or acknowledges pending edits to an ORA project.
-unverified proc loadPSD(url,mergedOnly) uses [msg,classOf,readProjectFile,psdRead,psdResetICC] {
+unverified proc loadPSD(url,mergedOnly) uses [msg,classOf,readBoundedFile,psdFileLimit,psdRead,psdResetICC] {
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [readProjectFile,url] var data = readProjectFile(url);
+    [readBoundedFile,psdFileLimit,url] var data = readBoundedFile(url,psdFileLimit());
     [data,psdRead,mergedOnly] var ok = data && psdRead(data,mergedOnly);
     [psdResetICC] psdResetICC();
     [msg,pool] msg(pool,"drain");
@@ -62,8 +62,8 @@ unverified proc configurePSDPanel(kind) uses [psdHasDisabledMask,msg,msg1,classO
         [msg1,panel,ns,tr,kind] msg1(panel,"setMessage:",ns(kind==46 ?
             tr("將 PSD 內嵌的 8 位元 RGB 合成圖開成單層文件。原始圖層與遮罩不會載入。",
                "Open the embedded 8-bit RGB composite as a single layer. Original layers and masks will be omitted.") :
-            tr("開啟 8 位元 RGB PSD，最多 12 個繪圖層。畫布外的像素會裁掉。不支援的圖層可改用「開啟 PSD 合成圖」。",
-               "Open an 8-bit RGB PSD with up to 12 paint layers. Pixels outside the canvas are cropped. For unsupported layers, try Open PSD Composite.")));
+            tr("開啟 8 位元 RGB PSD，最多 12 個繪圖層。檔案和未壓縮色版各限 416 MiB，展開圖層最多 480 MiB。畫布外的像素會裁掉。不支援的圖層可改用「開啟 PSD 合成圖」。",
+               "Open an 8-bit RGB PSD with up to 12 paint layers. File and channel data are each limited to 416 MiB, full-size layers to 480 MiB. Pixels outside the canvas are cropped. For unsupported layers, try Open PSD Composite.")));
     }
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("psd"));
     [type] if (type) {

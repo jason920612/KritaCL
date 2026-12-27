@@ -4,7 +4,7 @@ buffer oraLibrary[1];
 
 // Bound the number and sizes of the central records themselves before
 // asking a seekable ZIP reader to allocate an index for them.
-unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,symbol,utf] {
+unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [rasterRejected,load32,abiCall,symbol,utf,maxPlaneBytes,zipMaskLimit,zipKraMaskLimit,projectFileLimit] {
     [start,end] if (start<54 || start>end) { [] return 0; }
     [start] var i = start;
     [count] var entries = count;
@@ -21,14 +21,14 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
         [settings] if (settings%2 || (settings/65536!=0 && settings/65536!=8)) { [] return 0; }
         [p,i,load32] var size = load32(p,i+24);
         [p,i,load32] var localOffset = load32(p,i+42);
-        [size,kra,localOffset,start,load32,p] if ((kra!=1 && size>75497472) || localOffset+30>start ||
-            load32(p,localOffset)!=67324752) { [] return 0; }
+        [size,kra,maxPlaneBytes] if (kra!=1 && size>2*maxPlaneBytes()) { [rasterRejected] return rasterRejected(5); }
+        [localOffset,start,load32,p] if (localOffset+30>start || load32(p,localOffset)!=67324752) { [] return 0; }
         [total,size] total = total+size;
         [p,i,load32] var lengths = load32(p,i+28);
         [lengths] var length = lengths%65536;
         [length,i,end] if (length<1 || length>255 || i+46+length>end) { [] return 0; }
         // Only attached transparency masks can draw on the additional
-        // 64 MiB. All other members share the original 256 MiB budget.
+        // 64 MiB. All other members share a 576 MiB budget.
         [p,i,length] var tail = p+i+46+length;
         [length,abiCall,compare,p,i,utf] var legacy = length>=16 &&
             !abiCall(compare,p+i+46,utf("KritaCL/opacity/"),16,0,0,0,0);
@@ -39,13 +39,15 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
             [defaults] defaults = defaults+1;
             [defaults,size] if (defaults>12 || size!=1) { [] return 0; }
         }
-        [legacy,nativeMask,kra,size] if (legacy || (nativeMask && (kra==2 || size<=10485760))) {
+        [legacy,nativeMask,kra,size,zipKraMaskLimit] if (legacy || (nativeMask && (kra==2 || size<=zipKraMaskLimit()))) {
             [legacy] if (legacy) {
                 [masks] masks = masks+1;
-                [kra,masks,size] if ((kra && masks>12) || size<29 || size>47185948) { [] return 0; }
+                [size,zipMaskLimit] if (size>zipMaskLimit()) { [rasterRejected] return rasterRejected(5); }
+                [kra,masks,size] if ((kra && masks>12) || size<29) { [] return 0; }
             } else {
                 [selections] selections = selections+1;
-                [kra,selections,size] if (kra==2 && (selections>12 || size<1 || size>10485760)) { [] return 0; }
+                [kra,size,zipKraMaskLimit] if (kra==2 && size>zipKraMaskLimit()) { [rasterRejected] return rasterRejected(5); }
+                [kra,selections,size] if (kra==2 && (selections>12 || size<1)) { [] return 0; }
             }
             [load32,p,localOffset] var local = load32(p,localOffset+26);
             [load32,p,i] var packed = load32(p,i+20);
@@ -54,19 +56,22 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
                 abiCall(compare,p+localOffset+30,p+i+46,length,0,0,0,0)) { [] return 0; }
             [maskBytes,packed] maskBytes = maskBytes+packed;
         } else { [ordinary,size] ordinary = ordinary+size; }
-        [kra,total,ordinary] if (kra!=1 && (total>335544320 || ordinary>268435456)) { [] return 0; }
+        [kra,total,ordinary,projectFileLimit] if (kra!=1 && (total>projectFileLimit() || ordinary>projectFileLimit()-67108864)) {
+            [rasterRejected] return rasterRejected(4);
+        }
         [i,lengths,p,load32] i = i+46+lengths%65536+lengths/65536+load32(p,i+32)%65536;
         [count] count = count-1;
     }
-    [i,end,kra,masks,entries,fileSize,maskBytes,selections,defaults] return i==end && fileSize-maskBytes<=268435456 &&
+    [fileSize,maskBytes,projectFileLimit] if (fileSize-maskBytes>projectFileLimit()-67108864) { [rasterRejected] return rasterRejected(4); }
+    [i,end,kra,masks,entries,selections,defaults] return i==end &&
         (kra!=2 || (masks+selections<=12 && defaults<=selections && entries<=48+masks+selections+defaults));
 }
 
 // Mode 0 is ORA. Mode 1 selects just the KRA composite. Mode 2 reads
 // the bounded KritaCL native subset, including its tile data.
-unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
+unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral,projectFileLimit] {
     [msg,data] var n = msg(data,"length");
-    [n] if (n<76 || n>335544320) { [] return 0; }
+    [n,projectFileLimit] if (n<76 || n>projectFileLimit()) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
     // Require STORE for ORA mimetype. Find EOCD in a bounded tail, accounting
     // for an optional archive comment. Reject multi-disk archives and ZIP64.
@@ -81,7 +86,7 @@ unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
         load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra,n) ? count : 0;
 }
 
-unverified proc oraZipMember(reader,entry,members,total,kra) uses [oraStackLimit,abiCall,symbol,msg1,classOf,msg,ns,msg2] {
+unverified proc oraZipMember(reader,entry,members,total,kra) uses [rasterRejected,rasterZipLimit,projectFileLimit,rasterFileLimit,abiCall,symbol,msg1,classOf,msg,ns,msg2] {
     [abiCall,symbol,entry] if (abiCall(symbol("archive_entry_is_encrypted"),entry,0,0,0,0,0,0)) { [] return -1; }
     [abiCall,symbol,entry] var kind = abiCall(symbol("archive_entry_filetype"),entry,0,0,0,0,0,0);
     [kind] if (kind==16384) { [total] return total; }
@@ -98,22 +103,18 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [oraStackLimit
         !msg1(key,"isEqualToString:",ns("mergedimage.png")) &&
         !msg1(key,"isEqualToString:",ns("maindoc.xml"))) { [total] return total; }
     [abiCall,symbol,entry] var bytes = abiCall(symbol("archive_entry_size"),entry,0,0,0,0,0,0);
-    // Older Krita writers can store an uncompressed PNG inside a deflated
-    // ZIP member. Allow a bounded larger payload only for this one image.
-    [kra,msg1,key,ns] var merged = kra==1 && msg1(key,"isEqualToString:",ns("mergedimage.png"));
     // Some shipped Krita templates have an empty MIME or preview entry.
     // Only mode 2 can verify them independently using the native DOC.
     [kra,msg1,key,ns] var optional = kra==2 && (msg1(key,"isEqualToString:",ns("mimetype")) ||
         msg1(key,"isEqualToString:",ns("preview.png")));
-    [merged,kra,key,msg1,ns,oraStackLimit] var limit = merged ? 100663296 :
-        !kra && msg1(key,"isEqualToString:",ns("stack.xml")) ? oraStackLimit() :
-        !kra && msg1(key,"isEqualToString:",ns("KritaCL/source.rgba16")) ?
-        75497472 : msg1(key,"hasPrefix:",ns("KritaCL/opacity/")) ? 47185948 : 41943040;
-    [bytes,total,limit,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>limit ||
-        total+bytes>(kra==1 ? 109051904 : 335544320)) { [] return -1; }
-    // No selection record can exceed a full 4096 × 2304 coverage map.
-    // Enforce the format-wide limit before inflating this optional member.
-    [kra,bytes,msg1,key,ns] if (!kra && (bytes<36 || bytes>9437220) &&
+    [rasterZipLimit,key,kra] var limit = rasterZipLimit(key,kra);
+    [bytes,limit] if (bytes>limit) {
+        [rasterRejected,msg1,key,ns] rasterRejected(msg1(key,"isEqualToString:",ns("stack.xml")) ? 6 : 5);
+        [] return -1;
+    }
+    [bytes,total,kra,optional,rasterFileLimit,projectFileLimit] if (bytes<(optional ? 0 : 1) ||
+        total+bytes>(kra==1 ? rasterFileLimit()+8388608 : projectFileLimit())) { [] return -1; }
+    [kra,bytes,msg1,key,ns] if (!kra && bytes<36 &&
         msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [] return -1; }
     // Read one byte beyond the reported length to detect size mismatches
     // and give libarchive the chance to report a failed CRC.
@@ -200,8 +201,8 @@ unverified proc oraXML(data) uses [oraStackLimit,msg,msg1,msg2,msg3,classOf,ns,a
 
 // Parse nonnegative decimal attributes exactly. For opacity accept extra
 // trailing zeroes, but refuse precision that cannot round-trip in percent.
-unverified proc oraNumber(text,opacity) uses [oraReadNumber] {
-    [oraReadNumber,text,opacity] return oraReadNumber(text,opacity,4096);
+unverified proc oraNumber(text,opacity) uses [oraReadNumber,maxCanvasSide] {
+    [oraReadNumber,text,opacity,maxCanvasSide] return oraReadNumber(text,opacity,maxCanvasSide());
 }
 // File references are one-based logical layer indices. Their bound is
 // independent of pixel dimensions and the KRA numeric grammar.
@@ -400,7 +401,7 @@ unverified proc installStackRecords(stack,count,active,pixels,metadata,transpare
 
 // Validate each visible preview, restore the original masked pixels and
 // pack immediately. No full-size plane survives the next iteration.
-unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,deep) uses [oraMaskMembers,oraTileBudget,docTiles,msg,msg1,classOf,oraLayerPixels,oraMaskOne,load32,oraAdjustBlank,memAlloc,docBytes,deepPreviewMatches,memFree,tilePackPlane,docWidth,docHeight,tileTally] {
+unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,deep) uses [rasterRejected,tileDirBytes,oraMaskMembers,oraTileBudget,docTiles,msg,msg1,classOf,oraLayerPixels,oraMaskOne,load32,oraAdjustBlank,memAlloc,docBytes,deepPreviewMatches,memFree,tilePackPlane,docWidth,docHeight,tileTally] {
     [oraMaskMembers,members] var pending = oraMaskMembers(members);
     [pending,count] if (pending>count) { [] return 0; }
     [oraTileBudget,count] var budget = oraTileBudget(count);
@@ -422,11 +423,11 @@ unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,dee
             [memFree,scratch] memFree(scratch);
             [ok] if (!ok) { [] return 0; }
         }
-        [dirs,i] var dir = dirs+19456*i;
+        [dirs,i,tileDirBytes] var dir = dirs+tileDirBytes()*i;
         [tilePackPlane,dir,pixels,docWidth,docHeight] if (!tilePackPlane(dir,pixels,docWidth(),docHeight())) { [] return 0; }
         [budget,count,i,tiles] if (budget<(count-i)*tiles) {
             [budget,tileTally,dir,tiles] budget = budget-tileTally(dir,tiles);
-            [budget] if (budget<0) { [] return 0; }
+            [budget] if (budget<0) { [rasterRejected] return rasterRejected(3); }
         }
         [i] i = i+1;
     }
@@ -436,8 +437,8 @@ unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,dee
 // A negative pixel argument transfers packed directories. tileDocument
 // clears every moved entry. On failure any remaining tiles still belong
 // to this staging allocation. The mask commit owns the mask array.
-unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members,deep) uses [memAlloc,memFree,oraPackLayers,commitMaskedStack,tileFreePlane] {
-    [memAlloc,count] var dirs = memAlloc(count*19456);
+unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members,deep) uses [tileDirBytes,memAlloc,memFree,oraPackLayers,commitMaskedStack,tileFreePlane] {
+    [memAlloc,count,tileDirBytes] var dirs = memAlloc(count*tileDirBytes());
     [dirs,memAlloc,count] var masks = dirs ? memAlloc(count*16) : 0;
     [masks] if (!masks) { [memFree,dirs] memFree(dirs); [] return 0; }
     [oraPackLayers,stack,count,members,pixels,metadata,dirs,masks,deep] var valid =
@@ -447,14 +448,14 @@ unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparen
     [ok] if (!ok) {
         [count] while (count>0) {
             [count] count = count-1;
-            [tileFreePlane,dirs,count] tileFreePlane(dirs+19456*count);
+            [tileFreePlane,dirs,count,tileDirBytes] tileFreePlane(dirs+tileDirBytes()*count);
         }
     }
     [memFree,dirs] memFree(dirs);
     [ok] return ok;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,oraAdjustInstall,folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraLayerFields,installMaskedStack,oraTileBudget,oraLayerIndex,store32,load32,installCelHold] {
+unverified proc oraInstall(root,members,pixels,metadata) uses [rasterRejected,oraAdjustStage,oraAdjustInstall,folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraLayerFields,installMaskedStack,oraTileBudget,oraLayerIndex,store32,load32,installCelHold] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -479,7 +480,8 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,or
             [count] count = count-1;
         }
     }
-    [folderStageCheck,count,paperFlag,oraTileBudget] if (!folderStageCheck(count,paperFlag) || oraTileBudget(count)<0) { [] return 0; }
+    [folderStageCheck,count,paperFlag] if (!folderStageCheck(count,paperFlag)) { [] return 0; }
+    [oraTileBudget,count] if (oraTileBudget(count)<0) { [rasterRejected] return rasterRejected(3); }
     // One 16-byte descriptor and four filter words per layer, then holds.
     [metadata,count] var holds = metadata+32*count;
     [] var active = -1;
@@ -537,18 +539,27 @@ unverified proc oraStage(root,members) uses [oraFlatRoot,oraStageFlat,folderStag
 
 // SVG staging and raster validation must agree on the new dimensions.
 // Only a complete install commits them to the live document.
-unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraNumber,oraAttr,openExtent,oraStage,restoreExtent,draftRelinquish] {
-    [oraUnpack,readProjectFile,url] var members = oraUnpack(readProjectFile(url));
-    [members] if (!members) { [] return 0; }
+unverified proc loadORA(url) uses [msg,classOf,readProjectFile,oraUnpack,loadOraMembers,draftRelinquish] {
+    // Release the compressed file before allocating decoded planes.
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [msg,oraUnpack,readProjectFile,url] var members = msg(oraUnpack(readProjectFile(url)),"retain");
+    [msg,pool] msg(pool,"drain");
+    [members,loadOraMembers] var ok = members && loadOraMembers(members);
+    [msg,members] msg(members,"release");
+    [ok] if (ok) { [draftRelinquish,url] draftRelinquish(url); }
+    [ok] return ok;
+}
+
+unverified proc loadOraMembers(members) uses [rasterRejected,validExtent,oraXML,msg1,ns,oraReadNumber,oraAttr,openExtent,oraStage,restoreExtent] {
     [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
     [root] if (!root) { [] return 0; }
-    [oraNumber,oraAttr,root] var w = oraNumber(oraAttr(root,"w",""),0);
-    [oraNumber,oraAttr,root] var h = oraNumber(oraAttr(root,"h",""),0);
+    [oraReadNumber,oraAttr,root] var w = oraReadNumber(oraAttr(root,"w",""),0,2147483647);
+    [oraReadNumber,oraAttr,root] var h = oraReadNumber(oraAttr(root,"h",""),0,2147483647);
+    [w,h,validExtent] if (w>0 && h>0 && !validExtent(w,h)) { [rasterRejected] return rasterRejected(1); }
     [openExtent,w,h] var previous = openExtent(w,h);
     [previous] if (!previous) { [] return 0; }
     [oraStage,root,members] var ok = oraStage(root,members);
     [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }
-    else { [draftRelinquish,url] draftRelinquish(url); }
     [ok] return ok;
 }
 
@@ -558,8 +569,8 @@ unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA,tr] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "開啟 OpenRaster 檔案。開檔時圖塊與目錄合計上限 1 GiB。每邊上限 4096 像素，總像素上限 9,437,184。",
-        "Open an OpenRaster file. Decoded tiles and their directories may use up to 1 GiB. The image can be up to 4,096 px per side and 9,437,184 pixels in total.")));
+        "開啟 OpenRaster 檔案。每邊上限 7680 像素，總像素上限 33,177,600。檔案及解壓後資料各上限 640 MiB，圖塊與目錄合計上限 1 GiB。",
+        "Open an OpenRaster file up to 7,680 px per side and 33,177,600 pixels total. The file and expanded data can each use up to 640 MiB. Decoded tiles and directories share 1 GiB.")));
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
     [ora] if (ora) {
         [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));

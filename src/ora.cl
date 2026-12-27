@@ -174,18 +174,19 @@ unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
 // Bound the temporary sparse directories and their nonempty tiles to
 // 1 GiB. The ZIP byte limits alone do not bound decoded PNG storage.
 // Apply this check symmetrically so a saved document can be reopened.
-unverified proc oraTileBudget(count) uses [] {
-    [count] return count<1 || count>65534 || count*19456>1073741824 ? -1 :
-        (1073741824-count*19456)/16384;
+unverified proc oraTileBudget(count) uses [tileDirBytes] {
+    [count] if (count<1 || count>65534) { [] return -1; }
+    [count,tileDirBytes] var remaining = 1073741824-count*tileDirBytes();
+    [remaining] return remaining<0 ? -1 : remaining/16384;
 }
 
 // Ordinary layers already have sparse directories. Scanning every row
 // of their native windows would fault in even transparent pages. Pinned,
 // wet or substituted windows may differ from the directory, so count
 // their actual BGRA samples instead.
-unverified proc oraDeviceTiles(p,pixels) uses [pen,planeState,planeHome,tileTally,tileState,docWidth,docHeight,docTiles,docColumns,load32,abiCall,symbol] {
+unverified proc oraDeviceTiles(p,pixels) uses [tileDirBytes,pen,planeState,planeHome,tileTally,tileState,docWidth,docHeight,docTiles,docColumns,load32,abiCall,symbol] {
     [pen,planeState,p,pixels,planeHome] if (!pen[0] && planeState(p)!=2 && pixels==planeHome(p)) {
-        [tileTally,tileState,p,docTiles] return tileTally(tileState[0]+19456*p,docTiles());
+        [tileTally,tileState,p,docTiles,tileDirBytes] return tileTally(tileState[0]+tileDirBytes()*p,docTiles());
     }
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
@@ -212,10 +213,11 @@ unverified proc oraDeviceTiles(p,pixels) uses [pen,planeState,planeHome,tileTall
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchivePass(bake) uses [oraTileBudget,oraDeviceTiles,docTiles,layerCapacity,folderDepth,folderOf,layerSlot,oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout,slotFilter] {
+unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBudget,oraDeviceTiles,docTiles,layerCapacity,folderDepth,folderOf,layerSlot,oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout,slotFilter] {
     [layerCount] var total = layerCount();
     [oraTileBudget,total] var budget = oraTileBudget(total);
-    [state,total,layerActive,budget,layerCapacity] if (!state[9] || budget<0 || total>layerCapacity() ||
+    [budget] if (budget<0) { [rasterRejected] return rasterRejected(3); }
+    [state,total,layerActive,layerCapacity] if (!state[9] || total>layerCapacity() ||
         layerActive()<0 || layerActive()>=total) { [] return 0; }
     [docTiles] var tiles = docTiles();
     [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
@@ -230,9 +232,18 @@ unverified proc oraArchivePass(bake) uses [oraTileBudget,oraDeviceTiles,docTiles
     [docHeight] var h = docHeight();
     [snapshot,previewPixels,w,h] var merged = snapshot(previewPixels,w,h);
     [merged] if (!merged) { [] return 0; }
+    // The archive now owns a copy. Release the full-resolution encoded
+    // composite before the first layer allocates another PNG buffer.
+    [msg,classOf] var previewPool = msg(classOf("NSAutoreleasePool"),"new");
     [oraPreview,merged] var preview = oraPreview(merged);
-    [zipEntry,archive,directory,oraPNG,merged] if (!zipEntry(archive,directory,"mergedimage.png",oraPNG(merged))) { [] return 0; }
-    [zipEntry,archive,directory,preview] if (!zipEntry(archive,directory,"Thumbnails/thumbnail.png",preview)) { [] return 0; }
+    [zipEntry,archive,directory,oraPNG,merged,preview] var previews =
+        zipEntry(archive,directory,"mergedimage.png",oraPNG(merged)) &&
+        zipEntry(archive,directory,"Thumbnails/thumbnail.png",preview);
+    [msg,previewPool] msg(previewPool,"drain");
+    [previews] if (!previews) { [] return 0; }
+    // The compact form keeps the original layer PNG and a separate
+    // coverage map. Choose it before allocating a five-byte mask record.
+    [bake,w,h,zipMaskLimit] bake = bake && 28+5*w*h<=zipMaskLimit();
     [] var i = 0;
     [i,total] while (i<total) {
         [folderDepth,folderOf,i] if (folderDepth(folderOf(i))>128) { [] return 0; }
@@ -240,7 +251,7 @@ unverified proc oraArchivePass(bake) uses [oraTileBudget,oraDeviceTiles,docTiles
         [pixels] if (!pixels) { [] return 0; }
         [budget,total,i,tiles] if (budget<(total-i)*tiles) {
             [budget,oraDeviceTiles,layerSlot,i,pixels] budget = budget-oraDeviceTiles(layerSlot(i),pixels);
-            [budget] if (budget<0) { [] return 0; }
+            [budget] if (budget<0) { [rasterRejected] return rasterRejected(3); }
         }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
         // An adjustment device is always blank. Its mask needs coverage
@@ -266,28 +277,35 @@ unverified proc oraArchivePass(bake) uses [oraTileBudget,oraDeviceTiles,docTiles
 }
 
 // Release any oversized first attempt before allocating the fallback.
-unverified proc oraArchive() uses [swapVerifyLayers,msg,classOf,oraArchivePass,zipOverBudget] {
+unverified proc oraArchive() uses [rasterLimitIssue,rasterRejected,docBytes,zipMaskLimit,swapVerifyLayers,msg,classOf,oraArchivePass,zipOverBudget] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [zipOverBudget] zipOverBudget[0] = 0;
     [msg,oraArchivePass] var archive = msg(oraArchivePass(1),"retain");
     [msg,pool] msg(pool,"drain");
-    [archive,zipOverBudget] if (!archive && zipOverBudget[0]) { [oraArchivePass] return oraArchivePass(0); }
+    [archive,zipOverBudget,docBytes,zipMaskLimit] if (!archive && zipOverBudget[0] && 28+5*(docBytes()/4)<=zipMaskLimit()) {
+        [rasterLimitIssue] rasterLimitIssue[0] = 0;
+        [msg,oraArchivePass] archive = msg(oraArchivePass(0),"retain");
+    }
+    [archive,zipOverBudget] if (!archive && zipOverBudget[0]) { [rasterRejected] return rasterRejected(4); }
     [msg,archive] return msg(archive,"autorelease");
 }
 
-unverified proc saveORA(url) uses [msg,oraArchive,msg2] {
+unverified proc saveORA(url) uses [msg,classOf,oraArchive,msg2] {
     [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [oraArchive] var archive = oraArchive();
-    [archive,msg2,url] return archive && msg2(archive,"writeToURL:atomically:",url,1);
+    [archive,msg2,url] var saved = archive && msg2(archive,"writeToURL:atomically:",url,1);
+    [msg,pool] msg(pool,"drain");
+    [saved] return saved;
 }
 
 unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish,bindSavedProject,tr] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "儲存完整專案。其他編輯器可能無法還原濾鏡圖層、向量、連動標籤、遮罩與「排除」混合模式。",
-        "Save the complete project. Other editors may not preserve filter layers, vector artwork, layer links, masks, or the Exclusion blend mode.")));
+        "儲存完整專案。一般資料上限 576 MiB，含遮罩合計 640 MiB。其他編輯器可能無法還原濾鏡圖層、向量、連動標籤、遮罩與「排除」混合模式。",
+        "Save the complete project. Ordinary data is limited to 576 MiB, or 640 MiB including masks. Other editors may not preserve filter layers, vector artwork, layer links, masks, or the Exclusion blend mode.")));
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.ora","Untitled.ora")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("儲存","Save")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

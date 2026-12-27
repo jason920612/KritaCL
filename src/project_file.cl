@@ -30,16 +30,19 @@ unverified proc savedFileMatches() uses [projectFile,projectIdentity,msg1] {
 
 // 0 unbound, -1 write failed, -2 conflict, 1 saved. Recheck after the
 // potentially long layer encode, immediately before the atomic write.
-unverified proc updateSavedProject() uses [projectFile,savedFileMatches,oraArchive,msg2,bindSavedProject] {
+unverified proc updateSavedProject() uses [projectFile,savedFileMatches,oraArchive,msg,classOf,msg2,bindSavedProject] {
     [projectFile] var url = projectFile[0];
     [url] if (!url) { [] return 0; }
     [savedFileMatches] if (!savedFileMatches()) { [] return -2; }
+    // A close prompt can save and open another document in one event.
+    // Drop the finished archive before that second decode begins.
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [oraArchive] var archive = oraArchive();
-    [archive] if (!archive) { [] return -1; }
-    [savedFileMatches] if (!savedFileMatches()) { [] return -2; }
-    [msg2,archive,url] if (!msg2(archive,"writeToURL:atomically:",url,1)) { [] return -1; }
-    [bindSavedProject,url] bindSavedProject(url);
-    [] return 1;
+    [archive,savedFileMatches,msg2,url] var result = !archive ? -1 : !savedFileMatches() ? -2 :
+        msg2(archive,"writeToURL:atomically:",url,1) ? 1 : -1;
+    [msg,pool] msg(pool,"drain");
+    [result] if (result==1) { [bindSavedProject,url] bindSavedProject(url); }
+    [result] return result;
 }
 
 unverified proc saveProject(asNew) uses [saveOraPanel,updateSavedProject,msg,msg1,classOf,ns,tr] {

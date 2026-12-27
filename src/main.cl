@@ -169,7 +169,7 @@ unverified proc afterOpen(kind,w,h) uses [turnOrigin,state,draftEnd,leaveVectorM
 unverified proc acceptFile(url,w,h) uses [acceptFileMode] {
     [acceptFileMode,url,w,h] return acceptFileMode(url,w,h,0);
 }
-unverified proc acceptFileMode(url,w,h,mergedOnly) uses [loadPSD,fileTitle,statusTitle,msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
+unverified proc acceptFileMode(url,w,h,mergedOnly) uses [loadPSD,fileTitle,statusTitle,msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames,rasterLimitIssue,reportRasterLimit] {
     [url] if (url<=0) {
         [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   請一次開啟一個本機檔案","KritaCL   ·   Open one local file at a time"));
         [] return -1;
@@ -184,9 +184,14 @@ unverified proc acceptFileMode(url,w,h,mergedOnly) uses [loadPSD,fileTitle,statu
         msg1(ext,"isEqualToString:",ns("tif")) || msg1(ext,"isEqualToString:",ns("tiff")) ? 18 : 0;
     [pauseFrames] pauseFrames();
     [kind,allowClose] if (kind && !allowClose()) { [] return 0; }
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
     [kind,openVectorDocument,loadORA,loadKRA,openImageFile,loadPSD,url] var ok =
         kind==45 || kind==46 ? loadPSD(url,kind==46) : kind==8 ? loadORA(url) :
         kind==12 ? loadKRA(url) : kind==15 ? openVectorDocument(url) : kind==16 || kind==18 ? openImageFile(url,kind==18) : 0;
+    [ok,kind,reportRasterLimit] if (!ok && (kind==8 || kind==12 || kind==16 || kind==18 || kind==45 || kind==46) && reportRasterLimit()) {
+        [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
+        [] return -1;
+    }
     [ok] if (ok) {
         [kind,ok] if (kind==16 && ok==2) { [] kind = 40; }
         [kind] if (kind==15) { [enterVectorEdit] enterVectorEdit(); }
@@ -318,7 +323,29 @@ unverified proc switchLanguage(tag,defaults) uses [uiLanguage,english,installMen
     [] return 1;
 }
 
-unverified proc runWindow(smoke) uses [readSwapSettings,swapTakeError,reportSwapError,readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+// Exercise the actual window and Metal path, including the last pixel in
+// the partial bottom tile. Keep this out of --smoke-open and example runs.
+unverified proc smokeUHD(w,h,scale) uses [createCanvasPreset,docWidth,docHeight,controlZoom,positionCanvas,dockLeft,dockRight,state,load32,rasterOffset,workspacePointer,present,controlAction,paintUndo] {
+    [createCanvasPreset,docWidth,docHeight,controlAction,w,h] if (createCanvasPreset(5,1)!=1 ||
+        docWidth()!=7680 || docHeight()!=4320 || !controlAction(7,w,h)) { [] return 0; }
+    [w,dockRight] var x = w-dockRight()-13;
+    [h] var y = h-39;
+    [rasterOffset] var last = rasterOffset(7679,4319);
+    [controlZoom,w,h,positionCanvas,x,y,state,load32,last] if (!controlZoom(w,h,100) ||
+        !positionCanvas(w,h,x-7679,y-4319) || load32(state[9],last)) { [] return 0; }
+    [workspacePointer,x,y,w,h,load32,state,last,present,scale] if (
+        !workspacePointer(1,0,x,y,w,h,256) || !workspacePointer(2,0,x,y,w,h,256) ||
+        load32(state[9],last)!=4278190080+state[1] || !present(w,h,scale,1)) { [] return 0; }
+    // Fit must use the largest whole percentage within the dock margins.
+    [w,dockLeft,dockRight] var zx = (w-dockLeft()-dockRight()-24)*100/7680;
+    [h] var zy = (h-106)*100/4320;
+    [paintUndo,load32,state,last,controlAction,w,h,zx,zy,dockLeft,dockRight,present,scale] return
+        paintUndo() && !load32(state[9],last) && controlAction(7,w,h) &&
+        state[4]==(zx<zy ? zx : zy) && state[5]>=dockLeft()+12 && state[6]>=68 &&
+        state[5]+state[7]<=w-dockRight()-12 && state[6]+state[8]<=h-38 && present(w,h,scale,1);
+}
+
+unverified proc runWindow(smoke) uses [smokeUHD,nargs,arg,readSwapSettings,swapTakeError,reportSwapError,readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -404,6 +431,8 @@ unverified proc runWindow(smoke) uses [readSwapSettings,swapTakeError,reportSwap
     }
     [refreshBrushMenu] refreshBrushMenu();
     [present,w,h,scale] if (!present(w,h,scale,1)) { [warn] warn("Metal presentation failed.\n"); [] return 4; }
+    [smoke,nargs,arg,smokeUHD,w,h,scale] if (smoke==1 && nargs()==2 && arg(1)=="--smoke" &&
+        !smokeUHD(w,h,scale)) { [warn] warn("8K canvas smoke test failed.\n"); [] return 15; }
     [] var done = 0;
     [done] while (!done) {
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");

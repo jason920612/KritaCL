@@ -94,19 +94,19 @@ unverified proc swapVisit(dir,n) uses [swapPlan,swapState,load64,swapMapped,swap
     [] return 1;
 }
 
-unverified proc swapVisitRow(slot) uses [tileSaved,tileState,swapVisit,canvasSwapDir,canvasSwapCount] {
-    [tileSaved,slot] if (tileSaved[slot]) { [swapVisit,tileState,slot] return swapVisit(tileState[1]+65536*slot,2432); }
+unverified proc swapVisitRow(slot) uses [tileSaved,tileState,swapVisit,canvasSwapDir,canvasSwapCount,undoRowBytes,historySpan] {
+    [tileSaved,slot] if (tileSaved[slot]) { [swapVisit,tileState,slot,undoRowBytes,historySpan] return swapVisit(tileState[1]+undoRowBytes()*slot,historySpan[slot]); }
     [swapVisit,canvasSwapDir,slot,canvasSwapCount] return swapVisit(canvasSwapDir(slot),canvasSwapCount(slot));
 }
 
 // A pinned writer gathered an independent prior image. Its superseded
 // dirty blocks are about to be freed, so do not evict them in place of
 // real retained data or charge them a second time.
-unverified proc swapVisitLayer(p,edited) uses [tileState,swapVisit,swapPlan,load64,planeState] {
-    [tileState,p] var dir = tileState[0]+19456*p;
-    [p,edited,planeState] if (p!=edited || planeState(p)!=2) { [swapVisit,dir] return swapVisit(dir,2432); }
+unverified proc swapVisitLayer(p,edited) uses [tileState,swapVisit,swapPlan,load64,planeState,tileDirBytes,tileCapacity] {
+    [tileState,p,tileDirBytes] var dir = tileState[0]+tileDirBytes()*p;
+    [p,edited,planeState] if (p!=edited || planeState(p)!=2) { [swapVisit,dir,tileCapacity] return swapVisit(dir,tileCapacity()); }
     [] var at = 0;
-    [at,swapPlan] while (at<19456 && swapPlan[1]) {
+    [at,swapPlan,tileDirBytes] while (at<tileDirBytes() && swapPlan[1]) {
         [load64,tileState,at,swapVisit,dir] if (!load64(tileState[2]+at) && !swapVisit(dir+at,1)) { [] return 0; }
         [at] at = at+8;
     }
@@ -187,18 +187,18 @@ unverified proc swapResidentCount(dir,n) uses [load64,swapState,swapMapped] {
     [total] return total;
 }
 
-unverified proc swapRowRam(slot) uses [tileSaved,swapResidentCount,tileState,canvasSwapDir,canvasSwapCount] {
-    [tileSaved,slot] if (tileSaved[slot]) { [swapResidentCount,tileState,slot] return swapResidentCount(tileState[1]+65536*slot,2432); }
+unverified proc swapRowRam(slot) uses [tileSaved,swapResidentCount,tileState,canvasSwapDir,canvasSwapCount,undoRowBytes,historySpan] {
+    [tileSaved,slot] if (tileSaved[slot]) { [swapResidentCount,tileState,slot,undoRowBytes,historySpan] return swapResidentCount(tileState[1]+undoRowBytes()*slot,historySpan[slot]); }
     [swapResidentCount,canvasSwapDir,slot,canvasSwapCount] return swapResidentCount(canvasSwapDir(slot),canvasSwapCount(slot));
 }
 
 // When a native alias is pinned, the prepared prior directory replaces
 // the old committed bytes on dirty tiles instead of transferring them.
-unverified proc swapPinnedOld(p) uses [tileState,load64,swapMapped,swapState] {
-    [tileState,p] var live = tileState[0]+19456*p;
+unverified proc swapPinnedOld(p) uses [tileState,load64,swapMapped,swapState,tileDirBytes] {
+    [tileState,p,tileDirBytes] var live = tileState[0]+tileDirBytes()*p;
     [] var total = 0;
     [] var at = 0;
-    [at] while (at<19456) {
+    [at,tileDirBytes] while (at<tileDirBytes()) {
         [load64,tileState,at] if (load64(tileState[2]+at)) {
             [load64,live,at] var ptr = load64(live+at);
             [ptr,swapMapped,swapState] if (ptr>0 && !swapMapped(swapState[0],ptr)) { [total] total = total+1; }
@@ -208,18 +208,35 @@ unverified proc swapPinnedOld(p) uses [tileState,load64,swapMapped,swapState] {
     [total] return total;
 }
 
+// Newly transformed layers have separate ownership until commit. Spill
+// excess tiles as soon as each layer is ready so a full 8K image need not
+// coexist with a RAM copy of every other new layer. If a later step fails,
+// freeCanvasSlot releases these blocks without touching the old document.
+unverified proc swapStageLayer(dir,n,staged) uses [swapState,tileTally,swapRamMiB,swapOpenStore,swapBeginPlan,swapFinishPlan,swapVisit] {
+    [swapState] if (!swapState[3]) { [] return 0; }
+    [staged,tileTally,dir,n] var total = staged+tileTally(dir,n);
+    [total,swapRamMiB] var excess = total-64*swapRamMiB();
+    [excess] if (excess<=0) { [total] return total; }
+    [swapState] if (!swapState[0]) { [swapState,swapOpenStore] swapState[0] = swapOpenStore(swapState[3],swapState[1]); }
+    [swapState,swapBeginPlan,excess,swapFinishPlan,swapVisit,dir,n] if (!swapState[0] || !swapBeginPlan(swapState[0],excess,excess,0) ||
+        !swapFinishPlan(swapVisit(dir,n))) { [] return -1; }
+    [total,excess] return total-excess;
+}
+
 // Called before historyReserve, and before any irreversible canvas
 // change. Staged new data and the complete old branch coexist here.
-unverified proc swapBeforeEdit(p,canvas) uses [swapCheckPlane,swapState,swapTakeError,swapRamTiles,swapRamMiB,tileTally,tileState,swapPinnedOld,historyCursor,historySteps,swapRowRam,swapOpenStore,swapBeginPlan,swapWalk,swapVisit,swapFinishPlan,layerSlot,layerActive,layerCapacity,planeState] {
+unverified proc swapBeforeEdit(p,canvas) uses [swapCheckPlane,swapState,swapTakeError,swapRamTiles,swapRamMiB,tileTally,tileState,swapPinnedOld,historyCursor,historySteps,swapRowRam,swapOpenStore,swapBeginPlan,swapWalk,swapVisit,swapFinishPlan,layerSlot,layerActive,planeState,tileCapacity,canvasSwapCount] {
     [swapState] if (!swapState[3]) { [] return 1; }
     [swapTakeError] swapTakeError();
     [p,swapCheckPlane] if (p>=0 && !swapCheckPlane(p,1)) { [] return 0; }
     [swapRamTiles,swapRamMiB] var need = swapRamTiles()-swapRamMiB()*64;
-    [canvas] if (canvas) { [need,tileTally,canvas,layerCapacity] need = need+tileTally(canvas,2432*layerCapacity()); }
+    // swapRamTiles subtracts all disk slots, including staged owners.
+    // Adding the full staged count therefore charges only its RAM tiles.
+    [canvas] if (canvas) { [need,tileTally,canvas,canvasSwapCount] need = need+tileTally(canvas,canvasSwapCount(100)); }
     else {
-        [need,tileTally,tileState] need = need+tileTally(tileState[2],2432);
+        [need,tileTally,tileState,tileCapacity] need = need+tileTally(tileState[2],tileCapacity());
         [p,planeState] if (planeState(p)==2) {
-            [need,tileTally,tileState,swapPinnedOld,p] need = need+tileTally(tileState[3],2432)-swapPinnedOld(p);
+            [need,tileTally,tileState,swapPinnedOld,p,tileCapacity] need = need+tileTally(tileState[3],tileCapacity())-swapPinnedOld(p);
         }
     }
     [need] if (need<=0) { [] return 1; }
@@ -235,9 +252,9 @@ unverified proc swapBeforeEdit(p,canvas) uses [swapCheckPlane,swapState,swapTake
     [swapState] if (!swapState[0]) { [swapState,swapOpenStore] swapState[0] = swapOpenStore(swapState[3],swapState[1]); }
     [swapState,swapBeginPlan,need] if (!swapState[0] || !swapBeginPlan(swapState[0],need,need,0)) { [] return 0; }
     [swapWalk,skip,layerSlot,layerActive,p] var ok = swapWalk(skip,layerSlot(layerActive()),p);
-    [ok,canvas] if (ok && canvas) { [swapVisit,canvas,layerCapacity] ok = swapVisit(canvas,2432*layerCapacity()); }
+    [ok,canvas] if (ok && canvas) { [swapVisit,canvas,canvasSwapCount] ok = swapVisit(canvas,canvasSwapCount(100)); }
     [ok,canvas] if (ok && !canvas) {
-        [swapVisit,tileState] ok = swapVisit(tileState[3],2432) && swapVisit(tileState[2],2432);
+        [swapVisit,tileState,tileCapacity] ok = swapVisit(tileState[3],tileCapacity()) && swapVisit(tileState[2],tileCapacity());
     }
     [swapFinishPlan,ok] return swapFinishPlan(ok);
 }
@@ -274,8 +291,8 @@ unverified proc swapFetch(dir,n) uses [swapState,swapDiskTiles,swapTakeError,swa
 // A merge or flatten can hide an upper plane in its physical slot.
 // Validate it before a previous stack makes it visible again, even
 // when the modified plane's own history row happens to be all in RAM.
-unverified proc swapCheckRestored(slot) uses [load64,tileState,layerCount,layerSlot,swapCheckPlane,savedRecord] {
-    [tileState,slot] var row = tileState[1]+65536*slot+19456;
+unverified proc swapCheckRestored(slot) uses [load64,tileState,layerCount,layerSlot,swapCheckPlane,savedRecord,undoRowBytes,undoHeader] {
+    [tileState,slot,undoRowBytes,undoHeader] var row = tileState[1]+undoRowBytes()*slot+undoHeader(slot);
     [load64,row] var count = load64(row);
     [] var i = 0;
     [i,count] while (i<count) {
@@ -288,25 +305,25 @@ unverified proc swapCheckRestored(slot) uses [load64,tileState,layerCount,layerS
     [] return 1;
 }
 
-unverified proc swapFetchHistory(slot) uses [swapDiskTiles,swapCheckRestored,canvasSwapDir,swapFetch,tileSaved,tileState,canvasSwapCount] {
+unverified proc swapFetchHistory(slot) uses [swapDiskTiles,swapCheckRestored,canvasSwapDir,swapFetch,tileSaved,tileState,canvasSwapCount,undoRowBytes,historySpan] {
     [swapDiskTiles] if (!swapDiskTiles()) { [] return 1; }
     [swapCheckRestored,slot] if (!swapCheckRestored(slot)) { [] return 0; }
-    [tileSaved,slot] if (tileSaved[slot]) { [swapFetch,tileState,slot] return swapFetch(tileState[1]+65536*slot,2432); }
+    [tileSaved,slot] if (tileSaved[slot]) { [swapFetch,tileState,slot,undoRowBytes,historySpan] return swapFetch(tileState[1]+undoRowBytes()*slot,historySpan[slot]); }
     [swapFetch,canvasSwapDir,slot,canvasSwapCount] return swapFetch(canvasSwapDir(slot),canvasSwapCount(slot));
 }
 
 // File loads cannot borrow the current document's scratch slots. The
 // caller installs these directories only after every new write succeeds.
 // The old file stays alive through retirement of both history stacks.
-unverified proc swapStageDocument(dirs) uses [swapState,swapRamMiB,tileTally,swapOpenStore,swapBeginPlan,swapVisit,swapFinishPlan,swapCloseStore,swapTakeError,layerCapacity] {
+unverified proc swapStageDocument(dirs) uses [swapState,swapRamMiB,tileTally,swapOpenStore,swapBeginPlan,swapVisit,swapFinishPlan,swapCloseStore,swapTakeError,layerCapacity,tileCapacity] {
     [swapTakeError] swapTakeError();
     [swapState] if (!swapState[3]) { [] return 1; }
-    [tileTally,dirs,swapRamMiB,layerCapacity] var need = tileTally(dirs,2432*layerCapacity())-64*swapRamMiB();
+    [tileTally,dirs,swapRamMiB,layerCapacity,tileCapacity] var need = tileTally(dirs,tileCapacity()*layerCapacity())-64*swapRamMiB();
     [need] if (need<=0) { [] return 1; }
     [swapOpenStore,swapState] var target = swapOpenStore(swapState[3],swapState[1]);
     [target] if (!target) { [] return 0; }
-    [swapBeginPlan,target,need,swapFinishPlan,swapVisit,dirs,layerCapacity] if (!swapBeginPlan(target,need,need,0) ||
-        !swapFinishPlan(swapVisit(dirs,2432*layerCapacity()))) {
+    [swapBeginPlan,target,need,swapFinishPlan,swapVisit,dirs,layerCapacity,tileCapacity] if (!swapBeginPlan(target,need,need,0) ||
+        !swapFinishPlan(swapVisit(dirs,tileCapacity()*layerCapacity()))) {
         [swapCloseStore,target] swapCloseStore(target);
         [] return 0;
     }
@@ -339,12 +356,12 @@ unverified proc swapVerifyLayers() uses [swapDiskTiles,layerCount,layerSlot,swap
 // A modified block can become the next clean owner. Verify its mapped
 // source before committing so bad bytes cannot acquire a fresh checksum.
 // Brush strokes only pay for changed blocks, even on a large image.
-unverified proc swapCheckPlane(p,dirtyOnly) uses [swapDiskTiles,tileState,load64,swapState,swapMapped,swapReadBlock] {
+unverified proc swapCheckPlane(p,dirtyOnly) uses [swapDiskTiles,tileState,load64,swapState,swapMapped,swapReadBlock,tileDirBytes] {
     [swapDiskTiles] if (!swapDiskTiles()) { [] return 1; }
     [swapState] var s = swapState[0];
-    [tileState,p] var live = tileState[0]+19456*p;
+    [tileState,p,tileDirBytes] var live = tileState[0]+tileDirBytes()*p;
     [] var at = 0;
-    [at] while (at<19456) {
+    [at,tileDirBytes] while (at<tileDirBytes()) {
         [dirtyOnly,tileState,load64,at] if (!dirtyOnly || load64(tileState[2]+at)) {
             [load64,live,at] var ptr = load64(live+at);
             [swapMapped,s,ptr,swapReadBlock,swapState] if (swapMapped(s,ptr) &&

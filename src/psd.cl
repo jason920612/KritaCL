@@ -2,6 +2,10 @@
 // offsets into bounded buffers. Callers validate the logical field size
 // and reserve four spare bytes at the end for unaligned Darwin word I/O.
 // https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/
+// A white-paper 8K copy with one paint layer and a user mask
+// requires twelve channels including the merged RGB image (~380 MiB).
+unverified proc psdFileLimit() uses [] { [] return 436207616; }
+
 unverified proc psdU16(p,i) uses [load32] {
     [load32,p,i] var v = load32(p,i);
     [v] return v%256*256+v/256%256;

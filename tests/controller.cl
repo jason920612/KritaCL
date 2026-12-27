@@ -411,7 +411,7 @@ unverified proc testColorTool() uses [colorRequest,keyEvent,pointerEvent,state] 
 
 // Geometry tests run before allocating any paint planes. Restore the default
 // extent before replaying the fixed, pixel-exact 1200 × 800 regression suite.
-unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,controlZoom,positionCanvas,keyEvent,pointerEvent,state,selection,deselect,testVectorExtent,toggleMirrorView,canvasColumn] {
+unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,controlZoom,positionCanvas,keyEvent,pointerEvent,state,selection,deselect,testVectorExtent,toggleMirrorView,canvasColumn,dockMove,dockReset,controlAction,scrollZoom] {
     [setExtent] var extentToken = setExtent(1,1);
     [controlInit] controlInit(0,900,580);
     [extentToken,state] if (!extentToken || state[4]!=800 || state[7]!=8 || state[8]!=8 ||
@@ -432,6 +432,15 @@ unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,c
     [setExtent] setExtent(4096,1024);
     [controlInit] controlInit(0,900,580);
     [state] if (state[4]!=14 || state[7]!=574 || state[8]!=144) { [] return 176; }
+    // At the narrowest two-dock width, Fit is below the former 5% floor.
+    [dockMove,setExtent] if (!dockMove(2,1,-1) || !setExtent(7680,4320)) { [] return 179; }
+    [controlInit] controlInit(0,900,580);
+    [state,controlAction,scrollZoom] if (state[4]!=4 || state[7]!=308 || state[8]!=173 ||
+        !controlAction(6,900,580) || state[4]!=3 || !scrollZoom(-1,476,305,900,580) ||
+        state[4]!=2 || !controlAction(6,900,580) || state[4]!=1 ||
+        controlAction(6,900,580) || state[4]!=1 || !controlAction(7,900,580) ||
+        state[4]!=4) { [] return 180; }
+    [dockReset] dockReset();
     [setExtent] setExtent(67,93);
     [controlInit] controlInit(0,900,580);
     [toggleMirrorView,canvasColumn,state] if (!toggleMirrorView() || canvasColumn(state[5])!=66 ||

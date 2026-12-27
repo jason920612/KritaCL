@@ -47,8 +47,8 @@ unverified proc syntheticXML(variant) uses [capture,put,msg1,ns,finish] {
     [put] put("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE DOC PUBLIC '-//KDE//DTD krita 2.0//EN' 'http://www.calligra.org/DTD/krita-2.0.dtd'>\n");
     [variant] if (variant==9) { [put] put("<!DOCTYPE DOC [<!ENTITY extra 'value'>]>\n"); }
     [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' editor='Krita' syntaxVersion='2.0' kritaVersion='5.2.0'>\n");
-    [put,variant] put(variant==8 ? "<IMAGE width='4097' height='4'" :
-        variant==10 ? "<IMAGE width='4096' height='2305'" : "<IMAGE width='6' height='4'");
+    [put,variant] put(variant==8 ? "<IMAGE width='7681' height='4'" :
+        variant==10 ? "<IMAGE width='7680' height='4321'" : "<IMAGE width='6' height='4'");
     [variant] if (variant==11) { [put] put(" x-res='300' y-res='0'"); }
     [variant] if (variant==12) { [put] put(" x-res='1000000.001' y-res='300'"); }
     [put] put(" profile='sRGB IEC61966-2.1' mime='application/x-kra' colorspacename='RGBA' name='Example'>\n<layers>\n");

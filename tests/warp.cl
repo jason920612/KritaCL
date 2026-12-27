@@ -118,7 +118,7 @@ unverified proc warpSelectionTest() uses [createCanvas,selectEllipse,shapeDraw,s
 
 unverified proc warpFieldTest() uses [warpNumber,ns,warpDistance] {
     [warpNumber,ns] if (warpNumber(ns(""),0)!=100000 || warpNumber(ns("-"),1)!=100000 ||
-        warpNumber(ns("40960"),0)!=40960 || warpNumber(ns("12.5"),0)!=100000 ||
+        warpNumber(ns("76800"),0)!=76800 || warpNumber(ns("12.5"),0)!=100000 ||
         warpNumber(ns("2.8"),1)!=100000 || warpNumber(ns("-1.5"),1)!= -3 ||
         warpNumber(ns("4e2"),0)!=100000 || warpNumber(ns("16384.0"),1)!=32768) { [] return 2190; }
     [] var i = -32768;

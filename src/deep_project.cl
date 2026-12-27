@@ -98,13 +98,14 @@ unverified proc deepAttach(data,p,gain,contrast,chroma) uses [msg,deepSource,sta
 // Bind a raw source to an existing layer without replacing the stack.
 // The temporary directory owns the old preview after a successful swap
 // or the incomplete candidate if packing fails.
-unverified proc deepBind(data,p,gain,contrast,chroma) uses [deepSource,msg,docBytes,memAlloc,toneRender,tilePackPlane,docWidth,docHeight,tileSwapPlane,tileFreePlane,memFree,deepAttach,layerTile,docTiles,layerCapacity,putSlotTag] {
+unverified proc deepBind(data,p,gain,contrast,chroma) uses [tileDirBytes,deepSource,msg,docBytes,memAlloc,toneRender,tilePackPlane,docWidth,docHeight,tileSwapPlane,tileFreePlane,memFree,deepAttach,layerTile,docTiles,layerCapacity,putSlotTag] {
     [p,deepSource,data,msg,docBytes,layerCapacity] if (p<0 || p>=layerCapacity() || deepSource[0] || !data ||
         msg(data,"length")!=docBytes()*2) { [] return 0; }
-    [memAlloc,docBytes] var stage = memAlloc(19456+docBytes());
+    [tileDirBytes] var offset = tileDirBytes();
+    [memAlloc,docBytes,offset] var stage = memAlloc(offset+docBytes());
     [stage] if (!stage) { [] return 0; }
-    [toneRender,msg,data,stage,gain,contrast,chroma] toneRender(msg(data,"bytes"),0,stage+19456,gain,contrast,chroma);
-    [tilePackPlane,stage,docWidth,docHeight] var ok = tilePackPlane(stage,stage+19456,docWidth(),docHeight());
+    [toneRender,msg,data,stage,gain,contrast,chroma,offset] toneRender(msg(data,"bytes"),0,stage+offset,gain,contrast,chroma);
+    [tilePackPlane,stage,docWidth,docHeight,offset] var ok = tilePackPlane(stage,stage+offset,docWidth(),docHeight());
     [ok] if (ok) { [tileSwapPlane,p,stage,docWidth,docHeight] tileSwapPlane(p,stage,docWidth(),docHeight()); }
     [tileFreePlane,stage] tileFreePlane(stage);
     [memFree,stage] memFree(stage);
@@ -150,8 +151,12 @@ unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,finishStroke,se
 }
 // Classify and decode the same immutable file contents. Return 2 for a
 // timeline, 1 for a still, or 0 without installing a document on failure.
-unverified proc openImageFile(url,tiff) uses [readProjectFile,readBoundedFile,deepFileLimit,msg,load32,openDeep,openAnimation,loadRasterData] {
-    [readProjectFile,readBoundedFile,deepFileLimit,url,tiff] var data = tiff ? readBoundedFile(url,deepFileLimit()) : readProjectFile(url);
+unverified proc openImageFile(url,tiff) uses [readBoundedFile,deepFileLimit,msg,msg1,ns,load32,openDeep,openAnimation,loadRasterData] {
+    // An ordinary .png can be a 16-bit still. Leave content-based APNG
+    // checks to the animation decoder unless the extension is explicit.
+    [msg,url] var ext = msg(msg(url,"pathExtension"),"lowercaseString");
+    [msg1,ext,ns] var animation = msg1(ext,"isEqualToString:",ns("gif")) || msg1(ext,"isEqualToString:",ns("apng"));
+    [readBoundedFile,deepFileLimit,url,animation] var data = readBoundedFile(url,animation ? 268435456 : deepFileLimit());
     [data,msg] if (!data || msg(data,"length")<28) { [] return 0; }
     [tiff] if (!tiff) {
         [openAnimation,data] var animated = openAnimation(data);

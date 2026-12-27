@@ -156,7 +156,7 @@ unverified proc warpDistance(value) uses [capture,put,num,finish] {
     [finish] return finish();
 }
 
-// Invalid values cannot alias a valid 40960px dimension. Accept only
+// Invalid values cannot alias a valid 76800px dimension. Accept only
 // exact integers for size and angle, and 0.5px increments for position.
 unverified proc warpNumber(text,half) uses [msg,msg1] {
     [msg,text] var n = msg(text,"length");

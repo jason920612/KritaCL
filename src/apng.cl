@@ -42,9 +42,9 @@ unverified proc apngControl(output,index,sequence,fps) uses [apngChunk,store32,e
     [apngFinish,frame] return apngFinish(frame,26);
 }
 
-// The largest RGBA8 cel occupies 36 MiB before scanline filters,
+// The largest RGBA8 cel occupies 126.5625 MiB before scanline filters,
 // compression and framing. Keep the full animation limit at 256 MiB.
-unverified proc apngFrameLimit() uses [] { [] return 41943040; }
+unverified proc apngFrameLimit() uses [] { [] return 150994944; }
 
 // Return the next sequence number or zero on failure. fcTL and every
 // fdAT share a sequence. IDAT is the only frame payload without a number.
@@ -91,9 +91,9 @@ unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,celLa
     [at,length,started,sequence] return at==length-12 && started ? sequence : 0;
 }
 
-unverified proc saveAPNG(url,fps) uses [swapVerifyLayers,msg,celCount,celCapacity,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish,msg2] {
+unverified proc encodeAPNG(fps) uses [swapVerifyLayers,msg,celCount,celCapacity,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish] {
     [celCount] var count = celCount();
-    [url,msg,fps,count,celCapacity] if (!url || !msg(url,"isFileURL") || fps<1 || fps>60 || count<1 || count>celCapacity()) { [] return 0; }
+    [fps,count,celCapacity] if (fps<1 || fps>60 || count<1 || count>celCapacity()) { [] return 0; }
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [library] if (!library("/usr/lib/libz.1.dylib")) { [] return 0; }
     [msg,classOf] var output = msg(classOf("NSMutableData"),"data");
@@ -116,10 +116,16 @@ unverified proc saveAPNG(url,fps) uses [swapVerifyLayers,msg,celCount,celCapacit
     [memFree,scratch] memFree(scratch);
     [sequence] if (!sequence) { [] return 0; }
     [apngChunk,output] var end = apngChunk(output,"IEND",0);
-    [end,apngFinish,msg2,output,url] return end && apngFinish(end,0) && msg2(output,"writeToURL:atomically:",url,1) ? 1 : 0;
+    [end,apngFinish,output] return end && apngFinish(end,0) ? output : 0;
 }
 
-unverified proc saveAPNGPanel(fps) uses [celCount,animationLimitAlert,classOf,msg,msg1,ns,saveAPNG,tr] {
+unverified proc saveAPNG(url,fps) uses [msg,encodeAPNG,msg2] {
+    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [encodeAPNG,fps] var data = encodeAPNG(fps);
+    [data,msg2,url] return data && msg2(data,"writeToURL:atomically:",url,1) ? 1 : 0;
+}
+
+unverified proc saveAPNGPanel(fps) uses [celCount,animationLimitAlert,classOf,msg,msg1,ns,encodeAPNG,presentAnimationCopy,tr] {
     [fps,celCount] if (fps<1 || fps>60 || !celCount()) { [] return -1; }
     [animationLimitAlert] if (animationLimitAlert()) { [] return 0; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
@@ -137,7 +143,5 @@ unverified proc saveAPNGPanel(fps) uses [celCount,animationLimitAlert,classOf,ms
     } else {
         [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("png")));
     }
-    [msg,panel] var response = msg(panel,"runModal");
-    [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
-    [saveAPNG,msg,panel,fps] return saveAPNG(msg(panel,"URL"),fps) ? 1 : -1;
+    [presentAnimationCopy,panel,encodeAPNG,fps] return presentAnimationCopy(panel,encodeAPNG(fps));
 }

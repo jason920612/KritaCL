@@ -263,8 +263,20 @@ unverified proc copyLimitFor(count,groups,sheet) uses [] {
     [count,groups] if (count<1 || count>12 || groups<0 || groups>12) { [] return 1; }
     [count,sheet] return count==12 && sheet ? 2 : 0;
 }
-unverified proc layeredCopyLimit() uses [copyLimitFor,layerCount,folderCount,kraSheetMode] {
-    [copyLimitFor,layerCount,folderCount,kraSheetMode] return copyLimitFor(layerCount(),folderCount(),kraSheetMode());
+// Even a sparse KRA or PSD can expand to one complete BGRA surface
+// per leaf. Reserve at most 480 MiB for that bank, independent of the
+// ZIP and channel byte limits. A KRA paper device is checked in place.
+unverified proc copyPlanesFit(w,h,count) uses [validExtent,rasterRejected] {
+    [count,w,h] if (count<1 || w<1 || h<1) { [] return 0; }
+    [validExtent,w,h] if (!validExtent(w,h)) { [rasterRejected] return rasterRejected(1); }
+    [count,w,h] if (count>503316480/(4*w*h)) { [rasterRejected] return rasterRejected(8); }
+    [] return 1;
+}
+unverified proc layeredCopyLimit() uses [copyLimitFor,layerCount,folderCount,kraSheetMode,docWidth,docHeight,copyPlanesFit] {
+    [kraSheetMode] var sheet = kraSheetMode();
+    [copyLimitFor,layerCount,folderCount,sheet] var reason = copyLimitFor(layerCount(),folderCount(),sheet);
+    [reason,copyPlanesFit,docWidth,docHeight,layerCount,sheet] return reason ? reason :
+        copyPlanesFit(docWidth(),docHeight(),layerCount()+(sheet!=0)) ? 0 : 3;
 }
 
 // Stop before opening a destination chooser. A separate, explicitly
@@ -276,7 +288,10 @@ unverified proc copyLimitAlert(psd) uses [layeredCopyLimit,msg,classOf,msg1,ns,t
     [msg1,alert,ns,tr,psd] msg1(alert,"setMessageText:",ns(psd ?
         tr("無法匯出分層 PSD","Cannot export layered PSD") :
         tr("無法匯出分層 KRA","Cannot export layered KRA")));
-    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==2 ?
+    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==3 ?
+        tr("讀回這份副本所需的圖層像素超過 480 MiB。隱藏圖層、空白圖層和點陣化向量都需要完整畫布空間。請先儲存 ORA，再合併圖層或縮小尺寸。",
+           "Reopening this copy would require more than 480 MiB of layer pixels. Hidden layers, blank layers and rasterized vectors each need a full canvas. Save an ORA, then merge layers or reduce the canvas size.") :
+        reason==2 ?
         tr("目前已有 12 個繪圖層。向量轉成點陣時，即使隱藏也需要額外一層。請先儲存完整 ORA，再合併兩層或移除向量。",
            "The project already has 12 paint layers. Rasterizing vectors requires another layer even when hidden. Save a full ORA first, then merge two layers or remove the vectors.") :
         tr("KritaCL 的分層副本最多可含 12 個繪圖層和 12 個群組。向量轉成點陣時也會占一層。請先儲存完整 ORA，再減少圖層或群組。",
@@ -351,19 +366,20 @@ unverified proc writePreparedCopy(data,url) uses [msg,msg2] {
     [msg,data] msg(data,"release");
     [saved] return saved;
 }
-unverified proc presentLayeredCopy(panel,data,psd) uses [msg,classOf,msg1,ns,tr,writePreparedCopy] {
+unverified proc presentLayeredCopy(panel,data,psd) uses [msg,classOf,msg1,ns,tr,writePreparedCopy,reportRasterLimit] {
     [data] if (!data) {
+        [reportRasterLimit] if (reportRasterLimit()) { [] return 0; }
         [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
         [msg1,alert,ns,tr,psd] msg1(alert,"setMessageText:",ns(psd ?
             tr("無法建立分層 PSD","Could not prepare the layered PSD") :
             tr("無法建立分層 KRA","Could not prepare the layered KRA")));
         [msg1,alert,ns,tr,psd] msg1(alert,"setInformativeText:",ns(psd ?
-            tr("沒有寫入檔案。請檢查記憶體和暫存磁碟。KritaCL 的 PSD 編碼緩衝區上限為 320 MiB。若作品過大，請先儲存 ORA，再縮小尺寸或合併圖層。",
-               "No file was written. Check memory and your scratch disk. KritaCL limits the PSD encoding buffer to 320 MiB. For large projects, save an ORA before resizing or merging layers.") :
-            tr("沒有寫入檔案。請檢查記憶體和暫存磁碟。KritaCL 可處理的 KRA 解壓後一般資料上限為 256 MiB，含遮罩共 320 MiB。若作品過大，請先儲存 ORA，再縮小尺寸或合併圖層。",
-               "No file was written. Check memory and your scratch disk. KritaCL limits expanded KRA data to 256 MiB, or 320 MiB including masks. For large projects, save an ORA before resizing or merging layers.")));
+            tr("沒有寫入檔案。PSD 編碼上限為 416 MiB，包含未壓縮圖層、白紙、遮罩與合成圖。請檢查記憶體和暫存磁碟。若作品過大，請先儲存 ORA，再縮小尺寸或合併圖層。",
+               "No file was written. The 416 MiB PSD encoding limit includes uncompressed layers, white paper, masks and the composite. Check memory and your scratch disk. For large projects, save an ORA before resizing or merging layers.") :
+            tr("沒有寫入檔案。KRA 解壓後一般資料上限為 576 MiB，含遮罩共 640 MiB。請檢查記憶體和暫存磁碟。若作品過大，請先儲存 ORA，再縮小尺寸或合併圖層。",
+               "No file was written. KritaCL limits expanded KRA data to 576 MiB, or 640 MiB including masks. Check memory and your scratch disk. For large projects, save an ORA before resizing or merging layers.")));
         [msg,alert] msg(alert,"runModal");
-        [] return -1;
+        [] return 0;
     }
     [msg,panel] var response = msg(panel,"runModal");
     [response] if (response!=1) {

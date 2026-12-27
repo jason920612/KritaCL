@@ -61,12 +61,12 @@ unverified proc opacityGray(pixel) uses [maskLuma] {
 
 // Stroke engines see opaque gray pixels, including for smudge and wet
 // pickup. The compositor always sees the original color plane, modulated
-// by the live coverage map. Cache at most one expanded 36 MiB surface.
+// by the live coverage map. Cache at most one expanded full-size surface.
 unverified proc brushSurface(p) uses [opacityState,planeAt] {
     [opacityState,p,planeAt] return opacityState[1] ? opacityState[2] : planeAt(p);
 }
-unverified proc opacityExpand(p) uses [opacityState,memAlloc,docBytes,store32,load32,slotMap] {
-    [opacityState] if (!opacityState[2]) { [opacityState,memAlloc] opacityState[2] = memAlloc(37748736); }
+unverified proc opacityExpand(p) uses [maxPlaneBytes,opacityState,memAlloc,docBytes,store32,load32,slotMap] {
+    [opacityState] if (!opacityState[2]) { [opacityState,memAlloc,maxPlaneBytes] opacityState[2] = memAlloc(maxPlaneBytes()); }
     [opacityState] if (!opacityState[2]) { [] return 0; }
     [p,slotMap] var old = slotMap(p);
     [opacityState,old] if (opacityState[3]!=old) {

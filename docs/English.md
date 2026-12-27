@@ -6,6 +6,10 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Start a large canvas
+
+Press **⌘N** to choose **A3 Portrait** or **A3 Landscape** for print at 300 ppi, or **8K UHD** for 7680 × 4320 at 72 ppi. Use **⌘S** to keep an editable ORA. Choose 100% or 50% when exporting the entire 8K image. Output is limited to 37,748,736 pixels.
+
 ## Take an A4 illustration back to Krita
 
 1. Press **⌘N** and choose **A4 Portrait** or **A4 Landscape** for 2480 × 3508 or 3508 × 2480 pixels at 300 ppi. Select a transparent background to avoid a separate paper layer.
@@ -124,7 +128,7 @@ Press **⌘O** or choose **File → Open Layered PSD…**. Try opening `twilight
 - Save your editable ORA project first. Choose **File → Export Layered PSD Copy…** to share a copy. Vectors become one paint layer. White paper becomes a separate background layer. Keep your ORA for vectors, high-precision originals, selection and frame timing. Links to another layer’s alpha must be removed or flattened before export.
 - KritaCL preserves disabled mask flags. Krita 5.3.5 enables these masks when opening PSD files. Check each mask’s visibility after import. Some macOS thumbnails show brighter translucent areas.
 
-The reader accepts 8-bit RGB PSD v1 files up to 320 MiB with up to 12 paint layers and 12 isolated groups. Each paint layer can have one editable pixel mask. Import crops pixels outside the canvas and converts embedded RGB profiles to sRGB. Opacity is rounded to whole percentages. Position locks, editing locks and extra saved channels are omitted. A fourth channel in a layerless file is treated as transparency. Export uses 8-bit sRGB. Interoperability has been tested with Krita 5.3.5. Adobe Photoshop has yet to be tested.
+The reader accepts 8-bit RGB PSD v1 files up to 416 MiB with up to 12 paint layers and 12 isolated groups. Each paint layer can have one editable pixel mask. Import crops pixels outside the canvas and converts embedded RGB profiles to sRGB. Opacity is rounded to whole percentages. Position locks, editing locks and extra saved channels are omitted. A fourth channel in a layerless file is treated as transparency. Export uses 8-bit sRGB. Interoperability has been tested with Krita 5.3.5. Adobe Photoshop has yet to be tested.
 
 ## Try a 100-layer painting
 
@@ -142,9 +146,11 @@ KritaCL writes a separate recovery copy about once a minute when you have unsave
 
 Paint layers, filter layers and groups grow with available resources. The [layer tests](../tests/many_layers.cl) cover 100 layers, masks, undo, redo and recovery. Groups may nest up to 128 levels. Use full ORA projects for large stacks. Layered PSD and KRA copies still accept up to 12 paint layers and 12 groups. A rasterized vector sheet uses one of those layers. The app checks these limits before you pick an export destination.
 
-The timeline has page arrows for more than 12 cels. GIF and APNG limits depend on the canvas size and decoding budget. Both formats have round-trip tests with 100 small cels. ORA uses up to 2 MiB for `stack.xml` and up to 1 GiB for staging tile directories and nonempty pixel tiles. The archive size limits still apply.
+The timeline has page arrows for more than 12 cels. GIF and APNG limits depend on the canvas size and decoding budget. Both formats have round-trip tests with 100 small cels. ORA uses up to 2 MiB for `stack.xml` and up to 1 GiB for staging tile directories and nonempty pixel tiles. ORA and KRA allow 576 MiB of regular members and up to 640 MiB including masks. Both stored and expanded data must fit. The 480 MiB staging limit for layered KRA and PSD can reduce the layer count to three at 8K. PSD export also checks the uncompressed channels and merged image against a 416 MiB budget.
 
-Each side can be up to 4,096 pixels, with a total limit of 9,437,184 pixels. Both 3,072 × 3,072 and 4,096 × 2,304 fit.
+GIF and APNG are limited to 256 MiB each and up to six frames at A3 or three at 8K. Some other Mac apps cannot play an 8K GIF.
+
+Each side can be up to 7,680 pixels. The total area cannot exceed 33,177,600 pixels. Run `make bench-large` to measure [4K, A3 and 8K](LargeCanvas.md) in separate processes. The test checks brushes, selection, masks, undo, rotation, cropping, scaling and the corners of the reopened ORA and PNG.
 
 Run `make bench-swap` to compare 73 states at three RAM budgets. `make bench-swap-a4` adds a layered A4 workload. Run `make bench-history` to measure 100 strokes, undo and redo on A4. Run `make bench` for the full set of memory and brush timings. With the v0.30.0 commit available locally, `make bench-compare` alternates three runs of each engine and `make compare-tiles` compares the complete pixel output at 27 checkpoints.
 
@@ -156,4 +162,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.375](https://github.com/jason920612/codelang/tree/a73cd0dec70b045441bebbb86ab8881825d24a4b). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.376](https://github.com/jason920612/codelang/tree/93a7bad2f97c3bc4a5472a3d37ead3affd343142). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

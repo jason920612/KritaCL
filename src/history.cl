@@ -1,7 +1,6 @@
-// Rows use one 64 KiB base for a plane directory (19456 bytes),
-// the eleven document fields, twelve slot records and packed tile tags.
-// Each additional group of twelve slots uses a 32 KiB extension. The
-// table is reserved by layerReserve before any edit can change a slot.
+// Rows use 64 or 128 KiB for the directory, document fields, twelve slot
+// records and packed tags. Each additional twelve slots uses a 32 or 64 KiB
+// extension. The table is reserved by layerReserve before any edit can change a slot.
 // Earlier rows need only their original pages. Undoing the insertion
 // which introduced a new page first restores its unused slot order.
 buffer historyPages[100];
@@ -22,9 +21,9 @@ unverified proc historyValid(steps,mib) uses [] {
     [steps,mib] return steps>=1 && steps<=100 && mib>=1 && mib<=4096;
 }
 
-unverified proc historyPage(slot,page) uses [stackBank,tileState] {
-    [page,stackBank,slot,tileState] return page ? stackBank[6]+((page-1)*100+slot)*32768 :
-        tileState[1]+65536*slot+19584;
+unverified proc historyPage(slot,page) uses [stackBank,tileState,undoPageBytes,undoRowBytes,undoHeader] {
+    [page,stackBank,slot,tileState,undoPageBytes,undoRowBytes,undoHeader] return page ? stackBank[6]+((page-1)*100+slot)*undoPageBytes() :
+        tileState[1]+undoRowBytes()*slot+undoHeader(slot)+128;
 }
 unverified proc savedRecord(slot,p) uses [historyPage] {
     [historyPage,slot,p] return historyPage(slot,p/12)+(p%12)*1792;
@@ -32,11 +31,11 @@ unverified proc savedRecord(slot,p) uses [historyPage] {
 
 // Tags are grouped by tile, with one two-bit field per layer. Keep
 // the low bit of the first page for repainting in either direction.
-unverified proc historyTransfer(slot,save) uses [tileState,store64,editStack,stackInfo,load64,historyPages,historyPage,stackBank,copyMem,load32,editTiles,store32] {
-    [tileState,slot] var row = tileState[1]+65536*slot;
+unverified proc historyTransfer(slot,save) uses [tileState,store64,editStack,stackInfo,load64,historyPages,historyPage,stackBank,copyMem,load32,editTiles,store32,undoRowBytes,tileCapacity,undoHeader,historySpan] {
+    [tileState,slot,undoRowBytes] var row = tileState[1]+undoRowBytes()*slot;
     [] var i = 0;
     [i] while (i<11) {
-        [row,i] var at = row+19456+8*i;
+        [row,i,undoHeader,slot] var at = row+undoHeader(slot)+8*i;
         [save] if (save) { [store64,at,editStack,i] store64(at,editStack[i]); }
         else {
             [stackInfo,i] var old = stackInfo[i];
@@ -55,18 +54,18 @@ unverified proc historyTransfer(slot,save) uses [tileState,store64,editStack,sta
             [copyMem,live,block] copyMem(live,block,21504);
         }
         [copyMem,block,scratch] copyMem(block,scratch,21504);
-        [page,block,row] var codes = page ? block+21504 : row+43856;
-        [stackBank,save,page] var source = stackBank[save ? 4 : 2]+page*116736;
+        [block] var codes = block+21504;
+        [stackBank,save,page,tileCapacity] var source = stackBank[save ? 4 : 2]+page*(48*tileCapacity());
         [] i = 0;
-        [i] while (i<2432) {
+        [i,historySpan,slot] while (i<historySpan[slot]) {
             [save,load32,codes,i] var word = save ? 0 : load32(codes,i*4);
             [save,page,editTiles,i,word] var packed = save ? (!page && editTiles[i]) : word%2;
             [] var weight = 2;
             [i] var offset = 4*i;
-            [offset] while (offset<116736) {
+            [offset,tileCapacity] while (offset<(48*tileCapacity())) {
                 [packed,weight,load32,source,offset] packed = packed+weight*load32(source,offset);
                 [save] if (!save) { [store32,source,offset,word,weight] store32(source,offset,word/weight%4); }
-                [offset] offset = offset+9728;
+                [offset,tileCapacity] offset = offset+(4*tileCapacity());
                 [weight] weight = weight*4;
             }
             [store32,codes,i,packed] store32(codes,i*4,packed);
@@ -112,17 +111,17 @@ unverified proc historyHasMask(ptr,insert) uses [historyEpoch,maskEpoch,maskKey,
 
 // Merge and flatten leave the former upper layers in their physical
 // slots. If only a saved stack needs one, count it against history.
-unverified proc historyLayerCost(p) uses [historyEpoch,tileState,tileTally,planeEpoch,putPlaneEpoch,planeExtent,layerCapacity] {
+unverified proc historyLayerCost(p) uses [historyEpoch,tileState,tileTally,planeEpoch,putPlaneEpoch,planeExtent,layerCapacity,tileDirBytes,tileCapacity] {
     [p,historyEpoch,planeEpoch,layerCapacity] if (p<0 || p>=layerCapacity() || planeEpoch(p)==historyEpoch[0]) { [] return 0; }
     [p,historyEpoch,putPlaneEpoch] putPlaneEpoch(p,historyEpoch[0]);
-    [p,tileTally,tileState,planeExtent] return planeExtent(p) ? 16384*tileTally(tileState[0]+19456*p,2432) : 0;
+    [p,tileTally,tileState,planeExtent,tileDirBytes,tileCapacity] return planeExtent(p) ? 16384*tileTally(tileState[0]+tileDirBytes()*p,tileCapacity()) : 0;
 }
 
-unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHistoryBytes,movedSelection,tileState,historyPlane,historyLayerCost,load64,historyHasMask,historyPages,savedRecord] {
+unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHistoryBytes,movedSelection,tileState,historyPlane,historyLayerCost,load64,historyHasMask,historyPages,savedRecord,undoRowBytes,pageCharge,undoHeader] {
     [historyMaskSize,slot] var size = historyMaskSize[slot];
-    [tileSaved,slot,canvasHistoryBytes,historyPages] var bytes = 65536+(historyPages[slot]-1)*32768+16384*tileSaved[slot]+canvasHistoryBytes(slot);
+    [tileSaved,slot,canvasHistoryBytes,historyPages,pageCharge] var bytes = (historyPages[slot]+1)*pageCharge(slot)+16384*tileSaved[slot]+canvasHistoryBytes(slot);
     [movedSelection,slot] if (movedSelection[slot*8+7]) { [bytes,size] bytes = bytes+size; }
-    [tileState,slot] var row = tileState[1]+65536*slot+19456;
+    [tileState,slot,undoRowBytes,undoHeader] var row = tileState[1]+undoRowBytes()*slot+undoHeader(slot);
     [historyPlane,slot] var plane = historyPlane[slot];
     [plane] if (plane>=0) { [bytes,historyLayerCost,plane] bytes = bytes+historyLayerCost(plane); }
     [load64,row] var count = load64(row);
@@ -141,7 +140,7 @@ unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHisto
 // any later redo, and the newest undo before any older undo. Shrinking
 // retires the oldest undo first, then the most distant redo. No operation
 // is split. The preview and real trim share exactly the same traversal.
-unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyEpoch,historyHasMask,stackInfo,historyCursor,historyRowCost,historyUsage,historyDeepBytes,historyRaw,historyPlane,load64,tileState,orderSlot,putPlaneEpoch,slotMap] {
+unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyEpoch,historyHasMask,stackInfo,historyCursor,historyRowCost,historyUsage,historyDeepBytes,historyRaw,historyPlane,load64,tileState,orderSlot,putPlaneEpoch,slotMap,undoRowBytes,undoHeader] {
     [historyValid,steps,mib] if (!historyValid(steps,mib)) { [] return -1; }
     [historyEpoch] historyEpoch[0] = historyEpoch[0]+1;
     [] var i = 0;
@@ -167,8 +166,8 @@ unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyE
         // only as far as that boundary, and bill a detached source once.
         [future,undo] if (!future && !undo) { [] local = 1; }
         [historyPlane,slot] if (historyPlane[slot]== -2) { [] local = 0; }
-        [raw,local,historyRaw,load64,tileState,slot] if (raw && local && !historyRaw[0] &&
-            load64(tileState[1]+65536*slot+19456+2*8)) {
+        [raw,local,historyRaw,load64,tileState,slot,undoRowBytes,undoHeader] if (raw && local && !historyRaw[0] &&
+            load64(tileState[1]+undoRowBytes()*slot+undoHeader(slot)+2*8)) {
             [cost,raw] cost = cost+raw;
             [historyRaw] historyRaw[0] = 1;
         }
@@ -195,7 +194,7 @@ unverified proc historyBytes() uses [historyUsage,historyPreview] {
     [historyUsage] return historyUsage[0];
 }
 
-unverified proc historyDiscard(slot) uses [historyPresent,tileEvictHistory,freeCanvasSlot,historyPlane,historyMaskSize,historyPages,historyPage,abiCall,tileState,blankPlanes,copyMem] {
+unverified proc historyDiscard(slot) uses [historyPresent,tileEvictHistory,freeCanvasSlot,historyPlane,historyMaskSize,historyPages,historyPage,abiCall,tileState,blankPlanes,copyMem,undoPageBytes,historySpan] {
     [historyPresent,slot] if (!historyPresent[slot]) { [] return 0; }
     [freeCanvasSlot,slot] freeCanvasSlot(slot);
     [tileEvictHistory,slot] tileEvictHistory(slot);
@@ -203,11 +202,12 @@ unverified proc historyDiscard(slot) uses [historyPresent,tileEvictHistory,freeC
     [] var page = 1;
     [page,historyPages,slot] while (page<historyPages[slot]) {
         [historyPage,slot,page] var block = historyPage(slot,page);
-        [abiCall,tileState,blankPlanes,block] if (abiCall(tileState[5],tileState[4],blankPlanes[0],32768,block,0,0,0)) {
-            [copyMem,block,blankPlanes] copyMem(block,blankPlanes[0],32768);
+        [abiCall,tileState,blankPlanes,block,undoPageBytes] if (abiCall(tileState[5],tileState[4],blankPlanes[0],undoPageBytes(),block,0,0,0)) {
+            [copyMem,block,blankPlanes,undoPageBytes] copyMem(block,blankPlanes[0],undoPageBytes());
         }
         [page] page = page+1;
     }
+    [historySpan,slot] historySpan[slot] = 0;
     [historyPages,slot] historyPages[slot] = 0;
     [historyPresent,slot] historyPresent[slot] = 0;
     [historyPlane,slot] historyPlane[slot] = -1;

@@ -4,8 +4,8 @@ unverified proc checkPlaneBounds(src,dst) uses [store32,load32,canvasPlane] {
     [store32,src] store32(src,0,4294967295);
     [store32,dst] store32(dst,0,2155872256);
     [canvasPlane,src,dst] if (canvasPlane(0,dst,1,1,1,1,1,0) || canvasPlane(src,0,1,1,1,1,1,0) ||
-        canvasPlane(src,dst,0,1,1,1,1,0) || canvasPlane(src,dst,1,1,1,4097,9,0) ||
-        canvasPlane(src,dst,4096,2305,1,1,1,0) || canvasPlane(src,dst,1,1,3072,3073,10,0) ||
+        canvasPlane(src,dst,0,1,1,1,1,0) || canvasPlane(src,dst,1,1,1,7681,9,0) ||
+        canvasPlane(src,dst,7680,4321,1,1,1,0) || canvasPlane(src,dst,1,1,5760,5761,10,0) ||
         canvasPlane(src,dst,1,1,1,1,-1,0) || canvasPlane(src,dst,1,1,1,1,16,0)) { [] return 1; }
     [canvasPlane,src,dst] if (canvasPlane(src,dst,2,3,2,3,3,0) || canvasPlane(src,dst,2,3,3,2,13,0) ||
         canvasPlane(src,dst,2,3,2,3,0,-1) || canvasPlane(src,dst,2,3,2,3,8,268435456) ||

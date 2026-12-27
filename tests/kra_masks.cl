@@ -16,7 +16,7 @@ unverified proc maskDocXML(mode) uses [capture,put,finish,msg1,ns] {
         [put] put("' visible='");
         [put,mode] put(mode==5 ? "2" : "1");
         [put] put("' x='");
-        [put,mode] put(mode==6 ? "-4097" : "-1");
+        [put,mode] put(mode==6 ? "-7681" : "-1");
         [put] put("' y='1' locked='0' colorlabel='0' intimeline='0'");
         [mode] if (mode==7) { [put] put(" keyframes='mask10.keyframes'"); }
         [mode] if (mode==8) { [put] put(" opacity='128'"); }

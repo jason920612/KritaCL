@@ -153,7 +153,7 @@ unverified proc psdChannelTests() uses [memAlloc,memFree,psdEncodeChannel,psdDec
         !psdEncodeChannel(buf,9,3,0,src,28) && !psdEncodeChannel(buf,1,1,3,src,3) &&
         !psdDecodePlanes(src,2,-1,0,1,0) && !psdDecodePlanes(src,2,30001,0,1,0) &&
         !psdDecodePlanes(src,2,0,0,5,0) && !psdDecodePlanes(src,2,0,0,0,0) &&
-        !psdDecodePlanes(src,2,4097,4096,1,buf);
+        !psdDecodePlanes(src,2,7680,4321,1,buf);
     [psdPut16,src] psdPut16(src,0,4);
     [ok,psdDecodePlanes,src,dst,psdPacketCases,psdZipCases,buf,psdPlaneCases,psdMaskCases] ok =
         ok && !psdDecodePlanes(src,4,2,1,1,dst) && psdPacketCases(src,dst) &&

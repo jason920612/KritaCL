@@ -137,7 +137,7 @@ unverified proc oraSelectionCapacity(url) uses [createCanvas,layerCount,layerAdd
     [] return 0;
 }
 
-unverified proc checkOraSelection() uses [msg,msg1,msg2,classOf,ns,oraSelectionShapes,oraSelectionWeights,oraSelectionCapacity] {
+unverified proc checkOraSelection() uses [msg,msg1,msg2,classOf,ns,oraSelectionShapes,oraSelectionWeights,oraSelectionCapacity,oraLongEdge] {
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
     [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
@@ -146,7 +146,42 @@ unverified proc checkOraSelection() uses [msg,msg1,msg2,classOf,ns,oraSelectionS
     [oraSelectionShapes,url] var status = oraSelectionShapes(url);
     [status] if (!status) { [oraSelectionWeights,url] status = oraSelectionWeights(url); }
     [status] if (!status) { [oraSelectionCapacity,url] status = oraSelectionCapacity(url); }
+    [status] if (!status) { [oraLongEdge,url] status = oraLongEdge(url,7680,65); }
+    [status] if (!status) { [oraLongEdge,url] status = oraLongEdge(url,65,7680); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [msg,pool] msg(pool,"drain");
     [status] return status;
+}
+
+// Exercise both maximum axes with an unaligned tile at the far edge.
+// The packed image has 240 tiles, too many for 1 MiB each of RAM and
+// scratch. A rejected open must leave the current selection and undo
+// history usable, and a failed save must preserve the original archive.
+unverified proc oraLongEdge(url,w,h) uses [createCanvas,msg1,classOf,docBytes,msg,abiCall,symbol,store32,deepBind,selectBox,selectCombine,saveORA,readProjectFile,bucket,revision,layerSlot,putSlotMode,swapConfigure,loadORA,swapError,docWidth,docHeight,selectionWeight,paintUndo,selectMap,load32,deepSource,projectDirty] {
+    [createCanvas,w,h] if (createCanvas(w,h,1)!=1) { [] return 1401; }
+    [msg1,classOf,docBytes] var raw = msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2);
+    [msg,raw] var ptr = msg(raw,"mutableBytes");
+    [ptr] if (!ptr) { [] return 1402; }
+    [abiCall,symbol,ptr,docBytes] abiCall(symbol("memset"),ptr,255,docBytes()*2,0,0,0,0);
+    [store32,ptr,docBytes] store32(ptr,docBytes()*2-8,54321*65536+12345);
+    [deepBind,raw,selectBox,w,h,selectCombine,saveORA,url] if (!deepBind(raw,0,100,100,100) ||
+        !selectBox(0,0,w-1,h-1) || !selectCombine(1,1,w-2,h-2,0,2) || !saveORA(url)) { [] return 1403; }
+    [readProjectFile,url] var before = readProjectFile(url);
+    [before,createCanvas,bucket,selectBox,swapConfigure] if (!before || createCanvas(13,9,1)!=1 ||
+        !bucket(0,0,255,100) || !selectBox(1,1,4,3) || !swapConfigure(1,1,0)) { [] return 1404; }
+    [revision] var stamp = revision[0];
+    [loadORA,url,swapError] var rejected = !loadORA(url) && swapError()==3;
+    [swapConfigure,rejected,revision,stamp,docWidth,docHeight,selectionWeight] if (!swapConfigure(256,0,0) ||
+        !rejected || revision[0]!=stamp || docWidth()!=13 || docHeight()!=9 ||
+        selectionWeight(2,2)!=255 || selectionWeight(0,0)) { [] return 1405; }
+    // Simulate an unencodable blend mode without altering the undo ring.
+    [putSlotMode,layerSlot] putSlotMode(layerSlot(0),12);
+    [saveORA,url] var saved = saveORA(url);
+    [putSlotMode,layerSlot] putSlotMode(layerSlot(0),0);
+    [saved,msg1,before,readProjectFile,url,revision,stamp,paintUndo] if (saved ||
+        !msg1(before,"isEqualToData:",readProjectFile(url)) || revision[0]!=stamp || !paintUndo()) { [] return 1406; }
+    [loadORA,url,docWidth,w,docHeight,h,projectDirty,selectMap,load32,selectionWeight,deepSource,msg,docBytes] return
+        loadORA(url) && docWidth()==w && docHeight()==h && !projectDirty() && selectMap[0] &&
+        load32(selectMap[0],w*h-1)==255 && !selectionWeight(w/2,h/2) && selectionWeight(0,0)==255 &&
+        deepSource[0] && load32(msg(deepSource[0],"bytes"),docBytes()*2-8)==54321*65536+12345 ? 0 : 1407;
 }

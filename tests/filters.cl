@@ -140,7 +140,7 @@ unverified proc ellipseCases(ptr) uses [selectBox,selectEllipse,selection,select
 
 unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,filterLayer,moveLayer,colorCases,convolutionCases,geometricCases,ellipseCases,put,num] {
     // Maximum row length exercises every slot in the Gaussian line buffer.
-    [nativeInit,setExtent,paintInit] if (!nativeInit() || !setExtent(4096,1024) || !paintInit()) { [] return 1; }
+    [nativeInit,setExtent,paintInit] if (!nativeInit() || !setExtent(7680,1024) || !paintInit()) { [] return 1; }
     [layerPointer] var ptr = layerPointer(0);
     [filterLayer,moveLayer] if (filterLayer(-1) || filterLayer(7) || moveLayer(0,0)) { [] return 2; }
     [colorCases,ptr] var failed = colorCases(ptr);

@@ -43,6 +43,15 @@ unverified proc smudgeMotionChecks() uses [createCanvas,paintDown,paintMove,pain
     [paintRedo,smudgeAt,trail,smudgeValid] if (!paintRedo() || smudgeAt(65,32)!=trail || !smudgeValid()) { [] return 518; }
     [paintDown,paintMove,paintUp,smudgeAt] if (paintDown(16,48,4,0,100,0) ||
         paintMove(24,48) || paintUp() || smudgeAt(17,48)) { [] return 519; }
+    // Crossing column 4096 used to wrap onto the following scanline.
+    [createCanvas,smudgeSeed,red,blue] if (createCanvas(7680,9,1)!=1 ||
+        !smudgeSeed(4095,4,red) || !smudgeSeed(7678,4,blue)) { [] return 541; }
+    [paintDown,paintMove,paintUp,smudgeAt,red,blue] if (paintDown(4095,4,2,0,100,0) ||
+        !paintMove(4096,4) || !paintUp() || smudgeAt(4096,4)!=red || smudgeAt(0,5) ||
+        paintDown(7678,4,2,0,100,0) || !paintMove(7679,4) || !paintUp() ||
+        smudgeAt(7679,4)!=blue || smudgeAt(3583,5)) { [] return 542; }
+    [paintUndo,paintRedo,smudgeAt,blue] if (!paintUndo() || smudgeAt(7679,4) ||
+        !paintRedo() || smudgeAt(7679,4)!=blue) { [] return 543; }
     [] return 0;
 }
 

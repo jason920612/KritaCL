@@ -21,8 +21,8 @@ unverified proc aspectSide(value,oldSide,otherSide) uses [] {
 }
 // Positive values use setExtent's size encoding. Zero means out of range,
 // -1 means two independently entered values conflict with the aspect lock.
-unverified proc canvasSizeToken(ow,oh,w,h,keep) uses [validExtent,aspectSide] {
-    [validExtent,ow,oh,w,h] if (!validExtent(ow,oh) || w<1 || h<1 || w>4096 || h>4096) { [] return 0; }
+unverified proc canvasSizeToken(ow,oh,w,h,keep) uses [maxCanvasSide,validExtent,aspectSide] {
+    [validExtent,ow,oh,w,h,maxCanvasSide] if (!validExtent(ow,oh) || w<1 || h<1 || w>maxCanvasSide() || h>maxCanvasSide()) { [] return 0; }
     [keep] if (keep) {
         [w,ow] if (w==ow) {
             [aspectSide,h,oh,ow] w = aspectSide(h,oh,ow);
@@ -123,7 +123,7 @@ unverified proc canvasIntro(scale) uses [tr,capture,num,put,finish,docWidth,docH
     [putPrintSize,docWidth,docHeight] putPrintSize(docWidth(),docHeight());
     [tr,put,scale] put(scale ? tr("\n所有圖層與向量物件都會一起縮放。","\nAll layers and vector objects will scale together.") :
         tr("\n新增區域的圖層像素為透明，套用後會解除選取。","\nNew areas are transparent. Applying clears the selection."));
-    [tr,put] put(tr("\n每邊 1 至 4096 像素，總計最多 9,437,184 像素。","\nEach side can be 1 to 4096 pixels, up to 9,437,184 pixels in total."));
+    [tr,put] put(tr("\n每邊 1 至 7680 像素，總計最多 33,177,600 像素。","\nEach side can be 1 to 7680 pixels, up to 33,177,600 pixels in total."));
     [finish] return finish();
 }
 
@@ -177,7 +177,7 @@ unverified proc canvasReview(w,h,op,param) uses [tr,msg,msg1,ns,classOf,canvasRe
 }
 
 // 1 applied, 0 cancelled or unchanged, -1 unavailable or staging failed.
-unverified proc canvasPanel(scale) uses [tr,msg,msg1,msg3,msgV,vec,ns,classOf,canvasIntro,transformField,transformNumber,uiValue,docWidth,docHeight,canvasAnchors,canvasSampler,canvasSizeToken,canvasPlacement,canvasReview,canvasChange] {
+unverified proc canvasPanel(scale) uses [maxCanvasSide,tr,msg,msg1,msg3,msgV,vec,ns,classOf,canvasIntro,transformField,transformNumber,uiValue,docWidth,docHeight,canvasAnchors,canvasSampler,canvasSizeToken,canvasPlacement,canvasReview,canvasChange] {
     [scale] if (scale!=0 && scale!=1) { [] return -1; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [tr,msg1,alert,ns,scale] msg1(alert,"setMessageText:",ns(scale ? tr("縮放影像","Scale Image") : tr("調整畫布大小","Resize Canvas")));
@@ -209,13 +209,17 @@ unverified proc canvasPanel(scale) uses [tr,msg,msg1,msg3,msgV,vec,ns,classOf,ca
     [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,msg,alert,width] msg1(msg(alert,"window"),"setInitialFirstResponder:",width);
     [msg,alert] while (msg(alert,"runModal")==1000) {
-        [transformNumber,width] var w = transformNumber(width,1,4096);
-        [transformNumber,height] var h = transformNumber(height,1,4096);
+        [transformNumber,width,maxCanvasSide] var w = transformNumber(width,1,maxCanvasSide());
+        [transformNumber,height,maxCanvasSide] var h = transformNumber(height,1,maxCanvasSide());
         [canvasSizeToken,ow,oh,w,h,msg,lock] var size = canvasSizeToken(ow,oh,w,h,lock && msg(lock,"state")==1);
         [size] if (size<=0) {
-            [tr,msg1,alert,ns,size] msg1(alert,"setInformativeText:",ns(size<0 ?
+            [tr,msg1,alert,ns,size,w,h,maxCanvasSide] msg1(alert,"setInformativeText:",ns(size<0 ?
                 tr("寬高比與原圖不同。請只修改一邊，或取消勾選「保持原始寬高比」。","The aspect ratio changed. Edit one dimension or turn off “Keep aspect ratio”.") :
-                tr("請輸入 1 到 4096 的整數。調整後每邊最多 4096 像素，總計最多 9,437,184 像素。","Enter whole numbers from 1 to 4096. The result must fit within 4096 pixels per side and 9,437,184 pixels in total.")));
+                w>maxCanvasSide() || h>maxCanvasSide() ?
+                tr("寬度和高度都須為 1 到 7680 之間的整數。","Enter a whole number from 1 to 7680 for each dimension.") :
+                tr("調整後尺寸超出限制。請縮小影像，使每邊最多 7680 像素，總計最多 33,177,600 像素。","Reduce the size so each side stays within 7680 pixels and the total stays within 33,177,600 pixels.")));
+            [msg1,msg,alert,w,h,maxCanvasSide,width,height,ow] msg1(msg(alert,"window"),"makeFirstResponder:",
+                w>maxCanvasSide() || (h<=maxCanvasSide() && w!=ow) ? width : height);
         } else {
             [size] w = size/8192;
             [size] h = size%8192;
@@ -313,11 +317,11 @@ unverified proc putTileAmount(count) uses [num,put,tr] {
     [] return 1;
 }
 
-unverified proc memoryReport() uses [putSwapStatus,putHistoryStatus,tileCount,tileHistoryCount,canvasSavedTiles,tileTally,tileState,layerSlot,layerActive,tileProcessBytes,capture,put,num,tr,docWidth,docHeight,docTiles,putTileAmount,finish] {
+unverified proc memoryReport() uses [tileDirBytes,tileCapacity,putSwapStatus,putHistoryStatus,tileCount,tileHistoryCount,canvasSavedTiles,tileTally,tileState,layerSlot,layerActive,tileProcessBytes,capture,put,num,tr,docWidth,docHeight,docTiles,putTileAmount,finish] {
     [tileCount] var live = tileCount();
     [tileHistoryCount,canvasSavedTiles] var saved = tileHistoryCount()+canvasSavedTiles();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,tileTally,tileState] var here = p<0 ? 0 : tileTally(tileState[0]+19456*p,2432);
+    [p,tileTally,tileState,tileDirBytes,tileCapacity] var here = p<0 ? 0 : tileTally(tileState[0]+tileDirBytes()*p,tileCapacity());
     [tileProcessBytes] var bytes = tileProcessBytes(1);
     [capture] capture();
     [num,docWidth] num(docWidth());

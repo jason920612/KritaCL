@@ -110,10 +110,10 @@ unverified proc swapCanvasTest() uses [swapTwoFills,swapConfigure,selectBox,sele
 // Corrupt exactly one byte of our private test store. A damaged history
 // entry blocks its own Undo. When the same tile belongs to the document,
 // it must also block export, automatic recovery and settings migration.
-unverified proc swapDamage() uses [tileReleaseViews,paintDown,paintUp,layerDuplicate,layerMergeDown,swapError,layerCount,swapConfigure,swapTwoFills,swapState,load64,tileState,swapMapped,abiCall,symbol,blankPlanes,paintUndo,swapTakeError,swapVerifyLayers,swapSolid,oraArchive,kraArchivePass,psdEncode,historyCursor,paintDirty] {
+unverified proc swapDamage() uses [tileReleaseViews,paintDown,paintUp,layerDuplicate,layerMergeDown,swapError,layerCount,swapConfigure,swapTwoFills,swapState,load64,tileState,swapMapped,abiCall,symbol,blankPlanes,paintUndo,swapTakeError,swapVerifyLayers,swapSolid,oraArchive,kraArchivePass,psdEncode,historyCursor,paintDirty,tileDirBytes,undoRowBytes] {
     [swapTwoFills] if (!swapTwoFills()) { [] return 130; }
     [swapState] var s = swapState[0];
-    [load64,tileState] var ptr = load64(tileState[1]+65536);
+    [load64,tileState,undoRowBytes] var ptr = load64(tileState[1]+undoRowBytes());
     [swapMapped,s,ptr] if (!swapMapped(s,ptr)) { [] return 131; }
     [ptr,load64,s] var offset = ptr-load64(s+8)+555;
     [load64,s] var fd = load64(s)-1;
@@ -139,7 +139,7 @@ unverified proc swapDamage() uses [tileReleaseViews,paintDown,paintUp,layerDupli
     [swapTwoFills,swapConfigure,layerDuplicate,layerMergeDown] if (!swapTwoFills() || !swapConfigure(1,10,0) ||
         !layerDuplicate() || !layerMergeDown()) { [] return 161; }
     [swapState] s = swapState[0];
-    [load64,tileState] ptr = load64(tileState[0]+19456);
+    [load64,tileState,tileDirBytes] ptr = load64(tileState[0]+tileDirBytes());
     [swapMapped,s,ptr] if (!swapMapped(s,ptr)) { [] return 162; }
     [ptr,load64,s] offset = ptr-load64(s+8)+555;
     [load64,s] fd = load64(s)-1;
@@ -229,7 +229,27 @@ unverified proc swapCommands() uses [newCanvas,layerCommand,swapTwoFills,markPro
     [] return 0;
 }
 
-unverified proc testSwap() uses [swapCommands,swapFloatingPaste,swapPinned,swapDamage,cocoaInit,msg,host,classOf,graphicsInit,paintInit,controlInit,testSwapFile,testSwapPanel,testSwapRecovery,swapRejectEdits,swapMigration,swapCanvasTest,swapShutdown,num,put] {
+// Each 1024 x 512 layer fills 128 tiles. Only 64 new tiles can stay
+// in memory. Fail after a whole staged layer already owns disk blocks.
+unverified proc swapCanvasSpill() uses [createCanvas,swapConfigure,layerImport,blankPlanes,layerAdd,selectBox,paintSaved,swapDiskTiles,historyBytes,revision,swapFileFail,canvasTransform,swapTakeError,canvasBook,swapRamTiles,paintDirty,selectionContains,swapVerifyLayers,docWidth,load32,paper,docBytes,docHeight,paintUndo,paintRedo] {
+    [createCanvas,swapConfigure,layerImport,blankPlanes,layerAdd,selectBox,paintSaved] if (createCanvas(1024,512,1)!=1 || !swapConfigure(1,32,0) ||
+        !layerImport(blankPlanes[1]) || !layerAdd() || !layerImport(blankPlanes[1]) ||
+        !selectBox(0,1,1023,507) || !paintSaved()) { [] return 181; }
+    [swapDiskTiles] var diskUsed = swapDiskTiles();
+    [historyBytes] var cost = historyBytes();
+    [revision] var rev = revision[0];
+    [swapFileFail] swapFileFail(70,0);
+    [canvasTransform,swapTakeError,canvasBook,swapDiskTiles,diskUsed,swapRamTiles,historyBytes,cost,revision,rev,paintDirty,selectionContains,swapVerifyLayers,docWidth,load32,paper,docBytes] if (canvasTransform(3) || swapTakeError()!=3 || canvasBook[100] || swapDiskTiles()!=diskUsed ||
+        swapRamTiles()!=64 || historyBytes()!=cost || revision[0]!=rev || paintDirty() ||
+        !selectionContains(1023,507) || !swapVerifyLayers() || docWidth()!=1024 ||
+        load32(paper[0],docBytes()-4)!=4294967295) { [] return 182; }
+    [canvasTransform,docWidth,docHeight,swapRamTiles,swapDiskTiles,diskUsed,paintUndo,selectionContains,paintDirty,paintRedo,swapVerifyLayers,load32,paper,docBytes] if (!canvasTransform(3) || docWidth()!=512 || docHeight()!=1024 || swapRamTiles()!=64 ||
+        swapDiskTiles()!=diskUsed+256 || !paintUndo() || !selectionContains(1023,507) || paintDirty() ||
+        !paintRedo() || !swapVerifyLayers() || load32(paper[0],docBytes()-4)!=4294967295) { [] return 183; }
+    [] return 0;
+}
+
+unverified proc testSwap() uses [swapCommands,swapFloatingPaste,swapPinned,swapDamage,cocoaInit,msg,host,classOf,graphicsInit,paintInit,controlInit,testSwapFile,testSwapPanel,testSwapRecovery,swapRejectEdits,swapMigration,swapCanvasTest,swapShutdown,num,put,swapCanvasSpill] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -240,6 +260,7 @@ unverified proc testSwap() uses [swapCommands,swapFloatingPaste,swapPinned,swapD
     [err] if (!err) { [swapRejectEdits] err = swapRejectEdits(); }
     [err] if (!err) { [swapMigration] err = swapMigration(); }
     [err] if (!err) { [swapCanvasTest] err = swapCanvasTest(); }
+    [err] if (!err) { [swapCanvasSpill] err = swapCanvasSpill(); }
     [err] if (!err) { [swapDamage] err = swapDamage(); }
     [err] if (!err) { [swapPinned] err = swapPinned(); }
     [err] if (!err) { [swapFloatingPaste] err = swapFloatingPaste(); }

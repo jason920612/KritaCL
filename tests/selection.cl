@@ -141,14 +141,29 @@ unverified proc checkSelectionHistory() uses [createCanvas,testConcavePath,cropC
     [] return 0;
 }
 
-unverified proc checkLargeSelection() uses [createCanvas,selectWand,selectionContains,selectCombine,selectionLeft,selectionRight,selection,selectMap,deselect,load32] {
-    [createCanvas,selectMap] if (createCanvas(4096,1024,1)!=1 || selectMap[0]) { [] return 1140; }
-    [selectWand,selection,selectionContains,load32,selectMap] if (!selectWand(4095,1023,0,1,0) ||
-        !selectionContains(0,0) || selection[3]!=4095 || selection[4]!=1023 ||
-        load32(selectMap[0],4194303)!=255) { [] return 1141; }
-    [selectCombine,selectionContains,selectionLeft,selectionRight] if (!selectCombine(0,1,4095,1022,0,2) ||
-        !selectionContains(4095,1023) || selectionLeft(256)<=selectionRight(256)) { [] return 1142; }
+unverified proc checkLargeSelection() uses [createCanvas,selectWand,selectionContains,selectCombine,selectionLeft,selectionRight,selection,selectMap,deselect,load32,selectEllipse,selectBox,bucket,rotateLayer,layerPointer,rasterOffset,setCanvasZoom,selectionOutline,abiCall,symbol] {
+    // A connected fill must fit the queue even beyond 9,437,184 pixels.
+    [createCanvas,selectMap] if (createCanvas(7680,1280,1)!=1 || selectMap[0]) { [] return 1140; }
+    [selectWand,selection,selectionContains,load32,selectMap] if (!selectWand(7679,1279,0,1,0) ||
+        !selectionContains(0,0) || selection[3]!=7679 || selection[4]!=1279 ||
+        load32(selectMap[0],9830399)!=255) { [] return 1141; }
+    // The 98% outline exceeds the cache after rounding both axes up.
+    // A magnified viewport must still render a complete contour at 97%.
+    [setCanvasZoom] setCanvasZoom(800);
+    [selectionOutline] var image = selectionOutline(7680,1280,1);
+    [image,abiCall,symbol] if (!image || abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0)!=7450 ||
+        abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0)!=1242) { [] return 1146; }
+    [selectCombine,selectionContains,selectionLeft,selectionRight] if (!selectCombine(0,1,7679,1278,0,2) ||
+        !selectionContains(7679,1279) || selectionLeft(256)<=selectionRight(256)) { [] return 1142; }
     [deselect,selectMap] if (!deselect() || selectMap[0]) { [] return 1143; }
+    // Exercise the final cached row, then rotate a 3×2 selection at the
+    // bottom edge. Half-pixel ties must resolve the same way as at the top.
+    [createCanvas,selectEllipse,selectionContains] if (createCanvas(9,7680,1)!=1 ||
+        !selectEllipse(1,7673,7,7679) || !selectionContains(4,7679) || selectionContains(1,7679)) { [] return 1144; }
+    [selectBox,bucket,rotateLayer,load32,layerPointer,rasterOffset] if (!selectBox(2,7678,2,7678) ||
+        !bucket(2,7678,255,100) || !selectBox(2,7678,4,7679) || !rotateLayer(1) ||
+        load32(layerPointer(0),rasterOffset(3,7678))!=4278190335 ||
+        !rotateLayer(0) || load32(layerPointer(0),rasterOffset(2,7678))!=4278190335) { [] return 1145; }
     [] return 0;
 }
 

@@ -260,10 +260,20 @@ unverified proc maskStroke(pixels,stride,flip,x,y,count,vertical) uses [store32]
     [] return 1;
 }
 
-// A selection fits at 100% by construction. Reduce only magnifications,
-// strictly decreasing the scale until the cache fits one 36 MiB plane.
+// Keep the outline cache within 36 MiB, independently of document size.
+// For large selections use the highest zoom that fits below 100%.
 unverified proc selectionOutlineScale(cols,rows,scale) uses [validExtent] {
     [validExtent,cols,rows,scale] if (!validExtent(cols,rows) || scale<1 || scale>800) { [] return 0; }
+    [cols,rows] if (cols*rows>9437184) {
+        [] var low = 1;
+        [scale] var high = scale<100 ? scale : 100;
+        [low,high] while (low<high) {
+            [low,high] var mid = (low+high+1)/2;
+            [cols,rows,mid] if (((cols*mid+99)/100)*((rows*mid+99)/100)<=9437184) { [mid] low = mid; }
+            else { [mid] high = mid-1; }
+        }
+        [low] return low;
+    }
     [scale] while (scale>100) {
         [cols,scale] var w = (cols*scale+99)/100;
         [rows,scale] var h = (rows*scale+99)/100;

@@ -232,8 +232,42 @@ unverified proc copySparseGroup() uses [folderCount,folderOf,layerCount,oraIs,fo
         folderOpacity(id)==73 && folderMode(id)==2;
 }
 
-// These nine large blank layers fit the PSD record table, but the
-// worst-case channel allocation would exceed 320 MiB. Verify rejection
+// Reuse one 8K canvas for both formats. The white paper record must
+// round-trip without becoming an extra paint layer. Test a mask in the
+// bottom-right tile, beyond both old coordinate and plane limits.
+unverified proc copy8KTest() uses [createCanvas,paintLineDown,paintUp,opacityCommand,opacityExit,load32,docBytes,docWidth,docHeight,layerPointer,slotMap,layerSlot,transparentPaper,layerCount,msg,classOf,msg1,msg2,savePSD,saveKRA,loadPSD,loadKRA,layerAdd,layeredCopyLimit,copyRejectTest,psdEncode,rasterLimitIssue] {
+    [createCanvas] if (createCanvas(5,5,1)!=1) { [] return 2245; }
+    [psdEncode] var prior = psdEncode();
+    [prior,createCanvas,paintLineDown,paintUp,opacityCommand,opacityExit] if (!prior || createCanvas(7680,4320,0)!=1 ||
+        !paintLineDown(7679,4319,2,255,100) || !paintUp() || !opacityCommand(1) ||
+        !paintLineDown(7679,4319,2,16777215,100) || !paintUp() || !opacityExit()) { [] return 2246; }
+    [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
+    [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
+    [msg1,msg,manager,token] var url = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
+    [] var i = 0;
+    [i] while (i<2) {
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [i,savePSD,saveKRA,url,createCanvas,loadKRA,loadPSD] var ok =
+            (i ? saveKRA(url) : savePSD(url)) && createCanvas(3,2,1)==1 && (i ? loadKRA(url) : loadPSD(url,0));
+        [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
+        [msg,pool] msg(pool,"drain");
+        [ok,docWidth,docHeight,layerCount,transparentPaper] if (!ok || docWidth()!=7680 || docHeight()!=4320 ||
+            layerCount()!=1 || transparentPaper()) { [i] return 2247+i; }
+        [slotMap,layerSlot] var map = slotMap(layerSlot(0));
+        [map,load32,layerPointer,docBytes] if (!map || load32(layerPointer(0),docBytes()-4)!=4278190335 ||
+            load32(map,0) || load32(map,docBytes()/4-1)%256!=255) { [i] return 2249+i; }
+        [i] i = i+1;
+    }
+    // Even four sparse paint surfaces need more than 480 MiB on open.
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
+    [layerAdd,layeredCopyLimit,copyRejectTest,prior,rasterLimitIssue] var rejected = layerAdd() && layerAdd() && !layeredCopyLimit() &&
+        layerAdd() && layeredCopyLimit()==3 && copyRejectTest(prior) && rasterLimitIssue[0]==8;
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
+    [rejected] return rejected ? 0 : 2251;
+}
+
+// These eleven large blank layers fit the PSD record table, but the
+// worst-case channel allocation would exceed 416 MiB. Verify rejection
 // before any destination is selected. A nil panel models cancellation.
 unverified proc copyBudgetTest() uses [createCanvas,retainPsdCopy,presentLayeredCopy,retainKraCopy,layerCount,layerAdd,psdCanExport,layeredCopyLimit] {
     [createCanvas] if (createCanvas(33,17,1)!=1) { [] return 2240; }
@@ -242,11 +276,11 @@ unverified proc copyBudgetTest() uses [createCanvas,retainPsdCopy,presentLayered
     [retainKraCopy] var kra = retainKraCopy();
     [kra,presentLayeredCopy] if (!kra || presentLayeredCopy(0,kra,0)) { [] return 2241; }
     [createCanvas] if (createCanvas(2304,4096,1)!=1) { [] return 2242; }
-    [layerCount] while (layerCount()<9) { [layerAdd] if (!layerAdd()) { [] return 2243; } }
+    [layerCount] while (layerCount()<11) { [layerAdd] if (!layerAdd()) { [] return 2243; } }
     [psdCanExport,layeredCopyLimit,retainPsdCopy] return psdCanExport() && !layeredCopyLimit() && !retainPsdCopy() ? 0 : 2244;
 }
 
-unverified proc testPSD() uses [copyBudgetTest,copyLargeTest,copyLimitTest,cocoaInit,msg,classOf,host,graphicsInit,paintInit,controlInit,psdChannelTests,psdReadTests,psdStackTest,psdPlainTest,psdProfileTest,psdCopyTest,put,num] {
+unverified proc testPSD() uses [copy8KTest,copyBudgetTest,copyLargeTest,copyLimitTest,cocoaInit,msg,classOf,host,graphicsInit,paintInit,controlInit,psdChannelTests,psdReadTests,psdStackTest,psdPlainTest,psdProfileTest,psdCopyTest,put,num] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -263,6 +297,7 @@ unverified proc testPSD() uses [copyBudgetTest,copyLargeTest,copyLimitTest,cocoa
     [result] if (!result) { [psdCopyTest] result = psdCopyTest(); }
     [result] if (!result) { [copyLargeTest] result = copyLargeTest(); }
     [result] if (!result) { [copyBudgetTest] result = copyBudgetTest(); }
+    [result] if (!result) { [copy8KTest] result = copy8KTest(); }
     [msg,pool] msg(pool,"drain");
     [result] if (result) { [put] put("PSD failure "); [num,result] num(result); [put] put("\n"); }
     else { [put] put("PSD channels, rollback, RGB profiles, editable layers, masks, groups and composite OK\n"); }

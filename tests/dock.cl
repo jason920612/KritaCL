@@ -149,7 +149,7 @@ unverified proc checkDockProjection() uses [paintInit,createCanvas,controlInit,s
     [] return 0;
 }
 
-unverified proc testDock() uses [checkLongTimeline,cocoaInit,classOf,msg,msg1,host,installMenu,graphicsInit,paintInit,checkDockGeometry,checkDockPreferences,checkDockCapture,checkDockLayers,checkDockProjection,put,num] {
+unverified proc testDock() uses [checkLongTimeline,cocoaInit,classOf,msg,msg1,host,installMenu,graphicsInit,paintInit,checkDockGeometry,checkDockPreferences,checkDockCapture,checkDockLayers,checkDockProjection,put,num,createCanvasPreset,docWidth,docHeight,docXRes,docYRes,transparentPaper,docTiles,dockReset,controlInit,state] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,classOf,msg] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -165,6 +165,17 @@ unverified proc testDock() uses [checkLongTimeline,cocoaInit,classOf,msg,msg1,ho
     [status] if (!status) { [checkDockLayers] status = checkDockLayers(); }
     [status] if (!status) { [checkDockProjection] status = checkDockProjection(); }
     [status] if (!status) { [checkLongTimeline] status = checkLongTimeline(); }
+    [status] if (!status) {
+        [dockReset] dockReset();
+        [createCanvasPreset,docWidth,docHeight,docXRes,docYRes,transparentPaper,docTiles] if (
+            createCanvasPreset(4,0)!=1 || docWidth()!=4961 || docHeight()!=3508 ||
+            docTiles()!=4290 || docXRes()!=300000 || docYRes()!=300000 || transparentPaper() ||
+            createCanvasPreset(6,0)!= -1 || createCanvasPreset(3,2)!= -1 || docWidth()!=4961) {
+            [] status = 981;
+        }
+        [controlInit,paintInit] controlInit(paintInit(),900,580);
+        [state] if (state[4]!=11 || state[7]!=546 || state[8]!=386) { [] status = 982; }
+    }
     [msg,pool] msg(pool,"drain");
     [status] if (status) { [put] put("Dock failure "); [num,status] num(status); [put] put("\n"); }
     else { [put] put("Dock layout, menus, capture, layer controls, narrow timeline and preferences OK\n"); }

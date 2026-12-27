@@ -4,7 +4,7 @@
 unverified proc replaceDocument(count,active,pixels,metadata) uses [replaceGrouped] {
     [replaceGrouped,count,active,pixels,metadata] return replaceGrouped(count,active,pixels,metadata,0);
 }
-unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacityCollect,folderUIReset,load32,finishStroke,resetSelection,stackInfo,tileDocument,layerTile,historyCursor,revision,docTiles,deepReset,forgetProjectFile,historyReset,clearCanvasHistory,swapInstallDocument,layerReserve,abiCall,symbol,stackBank,layerCapacity,putOrderSlot,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putSlotTag,layerCompact,load64,tileState] {
+unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacityCollect,folderUIReset,load32,finishStroke,resetSelection,stackInfo,tileDocument,layerTile,historyCursor,revision,docTiles,deepReset,forgetProjectFile,historyReset,clearCanvasHistory,swapInstallDocument,layerReserve,abiCall,symbol,stackBank,layerCapacity,putOrderSlot,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putSlotTag,layerCompact,load64,tileState,stackSlotBytes,tileDirBytes,swapReject] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -15,7 +15,8 @@ unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacit
     }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [groups,count] var needed = groups>count ? groups : count;
-    [layerReserve,needed,tileDocument,count,pixels] if (!layerReserve(needed) || !tileDocument(count,pixels)) { [] return 0; }
+    [layerReserve,needed] if (!layerReserve(needed)) { [swapReject] return swapReject(1); }
+    [tileDocument,count,pixels] if (!tileDocument(count,pixels)) { [] return 0; }
     [resetSelection] resetSelection();
     [forgetProjectFile] forgetProjectFile();
     [historyReset] historyReset();
@@ -30,7 +31,7 @@ unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacit
     [stackInfo] stackInfo[8] = 0;
     [stackInfo] stackInfo[9] = 0;
     [stackInfo] stackInfo[10] = 0;
-    [abiCall,symbol,stackBank,layerCapacity] abiCall(symbol("memset"),stackBank[1],0,11520*layerCapacity(),0,0,0,0);
+    [abiCall,symbol,stackBank,layerCapacity,stackSlotBytes] abiCall(symbol("memset"),stackBank[1],0,stackSlotBytes()*layerCapacity(),0,0,0,0);
     [stackInfo,count] stackInfo[0] = count;
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
@@ -45,7 +46,7 @@ unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacit
         [i,flags,putSlotGroup] putSlotGroup(i,flags/2%4);
         [] var t = 0;
         [i,count,t,docTiles] while (i<count && t<docTiles()) {
-            [load64,tileState,i,t] if (load64(tileState[0]+19456*i+8*t)) { [putSlotTag,i,t] putSlotTag(i,t,1); }
+            [load64,tileState,i,t,tileDirBytes] if (load64(tileState[0]+tileDirBytes()*i+8*t)) { [putSlotTag,i,t] putSlotTag(i,t,1); }
             [t] t = t+1;
         }
         [i] i = i+1;
@@ -118,9 +119,11 @@ unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel
     [] return -1;
 }
 
-unverified proc fileCommand(kind) uses [stackInfo,fileOperation,msg1,host,newCanvasPanel,showSavedProject,statusTitle] {
+unverified proc fileCommand(kind) uses [stackInfo,fileOperation,msg1,host,newCanvasPanel,showSavedProject,statusTitle,rasterLimitIssue,reportRasterLimit] {
+    [rasterLimitIssue] rasterLimitIssue[0] = 0;
     [fileOperation,kind,newCanvasPanel] var result = kind==9 ? newCanvasPanel() : fileOperation(kind);
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
+    [result,reportRasterLimit] if (result<0 && reportRasterLimit()) { [] return 0; }
     [result,kind,showSavedProject] if (result==1 && (kind==7 || kind==41) && showSavedProject()) { [] return 1; }
     [result] if (result) {
         [result,kind,statusTitle,stackInfo] var title = result<0 ? statusTitle("KritaCL   ·   檔案操作失敗","KritaCL   ·   File operation failed") :

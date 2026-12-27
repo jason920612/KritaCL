@@ -276,8 +276,18 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
     [active,kraCommitMasks,stack,count,pixels,metadata,hidden,members] return active>=0 && kraCommitMasks(stack,count,active,pixels,metadata,hidden,members,0);
 }
 
-unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,openExtent,restoreExtent,docBytes,kraPaperDevice,parseResolution,setResolution] {
-    [unpackRasterZip,readProjectFile,url] var members = unpackRasterZip(readProjectFile(url),2);
+// Release the compressed file and parser temporaries before staging
+// full-size planes. Retain only the validated, expanded members.
+unverified proc loadKRA(url) uses [classOf,msg,unpackRasterZip,readProjectFile,loadKraMembers] {
+    [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [unpackRasterZip,readProjectFile,url,msg] var members = msg(unpackRasterZip(readProjectFile(url),2),"retain");
+    [msg,pool] msg(pool,"drain");
+    [members,loadKraMembers] var ok = members && loadKraMembers(members);
+    [msg,members] msg(members,"release");
+    [ok] return ok;
+}
+
+unverified proc loadKraMembers(members) uses [oraMaskMembers,kraFlatStack,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraReadNumber,oraAttr,openExtent,restoreExtent,docBytes,kraPaperDevice,parseResolution,setResolution,copyPlanesFit] {
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [mime] if (!mime) { [] return 0; }
     [msg1,mime,ns] var canonical = msg1(mime,"isEqualToData:",msg1(ns("application/x-krita"),"dataUsingEncoding:",4));
@@ -294,11 +304,11 @@ unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,r
     [msg,stack,paperFlag] var count = msg(stack,"childCount")-paperFlag;
     [count] if (count<1 || count>12) { [] return 0; }
     [msg,stack] var image = msg(stack,"parent");
-    [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
-    [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
+    [oraReadNumber,oraAttr,image] var w = oraReadNumber(oraAttr(image,"width",""),0,2147483647);
+    [oraReadNumber,oraAttr,image] var h = oraReadNumber(oraAttr(image,"height",""),0,2147483647);
     [parseResolution,oraAttr,image] var xr = parseResolution(oraAttr(image,"x-res","72"));
     [parseResolution,oraAttr,image] var yr = parseResolution(oraAttr(image,"y-res","72"));
-    [xr,yr] if (!xr || !yr) { [] return 0; }
+    [xr,yr,copyPlanesFit,w,h,count] if (!xr || !yr || !copyPlanesFit(w,h,count)) { [] return 0; }
     [openExtent,w,h] var previous = openExtent(w,h);
     [previous] if (!previous) { [] return 0; }
     [docBytes,count] var bytes = docBytes()*count;
@@ -316,8 +326,8 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA,tr] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 9,437,184。每層可附一張點陣透明度遮罩。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。",
-        "Open up to 12 paint layers in 8-bit sRGB, each with one raster transparency mask. Limits are 4,096 px per side and 9,437,184 pixels in total. For external KRA files, KritaCL crops pixels outside the canvas, unlocks layers, and shortens long layer names. If a file won’t open, try importing its merged image.")));
+        "限 12 個 sRGB 8 位元繪圖層，每層可附一張點陣透明度遮罩。每邊最多 7680 像素，總計 33,177,600 像素。圖層展開後合計最多 480 MiB，8K 最多 3 層。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。",
+        "Open up to 12 paint layers in 8-bit sRGB, each with one raster transparency mask. Limits are 7,680 px per side, 33,177,600 pixels in total and 480 MiB of full-size paint layers (3 at 8K). For external KRA files, KritaCL crops pixels outside the canvas, unlocks layers, and shortens long layer names. If a file won’t open, try importing its merged image.")));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

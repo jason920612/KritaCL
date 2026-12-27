@@ -61,9 +61,9 @@ unverified proc psdInflate(src,n,dst,w,rows,predict) uses [psdInflater,library,s
     [] return 1;
 }
 
-unverified proc psdDecodePlanes(src,size,w,h,count,dst) uses [psdU16,copyMem,psdInflate,symbol,psdUnpackRow] {
-    [src,size,w,h,count] if (!src || size<2 || size>335544320 || count<1 || count>4 ||
-        w<0 || h<0 || w>30000 || h>30000 || w*h>16777216) { [] return 0; }
+unverified proc psdDecodePlanes(src,size,w,h,count,dst) uses [psdU16,copyMem,psdInflate,symbol,psdUnpackRow,maxPlaneBytes,psdFileLimit] {
+    [src,size,w,h,count,maxPlaneBytes,psdFileLimit] if (!src || size<2 || size>psdFileLimit() || count<1 || count>4 ||
+        w<0 || h<0 || w>30000 || h>30000 || w*h>maxPlaneBytes()/4) { [] return 0; }
     [psdU16,src] var method = psdU16(src,0);
     [w,h] if (!w || !h) { [method,size] return method<=1 && size==2; }
     [method,dst] if (method>3 || !dst) { [] return 0; }
@@ -139,8 +139,8 @@ unverified proc psdPackPlane(src,w,h,dst) uses [psdPackRow,psdPut16] {
 // Stage the unassociated plane once, so a failed compression attempt
 // can fall back to the original bytes. A null source represents white
 // paper. Mask data (-2) already consists of one byte per pixel.
-unverified proc psdEncodeChannel(src,w,h,id,dst,capacity) uses [psdPut16,memAlloc,abiCall,symbol,copyMem,load32,kraStraight,store32,psdPackPlane,memFree] {
-    [w,h,dst,capacity,id] if (w<0 || h<0 || w>30000 || h>30000 || w*h>16777216 ||
+unverified proc psdEncodeChannel(src,w,h,id,dst,capacity) uses [psdPut16,memAlloc,abiCall,symbol,copyMem,load32,kraStraight,store32,psdPackPlane,memFree,maxPlaneBytes] {
+    [w,h,dst,capacity,id,maxPlaneBytes] if (w<0 || h<0 || w>30000 || h>30000 || w*h>maxPlaneBytes()/4 ||
         !dst || capacity<w*h+2 || id< -2 || id>2) { [] return 0; }
     [w,h] var n = w*h;
     [n] if (!n) { [psdPut16,dst] psdPut16(dst,0,0); [] return 2; }

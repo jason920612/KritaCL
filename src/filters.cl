@@ -26,7 +26,7 @@ unverified proc colorFilter(id,pixel) uses [filterBound,filterLuma] {
 
 // A three-row rolling window suffices for the separable 3 x 3 Gaussian.
 // Store unrounded channel sums. Clamp border samples to the selection.
-buffer blurRows[12288];
+buffer blurRows[23040]; // three rows of up to 7680 samples
 // For a mask, a horizontal sum alone cannot tell which taps were holes.
 // Use the fifth 12-bit lane to count the included kernel weights. After
 // combining three rows, every missing tap can be replaced by the output
@@ -225,7 +225,9 @@ unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,selecti
     [selection,width] var right = selection[0] ? selection[3] : width-1;
     [selection,height] var bottom = selection[0] ? selection[4] : height-1;
     [left,right,top,bottom] var sum = (left+right+top+bottom)/2;
-    [left,right,top,bottom] var diff = (left+right-top-bottom+8192)/2-4096;
+    // Signed division truncates toward zero. Bias both axes by more than
+    // a full side to keep the same half-pixel rule below row 4096.
+    [left,right,top,bottom] var diff = (left+right-top-bottom+16384)/2-8192;
     [editBegin,p] editBegin(p);
     [original] var src = original[0];
     [] var changed = 0;

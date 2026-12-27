@@ -1,9 +1,9 @@
 // Pixel coordinates address a tightly packed raster. The maximum plane
-// allocation holds 9,437,184 pixels even when a side is 4096 pixels.
-intent RasterOffset(x:0..4095,y:0..4095,width:1..4096) -> 0..37748732 {
+// allocation holds 33,177,600 pixels even when a side is 7680 pixels.
+intent RasterOffset(x:0..7679,y:0..7679,width:1..7680) -> 0..132710396 {
     uses [];
-    requires x<width && y*width+x<=9437183;
-    ensures result==(y*width+x)*4 && result+4<=37748736;
+    requires x<width && y*width+x<=33177599;
+    ensures result==(y*width+x)*4 && result+4<=132710400;
 }
 fn canvasOffset implements RasterOffset {
     return [x,y,width] = (y*width+x)*4;
@@ -43,16 +43,16 @@ fn brushCoverage implements BrushCoverage {
 
 // Dense 64 px tiles. The document extent bounds the number of columns
 // and the last partially occupied tile in each direction.
-intent BrushTile(x:0..4095,y:0..4095,columns:1..64) -> 0..2431 {
+intent BrushTile(x:0..7679,y:0..7679,columns:1..120) -> 0..8447 {
     uses [];
-    requires x/64<columns && y/64*columns+x/64<=2431;
+    requires x/64<columns && y/64*columns+x/64<=8447;
     ensures result==y/64*columns+x/64;
 }
 fn canvasTile implements BrushTile {
     return [x,y,columns] = y/64*columns+x/64;
 }
 
-intent TileEnd(start:0..4095,limit:1..4096) -> 0..4096 {
+intent TileEnd(start:0..7679,limit:1..7680) -> 0..7680 {
     uses [];
     requires start<limit;
     ensures result==(start+64>limit ? limit : start+64);

@@ -1,7 +1,7 @@
 // AppKit shapes the entire Unicode string, including font fallback, line
 // wrapping and explicit newlines. All drawing happens in a temporary mask.
 // The document changes only after at least one visible pixel was produced.
-buffer textTiles[2432];
+buffer textTiles[8448];
 buffer textDefaults[1];
 
 unverified proc textAllowed(x,y,rgb,opacity) uses [layerCount,docWidth,docHeight] {

@@ -8,6 +8,7 @@
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
 // 205544 expected import generation, 205552 owned selection coverage map.
+// Byte 205560 records the directory stride in tile pointers.
 // Byte 205664 stores this row’s reserved slots. From 205672 onward,
 // temporary opacity pointers are owned by the staged row until commit.
 // 205656 holds an optional backup of path geometry and its undo ring.
@@ -15,15 +16,15 @@
 buffer canvasBook[102]; // slots 0..99, staged entry 100, total canvas bytes 101
 
 unverified proc canvasOffsetBytes(n) uses [] { [n] return ((205672+8*n+4095)/4096)*4096; }
-unverified proc canvasBytes(n) uses [canvasOffsetBytes] { [canvasOffsetBytes,n] return canvasOffsetBytes(n)+19456*n; }
-unverified proc canvasSwapCount(slot) uses [canvasBook,load64] { [canvasBook,slot,load64] return canvasBook[slot] ? 2432*load64(canvasBook[slot]+205664) : 0; }
+unverified proc canvasBytes(n,span) uses [canvasOffsetBytes] { [canvasOffsetBytes,n,span] return canvasOffsetBytes(n)+8*span*n; }
+unverified proc canvasSwapCount(slot) uses [canvasBook,load64] { [canvasBook,slot,load64] return canvasBook[slot] ? load64(canvasBook[slot]+205560)*load64(canvasBook[slot]+205664) : 0; }
 
 unverified proc canvasSwapDir(slot) uses [canvasBook,canvasDirectory] {
     [canvasBook,slot,canvasDirectory] return canvasBook[slot] ? canvasDirectory(canvasBook[slot],0) : 0;
 }
 
 unverified proc canvasDirectory(row,p) uses [canvasOffsetBytes,load64] {
-    [row,p,canvasOffsetBytes,load64] return row+canvasOffsetBytes(load64(row+205664))+p*19456;
+    [row,p,canvasOffsetBytes,load64] return row+canvasOffsetBytes(load64(row+205664))+p*8*load64(row+205560);
 }
 
 // Deleting or flattening the protected layer detaches its raw source.
@@ -43,8 +44,8 @@ unverified proc historyDropDeep() uses [stackInfo,deepSource,deepReset] {
 // tile count, RGBA16 source length and selection coverage on every swap.
 // Shared opacity masks are accounted for once by the paint history.
 unverified proc canvasMeasure(row) uses [tileTally,canvasDirectory,load64,store64,msg,canvasBytes] {
-    [tileTally,canvasDirectory,row,load64] var count = tileTally(canvasDirectory(row,0),2432*load64(row+205664));
-    [count,canvasBytes,load64,row] var bytes = canvasBytes(load64(row+205664))+count*16384;
+    [tileTally,canvasDirectory,row,load64] var count = tileTally(canvasDirectory(row,0),load64(row+205560)*load64(row+205664));
+    [count,canvasBytes,load64,row] var bytes = canvasBytes(load64(row+205664),load64(row+205560))+count*16384;
     [load64,row] var source = load64(row+24);
     [source] if (source) { [bytes,msg,source] bytes = bytes+msg(source,"length"); }
     [load64,row] if (load64(row+205552)) {
@@ -70,7 +71,7 @@ unverified proc canvasHistoryTiles(slot) uses [canvasBook,load64] {
     [row,load64] return row ? load64(row+16) : 0;
 }
 
-unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMovedSelection,tileFreePlane,canvasDirectory] {
+unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMovedSelection,canvasDirectory,tileFreeCells] {
     [slot] if (slot<0 || slot>100) { [] return 0; }
     [slot] if (slot<100) { [freeMovedSelection,slot] freeMovedSelection(slot); }
     [canvasBook,slot] var row = canvasBook[slot];
@@ -83,7 +84,7 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMov
     // Every untouched pointer is zero, including those of inactive slots.
     [] var i = 0;
     [i,load64,row] while (i<load64(row+205664)) {
-        [tileFreePlane,canvasDirectory,row,i] tileFreePlane(canvasDirectory(row,i));
+        [canvasDirectory,row,i,tileFreeCells,load64] tileFreeCells(canvasDirectory(row,i),load64(row+205560));
         [slot] if (slot==100) { [memFree,load64,row,i] memFree(load64(row+205672+8*i)); }
         [i] i = i+1;
     }
@@ -127,10 +128,10 @@ unverified proc canvasHasPaths() uses [vectorState,vectorHistory,pathCount] {
 // its redo geometry before exchanging anything. Unused backups cost no
 // allocation. One count and three 30-bit positions per node
 // fit in 25 x 128 x 193 x 4 = 2470400 bytes per canvas transaction.
-unverified proc canvasPathReserve(row) uses [load64,store64,canvasHasPaths,memAlloc] {
+unverified proc canvasPathReserve(row) uses [load64,store64,canvasHasPaths,memAlloc,swapReject] {
     [load64,row,canvasHasPaths] if (load64(row+205656) || !canvasHasPaths()) { [] return 1; }
     [memAlloc] var bytes = memAlloc(2470400);
-    [bytes] if (!bytes) { [] return 0; }
+    [bytes] if (!bytes) { [swapReject] return swapReject(1); }
     [store64,row,bytes] store64(row+205656,bytes);
     [] return 1;
 }
@@ -239,7 +240,7 @@ unverified proc canvasBarrierMatches(row) uses [load64,vectorState,projectBaseli
 
 // No stack reorder occurs in a canvas edit. Each physical slot swaps
 // its tiles with the corresponding directory on the other side.
-unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,layerCount,layerSlot,tileSwapPlane,canvasDirectory,deepSource,setExtent,alternate] {
+unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,layerCount,layerSlot,canvasDirectory,deepSource,setExtent,alternate,tileSwapCells] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [load64,row] var nw = load64(row);
@@ -247,7 +248,7 @@ unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,la
     [] var i = 0;
     [i,layerCount] while (i<layerCount()) {
         [layerSlot,i] var p = layerSlot(i);
-        [tileSwapPlane,p,canvasDirectory,row,nw,nh] tileSwapPlane(p,canvasDirectory(row,p),nw,nh);
+        [p,canvasDirectory,row,nw,nh,tileSwapCells,load64] tileSwapCells(p,canvasDirectory(row,p),nw,nh,load64(row+205560));
         [i] i = i+1;
     }
     [load64,row] var source = load64(row+24);

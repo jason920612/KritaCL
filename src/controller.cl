@@ -150,7 +150,8 @@ unverified proc togglePanels(w,h) uses [state,reframeView,dockLeft,dockRight] {
 
 unverified proc zoomAround(w,h,requested,cx,cy) uses [bezier,uiClamp,state,positionCanvas,setCanvasZoom,dockPivot] {
     [bezier] bezier[9] = 0;
-    [uiClamp,requested] var zoom = uiClamp(requested,5,800);
+    // Fit can reach 3–4% on a small screen. A zoom-out must stay below Fit.
+    [uiClamp,requested] var zoom = uiClamp(requested,1,800);
     [state] var previous = state[4];
     [zoom,previous] if (zoom==previous) { [] return 0; }
     // Anchor to the requested point, keeping a grab area visible after zoom.

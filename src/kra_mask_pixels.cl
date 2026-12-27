@@ -20,13 +20,16 @@ unverified proc kraAlphaTile(p,n,tmp,dst,x,y,w,h) uses [load32,kraLzfBytes,copyM
 // Krita loads a missing default pixel as zero. An explicit default can
 // be any single ALPHA8 value. Stage the result until the last record and
 // byte count have been checked, leaving the caller's buffer intact on error.
-unverified proc kraMaskPixels(data,defaults,left,top,dst,w,h) uses [validExtent,msg,memAlloc,copyMem,load32,abiCall,symbol,kraReadTiles,memFree] {
-    [data,dst,validExtent,w,h,left,top] if (!data || !dst || !validExtent(w,h) ||
-        left<0-4096 || left>4096 || top<0-4096 || top>4096) { [] return 0; }
+unverified proc kraMaskPixels(data,defaults,left,top,dst,w,h) uses [validExtent,msg,memAlloc,copyMem,load32,abiCall,symbol,kraReadTiles,memFree,maxCanvasSide,kraGridWidth] {
+    [maxCanvasSide] var limit = maxCanvasSide();
+    [data,dst,validExtent,w,h,left,top,limit] if (!data || !dst || !validExtent(w,h) ||
+        left<0-limit || left>limit || top<0-limit || top>limit) { [] return 0; }
     [defaults,msg] if (defaults && msg(defaults,"length")!=1) { [] return 0; }
-    [memAlloc,w,h] var scratch = memAlloc(16384+129*129*4+w*h+4);
+    [kraGridWidth] var grid = kraGridWidth();
+    [grid] var prefix = 16384+grid*grid*4;
+    [memAlloc,w,h,prefix] var scratch = memAlloc(prefix+w*h+4);
     [scratch] if (!scratch) { [] return 0; }
-    [scratch] var stage = scratch+16384+129*129*4;
+    [scratch,prefix] var stage = scratch+prefix;
     [defaults] if (defaults) {
         // Read exactly one byte from the unpadded NSData.
         [copyMem,stage,msg,defaults] copyMem(stage,msg(defaults,"bytes"),1);

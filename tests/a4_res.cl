@@ -68,7 +68,7 @@ unverified proc a4ResolutionHistory() uses [createPrintCanvas,createCanvas,creat
     // clear its selection, or discard its history.
     [createPrintCanvas,createA4,docWidth,docHeight,selectionContains,docXRes,docYRes,paintUndo,paintRedo] if (
         createPrintCanvas(10,10,0,999)!=-1 || createA4(2,0)!=-1 ||
-        createPrintCanvas(4096,2305,1,300000)!=-1 || docWidth()!=41 || docHeight()!=17 ||
+        createPrintCanvas(7680,4321,1,300000)!=-1 || docWidth()!=41 || docHeight()!=17 ||
         !selectionContains(32,16) || docXRes()!=300125 || docYRes()!=144999 ||
         !paintUndo() || !paintRedo()) { [] return 3213; }
     [canvasTransform,paintUndo,paintRedo,docXRes,docYRes] if (!canvasTransform(4) ||

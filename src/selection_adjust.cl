@@ -52,8 +52,8 @@ unverified proc featherMap(map,w,h,r) uses [memAlloc,memFree,featherLine] {
 
 // A monotone queue keeps a sliding maximum or minimum in linear time.
 // Each sample is inserted once. Lines include the two 128 px margins.
-buffer morphIndex[4352];
-buffer morphValue[4352];
+buffer morphIndex[7936];
+buffer morphValue[7936];
 unverified proc morphLine(src,dst,origin,step,n,r,grow) uses [morphIndex,morphValue,load32,maskByte] {
     [] var head = 0;
     [] var tail = 0;

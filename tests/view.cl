@@ -152,7 +152,7 @@ unverified proc anyStripHit(cx,cy) uses [viewContains] {
 unverified proc checkViewStrips() uses [viewFixture,setViewAngle,controlResize,anyStripHit,state,viewContains,positionCanvas] {
     [] var axis = 0;
     [axis] while (axis<2) {
-        [axis,viewFixture] if (!viewFixture(axis ? 1 : 4096,axis ? 4096 : 1)) { [] return 406; }
+        [axis,viewFixture] if (!viewFixture(axis ? 1 : 7680,axis ? 7680 : 1)) { [] return 406; }
         [] var angle = -179;
         [angle] while (angle<=180) {
             [setViewAngle,angle] setViewAngle(angle,900,580);
