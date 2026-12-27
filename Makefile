@@ -24,7 +24,7 @@ check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color document; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -37,8 +37,9 @@ check: build/clself
 	    build/check-$$name; \
 	done
 
-smoke: app
+smoke: app example
 	$(BIN) --smoke
+	$(BIN) --smoke-open build/landscape.ora
 
 .PHONY: example package
 example: build/clself

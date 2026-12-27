@@ -20,14 +20,14 @@ unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComp
         vec(state[14] ? 0 : 52*scale,state[14] ? 0 : 26*scale,(state[14] ? w : w-300)*scale,(state[14] ? h : h-82)*scale));
     [msg1,clipped,surface] return msg1(clipped,"imageByCompositingOverImage:",surface[2]);
 }
-unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen] {
+unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen,cursorOpen,drawCursor] {
     [w,h,scale] if (w<301 || h<83 || scale<1 || scale>4 || w*h*scale*scale>67108864) { [] return 0; }
     [surface,refresh] if (refresh || !surface[2]) {
         [msgV,host,vec,w,h,scale] msgV(host[3],"setDrawableSize:",0,0,0,0,vec(w*scale,h*scale,0,0));
         [interfaceLayer,w,h,scale] if (!interfaceLayer(w,h,scale)) { [] return 0; }
     }
     [composite,w,h,scale] var result = composite(w,h,scale);
-    [popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline,mirrorOpen] if ((popupOpen() || toolOverlayOpen() || timeline[0] || mirrorOpen()) && beginUI(w,h,scale)) {
+    [popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline,mirrorOpen,cursorOpen] if ((cursorOpen(w,h) || popupOpen() || toolOverlayOpen() || timeline[0] || mirrorOpen()) && beginUI(w,h,scale)) {
         [toolOverlayOpen,mirrorOpen] if (toolOverlayOpen() || mirrorOpen()) {
             [state] var border = 1-state[14];
             [beginOverlayClip,border,w,h] beginOverlayClip(52*border,26*border,w-300*border,h-82*border);
@@ -35,6 +35,7 @@ unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interface
             [toolOverlayOpen] if (toolOverlayOpen()) { [drawToolOverlay,w,h] drawToolOverlay(w,h); }
             [endOverlayClip] endOverlayClip();
         }
+        [cursorOpen,w,h] if (cursorOpen(w,h)) { [drawCursor,w,h] drawCursor(w,h); }
         [timeline] if (timeline[0]) { [drawTimeline,w,h] drawTimeline(w,h); }
         [popupOpen] if (popupOpen()) { [drawPopup,w,h] drawPopup(w,h); }
         [msg1,finishUI,result] result = msg1(finishUI(),"imageByCompositingOverImage:",result);

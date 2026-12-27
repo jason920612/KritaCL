@@ -13,7 +13,7 @@ CL_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f83c72501
 # Keep upstream contracts intact and reject unreviewed manifest changes.
 CL_CONTRACTS_SHA := 5b56cfd46fc440e7b45308a104927d0d5c0f72011d46c3e2a319fa2561ecca4b
 CL_EFFECTS_SHA := 020feedfd20678a5a83ed13e98cb3675a1e31480e706603dfad1113b6b2cfac8
-CL_LIMITS_SHA := 4a7a28ab01595baa707ec07dd190257a9a13a88cabf364cca74cd1db432f12f4
+CL_LIMITS_SHA := 585b3f4bb071e1515165ef1fb22bc0cdf78ce029ff80f2251d9b47f82036bfd9
 
 build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl
 	@set -eu; \

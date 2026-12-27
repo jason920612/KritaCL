@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -53,6 +53,11 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [status] if (!status) { [testMaskGroup,url] status = testMaskGroup(url); }
     [status] if (!status) { [testProjectIO,url] status = testProjectIO(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
+    [status] if (!status) {
+        [msg4,manager,base] if (!msg4(manager,"createDirectoryAtURL:withIntermediateDirectories:attributes:error:",base,0,0,0)) { [] return 80; }
+        [testRecovery,base] status = testRecovery(base);
+        [msg2,manager,base] msg2(manager,"removeItemAtURL:error:",base,0);
+    }
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("Document round trip, history and pixel identity OK\n"); }
@@ -147,4 +152,17 @@ unverified proc testProjectIO(url) uses [fileOperation,vectorReset,enterVectorEd
     [vectorMove,shapeDraw,loadORA,url] if (!vectorMove(9,0) || !shapeDraw(8,0,0,50,49,0,255,100) || loadORA(url)) { [] return 77; }
     [vectorDirty,paintDirty,vectorGet,load32,layerPointer] return vectorDirty() && paintDirty() &&
         vectorGet(0,1)==212 && load32(layerPointer(0),0)==4278190335 ? 0 : 78;
+}
+
+// Simulate an interrupted process by dropping our URL reference but
+// leaving the draft on disk. Use only a per-test temporary directory.
+unverified proc testRecovery(dir) uses [draftWrite,recovery,validDraft,msg,firstDraft,fileOperation,restoreDraft,paintDirty,vectorGet,draftEnd,load32,state,acceptFile] {
+    [draftWrite,dir,recovery,validDraft] if (!draftWrite(dir) || !validDraft(recovery[0])) { [] return 81; }
+    [msg,recovery] msg(recovery[0],"release");
+    [recovery] recovery[0] = 0;
+    [firstDraft,dir] var url = firstDraft(dir);
+    [url,fileOperation,restoreDraft,paintDirty,vectorGet,load32,state] if (!url || fileOperation(9)!=1 ||
+        !restoreDraft(url) || !paintDirty() || vectorGet(0,1)!=212 || load32(state[9],0)!=4278190335) { [] return 82; }
+    [draftEnd] draftEnd();
+    [firstDraft,dir,acceptFile] return !firstDraft(dir) && acceptFile(-1,1180,730)== -1 ? 0 : 83;
 }

@@ -11,7 +11,7 @@ unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,fileCommand,ve
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick] {
+unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
@@ -38,14 +38,18 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
             [msg,event,key] if (msg(event,"isARepeat") && (key==48 || key==14 || key==9 || key==7 || key==40 || key==16 || key==46)) { [] return 0; }
             [keyEvent,key,mods,w,h] return keyEvent(key,mods,w,h);
         }
+        [kind] if (kind==9) { [cursorHide] return cursorHide(); }
         [kind] if (kind==11) { [keyReleased,msg,event] return keyReleased(msg(event,"keyCode")); }
         [kind] if (kind>=1 && kind<=7 || kind==22) {
             [dimension,event] var x = dimension(event,"locationInWindow",0);
             [dimension,event,h] var y = h-1-dimension(event,"locationInWindow",1);
+            [cursorMove,x,y,w,h] var hover = cursorMove(x,y,w,h);
+            [kind,popupOpen] if (kind==5 && !popupOpen()) { [hover] return hover; }
             [kind,popupOpen,stripClick,x,y,w,h] if (kind==1 && !popupOpen() && stripClick(x,y,w,h)) { [] return 1; }
             [kind] if (kind==1 || kind==3) { [pauseFrames] pauseFrames(); }
             [kind] if (kind==22) {
-                [scrollZoom,dimension,event,x,y,w,h] return scrollZoom(dimension(event,"scrollingDeltaY",0),x,y,w,h);
+                [scrollZoom,dimension,event,x,y,w,h] var zoom = scrollZoom(dimension(event,"scrollingDeltaY",0),x,y,w,h);
+                [zoom,hover] return zoom ? zoom : hover;
             }
             [state,x,y,w,h,kind,popupOpen] if (popupOpen() || state[10] && kind!=5 ||
                 (kind==1 || kind==3) && x>=2 && x<w-2 && y>=0 && y<h-2) {
@@ -53,28 +57,70 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
                     [setPenPressure,msg,event,abiPressure,cocoa,sel] setPenPressure(msg(event,"subtype")==1 ?
                         abiPressure(cocoa[0],event,sel("pressure")) : 256);
                 }
-                [pointerEvent,kind,x,y,w,h] return pointerEvent(kind,x,y,w,h);
+                [pointerEvent,kind,x,y,w,h] var result = pointerEvent(kind,x,y,w,h);
+                [result,hover] return result ? result : hover;
             }
         }
     }
     [msg1,host,event] msg1(host[0],"sendEvent:",event);
     [] return 0;
 }
-unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,nextWake,vectorDirty,vectorReset,leaveVectorMode,allowVectorReplace,refreshBrushMenu] {
+// Normal opens and Finder requests share the same post-commit cleanup.
+// A failed decode must not discard the previous recovery file or view.
+unverified proc afterOpen(kind,w,h) uses [draftEnd,leaveVectorMode,vectorReset,timeline,controlResize] {
+    [draftEnd] draftEnd();
+    [kind] if (kind!=8) {
+        [leaveVectorMode] leaveVectorMode();
+        [vectorReset] vectorReset();
+        [timeline] timeline[2] = 12;
+    }
+    [timeline] timeline[0] = 0;
+    [timeline] timeline[1] = 0;
+    [controlResize,w,h] return controlResize(w,h);
+}
+unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowVectorReplace,allowClose,loadSVG,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
+    [url] if (url<=0) {
+        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請一次開啟一個本機檔案"));
+        [] return -1;
+    }
+    [msg,url] var ext = msg(msg(url,"pathExtension"),"lowercaseString");
+    [msg1,ext,ns] var kind = msg1(ext,"isEqualToString:",ns("ora")) ? 8 :
+        msg1(ext,"isEqualToString:",ns("kra")) ? 12 : msg1(ext,"isEqualToString:",ns("svg")) ? 15 : 0;
+    [pauseFrames] pauseFrames();
+    [kind,allowVectorReplace,allowClose] if (kind && !(kind==15 ? allowVectorReplace() : allowClose())) { [] return 0; }
+    [kind,loadSVG,loadORA,loadKRA,url] var ok = kind==8 ? loadORA(url) : kind==12 ? loadKRA(url) : kind==15 ? loadSVG(url) : 0;
+    [ok,kind] if (ok && kind==15) { [enterVectorEdit] enterVectorEdit(); }
+    [ok,kind] if (ok && kind!=15) { [afterOpen,kind,w,h] afterOpen(kind,w,h); }
+    [msg1,host,ok,msg,url,ns] msg1(host[1],"setTitle:",ok ? msg(url,"lastPathComponent") : ns("KritaCL   ·   無法載入這個檔案，已保留原稿"));
+    [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
+    [ok] return ok ? 1 : -1;
+}
+unverified proc idleUntil() uses [msgV,classOf,qvec,nextWake,timeline,pendingURLs] {
+    [pendingURLs] if (pendingURLs()) { [] return 0; }
+    [timeline] if (timeline[1]) { [nextWake] return nextWake(0); }
+    // A Finder Apple Event can run the delegate without returning NSEvent.
+    [msgV,classOf,qvec] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,qvec(64,0,0,0));
+}
+unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,vectorDirty,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 3; }
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
+    [installCursorTracking,host] installCursorTracking(host[2]);
     [smoke] if (!smoke) { [loadBrushProfile] loadBrushProfile(); }
+    [smoke,pendingURLs] if (!smoke && !pendingURLs()) { [offerRecovery] offerRecovery(); }
+    [pendingURLs] if (pendingURLs()) {
+        [acceptFile,queuedURL,w,h] var loaded = acceptFile(queuedURL(),w,h);
+        [smoke,loaded] if (smoke && loaded!=1) { [] return 5; }
+    }
     [refreshBrushMenu] refreshBrushMenu();
     [present,w,h,scale] if (!present(w,h,scale,1)) { [warn] warn("Metal presentation failed.\n"); [] return 4; }
-    [msg,classOf] var future = msg(classOf("NSDate"),"distantFuture");
     [] var done = 0;
     [done] while (!done) {
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-        [msg4,host,future,smoke,nextWake] var event = msg4(host[0],"nextEventMatchingMask:untilDate:inMode:dequeue:",-1,smoke ? 0 : nextWake(future),host[7],1);
+        [msg4,host,smoke,idleUntil] var event = msg4(host[0],"nextEventMatchingMask:untilDate:inMode:dequeue:",-1,smoke ? 0 : idleUntil(),host[7],1);
         [event,dispatchInput,w,h] var action = event ? dispatchInput(event,w,h) : 0;
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
@@ -83,16 +129,13 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
             [action] var replace = action==8 || action==9 || action==12;
             [action,replace,allowVectorReplace,allowClose] if (action==15 ? allowVectorReplace() : !replace || allowClose()) {
                 [fileCommand,action,replace] if (fileCommand(action) && replace) {
-                    [action] if (action!=8) {
-                        [leaveVectorMode] leaveVectorMode();
-                        [vectorReset] vectorReset();
-                        [timeline] timeline[2] = 12;
-                    }
-                    [timeline] timeline[0] = 0;
-                    [timeline] timeline[1] = 0;
-                    [controlResize,w,h] controlResize(w,h);
+                    [afterOpen,action,w,h] afterOpen(action,w,h);
                 }
             }
+            [] action = 1;
+        }
+        [pendingURLs,action] if (!action && pendingURLs()) {
+            [acceptFile,queuedURL,w,h] acceptFile(queuedURL(),w,h);
             [] action = 1;
         }
         [msg,host,action] if (action==4 || !msg(host[1],"isVisible") && !msg(host[1],"isMiniaturized") && !msg(host[0],"isHidden")) {
@@ -102,7 +145,10 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
                 [] action = 1;
             }
         }
-        [msg,host] if (!msg(host[1],"isKeyWindow")) { [keyReleased] keyReleased(49); }
+        [msg,host] if (!msg(host[1],"isKeyWindow")) {
+            [keyReleased] keyReleased(49);
+            [cursorHide,action] if (cursorHide() && !action) { [] action = 2; }
+        }
         [dimension,host] var ww = dimension(host[2],"bounds",2);
         [dimension,host] var hh = dimension(host[2],"bounds",3);
         [dimension,host] var ss = dimension(host[1],"backingScaleFactor",0);
@@ -112,6 +158,7 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
             [ss] scale = ss;
             [controlResize,w,h] action = controlResize(w,h);
         }
+        [smoke,done,event] if (!smoke && !done && !event) { [draftTick,clockNow] draftTick(clockNow()); }
         [msg1,host,paintDirty,vectorDirty] msg1(host[1],"setDocumentEdited:",paintDirty() || vectorDirty());
         [timeline,advanceFrame,clockNow,action] if (timeline[1] && advanceFrame(clockNow()) && !action) { [] action = 2; }
         [action,done] if (action && !done) {
@@ -123,17 +170,25 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [msg,pool] msg(pool,"drain");
         [smoke,event] if (smoke && !event) { [] done = 1; }
     }
-    [smoke] if (!smoke) { [saveBrushProfile] saveBrushProfile(); }
+    [smoke] if (!smoke) { [saveBrushProfile] saveBrushProfile(); [draftEnd] draftEnd(); }
     [] return 0;
 }
-unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,installMenu,runWindow,host,nargs,arg,warn] {
+unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,runWindow,host,nargs,arg,warn,msg1,msg2,ns,pendingURLs] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [createWindow,graphicsInit,installMenu] if (!createWindow(1180,730) || !graphicsInit() || !installMenu()) {
+    [createWindow,graphicsInit] if (!createWindow(1180,730) || !graphicsInit()) {
         [warn] warn("Unable to initialize the Mac window and Metal device.\n");
         [] return 2;
     }
-    [runWindow,nargs,arg] var status = runWindow(nargs()>1 && arg(1)=="--smoke");
+    [nargs,arg] var smoke = nargs()>1 && (arg(1)=="--smoke" || arg(1)=="--smoke-open");
+    [smoke,arg] if (smoke && arg(1)=="--smoke-open") {
+        [nargs] if (nargs()!=3) { [] return 5; }
+        [msg1,classOf,ns,arg] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(arg(2)));
+        [msg1,classOf,url] var batch = msg1(classOf("NSArray"),"arrayWithObject:",url);
+        [msg2,msg,host,batch] msg2(msg(host[0],"delegate"),"application:openURLs:",host[0],batch);
+        [pendingURLs] if (pendingURLs()!=1) { [] return 5; }
+    }
+    [runWindow,smoke] var status = runWindow(smoke);
     [host,msg] msg(host[1],"close");
     [msg,pool] msg(pool,"drain");
     [status] return status;

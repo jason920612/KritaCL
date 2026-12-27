@@ -21,9 +21,9 @@ unverified proc menuItem(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget
     [tag] if (tag>=170 && tag<=183) { [brushItems,tag,entry] brushItems[tag-170] = entry; }
     [entry] return entry;
 }
-unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem] {
+unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,initURLQueue] {
     [abiCall,symbol,classOf,utf] var cls = abiCall(symbol("objc_allocateClassPair"),classOf("NSObject"),utf("KritaCLDelegate"),0,0,0,0,0);
-    [cls,installAction] if (!cls || !installAction(cls,"kritaCommand:","v@:@") ||
+    [cls,installAction,initURLQueue] if (!cls || !initURLQueue(cls) || !installAction(cls,"kritaCommand:","v@:@") ||
         !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@")) {
         [] return 0;
     }
@@ -58,6 +58,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,output] menuItem(output,"目前圖層透明 PNG　200%…","",0,231);
     [menuItem,output] menuItem(output,"選取範圍透明 PNG…","",0,233);
     [menuItem,file] menuItem(file,"匯出逐層動畫 GIF…","",0,113);
+    [menuItem,file] menuItem(file,"顯示自動復原資料夾","",0,161);
     [menuItem,file] menuItem(file,"關閉","w",1048576,4);
     [menuGroup,bar] var edit = menuGroup(bar,"編輯");
     [menuItem,edit] menuItem(edit,"復原","z",1048576,12);
@@ -69,6 +70,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,edit] menuItem(edit,"清除選取範圍或目前圖層","",0,14);
     [menuItem,edit] menuItem(edit,"全選","a",1048576,81);
     [menuItem,edit] menuItem(edit,"取消選取","d",1048576,82);
+    [menuItem,edit] menuItem(edit,"縮放與旋轉選取範圍或圖層…","",0,162);
     [menuItem,edit] menuItem(edit,"水平翻轉","",0,83);
     [menuItem,edit] menuItem(edit,"垂直翻轉","",0,84);
     [menuItem,edit] menuItem(edit,"順時針旋轉 90°","",0,85);
@@ -217,12 +219,14 @@ unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand] {
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel] {
     [takeAction] var tag = takeAction();
     [tag] if (tag>=140 && tag<=147) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
     [tag] if (tag==116) { [vectorMode] return vectorMode() ? 14 : 7; }
+    [tag] if (tag==162) { [transformPanel] transformPanel(); [] return 1; }
+    [tag] if (tag==161) { [showDrafts] showDrafts(); [] return 1; }
     [tag] if (tag==160) {
         [vectorRasterize] if (vectorRasterize()) { [leaveVectorMode] leaveVectorMode(); }
         [] return 1;

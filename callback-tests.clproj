@@ -1,1 +1,1 @@
-project ["src/native.cl","src/cocoa.cl","tests/callback.cl"];
+project ["src/native.cl","src/cocoa.cl","src/open_urls.cl","tests/callback.cl"];

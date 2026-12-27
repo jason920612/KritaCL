@@ -9,6 +9,15 @@ unverified proc desktopABI(name,n) uses [mStream] {
         [mStream] mStream("hex 40000010 06000014;addr10@ darwinIntrinsics;hex 418901a9 000080d2 c0035fd6;");
         [] return 1;
     }
+    [name,n] if (name=="abiURLPtr" && n==0) {
+        // application:openURLs: receives its NSArray in x3. Tail-call
+        // objc_msgSend(queue, addObject:, urls) on the main thread.
+        // Keep the selector/sender mailbox at [3..4] entirely separate.
+        // adr x0,callback / b resume / callback: cbz x3,done / x10 = slots
+        // ldp x0,x1,[x10,#40] / mov x2,x3 / ldr x16,[x10,#56] / br x16
+        [mStream] mStream("hex 40000010 09000014 e30000b4;addr10@ darwinIntrinsics;hex 408542a9 e20303aa 501d40f9 00021fd6 c0035fd6;");
+        [] return 1;
+    }
     [name,n] if (name=="abiPressure" && n==3) {
         // NSEvent.pressure returns a float in S0. fcvtzs x0,s0,#8.
         [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 00023fd6 00e0189e;");

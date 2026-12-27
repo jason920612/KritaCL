@@ -2,13 +2,14 @@
 // 4 device, 5 command queue, 6 Core Image context, 7 run-loop mode.
 buffer host[8];
 
-unverified proc createWindow(w,h) uses [msg,msg1,msg2,msgV,vec,host,ns,classOf,abiCall,symbol,load64] {
+unverified proc createWindow(w,h) uses [msg,msg1,msg2,msgV,vec,host,ns,classOf,abiCall,symbol,load64,installMenu] {
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
     [msg1,host] msg1(host[0],"setActivationPolicy:",0);
-    [msg,host] msg(host[0],"finishLaunching");
     [msgV,msg,classOf,vec,w,h] var window = msgV(msg(classOf("NSWindow"),"alloc"),
         "initWithContentRect:styleMask:backing:defer:",15,2,0,0,vec(0,0,w,h));
     [host,window] host[1] = window;
+    [window,installMenu] if (!window || !installMenu()) { [] return 0; }
+    [msg,host] msg(host[0],"finishLaunching");
     [msg1,window] msg1(window,"setReleasedWhenClosed:",0);
     [msg1,window] msg1(window,"setAcceptsMouseMovedEvents:",1);
     [msg1,window,ns] msg1(window,"setTitle:",ns("KritaCL   ·   未命名"));
