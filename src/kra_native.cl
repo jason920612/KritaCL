@@ -180,7 +180,7 @@ unverified proc kraNativeLayers(image) uses [msg,msg1,oraIs,oraAttr] {
     [stack] return stack;
 }
 
-unverified proc kraNativeRecord(layer,record) uses [msg,oraIs,oraAttr,kraMode,oraNumber,store32] {
+unverified proc kraNativeRecord(layer,record) uses [msg,oraIs,oraAttr,kraModeID,oraNumber,store32] {
     [msg,layer,oraAttr,oraIs] if (!oraIs(msg(layer,"name"),"layer") || msg(layer,"childCount") ||
         !oraIs(oraAttr(layer,"nodetype",""),"paintlayer") || !oraIs(oraAttr(layer,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(layer,"keyframes",""),"") || !oraIs(oraAttr(layer,"layerstyle",""),"") ||
@@ -191,9 +191,8 @@ unverified proc kraNativeRecord(layer,record) uses [msg,oraIs,oraAttr,kraMode,or
     [oraAttr,layer] var op = oraAttr(layer,"compositeop","");
     [oraNumber,oraAttr,layer] var visible = oraNumber(oraAttr(layer,"visible",""),0);
     [oraNumber,oraAttr,layer] var opacity = oraNumber(oraAttr(layer,"opacity",""),0);
-    [] var mode = 0;
-    [mode,oraIs,op,kraMode] while (mode<6 && !oraIs(op,kraMode(mode))) { [mode] mode = mode+1; }
-    [mode,visible,opacity,oraIs,channels,locks,selected] if (mode==6 || visible<0 || visible>1 || opacity<0 || opacity>255 ||
+    [kraModeID,op] var mode = kraModeID(op);
+    [mode,visible,opacity,oraIs,channels,locks,selected] if (mode<0 || visible<0 || visible>1 || opacity<0 || opacity>255 ||
         (!oraIs(channels,"") && !oraIs(channels,"1111")) ||
         (!oraIs(locks,"") && !oraIs(locks,"1111") && !oraIs(locks,"1110")) ||
         (!oraIs(selected,"true") && !oraIs(selected,"false"))) { [] return -1; }

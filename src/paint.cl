@@ -1,4 +1,4 @@
-// A stable BGRA8 composite over white, twelve transparent paint
+// A stable BGRA8 composite over white or transparency, twelve paint
 // planes, twelve history slots, a working snapshot and two blank templates.
 // Plane allocations are contiguous for direct use by macOS. Repainting is
 // tracked independently in 64 x 64 tiles.
@@ -8,6 +8,11 @@ buffer snapshots[12];
 buffer historyCursor[3]; // insertion point, undo count, redo count
 buffer revision[3];      // current, saved, last assigned ID
 buffer snapshotVersion[12];
+
+// Optional alternate view of one dense layer before its visibility change.
+// [memory, current revision, opposite revision, physical slot + 1,
+//  width, height, background]. Not used as document or undo storage.
+buffer alternate[7];
 
 // Every transaction modifies at most one physical plane. Capture all stack
 // metadata, the affected plane (-1 for metadata only) and its dirty tiles.
@@ -153,7 +158,58 @@ unverified proc paintSaved() uses [paintUp,revision] {
     [] return 1;
 }
 
-unverified proc paintHistory(direction) uses [paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
+// The source revision determines all pixels, ordering, masks and modes.
+// The physical slot identifies the only visibility bit that may differ.
+unverified proc alternateMatches(current) uses [alternate,docWidth,docHeight,stackInfo] {
+    [alternate,current,docWidth,docHeight,stackInfo] return alternate[3] && alternate[1]==current &&
+        alternate[4]==docWidth() && alternate[5]==docHeight() && alternate[6]==stackInfo[1206];
+}
+
+// Only called for a metadata edit. The working plane is spare and never
+// aliases a live plane, a history snapshot or the stable viewport pointer.
+unverified proc swapAlternate() uses [alternate,paper,original,copyMem,docBytes] {
+    [docBytes] var bytes = docBytes();
+    [copyMem,original,paper,bytes] copyMem(original[0],paper[0],bytes);
+    [copyMem,paper,alternate,bytes] copyMem(paper[0],alternate[0],bytes);
+    [copyMem,alternate,original,bytes] copyMem(alternate[0],original[0],bytes);
+    [alternate] var other = alternate[1];
+    [alternate] alternate[1] = alternate[2];
+    [alternate,other] alternate[2] = other;
+    [] return 1;
+}
+
+unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,swapAlternate,editCommit,editTiles,docTiles,memAlloc,paper,copyMem,docBytes,docWidth,docHeight,stackInfo] {
+    [revision] var before = revision[0];
+    [alternateMatches,before,alternate,p] var hit = alternateMatches(before) && alternate[3]==p+1;
+    [hit] if (hit) { [swapAlternate] swapAlternate(); }
+    else {
+        [docTiles] var total = docTiles();
+        [] var changed = 0;
+        [] var i = 0;
+        [i,total] while (i<total) {
+            [editTiles,i] if (editTiles[i]) { [changed] changed = changed+1; }
+            [i] i = i+1;
+        }
+        // Small or sparse layers redraw only their dirty tiles. Cache
+        // allocation is optional, failing it cannot reject the edit.
+        [total,changed] if (total<8 || changed*4<total) { [editCommit] return editCommit(1); }
+        [alternate] if (!alternate[0]) { [alternate,memAlloc] alternate[0] = memAlloc(16777216); }
+        [alternate] if (!alternate[0]) { [editCommit] return editCommit(1); }
+        [copyMem,alternate,paper,docBytes] copyMem(alternate[0],paper[0],docBytes());
+    }
+    // Even on a hit record the same changed tile set. Older undo steps
+    // must still work if a later edit has evicted this cached bitmap.
+    [editCommit,hit] var result = editCommit(!hit);
+    [alternate,revision] alternate[1] = revision[0];
+    [alternate,before] alternate[2] = before;
+    [alternate,p] alternate[3] = p+1;
+    [alternate,docWidth] alternate[4] = docWidth();
+    [alternate,docHeight] alternate[5] = docHeight();
+    [alternate,stackInfo] alternate[6] = stackInfo[1206];
+    [result] return result;
+}
+
+unverified proc paintHistory(direction) uses [alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
     [paintUp] paintUp();
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
     [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 11 : 0))%12;
@@ -175,11 +231,15 @@ unverified proc paintHistory(direction) uses [paintUp,historyCursor,snapshots,co
         [historyStack,chosen,i,tmp] historyStack[chosen*16874+i] = tmp;
         [i] i = i+1;
     }
-    [] i = 0;
-    [docTiles] var count = docTiles();
-    [i,count] while (i<count) {
-        [historyTiles,chosen,i] if (historyTiles[chosen*1152+i]) { [layerTile,i] layerTile(i); }
-        [i] i = i+1;
+    [p,alternateMatches,current,alternate,revision] if (p<0 && alternateMatches(current) && alternate[2]==revision[0]) {
+        [swapAlternate] swapAlternate();
+    } else {
+        [] i = 0;
+        [docTiles] var count = docTiles();
+        [i,count] while (i<count) {
+            [historyTiles,chosen,i] if (historyTiles[chosen*1152+i]) { [layerTile,i] layerTile(i); }
+            [i] i = i+1;
+        }
     }
     [historyCursor,direction,chosen] historyCursor[0] = direction==1 ? chosen : (chosen+1)%12;
     [historyCursor,direction] historyCursor[direction] = historyCursor[direction]-1;

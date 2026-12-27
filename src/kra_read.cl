@@ -129,7 +129,16 @@ unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symb
     [msg,stack,oraIs] return oraIs(msg(stack,"name"),"layers") && !msg(msg(stack,"attributes"),"count") ? stack : 0;
 }
 
-unverified proc kraLayerRecord(node,i,record,hidden) uses [msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraMode,store32] {
+unverified proc kraModeID(op) uses [oraIs,kraMode] {
+    [] var mode = 0;
+    [mode] while (mode<12) {
+        [oraIs,op,kraMode,mode] if (oraIs(op,kraMode(mode))) { [mode] return mode; }
+        [mode] mode = mode+1;
+    }
+    [] return -1;
+}
+
+unverified proc kraLayerRecord(node,i,record,hidden) uses [msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraModeID,store32] {
     [msg,node,oraIs,oraAttr] if (!oraIs(msg(node,"name"),"layer") || msg(node,"childCount") ||
         !oraIs(oraAttr(node,"nodetype",""),"paintlayer") || !oraIs(oraAttr(node,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(node,"x",""),"0") || !oraIs(oraAttr(node,"y",""),"0") ||
@@ -159,9 +168,8 @@ unverified proc kraLayerRecord(node,i,record,hidden) uses [msg,msg1,oraIs,oraAtt
         (!oraIs(selected,"true") && !oraIs(selected,"false"))) { [] return -1; }
     [oraAttr,node] var flags = oraAttr(node,"channellockflags","");
     [alpha] var percent = (alpha*100+127)/255;
-    [] var mode = 0;
-    [mode,oraIs,op,kraMode] while (mode<6 && !oraIs(op,kraMode(mode))) { [mode] mode = mode+1; }
-    [mode,percent,alpha,oraIs,flags] if (mode>=6 || (percent*255+50)/100!=alpha ||
+    [kraModeID,op] var mode = kraModeID(op);
+    [mode,percent,alpha,oraIs,flags] if (mode<0 || (percent*255+50)/100!=alpha ||
         (!oraIs(flags,"1110") && !oraIs(flags,"1111"))) { [] return -1; }
     [store32,record,visible] store32(record,0,visible);
     [store32,record,percent] store32(record,4,percent);

@@ -329,7 +329,8 @@ unverified proc uiSlider(x,width,pct) uses [rect,disk] {
     [disk,tip] return disk(tip,28,7,16053750);
 }
 
-unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,ellipseTool] {
+unverified proc uiSaveX(w) uses [] { [w] return w-(w<1200 ? 92 : 119); }
+unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,ellipseTool,uiSaveX,mirroredView] {
     [rect,w] rect(0,0,w,56,2434600);
     [rect,w] rect(0,55,w,1,4671823);
     [uiHistoryIcon] uiHistoryIcon(26,28,1,14935786);
@@ -368,7 +369,14 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [kind] if (kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind==11) {
         [label,sw] label(430+sw,18,14,14935786,"不透明度");
         [uiSlider,sw,state] uiSlider(506+sw,sw,state[2]);
-        [label,sw,uiValue,state] label(522+2*sw,18,14,16053750,uiValue(state[2],"%"));
+        [label,sw,uiValue,state] label(518+2*sw,18,14,16053750,uiValue(state[2],"%"));
+    }
+    [uiSaveX,w] var saveX = uiSaveX(w);
+    [uiRound,saveX,mirroredView] uiRound(saveX-42,11,35,34,mirroredView() ? 3704520 : 3750462);
+    [label,saveX] label(saveX-36,19,12,16053750,"鏡像");
+    [w] if (w<1200) {
+        [uiRound,saveX] uiRound(saveX,11,77,34,2513283);
+        [label,saveX,state] return label(saveX+9,18,14,16053750,state[19] ? "儲存 SVG" : "儲存 ORA");
     }
     [uiRound,w] uiRound(w-119,11,104,34,2513283);
     [line,w] line(w-102,19,w-102,30,2,16053750);
@@ -579,21 +587,25 @@ unverified proc uiLock(cx,cy,locked) uses [rect,line,disk] {
 
 unverified proc uiBlendName(mode) uses [] {
     [mode] return mode==0 ? "正常" : mode==1 ? "增值" : mode==2 ? "濾色" :
-        mode==3 ? "覆蓋" : mode==4 ? "變暗" : "變亮";
+        mode==3 ? "覆蓋" : mode==4 ? "變暗" : mode==5 ? "變亮" :
+        mode==6 ? "差異" : mode==7 ? "排除" : mode==8 ? "實光" :
+        mode==9 ? "加亮" : mode==10 ? "加深" : "柔光";
 }
 
 unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBlendName] {
-    [x,y,uiRound] uiRound(x+7,y-142,234,144,1052949);
-    [x,y,uiRound] uiRound(x+8,y-144,232,143,6448746);
-    [x,y,uiRound] uiRound(x+9,y-143,230,141,2434600);
-    [x,y,label] label(x+20,y-135,13,14935786,"混合模式");
+    [x,y,uiRound] uiRound(x+7,y-244,234,246,1052949);
+    [x,y,uiRound] uiRound(x+8,y-246,232,245,6448746);
+    [x,y,uiRound] uiRound(x+9,y-245,230,243,2434600);
+    [x,y,label] label(x+20,y-237,13,14935786,"混合模式");
+    [x,y,label] label(x+165,y-236,11,12041670,"⇧ [    /    ⇧ ]");
     [layerMode,layerActive] var mode = layerMode(layerActive());
     [] var i = 0;
-    [i] while (i<6) {
+    [i] while (i<12) {
         [x,i] var bx = x+18+i%2*108;
-        [y,i] var by = y-110+i/2*34;
+        [y,i] var by = y-212+i/2*34;
         [uiRound,bx,by,i,mode] uiRound(bx,by,103,30,i==mode ? 2513283 : 3750462);
-        [label,bx,by,i,uiBlendName] label(bx+(i==1 ? 25 : 38),by+6,13,16053750,i==1 ? "色彩增值" : uiBlendName(i));
+        [label,bx,by,i,uiBlendName] label(bx+((i==1 || i==9 || i==10) ? 25 : 38),by+6,13,16053750,
+            i==1 ? "色彩增值" : i==9 ? "顏色加亮" : i==10 ? "顏色加深" : uiBlendName(i));
         [i] i = i+1;
     }
     [] return 0;
@@ -845,23 +857,25 @@ unverified proc uiLayerHit(sx,y,h) uses [uiLayerY,uiLayerHeight,layerAdd,layerDe
 unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
     [blendPopup] blendPopup[0] = 0;
     [x,w] var bx = x-w+230;
-    [y,uiLayerY,h] var by = y-uiLayerY(h)+110;
-    [bx,by] if (bx>=0 && bx<216 && by>=0 && by<102 && bx%108<103 && by%34<30) {
+    [y,uiLayerY,h] var by = y-uiLayerY(h)+212;
+    [bx,by] if (bx>=0 && bx<216 && by>=0 && by<204 && bx%108<103 && by%34<30) {
         [layerSetMode,bx,by] layerSetMode(by/34*2+bx/108);
     }
     [] return 1;
 }
 
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
-// 9 drag, 10 import image, 11 export JPEG, 12 save active document, 13 color.
-unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,useSavedTip,togglePaper] {
+// 9 drag, 10 import image, 11 export JPEG, 12 save, 13 color, 14 mirror view.
+unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,useSavedTip,togglePaper,uiSaveX] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
     [y] if (y<56) {
         [y] if (y<7 || y>48) { [] return 1; }
         [x] if (x>=6 && x<47) { [] return 2; }
         [x] if (x>=47 && x<88) { [] return 3; }
-        [x,w] if (x>=w-119 && x<w-15) { [] return 12; }
+        [uiSaveX,w] var saveX = uiSaveX(w);
+        [x,saveX] if (x>=saveX-42 && x<saveX-7) { [] return 14; }
+        [x,w,saveX] if (x>=saveX && x<w-15) { [] return 12; }
         [uiToolKind] var kind = uiToolKind();
         [x,kind] if (x>=185 && x<223 && (kind==8 || kind==9)) {
             [state] state[15] = !state[15];

@@ -1,17 +1,18 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset,forgetProjectFile] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
         [load32,metadata,i] var mask = load32(metadata,i*16+12)/8;
         [load32,i,metadata,mask,count] if (mask>count || mask==i+1 || load32(metadata,i*16)>1 || load32(metadata,i*16+4)>100 ||
-            load32(metadata,i*16+8)>5) { [] return 0; }
+            load32(metadata,i*16+8)>11) { [] return 0; }
         [i] i = i+1;
     }
     [paintUp] paintUp();
     [deselect] deselect();
+    [forgetProjectFile] forgetProjectFile();
     [deepReset] deepReset();
     [stackInfo] stackInfo[1206] = 0;
     [stackInfo,count] stackInfo[0] = count;
@@ -54,7 +55,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
@@ -89,8 +90,8 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
         [memFree,dst] memFree(dst);
         [readResult] return readResult;
     }
-    [kind] if (kind==7) {
-        [saveOraPanel] var saved = saveOraPanel();
+    [kind] if (kind==7 || kind==41) {
+        [saveProject,kind] var saved = saveProject(kind==41);
         [saved] if (saved==1) { [paintSaved] paintSaved(); [vectorSaved] vectorSaved(); [markProjectSaved] markProjectSaved(); }
         [saved] return saved;
     }
@@ -102,11 +103,13 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     [] return -1;
 }
 
-unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPanel] {
+unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPanel,showSavedProject] {
     [fileOperation,kind,newCanvasPanel] var result = kind==9 ? newCanvasPanel() : fileOperation(kind);
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
+    [result,kind,showSavedProject] if (result==1 && (kind==7 || kind==41) && showSavedProject()) { [] return 1; }
     [result] if (result) {
         [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
+            kind==41 ? "KritaCL   ·   ORA 已另存" :
             kind==38 ? "KritaCL   ·   APNG 已匯出" :
             kind>=20 ? "KritaCL   ·   影像已匯出" :
             kind==17 ? "KritaCL   ·   已匯入新圖層" :

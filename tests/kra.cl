@@ -101,7 +101,7 @@ unverified proc verifyKraArchive(reader,data,cell) uses [abiCall,symbol,msg,msg1
         abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)==1 ? 0 : 21;
 }
 
-unverified proc testKraFile(url,ptr) uses [state,sampleLayers,abiCall,symbol,store32,saveKRA,importKra,msg1,msg2,classOf,verifyKraArchive,load32,zipEntry,msg,ns,zipFinish] {
+unverified proc testKraFile(url,ptr) uses [state,sampleLayers,abiCall,symbol,store32,saveKRA,importKra,msg1,msg2,classOf,verifyKraArchive,load32,zipEntry,msg,ns,zipFinish,fixtureMode,readProjectFile] {
     [state,ptr] state[9] = ptr;
     [sampleLayers,ptr] sampleLayers[0] = ptr+3840000;
     [sampleLayers,ptr] sampleLayers[1] = ptr+7680000;
@@ -113,6 +113,12 @@ unverified proc testKraFile(url,ptr) uses [state,sampleLayers,abiCall,symbol,sto
     [ptr] var dst = ptr+11520000;
     [importKra,dst,url,load32] if (!importKra(dst,url) || load32(dst,0)!=4294934399 || load32(dst,3839996)!=4294967295) { [] return 3; }
     [msg1,classOf,url] var data = msg1(classOf("NSData"),"dataWithContentsOfURL:",url);
+    // No unknown blend mode may be silently mapped to the last mode,
+    // and a rejected export cannot replace a previously saved copy.
+    [fixtureMode] fixtureMode[0] = 13;
+    [saveKRA,url,msg1,data,readProjectFile] if (saveKRA(url) ||
+        !msg1(data,"isEqualToData:",readProjectFile(url))) { [] return 24; }
+    [fixtureMode] fixtureMode[0] = 0;
     // The full white paper device alone is over 4 MB before ZIP
     // compression. Keep the first MIME member uncompressed.
     [msg,data] var start = msg(data,"bytes");

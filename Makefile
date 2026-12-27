@@ -43,6 +43,13 @@ $(BIN): KritaCL.clproj $(wildcard src/*.cl) macOS/Info.plist build/clself build/
 run: app
 	open $(APP)
 
+.PHONY: bench
+bench: build/clself
+	@set -eu; \
+	$(CL) build benchmark.clproj runBench --allow-procedures -o build/bench-$$$$; \
+	mv build/bench-$$$$ build/bench; \
+	build/bench
+
 check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \

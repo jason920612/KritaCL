@@ -4,9 +4,29 @@
 // previous tool + 1 during Space, canvas-only. [15] closed shape fill.
 // [16..18] layer list offset, last active + 1 and last count.
 // [19] vector workspace, tool 10 edits objects, drag 6 edits a shape box.
+// [20] horizontal mirror of the view. All stored pixels and geometry stay
+// in document space. The viewport rectangle always runs left to right.
 // Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close,
 // 5 import, 6 JPEG, 7 ORA, 14 SVG.
 buffer state[64];
+
+unverified proc mirroredView() uses [state] { [state] return state[20]; }
+unverified proc toggleMirrorView() uses [state,dismissPickers] {
+    // A held stroke must never jump across the canvas mid-drag.
+    [state] if (state[10] && state[10]!=4) { [] return 0; }
+    [dismissPickers] dismissPickers();
+    [state] state[20] = !state[20];
+    [] return 1;
+}
+
+// The same reflection converts a document pixel to a displayed column
+// and back. Reflect before zoom on output and after inverse zoom on input.
+unverified proc viewColumn(col) uses [mirroredView,docWidth] {
+    [mirroredView,docWidth,col] return mirroredView() ? docWidth()-1-col : col;
+}
+unverified proc canvasColumn(x) uses [state,viewColumn] {
+    [state,viewColumn,x] return viewColumn((x-state[5])*100/state[4]);
+}
 
 // Positive marker, two style bits, smoothing, seven bits each for radius
 // and opacity, then a 24-bit foreground color. Reject stale or corrupt
@@ -67,6 +87,7 @@ unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop] {
     [state] state[14] = 0;
     [state] state[15] = 0;
     [state] state[19] = 0;
+    [state] state[20] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
 
@@ -129,7 +150,7 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOp
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog] {
+unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView] {
     [state,action] if (state[19] && (action==2 || action==3)) {
         [vectorHistoryCommand,action] return vectorHistoryCommand(action==3);
     }
@@ -144,6 +165,7 @@ unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearS
     [action] if (action==9) { [state] state[10] = 3; }
     [action] if (action==12) { [state] return state[19] ? 14 : 7; }
     [action] if (action==13) { [colorDialog] return colorDialog(); }
+    [action] if (action==14) { [toggleMirrorView] return toggleMirrorView(); }
     [action] if (action==10 || action==11) { [action] return action-5; }
     [] return 1;
 }
@@ -157,7 +179,7 @@ unverified proc activateTextTool() uses [state,paintUp,leaveVectorMode] {
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel] {
+unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel,canvasColumn] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -172,7 +194,7 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     [state,x,y] if (x<state[5] || y<state[6] || x>=state[5]+state[7] || y>=state[6]+state[8]) {
         [] return 0;
     }
-    [state,x] var col = (x-state[5])*100/state[4];
+    [canvasColumn,x] var col = canvasColumn(x);
     [state,y] var row = (y-state[6])*100/state[4];
     [state] if (state[3]==11) {
         // A modal text insertion owns only this press, never a paint drag.
@@ -214,7 +236,7 @@ unverified proc pointerEvent(kind,x,y,w,h) uses [state,uiPicker,pointerInput,rem
     [result] return result;
 }
 
-unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange] {
+unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange,canvasColumn] {
     [kind,popupOpen] if (kind==3 || popupOpen()) {
         [popupEvent,kind,x,y,w,h] var result = popupEvent(kind,x,y,w,h);
         [popupOpen] if (!popupOpen()) { [vectorPanelChange] vectorPanelChange(); }
@@ -236,7 +258,7 @@ unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,pa
     // Capture remains with the brush through mouse-up. Crossing the toolbar
     // must not activate its controls, nor paint underneath a hidden panel.
     [state] var border = 1-state[14];
-    [uiClamp,x,w,state,border] var col = (uiClamp(x,52*border,w-1-248*border)-state[5])*100/state[4];
+    [canvasColumn,uiClamp,x,w,border] var col = canvasColumn(uiClamp(x,52*border,w-1-248*border));
     [uiClamp,y,h,state,border] var row = (uiClamp(y,56*border,h-1-26*border)-state[6])*100/state[4];
     [drag] if (drag==5) { [moveTool,col,row,kind] return moveTool(col,row,kind==2); }
     [drag] if (drag==6) { [vectorDrag,col,row,kind] return vectorDrag(col,row,kind==2); }
@@ -267,7 +289,13 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPane
     [changed] return changed;
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee] {
+unverified proc cycleBlend(delta) uses [state,dismissPickers,layerSetMode,layerMode,layerActive] {
+    [state] if (state[10] && state[10]!=4) { [] return 0; }
+    [dismissPickers] dismissPickers();
+    [layerSetMode,layerMode,layerActive,delta] return layerSetMode((layerMode(layerActive())+(delta<0 ? 11 : 1))%12);
+}
+
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -320,6 +348,7 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction
         [controlAction,k,w,h] return controlAction(k==29 || k==82 ? 7 : k==24 || k==69 ? 8 : 6,w,h);
     }
     [command] if (command) { [] return 0; }
+    [k,shift,option] if (shift && !option && (k==30 || k==33)) { [cycleBlend,k] return cycleBlend(k==30 ? 1 : -1); }
     [k] if (k==8) { [colorDialog] return colorDialog(); }
     [k] if (k==6) { [activateTextTool] return activateTextTool(); }
     [k] if (k==51 || k==117) {

@@ -48,6 +48,7 @@ project [
     "src/vector_render.cl",
     "src/vector_ui.cl",
     "src/svg.cl",
+    "src/project_file.cl",
     "src/document.cl",
     "src/menu.cl",
     "src/main.cl",

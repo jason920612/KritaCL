@@ -62,8 +62,12 @@ unverified proc draftInfo(url) uses [msg,msg1,msg2,classOf,ns] {
     [info,msg,msg1,ns] return info && msg1(msg(info,"fileType"),"isEqualToString:",ns("NSFileTypeRegular")) &&
         msg(info,"fileSize")>=76 && msg(info,"fileSize")<=268435456 ? info : 0;
 }
-unverified proc draftIdentity(url) uses [validDraft,msg,msg1,msg4,classOf,ns,draftInfo] {
+unverified proc draftIdentity(url) uses [validDraft,msg,projectIdentity] {
     [validDraft,url,msg] if (!validDraft(url) || msg(msg(url,"lastPathComponent"),"length")!=53) { [] return 0; }
+    [projectIdentity,url] return projectIdentity(url);
+}
+unverified proc projectIdentity(url) uses [msg,msg1,msg4,classOf,ns,draftInfo] {
+    [msg,url] if (!url || !msg(url,"isFileURL")) { [] return 0; }
     [draftInfo,url] var info = draftInfo(url);
     [msg1,info,ns] var device = msg1(info,"objectForKey:",ns("NSFileSystemNumber"));
     [msg1,info,ns] var inode = msg1(info,"objectForKey:",ns("NSFileSystemFileNumber"));

@@ -72,8 +72,10 @@ unverified proc uiDashes(x,y,length,vertical) uses [rect] {
 unverified proc uiSelection(w,h,x1,y1,x2,y2) uses [selectionGuide] {
     [selectionGuide,w,h,x1,y1,x2,y2] return selectionGuide(w,h,x1,y1,x2,y2,0);
 }
-unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClamp,beginOverlayClip,endOverlayClip,marqueeOutline] {
+unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClamp,beginOverlayClip,endOverlayClip,marqueeOutline,viewColumn] {
     [state] var b = 1-state[14];
+    [viewColumn,x1] x1 = viewColumn(x1);
+    [viewColumn,x2] x2 = viewColumn(x2);
     [state,x1,x2] var x = state[5]+(x1<x2 ? x1 : x2)*state[4]/100;
     [state,y1,y2] var y = state[6]+(y1<y2 ? y1 : y2)*state[4]/100;
     [state,x1,x2] var r = state[5]+((x1>x2 ? x1+1 : x2+1)*state[4]+99)/100-1;
@@ -95,7 +97,7 @@ unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClam
     [] return 0;
 }
 
-unverified proc drawShapeGuide(h) uses [gesture,state,selection,shapeRadius,shapePreview,beginOverlayClip,endOverlayClip,layerActive,layerVisible,layerOpacity,clipEllipse] {
+unverified proc drawShapeGuide(h) uses [gesture,state,selection,shapeRadius,shapePreview,beginOverlayClip,endOverlayClip,layerActive,layerVisible,layerOpacity,clipEllipse,viewColumn] {
     [layerActive] var active = layerActive();
     [state,layerVisible,active] if (!state[19] && !layerVisible(active)) { [] return 0; }
     [state,layerOpacity,active] var opacity = state[19] ? state[2] : (state[2]*layerOpacity(active)+50)/100;
@@ -106,18 +108,20 @@ unverified proc drawShapeGuide(h) uses [gesture,state,selection,shapeRadius,shap
     [state,left] var right = left+state[7];
     [state,top] var bottom = top+state[8];
     [selection,state] if (!state[19] && selection[0]) {
-        [left,selection,zoom] left = left+selection[1]*zoom/100;
+        [selection,viewColumn] var a = viewColumn(selection[1]);
+        [selection,viewColumn] var b = viewColumn(selection[3]);
+        [left,a,b,zoom] left = left+(a<b ? a : b)*zoom/100;
         [top,selection,zoom] top = top+selection[2]*zoom/100;
-        [state,selection,zoom] right = state[5]+((selection[3]+1)*zoom+99)/100;
+        [state,a,b,zoom] right = state[5]+(((a>b ? a : b)+1)*zoom+99)/100;
         [state,selection,zoom] bottom = state[6]+((selection[4]+1)*zoom+99)/100;
     }
     [beginOverlayClip,left,h,bottom,right,top] beginOverlayClip(left,h-bottom,right-left,bottom-top);
     [state,selection] if (!state[19] && selection[0] && selection[5]) {
         [clipEllipse,left,h,bottom,right,top] clipEllipse(left,h-bottom,right-left,bottom-top);
     }
-    [gesture] var x1 = gesture[0];
+    [gesture,viewColumn] var x1 = viewColumn(gesture[0]);
     [gesture] var y1 = gesture[1];
-    [gesture] var x2 = gesture[2];
+    [gesture,viewColumn] var x2 = viewColumn(gesture[2]);
     [gesture] var y2 = gesture[3];
     [gesture] var offset = gesture[4]==7 ? 128 : 0;
     [offset] if (!offset) {
@@ -136,7 +140,7 @@ unverified proc drawShapeGuide(h) uses [gesture,state,selection,shapeRadius,shap
     [endOverlayClip] return endOverlayClip();
 }
 
-unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,selectionGuide,line,uiDot,uiBackdrop,drawShapeGuide,drawVectorHandles] {
+unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,selectionGuide,line,uiDot,uiBackdrop,drawShapeGuide,drawVectorHandles,viewColumn] {
     [state,gesture] if (state[10]==5 && gesture[4]==6) {
         [selectionGuide,w,h,gesture] return selectionGuide(w,h,gesture[0],gesture[1],gesture[2],gesture[3],gesture[5]);
     }
@@ -146,9 +150,9 @@ unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,selectionGuid
         [selectionGuide,w,h,selection] selectionGuide(w,h,selection[1],selection[2],selection[3],selection[4],selection[5]);
     }
     [state,gesture] if (state[10]!=5 || gesture[4]!=5) { [] return 0; }
-    [state,gesture] var x1 = state[5]+(gesture[0]*2+1)*state[4]/200;
+    [state,gesture,viewColumn] var x1 = state[5]+(viewColumn(gesture[0])*2+1)*state[4]/200;
     [state,gesture] var y1 = state[6]+(gesture[1]*2+1)*state[4]/200;
-    [state,gesture] var x2 = state[5]+(gesture[2]*2+1)*state[4]/200;
+    [state,gesture,viewColumn] var x2 = state[5]+(viewColumn(gesture[2])*2+1)*state[4]/200;
     [state,gesture] var y2 = state[6]+(gesture[3]*2+1)*state[4]/200;
     [line,x1,y1,x2,y2] line(x1,y1,x2,y2,3,1052949);
     [line,x1,y1,x2,y2] line(x1,y1,x2,y2,1,16777215);

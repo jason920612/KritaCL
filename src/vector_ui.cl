@@ -174,7 +174,7 @@ unverified proc vectorAnchor(x,y) uses [rect] {
     [rect,x,y] return rect(x-3,y-3,6,6,2915255);
 }
 
-unverified proc drawVectorHandles(w,h) uses [vectorEditing,vectorSelected,vectorGet,state,vDrag,uiSelection,vectorAnchor,disk,line] {
+unverified proc drawVectorHandles(w,h) uses [vectorEditing,vectorSelected,vectorGet,state,vDrag,uiSelection,vectorAnchor,disk,line,viewColumn] {
     [vectorEditing] if (!vectorEditing()) { [] return 0; }
     [vectorSelected] var item = vectorSelected();
     [item] if (item<0) { [] return 0; }
@@ -185,9 +185,9 @@ unverified proc drawVectorHandles(w,h) uses [vectorEditing,vectorSelected,vector
     [drag,vDrag,vectorGet,item] var y1 = drag ? vDrag[3] : vectorGet(item,4);
     [vectorGet,item] var box = vectorGet(item,0)!=7;
     [box] if (box) { [uiSelection,w,h,x0,y0,x1,y1] uiSelection(w,h,x0,y0,x1,y1); }
-    [state,x0] x0 = state[5]+(x0*2+1)*state[4]/200;
+    [state,x0,viewColumn] x0 = state[5]+(viewColumn(x0)*2+1)*state[4]/200;
     [state,y0] y0 = state[6]+(y0*2+1)*state[4]/200;
-    [state,x1] x1 = state[5]+(x1*2+1)*state[4]/200;
+    [state,x1,viewColumn] x1 = state[5]+(viewColumn(x1)*2+1)*state[4]/200;
     [state,y1] y1 = state[6]+(y1*2+1)*state[4]/200;
     [vectorAnchor,x0,y0] vectorAnchor(x0,y0);
     [vectorAnchor,x1,y1] vectorAnchor(x1,y1);

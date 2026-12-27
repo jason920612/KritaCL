@@ -41,7 +41,7 @@ unverified proc checkerImage(h,scale) uses [checkerView,state,docWidth,docHeight
 
 // Canvas pixels stay in document space. Only the composited presentation
 // follows pan, zoom and backing scale. The same Metal queue owns both passes.
-unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface,docWidth,docHeight,transparentPaper,checkerImage] {
+unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface,docWidth,docHeight,transparentPaper,checkerImage,mirroredView] {
     [framePixels,vectorComposite] var pixels = vectorComposite(framePixels());
     [pixels] if (!pixels) { [] return 0; }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
@@ -52,9 +52,14 @@ unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComp
     // Build scale * zoom / 100 without rounding it to fixed-point steps.
     [msgV,transform,vec] msgV(transform,"scaleBy:",0,0,0,0,vec(100,0,0,0));
     [msg,transform] msg(transform,"invert");
-    [msgV,transform,vec,state,h,scale,docHeight] msgV(transform,"translateXBy:yBy:",0,0,0,0,
-        vec(state[5]*scale*100,((h-state[6])*100-docHeight()*state[4])*scale,0,0));
-    [msgV,transform,vec,state,scale] msgV(transform,"scaleBy:",0,0,0,0,vec(state[4]*scale,0,0,0));
+    // A reflected image starts at the exact right edge. Hit box rounding
+    // must not move the artwork at fractional zoom or on Retina screens.
+    [mirroredView] var flip = mirroredView();
+    [state,flip,docWidth] var origin = state[5]*100+flip*docWidth()*state[4];
+    [msgV,transform,vec,state,h,scale,docHeight,origin] msgV(transform,"translateXBy:yBy:",0,0,0,0,
+        vec(origin*scale,((h-state[6])*100-docHeight()*state[4])*scale,0,0));
+    [msgV,transform,vec,state,scale,flip] msgV(transform,"scaleXBy:yBy:",0,0,0,0,
+        vec((flip ? -1 : 1)*state[4]*scale,state[4]*scale,0,0));
     [msg2,classOf,transform,ns] var params = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",transform,ns("inputTransform"));
     [msg2,source,ns,params] var placed = msg2(source,"imageByApplyingFilter:withInputParameters:",ns("CIAffineTransform"),params);
     [transparentPaper] if (transparentPaper()) {

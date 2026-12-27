@@ -10,9 +10,14 @@ unverified proc oraPath(i) uses [] {
 }
 
 unverified proc oraOperation(mode) uses [] {
+    // Exclusion is not a baseline OpenRaster operation. Use the declared
+    // extension namespace so it cannot be mistaken for another SVG mode.
     [mode] return mode==0 ? "svg:src-over" : mode==1 ? "svg:multiply" :
         mode==2 ? "svg:screen" : mode==3 ? "svg:overlay" :
-        mode==4 ? "svg:darken" : "svg:lighten";
+        mode==4 ? "svg:darken" : mode==5 ? "svg:lighten" :
+        mode==6 ? "svg:difference" : mode==7 ? "kritacl:exclusion" :
+        mode==8 ? "svg:hard-light" : mode==9 ? "svg:color-dodge" :
+        mode==10 ? "svg:color-burn" : mode==11 ? "svg:soft-light" : "";
 }
 
 // Flush the current capture before asking for the layer name so even
@@ -67,7 +72,9 @@ unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layer
         [put] put("' src='");
         [put,oraPath,i] put(oraPath(i));
         [put] put("' x='0' y='0' composite-op='");
-        [put,oraOperation,layerMode,i] put(oraOperation(layerMode(i)));
+        [oraOperation,layerMode,i] var op = oraOperation(layerMode(i));
+        [op] if (op=="") { [finish] finish(); [] return 0; }
+        [put,op] put(op);
         [put] put("' opacity='");
         [layerOpacity,i] var percent = layerOpacity(i);
         [put,percent] put(percent==100 ? "1." : "0.");
@@ -146,9 +153,9 @@ unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,projectPixels,docWidth,docHeight,oraPreview] {
+unverified proc oraArchive() uses [layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
     [layerCount] var total = layerCount();
-    [url,msg,state,total,layerActive] if (!url || !msg(url,"isFileURL") || !state[9] ||
+    [state,total,layerActive] if (!state[9] ||
         total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
     [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
@@ -179,13 +186,20 @@ unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,cl
     [zipEntry,archive,directory,oraRender,w,h] if (!zipEntry(archive,directory,"data/paper.png",oraRender(0,w,h))) { [] return 0; }
     [projectSheet,archive,directory] var extra = projectSheet(archive,directory);
     [extra,zipFinish,archive,directory,total] if (extra<0 || !zipFinish(archive,directory,total+5+extra)) { [] return 0; }
-    [msg2,archive,url] return msg2(archive,"writeToURL:atomically:",url,1) ? 1 : 0;
+    // Match the reader's limits on both encoded and expanded data.
+    [msg,archive,oraZipLayout] return msg(archive,"length")<=268435456 && oraZipLayout(archive,0) ? archive : 0;
 }
 
-unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish] {
+unverified proc saveORA(url) uses [msg,oraArchive,msg2] {
+    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [oraArchive] var archive = oraArchive();
+    [archive,msg2,url] return archive && msg2(archive,"writeToURL:atomically:",url,1);
+}
+
+unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish,bindSavedProject] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存所有點陣圖層及向量原稿。向量、群組與遮罩需要 KritaCL 才能完整還原。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存完整專案。其他編輯器可能無法還原向量、群組、遮罩與「排除」混合模式。"));
     [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.ora"));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("儲存"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
@@ -201,5 +215,6 @@ unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish
     [msg,panel] var url = msg(panel,"URL");
     [saveORA,url] if (!saveORA(url)) { [] return -1; }
     [draftRelinquish,url] draftRelinquish(url);
+    [bindSavedProject,url] bindSavedProject(url);
     [] return 1;
 }

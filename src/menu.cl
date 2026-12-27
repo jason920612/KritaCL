@@ -3,7 +3,7 @@
 // so modal dialogs never nest a document edit inside another transaction.
 buffer menuTarget[2];
 buffer brushItems[14];
-buffer paperMenu[1];
+buffer paperMenu[2];
 unverified proc installAction(cls,method,signature) uses [abiCall,symbol,sel,abiActionPtr,utf] {
     [abiCall,symbol,cls,sel,method,abiActionPtr,utf,signature] return abiCall(symbol("class_addMethod"),cls,sel(method),abiActionPtr(),utf(signature),0,0,0);
 }
@@ -48,7 +48,8 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 至目前圖層…","",0,5);
     [menuItem,file] menuItem(file,"匯入 KRA 合成圖至目前圖層…","",0,110);
     [menuItem,file] menuItem(file,"儲存目前的 ORA 或 SVG…","s",1048576,116);
-    [menuItem,file] menuItem(file,"儲存完整專案 ORA…","",0,7);
+    [menuItem,file] menuItem(file,"儲存完整專案 ORA","",0,7);
+    [menuItem,file] menuItem(file,"另存完整專案 ORA…","s",1703936,194);
     [menuItem,file] menuItem(file,"匯出 PNG…","s",1572864,3);
     [menuItem,file] menuItem(file,"匯出 JPEG…","s",1179648,6);
     [menuItem,file] menuItem(file,"匯出 KRA 副本（實驗）…","",0,111);
@@ -92,6 +93,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,view] menuItem(view,"放大","+",0,18);
     [menuItem,view] menuItem(view,"縮小","-",0,16);
     [menuItem,view] menuItem(view,"僅顯示畫布","",0,19);
+    [menuItem,view,paperMenu] paperMenu[1] = menuItem(view,"水平鏡像檢視","m",131072,195);
     [menuGroup,bar] var tools = menuGroup(bar,"工具");
     [menuItem,tools] menuItem(tools,"圓筆","b",0,31);
     [menuItem,tools] menuItem(tools,"橡皮擦","e",0,34);
@@ -130,6 +132,8 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,smooth] menuItem(smooth,"標準","",0,182);
     [menuItem,smooth] menuItem(smooth,"加強","",0,183);
     [menuGroup,bar] var layers = menuGroup(bar,"圖層");
+    [menuItem,layers] menuItem(layers,"上一個混合模式","[",131072,196);
+    [menuItem,layers] menuItem(layers,"下一個混合模式","]",131072,197);
     [menuItem,layers,paperMenu] paperMenu[0] = menuItem(layers,"透明背景","",0,190);
     [menuItem,layers] menuItem(layers,"新增繪圖圖層","",0,130);
     [menuItem,layers] menuItem(layers,"重新命名目前圖層…","",0,137);
@@ -187,7 +191,8 @@ unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
     [darwinIntrinsics] darwinIntrinsics[4] = 0;
     [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
 }
-unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditing,vectorNudge] {
+unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditing,vectorNudge,mirroredView] {
+    [direction,mirroredView] if (direction<2 && mirroredView()) { [direction] direction = 1-direction; }
     [vectorEditing] if (vectorEditing()) { [vectorNudge,direction,step] return vectorNudge(direction,step); }
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -228,7 +233,8 @@ unverified proc brushCommand(id) uses [paintUp,state,setBrushSymmetry,setPressur
     }
     [] return 1;
 }
-unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper] {
+unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper,mirroredView] {
+    [msg1,paperMenu,mirroredView] msg1(paperMenu[1],"setState:",mirroredView());
     [msg1,paperMenu,transparentPaper] msg1(paperMenu[0],"setState:",transparentPaper());
     [] var i = 0;
     [i] while (i<14) {
@@ -239,13 +245,16 @@ unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel] {
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [takeAction] var tag = takeAction();
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
     [tag] if (tag==188) { [msg1,host] msg1(host[0],"orderFrontStandardAboutPanel:",0); [] return 1; }
+    [tag] if (tag==194) { [] return 41; }
+    [tag] if (tag==196 || tag==197) { [cycleBlend,tag] return cycleBlend(tag==196 ? -1 : 1); }
+    [tag] if (tag==195) { [toggleMirrorView] return toggleMirrorView(); }
     [tag] if (tag==193) { [] return 39; }
     [tag] if (tag==192) { [] return 38; }
     [tag] if (tag==191) { [holdPanel] holdPanel(); [] return 1; }

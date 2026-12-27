@@ -31,9 +31,12 @@ unverified proc textPanel(x,y,rgb,opacity) uses [textRequest] {
     [textRequest,opacity] textRequest[4] = opacity;
     [textRequest] return textRequest[5];
 }
-buffer preview[4];
+buffer preview[8];
+buffer markProbe[4]; // marquee left, gradient start/end, vector anchor
 unverified proc beginOverlayClip(ax,ay,aw,ah) uses [preview] {
     [preview] preview[0] = preview[0]+1;
+    [preview,ax] preview[4] = ax;
+    [preview,aw] preview[5] = aw;
     [] return 0;
 }
 unverified proc endOverlayClip() uses [preview] {
@@ -44,10 +47,22 @@ unverified proc shapePreview(kind,x1,y1,x2,y2,radius,rgb,opacity) uses [preview]
     [preview,kind] preview[1] = kind;
     [preview,radius] preview[2] = radius;
     [preview,x1,y1,x2,y2] preview[3] = x1<x2 && y1<y2 && preview[0]==1;
+    [preview,x1] preview[6] = x1;
+    [preview,x2] preview[7] = x2;
     [] return 0;
 }
-unverified proc rect(ax,ay,aw,ah,color) uses [] { [] return 0; }
-unverified proc line(ax,ay,bx,by,size,color) uses [] { [] return 0; }
+unverified proc rect(ax,ay,aw,ah,color) uses [markProbe] {
+    [aw,ah,color] if (aw>1 && ah==1 && color==1052949) { [markProbe,ax] markProbe[0] = ax; }
+    [aw,color,markProbe] if (aw==6 && color==2915255 && !markProbe[3]) { [markProbe,ax] markProbe[3] = ax+3; }
+    [] return 0;
+}
+unverified proc line(ax,ay,bx,by,size,color) uses [markProbe] {
+    [size,color] if (size==1 && color==16777215) {
+        [markProbe,ax] markProbe[1] = ax;
+        [markProbe,bx] markProbe[2] = bx;
+    }
+    [] return 0;
+}
 unverified proc disk(ax,ay,rad,color) uses [] { [] return 0; }
 unverified proc label(ax,ay,sz,color,txt) uses [] { [] return 0; }
 unverified proc uiBlit(ptr,ax,ay) uses [wheelOK,load32] {
@@ -210,16 +225,26 @@ unverified proc testTools(canvas) uses [state,pointerEvent,keyEvent,selection,to
     [] return 0;
 }
 
-unverified proc testBlending() uses [pointerEvent,layerLock,layerMode,drawUI,keyEvent,blendPopup] {
+unverified proc testBlending() uses [pointerEvent,layerLock,layerMode,drawUI,keyEvent,blendPopup,state] {
     [pointerEvent,layerLock] if (!pointerEvent(1,710,536,900,580) || !layerLock(0) ||
         !pointerEvent(1,710,536,900,580) || layerLock(0)) { [] return 81; }
     [pointerEvent,blendPopup] if (!pointerEvent(1,804,536,900,580) || !blendPopup[0]) { [] return 82; }
     [drawUI] drawUI(900,580);
-    [pointerEvent,blendPopup,layerMode] if (!pointerEvent(1,810,300,900,580) ||
+    [pointerEvent,blendPopup,layerMode] if (!pointerEvent(1,810,198,900,580) ||
         blendPopup[0] || layerMode(0)!=1) { [] return 83; }
     [pointerEvent,blendPopup,keyEvent,layerMode] if (!pointerEvent(1,804,536,900,580) ||
         !keyEvent(53,0,900,580) || blendPopup[0] || !keyEvent(6,1048576,900,580) ||
         layerMode(0)) { [] return 84; }
+    [state] var radius = state[0];
+    [keyEvent,layerMode,state,radius] if (!keyEvent(33,131072,900,580) || layerMode(0)!=11 ||
+        !keyEvent(30,131072,900,580) || layerMode(0) || state[0]!=radius) { [] return 85; }
+    [] var i = 6;
+    [i] while (i<12) {
+        [pointerEvent,i,layerMode,blendPopup] if (!pointerEvent(1,804,536,900,580) || !blendPopup[0] ||
+            !pointerEvent(1,719+i%2*108,198+i/2*34,900,580) || blendPopup[0] || layerMode(0)!=i) { [] return 86; }
+        [i] i = i+1;
+    }
+    [keyEvent,layerMode] if (!keyEvent(30,131072,900,580) || layerMode(0)) { [] return 87; }
     [] return 0;
 }
 
@@ -378,7 +403,7 @@ unverified proc testColorTool() uses [colorRequest,keyEvent,pointerEvent,state] 
 
 // Geometry tests run before allocating any paint planes. Restore the default
 // extent before replaying the fixed, pixel-exact 1200 × 800 regression suite.
-unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,controlZoom,positionCanvas,keyEvent,pointerEvent,state,selection,deselect,testVectorExtent] {
+unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,controlZoom,positionCanvas,keyEvent,pointerEvent,state,selection,deselect,testVectorExtent,toggleMirrorView,canvasColumn] {
     [setExtent] var extentToken = setExtent(1,1);
     [controlInit] controlInit(0,900,580);
     [extentToken,state] if (!extentToken || state[4]!=800 || state[7]!=8 || state[8]!=8 ||
@@ -401,12 +426,57 @@ unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,c
     [state] if (state[4]!=14 || state[7]!=574 || state[8]!=144) { [] return 176; }
     [setExtent] setExtent(67,93);
     [controlInit] controlInit(0,900,580);
+    [toggleMirrorView,canvasColumn,state] if (!toggleMirrorView() || canvasColumn(state[5])!=66 ||
+        canvasColumn(state[5]+state[7]-1)!=0 || !toggleMirrorView()) { [] return 178; }
     [testVectorExtent] if (!testVectorExtent()) { [] return 177; }
     [restoreExtent,extentToken] restoreExtent(extentToken);
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool,testColorTool,testExtentGeometry,testEllipseGuide] {
+unverified proc testMirrorView(canvas) uses [state,revision,mirroredView,toggleMirrorView,cycleBlend,canvasColumn,pointerEvent,keyEvent,load32,rasterOffset,paintUndo,drawToolOverlay,gesture,selection,markProbe,preview,deselect,vectorGet,vectorReset,zoomAround,controlInit] {
+    [revision] var before = revision[0];
+    [mirroredView,pointerEvent,canvasColumn] if (mirroredView() || pointerEvent(1,783,28,900,580)!=1 ||
+        !mirroredView() || canvasColumn(64)!=1199 || canvasColumn(352)!=599) { [] return 191; }
+    [keyEvent,canvasColumn] if (!keyEvent(18,0,900,580) || canvasColumn(152)!=799) { [] return 192; }
+    [state] state[1] = 16711680;
+    [pointerEvent,toggleMirrorView,cycleBlend] if (!pointerEvent(1,152,205,900,580) || toggleMirrorView() || cycleBlend(1) ||
+        !pointerEvent(6,252,205,900,580) || !pointerEvent(2,252,205,900,580)) { [] return 193; }
+    [load32,canvas,rasterOffset] if (load32(canvas,rasterOffset(799,300))!=4294901760 ||
+        load32(canvas,rasterOffset(699,300))!=4294901760 ||
+        load32(canvas,rasterOffset(400,300))!=4294967295) { [] return 194; }
+    [state] state[1] = 0;
+    [keyEvent,pointerEvent,state,paintUndo] if (!keyEvent(34,0,900,580) || !pointerEvent(1,152,205,900,580) ||
+        state[1]!=16711680 || !paintUndo()) { [] return 195; }
+    [keyEvent,pointerEvent,gesture] if (!keyEvent(5,0,900,580) || !pointerEvent(1,152,205,900,580) ||
+        !pointerEvent(6,252,225,900,580) || gesture[0]!=799 || gesture[2]!=699) { [] return 196; }
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [markProbe,keyEvent] if (markProbe[1]!=152 || markProbe[2]!=252 || !keyEvent(53,0,900,580)) { [] return 197; }
+    [keyEvent,pointerEvent,selection] if (!keyEvent(15,0,900,580) || !pointerEvent(1,152,205,900,580) ||
+        !pointerEvent(2,252,225,900,580) || selection[1]!=699 || selection[3]!=799) { [] return 198; }
+    [keyEvent,pointerEvent] if (!keyEvent(32,0,900,580) || !pointerEvent(1,125,180,900,580) ||
+        !pointerEvent(6,270,255,900,580)) { [] return 199; }
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [preview,markProbe,keyEvent,deselect] if (preview[4]!=152 || preview[5]!=101 || preview[6]!=125*256 ||
+        preview[7]!=271*256 || markProbe[0]!=152 || !keyEvent(53,0,900,580) || !deselect()) { [] return 200; }
+    [keyEvent,pointerEvent,vectorGet] if (!keyEvent(40,0,900,580) || !pointerEvent(1,152,205,900,580) ||
+        !pointerEvent(2,252,225,900,580) || vectorGet(0,1)!=799 || !keyEvent(46,0,900,580)) { [] return 201; }
+    [markProbe] markProbe[3] = 0;
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [markProbe,pointerEvent,vectorGet] if (markProbe[3]!=152 || !pointerEvent(1,152,205,900,580) ||
+        !pointerEvent(2,172,205,900,580) || vectorGet(0,1)!=779 || vectorGet(0,3)!=699) { [] return 202; }
+    [vectorReset] vectorReset();
+    [keyEvent,zoomAround,canvasColumn] if (!keyEvent(40,0,900,580) || !zoomAround(900,580,200,152,205) ||
+        canvasColumn(152)!=799 || !keyEvent(4,0,900,580)) { [] return 203; }
+    [pointerEvent] pointerEvent(1,152,205,900,580);
+    [pointerEvent,canvasColumn,keyEvent,mirroredView] if (!pointerEvent(2,192,225,900,580) || canvasColumn(192)!=799 ||
+        !keyEvent(48,0,900,580) || !mirroredView() || !keyEvent(48,0,900,580)) { [] return 204; }
+    [toggleMirrorView,mirroredView,revision,before,load32,canvas,rasterOffset] if (!toggleMirrorView() || mirroredView() ||
+        revision[0]!=before || load32(canvas,rasterOffset(799,300))!=4294967295) { [] return 205; }
+    [controlInit,canvas] controlInit(canvas,900,580);
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool,testColorTool,testExtentGeometry,testEllipseGuide,testMirrorView] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [testExtentGeometry] var failed = testExtentGeometry();
     [failed] if (failed) { [failed] return failed; }
@@ -414,7 +484,8 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [canvas] if (!canvas) { [] return 2; }
     [controlInit,canvas] controlInit(canvas,900,580);
     [drawUI] drawUI(900,580);
-    [testEllipseGuide] failed = testEllipseGuide();
+    [testMirrorView,canvas] failed = testMirrorView(canvas);
+    [failed] if (!failed) { [testEllipseGuide] failed = testEllipseGuide(); }
     [failed] if (!failed) { [testKeys] failed = testKeys(); }
     [failed] if (!failed) { [testDock] failed = testDock(); }
     [failed] if (!failed) { [testColorTool] failed = testColorTool(); }

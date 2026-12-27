@@ -6,6 +6,15 @@ buffer timeline[9];
 unverified proc paintUp() uses [] { [] return 0; }
 buffer blendPopup[1];
 buffer cursorPopup[1];
+// The standalone graphics target has no controller. The controller suite
+// separately exercises the live forward and inverse projection helpers.
+unverified proc mirroredView() uses [state] { [state] return state[20]; }
+unverified proc viewColumn(col) uses [mirroredView,docWidth] {
+    [mirroredView,docWidth,col] return mirroredView() ? docWidth()-1-col : col;
+}
+unverified proc canvasColumn(x) uses [state,viewColumn] {
+    [state,viewColumn,x] return viewColumn((x-state[5])*100/state[4]);
+}
 unverified proc drawUI(w,h) uses [] { [] return 0; }
 unverified proc uiDocumentSize() uses [] { [] return "1200 × 800 px"; }
 unverified proc stripX(w) uses [] { [] return 52; }
@@ -58,7 +67,7 @@ unverified proc cursorAlpha(ptr,x,y) uses [load32] {
     [load32,ptr,x,y] return load32(ptr,(y*900+x)*4)/16777216;
 }
 
-unverified proc footprintChecks() uses [state,setBrushStyle,setBrushSymmetry,beginUI,cursorMove,drawCursor,abiCall,symbol,surface,cursorAlpha,finishUI] {
+unverified proc footprintChecks() uses [state,setBrushStyle,setBrushSymmetry,beginUI,cursorMove,drawCursor,abiCall,symbol,surface,cursorAlpha,finishUI,hoverPoint] {
     [state] state[14] = 1;
     [state] state[4] = 50;
     [state] state[5] = 100;
@@ -78,6 +87,17 @@ unverified proc footprintChecks() uses [state,setBrushStyle,setBrushSymmetry,beg
         !cursorAlpha(ptr,214,186) || !cursorAlpha(ptr,585,186) ||
         cursorAlpha(ptr,214,214) || cursorAlpha(ptr,585,214)) { [] return 22; }
     [finishUI] finishUI();
+    // The same pointer now addresses the reflected document column. Both
+    // slanted nib outlines reverse, independent of brush symmetry.
+    [state] state[20] = 1;
+    [beginUI,cursorMove,drawCursor,hoverPoint] if (!beginUI(900,580,1) || cursorMove(200,200,900,580)!=2 ||
+        hoverPoint[3]!=999 || !drawCursor(900,580)) { [] return 25; }
+    [abiCall,symbol,surface] ptr = abiCall(symbol("CGBitmapContextGetData"),surface[0],0,0,0,0,0,0);
+    [ptr,cursorAlpha] if (!ptr || !cursorAlpha(ptr,200,200) || !cursorAlpha(ptr,599,200) ||
+        cursorAlpha(ptr,214,186) || cursorAlpha(ptr,585,186) ||
+        !cursorAlpha(ptr,214,214) || !cursorAlpha(ptr,585,214)) { [] return 26; }
+    [finishUI] finishUI();
+    [state] state[20] = 0;
     [state] state[14] = 0;
     [state] state[3] = 1;
     [beginUI,cursorMove,drawCursor] if (!beginUI(900,580,1) || !cursorMove(110,110,900,580) ||

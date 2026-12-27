@@ -10,6 +10,7 @@ buffer oraPaperState[1];
 unverified proc transparentPaper() uses [oraPaperState] { [oraPaperState] return oraPaperState[0]; }
 unverified proc setPaperTransparent(flag) uses [oraPaperState] { [oraPaperState,flag] oraPaperState[0] = flag; [] return 1; }
 buffer fixtureHolds[2];
+buffer fixtureMode[1]; // optional top-layer override, stored as ID + 1
 unverified proc celHold(i) uses [fixtureHolds] { [fixtureHolds,i] return fixtureHolds[i] ? fixtureHolds[i] : 1; }
 unverified proc installCelHold(i,duration) uses [fixtureHolds] { [fixtureHolds,i,duration] fixtureHolds[i] = duration; [] return 1; }
 unverified proc drawUI(w,h) uses [] { [] return 0; }
@@ -18,7 +19,7 @@ unverified proc layerActive() uses [] { [] return 1; }
 unverified proc layerId(i) uses [] { [i] return 2-i; }
 unverified proc layerOpacity(i) uses [] { [i] return i ? 5 : 100; }
 unverified proc layerVisible(i) uses [] { [i] return !i; }
-unverified proc layerMode(i) uses [] { [i] return i ? 1 : 0; }
+unverified proc layerMode(i) uses [fixtureMode] { [i,fixtureMode] return i && fixtureMode[0] ? fixtureMode[0]-1 : i; }
 unverified proc layerLock(i) uses [] { [i] return i; }
 unverified proc layerPointer(i) uses [sampleLayers] { [sampleLayers,i] return sampleLayers[i]; }
 
@@ -299,7 +300,35 @@ unverified proc testZipMethods() uses [msg,msg1,classOf,ns,store32,load32,zipEnt
     [oraUnpack,data] return !oraUnpack(data);
 }
 
-unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods,checkOraTransparent] {
+// Check literal interchange names, including our non-baseline Exclusion
+// extension. Do not conflate Source Over blending with Plus.
+unverified proc checkOraOperators() uses [fixtureMode,oraXML,oraStack,msg1,ns,oraAttribute,oraMode,oraArchive] {
+    [] var i = 0;
+    [i] while (i<12) {
+        [fixtureMode,i] fixtureMode[0] = i+1;
+        [oraXML,oraStack] var root = oraXML(oraStack(2));
+        [msg1,root] var node = msg1(msg1(root,"childAtIndex:",0),"childAtIndex:",0);
+        [i] var op = i==0 ? "svg:src-over" : i==1 ? "svg:multiply" : i==2 ? "svg:screen" :
+            i==3 ? "svg:overlay" : i==4 ? "svg:darken" : i==5 ? "svg:lighten" :
+            i==6 ? "svg:difference" : i==7 ? "kritacl:exclusion" : i==8 ? "svg:hard-light" :
+            i==9 ? "svg:color-dodge" : i==10 ? "svg:color-burn" : "svg:soft-light";
+        [oraAttribute,node,op,oraMode,i] if (!oraAttribute(node,"composite-op",op) || oraMode(node)!=i) { [] return 0; }
+        [i] if (i==7) {
+            [msg1,node,ns] var attr = msg1(node,"attributeForName:",ns("composite-op"));
+            [msg1,attr,ns] msg1(attr,"setStringValue:",ns("svg:exclusion"));
+            [oraMode,node] if (oraMode(node)!=7) { [] return 0; }
+            [msg1,attr,ns] msg1(attr,"setStringValue:",ns("svg:plus"));
+            [oraMode,node] if (oraMode(node)!= -1) { [] return 0; }
+        }
+        [i] i = i+1;
+    }
+    [fixtureMode] fixtureMode[0] = 13;
+    [oraArchive] var rejected = !oraArchive();
+    [fixtureMode] fixtureMode[0] = 0;
+    [rejected] return rejected;
+}
+
+unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods,checkOraTransparent,checkOraOperators] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -315,6 +344,7 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,4096,7); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,4095); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,1,1); }
+    [status,checkOraOperators] if (!status && !checkOraOperators()) { [] status = 46; }
     [status,nameChecks] if (!status && (nameChecks[0]!=12 || nameChecks[1])) { [] status = 44; }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
@@ -334,3 +364,4 @@ unverified proc projectStage(root,members) uses [installs,docWidth,docHeight,ora
 unverified proc projectInstall(token) uses [] { [] return 1; }
 unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [] { [] return 1; }
 unverified proc draftRelinquish(url) uses [] { [] return 0; }
+unverified proc bindSavedProject(url) uses [] { [] return 1; }

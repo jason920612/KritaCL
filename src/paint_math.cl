@@ -93,9 +93,9 @@ fn brushSmooth implements BrushSmooth {
         previous>requested+16 ? requested+8 : (previous+requested)/2;
 }
 
-// Blend modes work in straight color. The background beneath a plane is
-// always opaque because of white paper. 0 normal, 1 multiply, 2 screen,
-// 3 overlay, 4 darken, 5 lighten.
+// White-paper fast path using straight color for modes 0 normal, 1 multiply,
+// 2 screen, 3 overlay, 4 darken and 5 lighten. Other modes and transparent
+// paper use the shared premultiplied blend products in layers.cl.
 intent BlendColor(base:0..255,ink:0..255,mode:0..5) -> 0..255 {
     uses [];
     ensures result==(mode==0 ? ink :

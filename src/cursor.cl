@@ -37,15 +37,15 @@ unverified proc cursorHide() uses [hoverPoint] {
 
 // Suppress duplicate motion events, including movement within a single
 // zoomed-in pixel. The event loop can sleep when the pointer is stationary.
-unverified proc cursorMove(x,y,w,h) uses [cursorInside,cursorHide,state,hoverPoint] {
+unverified proc cursorMove(x,y,w,h) uses [cursorInside,cursorHide,state,hoverPoint,canvasColumn] {
     [cursorInside,x,y,w,h] if (!cursorInside(x,y,w,h)) { [cursorHide] return cursorHide(); }
-    [x,state] var col = (x-state[5])*100/state[4];
+    [x,canvasColumn] var col = canvasColumn(x);
     [y,state] var row = (y-state[6])*100/state[4];
     // A replacement document or zoom may have moved the same pixel to a
     // new screen position. Compare against the current transform as well.
-    [hoverPoint,col,row,state,cursorInside,w,h] var same = hoverPoint[0] && col==hoverPoint[3] && row==hoverPoint[4] &&
+    [hoverPoint,col,row,state,cursorInside,w,h,canvasColumn] var same = hoverPoint[0] && col==hoverPoint[3] && row==hoverPoint[4] &&
         cursorInside(hoverPoint[1],hoverPoint[2],w,h) &&
-        col==(hoverPoint[1]-state[5])*100/state[4] && row==(hoverPoint[2]-state[6])*100/state[4];
+        col==canvasColumn(hoverPoint[1]) && row==(hoverPoint[2]-state[6])*100/state[4];
     [hoverPoint,x] hoverPoint[1] = x;
     [hoverPoint,y] hoverPoint[2] = y;
     [same] if (same) { [] return 0; }
@@ -79,12 +79,12 @@ unverified proc cursorPath(rx,ry,width,color) uses [cg,rgba,qvec,abiCall,gfx,sur
     [abiCall,gfx,surface] return abiCall(gfx[12],surface[0],0,0,0,0,0,0);
 }
 
-unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms,symbol,state,surface,abiCall,gfx,abiVec,qvec,cg,cursorPath] {
+unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms,symbol,state,surface,abiCall,gfx,abiVec,qvec,cg,cursorPath,viewColumn,mirroredView] {
     [hoverTransforms] if (!hoverTransforms[0]) {
         [hoverTransforms,symbol] hoverTransforms[0] = symbol("CGContextTranslateCTM");
         [hoverTransforms,symbol] hoverTransforms[1] = symbol("CGContextRotateCTM");
     }
-    [state,col] var cx = 256*state[5]+(2*col+1)*128*state[4]/100;
+    [state,col,viewColumn] var cx = 256*state[5]+(2*viewColumn(col)+1)*128*state[4]/100;
     [state,row,surface] var cy = 256*(surface[1]-state[6])-(2*row+1)*128*state[4]/100;
     [radius,state] var rx = radius*256*state[4]/100;
     // x²+y²+2(x+y)² has axes of length r and r/√5. A single horizontal
@@ -93,8 +93,9 @@ unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms
     [abiCall,gfx,surface] abiCall(gfx[18],surface[0],0,0,0,0,0,0);
     [abiVec,hoverTransforms,surface,qvec,cx,cy] abiVec(hoverTransforms[0],surface[0],0,0,0,0,0,qvec(cx,cy,0,0));
     [nib] if (nib==1) {
-        [abiVec,hoverTransforms,surface,qvec,mirror] abiVec(hoverTransforms[1],surface[0],0,0,0,0,0,
-            qvec(mirror==1 || mirror==2 ? -201 : 201,0,0,0));
+        [mirror,mirroredView] var flipped = (mirror==1 || mirror==2)!=mirroredView();
+        [abiVec,hoverTransforms,surface,qvec,flipped] abiVec(hoverTransforms[1],surface[0],0,0,0,0,0,
+            qvec(flipped ? -201 : 201,0,0,0));
     }
     [cg,qvec,mirror] cg(21,qvec(mirror ? 148 : 195,0,0,0));
     [cursorPath,rx,ry] cursorPath(rx,ry,624,592916);
@@ -124,9 +125,9 @@ unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,ui
     [label,y,uiValue,radius] return label(175,y,12,16053750,uiValue(radius*2," px"));
 }
 
-unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,uiClamp,docWidth,docHeight] {
+unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,uiClamp,docWidth,docHeight,canvasColumn] {
     [cursorOpen,w,h] if (!cursorOpen(w,h)) { [] return 0; }
-    [state,hoverPoint] var col = (hoverPoint[1]-state[5])*100/state[4];
+    [canvasColumn,hoverPoint] var col = canvasColumn(hoverPoint[1]);
     [state,hoverPoint] var row = (hoverPoint[2]-state[6])*100/state[4];
     [state,pen] var down = state[10]==1 && pen[0];
     [state,pen,down] var radius = down ? pen[8] : state[0];

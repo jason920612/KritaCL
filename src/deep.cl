@@ -42,12 +42,10 @@ unverified proc toneRender(src,hi,lo,gain,contrast,chroma) uses [load32,store32,
 // Separable source-over in premultiplied coordinates. The blend function
 // contributes only within the overlap of source and backdrop. Evaluating
 // it here avoids unpremultiplication and a second rounding of low alpha.
-unverified proc over16(bg,fg,ab,af,mode,alpha) uses [] {
+unverified proc over16(bg,fg,ab,af,mode,alpha) uses [blendProduct] {
     [ab,fg] var u = ab*fg;
     [af,bg] var v = af*bg;
-    [mode,u,v,fg,bg,ab,af] var overlap = mode==0 ? u : mode==1 ? bg*fg :
-        mode==2 ? u+v-bg*fg : mode==3 ? (bg*2<=ab ? 2*bg*fg : ab*af-2*(ab-bg)*(af-fg)) :
-        mode==4 ? (u<v ? u : v) : (u>v ? u : v);
+    [blendProduct,bg,fg,ab,af,mode,u,v] var overlap = blendProduct(bg,fg,ab,af,mode,u,v);
     [bg,fg,u,v,overlap] var out = bg+fg-(u+v-overlap+32767)/65535;
     [out,alpha] return out>alpha ? alpha : out;
 }

@@ -48,6 +48,7 @@ project [
     "src/vector_render.cl",
     "src/vector_ui.cl",
     "src/svg.cl",
+    "src/project_file.cl",
     "src/document.cl",
     "src/menu.cl",
     "src/main.cl",
@@ -57,5 +58,7 @@ project [
     "tests/apng.cl",
     "tests/animation_read.cl",
     "tests/recovery_safety.cl",
+    "tests/project_file.cl",
+    "tests/blends.cl",
     "tests/document.cl"
 ];

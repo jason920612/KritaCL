@@ -11,7 +11,7 @@ unverified proc allowClose() uses [paintUp,projectDirty,closePrompt,fileCommand]
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove] {
+unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
@@ -22,6 +22,13 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
                 [timelineCommand,key] return timelineCommand(key==35 ? 1 : key==43 ? 2 : key==47 ? 3 : 0);
             }
             [pauseFrames] pauseFrames();
+            [mods,key,msg,event] if ((key==30 || key==33) && mods/131072%2 && msg(event,"isARepeat")) { [] return 0; }
+            [mods,key] if (key==46 && mods/131072%2 && !(mods/1048576%2)) {
+                [msg,event,toggleMirrorView] return msg(event,"isARepeat") ? 0 : toggleMirrorView();
+            }
+            [mods,key] if (key==1 && mods/1048576%2 && mods/524288%2 && mods/131072%2) {
+                [msg,event] return msg(event,"isARepeat") ? 0 : 41;
+            }
             [mods,key] if (mods/1048576%2 && (key==38 || key==14)) {
                 [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
                 [layerCommand,key] return layerCommand(key==38 ? 1 : 2);

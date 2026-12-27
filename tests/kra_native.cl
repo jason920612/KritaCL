@@ -79,7 +79,29 @@ unverified proc syntheticKRA(url,icc,variant) uses [msg,classOf,msg1,ns,store32,
         zipFinish(data,dir,6) && msg2(data,"writeToURL:atomically:",url,1);
 }
 
-unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits,setExtent,docWidth,docHeight,setPaperTransparent,transparentPaper] {
+unverified proc checkKraOperators() uses [kraNativeXML,syntheticXML,kraNativeLayers,msg1,msg,ns,classOf,kraNativeRecord,load32] {
+    [kraNativeLayers,kraNativeXML,syntheticXML] var stack = kraNativeLayers(kraNativeXML(syntheticXML(0)));
+    [msg1,stack] var layer = msg1(stack,"childAtIndex:",0);
+    [msg1,layer,ns] var attr = msg1(layer,"attributeForName:",ns("compositeop"));
+    [msg,msg1,classOf] var record = msg(msg1(classOf("NSMutableData"),"dataWithLength:",16),"mutableBytes");
+    [record,attr] if (!record || !attr) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<15) {
+        [i] var op = i==0 ? "normal" : i==1 ? "multiply" : i==2 ? "screen" :
+            i==3 ? "overlay" : i==4 ? "darken" : i==5 ? "lighten" :
+            i==6 ? "diff" : i==7 ? "exclusion" : i==8 ? "hard_light" :
+            i==9 ? "dodge" : i==10 ? "burn" : i==11 ? "soft_light_svg" :
+            i==12 ? "soft_light" : i==13 ? "plus" : "add";
+        [msg1,attr,ns,op] msg1(attr,"setStringValue:",ns(op));
+        [kraNativeRecord,layer,record] var selected = kraNativeRecord(layer,record);
+        [i,selected,load32,record] if (i<12 ? selected!=1 || load32(record,8)!=i : selected!= -1) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits,setExtent,docWidth,docHeight,setPaperTransparent,transparentPaper,checkKraOperators] {
+    [checkKraOperators] if (!checkKraOperators()) { [] return 52; }
     [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
     [icc] if (!icc) { [] return 20; }
     [] var i = 0;

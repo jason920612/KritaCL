@@ -1,7 +1,7 @@
 unverified proc layerGroup(i) uses [] { [i] return i%4; }
 unverified proc layerMask(i) uses [] { [i] return i==9 ? 12 : 0; }
 // Simulate a full 12-layer workspace, including a completely empty plane.
-// All six blend modes, visibility, alpha lock and varying opacity must
+// All twelve blend modes, visibility, alpha lock and varying opacity must
 // survive without relying on the flattened white preview.
 buffer state[10];
 buffer devices[12];
@@ -18,7 +18,7 @@ unverified proc layerActive() uses [] { [] return 7; }
 unverified proc layerId(i) uses [] { [i] return 12-i; }
 unverified proc layerOpacity(i) uses [] { [i] return i==11 ? 100 : i*9; }
 unverified proc layerVisible(i) uses [] { [i] return i%3!=0; }
-unverified proc layerMode(i) uses [] { [i] return i%6; }
+unverified proc layerMode(i) uses [] { [i] return i; }
 unverified proc layerLock(i) uses [] { [i] return i%2; }
 unverified proc layerPointer(i) uses [devices] { [devices,i] return devices[i]; }
 
@@ -137,7 +137,15 @@ unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docB
         transparentPaper()==hidden ? 0 : 62;
 }
 
-unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA,variableKRA,nameChecks] {
+// The same twelve-layer fixture must preserve its full set of mode IDs
+// through both project formats. Reuse the 1x1 fixture and metadata checks.
+unverified proc allModesORA() uses [oraArchive,oraUnpack,oraXML,msg1,ns,oraStage] {
+    [oraUnpack,oraArchive] var members = oraUnpack(oraArchive());
+    [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
+    [root,oraStage,members] return root && oraStage(root,members);
+}
+
+unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA,variableKRA,nameChecks,allModesORA] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -152,7 +160,8 @@ unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit
     [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,17,4096); }
     [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,4096,13); }
     [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,1,1); }
-    [status,nameChecks] if (!status && (nameChecks[0]!=49 || nameChecks[1])) { [] status = 63; }
+    [status,allModesORA] if (!status && !allModesORA()) { [] status = 64; }
+    [status,nameChecks] if (!status && (nameChecks[0]!=61 || nameChecks[1])) { [] status = 63; }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
@@ -168,6 +177,7 @@ unverified proc projectStage(root,members) uses [] { [] return 1; }
 unverified proc projectInstall(token) uses [] { [] return 1; }
 unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [] { [] return 1; }
 unverified proc draftRelinquish(url) uses [] { [] return 0; }
+unverified proc bindSavedProject(url) uses [] { [] return 1; }
 
 unverified proc kraSheetMode() uses [] { [] return 0; }
 unverified proc kraSheetPixels() uses [] { [] return 0; }

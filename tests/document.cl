@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG,checkDeepIO,checkTipIO,checkDeepSafety,checkTransparency,checkHolds,checkAPNG,checkAnimationRead,checkAnimationOpen,checkDraftSafety] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG,checkDeepIO,checkTipIO,checkDeepSafety,checkTransparency,checkHolds,checkAPNG,checkAnimationRead,checkAnimationOpen,checkDraftSafety,checkProjectFile,checkMirrorView,checkBlends,checkVisibilityCache] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -57,6 +57,7 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
         [msg4,manager,base] if (!msg4(manager,"createDirectoryAtURL:withIntermediateDirectories:attributes:error:",base,0,0,0)) { [] return 80; }
         [testRecovery,base] status = testRecovery(base);
         [status] if (!status) { [checkDraftSafety,base] status = checkDraftSafety(base); }
+        [status] if (!status) { [checkProjectFile,base] status = checkProjectFile(base); }
         [msg2,manager,base] msg2(manager,"removeItemAtURL:error:",base,0);
     }
     [status] if (!status) { [checkExtents,url] status = checkExtents(url); }
@@ -71,6 +72,9 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [status] if (!status) { [checkAPNG,url] status = checkAPNG(url); }
     [status] if (!status) { [checkAnimationRead,url] status = checkAnimationRead(url); }
     [status] if (!status) { [checkAnimationOpen,url] status = checkAnimationOpen(url); }
+    [status] if (!status) { [checkMirrorView,url] status = checkMirrorView(url); }
+    [status] if (!status) { [checkBlends,url] status = checkBlends(url); }
+    [status] if (!status) { [checkVisibilityCache] status = checkVisibilityCache(); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");

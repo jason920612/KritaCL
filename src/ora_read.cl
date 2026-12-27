@@ -177,8 +177,10 @@ unverified proc oraNumber(text,opacity) uses [msg,msg1] {
 
 unverified proc oraMode(node) uses [oraAttr,oraIs,oraOperation] {
     [oraAttr,node] var op = oraAttr(node,"composite-op","svg:src-over");
+    // Some non-baseline writers use the SVG spelling for Exclusion.
+    [oraIs,op] if (oraIs(op,"svg:exclusion")) { [] return 7; }
     [] var i = 0;
-    [i] while (i<6) {
+    [i] while (i<12) {
         [oraIs,op,oraOperation,i] if (oraIs(op,oraOperation(i))) { [i] return i; }
         [i] i = i+1;
     }

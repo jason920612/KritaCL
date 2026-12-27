@@ -22,8 +22,12 @@ unverified proc importKra(dst,url) uses [unpackRasterZip,readProjectFile,msg1,ns
 }
 
 unverified proc kraMode(mode) uses [] {
+    // Native identifiers from Krita's KoCompositeOpRegistry. In particular
+    // "soft_light" is the Photoshop formula, distinct from SVG Soft Light.
     [mode] return mode==0 ? "normal" : mode==1 ? "multiply" : mode==2 ? "screen" :
-        mode==3 ? "overlay" : mode==4 ? "darken" : "lighten";
+        mode==3 ? "overlay" : mode==4 ? "darken" : mode==5 ? "lighten" :
+        mode==6 ? "diff" : mode==7 ? "exclusion" : mode==8 ? "hard_light" :
+        mode==9 ? "dodge" : mode==10 ? "burn" : mode==11 ? "soft_light_svg" : "";
 }
 
 // The ZIP mimetype is application/x-krita. The IMAGE element has a
@@ -56,7 +60,9 @@ unverified proc kraXML(count,sheet) uses [capture,put,num,finish,appendXMLName,l
         [put] put("' filename='layer");
         [num,i] num(i+1);
         [put] put("' compositeop='");
-        [put,kraMode,layerMode,i] put(kraMode(layerMode(i)));
+        [kraMode,layerMode,i] var op = kraMode(layerMode(i));
+        [op] if (op=="") { [finish] finish(); [] return 0; }
+        [put,op] put(op);
         [put] put("' channellockflags='");
         [put,layerLock,i] put(layerLock(i) ? "1110" : "1111");
         [put] put("' opacity='");

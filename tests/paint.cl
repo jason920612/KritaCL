@@ -246,7 +246,8 @@ unverified proc checkBlend(img) uses [layerSelect,paintDown,paintUp,pixelAt,laye
     [layerSelect] layerSelect(3);
     [paintDown] paintDown(500,500,6,12615744,100,0);
     [paintUp] paintUp();
-    [pixelAt,img,layerSetMode] if (pixelAt(img,500,500)!=4290805824 || layerSetMode(6)) { [] return 91; }
+    [pixelAt,img,layerSetMode] if (pixelAt(img,500,500)!=4290805824 || layerSetMode(12) ||
+        layerSetMode(-1)) { [] return 91; }
     [pixelAt,img,layerSetMode] if (!layerSetMode(1) || pixelAt(img,500,500)!=4281352240) { [] return 92; }
     [pixelAt,img,layerSetMode] if (!layerSetMode(2) || pixelAt(img,500,500)!=4291870928) { [] return 93; }
     [pixelAt,img,layerSetMode] if (!layerSetMode(3) || pixelAt(img,500,500)!=4284514465) { [] return 94; }
@@ -254,7 +255,74 @@ unverified proc checkBlend(img) uses [layerSelect,paintDown,paintUp,pixelAt,laye
     [pixelAt,img,layerSetMode] if (!layerSetMode(5) || pixelAt(img,500,500)!=4290805952) { [] return 96; }
     [paintUndo,layerMode,pixelAt,img,paintRedo] if (!paintUndo() || layerMode(3)!=4 ||
         pixelAt(img,500,500)!=4282417216 || !paintRedo() || layerMode(3)!=5) { [] return 97; }
+    [layerSetMode,pixelAt,img] if (!layerSetMode(6) || pixelAt(img,500,500)!=4286578816 ||
+        !layerSetMode(7) || pixelAt(img,500,500)!=4288708512 ||
+        !layerSetMode(8) || pixelAt(img,500,500)!=4288774240 ||
+        !layerSetMode(9) || pixelAt(img,500,500)!=4294967295 ||
+        !layerSetMode(10) || pixelAt(img,500,500)!=4278256132 ||
+        !layerSetMode(11) || pixelAt(img,500,500)!=4284514472) { [] return 225; }
+    [paintUndo,paintRedo,layerMode,pixelAt,img] if (!paintUndo() || layerMode(3)!=10 ||
+        pixelAt(img,500,500)!=4278256132 || !paintRedo() || layerMode(3)!=11 ||
+        pixelAt(img,500,500)!=4284514472) { [] return 226; }
     [layerSetMode] layerSetMode(0);
+    [] return 0;
+}
+
+// Every partial alpha, legal premultiplied red channel and nonzero layer
+// opacity. Vary green, blue and the backdrop independently so swapped
+// channels and weighting errors cannot hide behind grayscale samples.
+unverified proc checkNormalFastPath() uses [layerOver,compositeChannel] {
+    [] var a = 1;
+    [a] while (a<255) {
+        [] var pct = 1;
+        [pct] while (pct<=100) {
+            [] var red = 0;
+            [red,a] while (red<=a) {
+                [a,red] var green = a-red;
+                [a,red] var blue = red*73%(a+1);
+                [a,pct,red] var r = (a*1009+pct*127+red*97)%256;
+                [a,pct,red] var g = (a*71+pct*59+red*83)%256;
+                [a,pct,red] var b = (a*23+pct*97+red*13)%256;
+                [r,g,b] var bg = 4278190080+r*65536+g*256+b;
+                [a,red,green,blue] var fg = a*16777216+red*65536+green*256+blue;
+                [compositeChannel,r,g,b,red,green,blue,a,pct] var expected = 4278190080+
+                    compositeChannel(r,red,a,pct)*65536+compositeChannel(g,green,a,pct)*256+
+                    compositeChannel(b,blue,a,pct);
+                [layerOver,bg,fg,pct,expected] if (layerOver(bg,fg,pct,0,0,0)!=expected) { [] return 230; }
+                [red] red = red+1;
+            }
+            [pct] pct = pct+1;
+        }
+        [a] a = a+1;
+    }
+    [] return 0;
+}
+
+unverified proc checkBlendProducts() uses [transparentOver,blendOverlap] {
+    // Premultiplied 50% source over 50% backdrop, with the upper layer at
+    // 75% opacity. Only overlapping alpha contributes to a blend function.
+    [] var base = 2149597280;
+    [] var top = 2153791520;
+    [transparentOver,base,top] if (transparentOver(base,top,19125,6)!=2958049376 ||
+        transparentOver(base,top,19125,7)!=2958448742 ||
+        transparentOver(base,top,19125,8)!=2958448730 ||
+        transparentOver(base,top,19125,9)!=2959634552 ||
+        transparentOver(base,top,19125,10)!=2956476488 ||
+        transparentOver(base,top,19125,11)!=2957662311) { [] return 227; }
+    // Singular dodge and burn endpoints, partial highlights and the
+    // cubic branch of soft light at a dark backdrop.
+    [blendOverlap] if (blendOverlap(0,255,255,255,9,25500) ||
+        blendOverlap(1,255,255,255,9,25500)!=255 ||
+        blendOverlap(255,0,255,255,10,25500)!=255 ||
+        blendOverlap(254,0,255,255,10,25500) ||
+        blendOverlap(32,196,255,255,9,25500)!=138 ||
+        blendOverlap(32,196,255,255,11,25500)!=62) { [] return 228; }
+    [] var mode = 6;
+    [mode] while (mode<=11) {
+        [transparentOver,base,top,mode] if (transparentOver(0,top,25500,mode)!=top ||
+            transparentOver(base,0,25500,mode)!=base || transparentOver(base,top,0,mode)!=base) { [] return 229; }
+        [mode] mode = mode+1;
+    }
     [] return 0;
 }
 
@@ -571,7 +639,7 @@ unverified proc checkPaperMask(img) uses [selectBox,bucket,deselect,paintDown,pa
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames,memAlloc,checkImageTip,memFree,checkPaper,checkPaperBlend,checkPaperMask] {
+unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames,memAlloc,checkImageTip,memFree,checkPaper,checkPaperBlend,checkPaperMask,checkBlendProducts,checkNormalFastPath] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [setExtent] var token = setExtent(4096,1024);
     [paintInit] var img = paintInit();
@@ -579,7 +647,9 @@ unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkE
     [checkExtents,img] var failed = checkExtents(img);
     [setExtent] setExtent(129,65);
     [failed] if (!failed) { [checkPaper,img] failed = checkPaper(img); }
+    [failed] if (!failed) { [checkNormalFastPath] failed = checkNormalFastPath(); }
     [failed] if (!failed) { [checkPaperBlend,img] failed = checkPaperBlend(img); }
+    [failed] if (!failed) { [checkBlendProducts] failed = checkBlendProducts(); }
     [failed] if (!failed) { [checkPaperMask,img] failed = checkPaperMask(img); }
     [restoreExtent,token] restoreExtent(token);
     [failed] if (!failed) { [checkLayerNames] failed = checkLayerNames(); }

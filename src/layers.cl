@@ -15,8 +15,9 @@ unverified proc transparentPaper() uses [stackInfo] { [stackInfo] return stackIn
 
 // Document installation has its own clean history baseline. Refresh even
 // if the flag is unchanged because the caller may have replaced the planes.
-unverified proc setPaperTransparent(flag) uses [stackInfo,paper,pen,docTiles,layerTile] {
+unverified proc setPaperTransparent(flag) uses [stackInfo,paper,pen,docTiles,layerTile,alternate] {
     [flag,paper,pen] if (flag<0 || flag>1 || !paper[0] || pen[0]) { [] return 0; }
+    [alternate] alternate[3] = 0;
     [stackInfo,flag] stackInfo[1206] = flag;
     [docTiles] var count = docTiles();
     [] var tile = 0;
@@ -157,15 +158,63 @@ unverified proc layerChannel(bg,fg,a,pct,mode) uses [compositeChannel,blendColor
     [a,pct,mixed,bg] return (mixed*a*pct+bg*(25500-a*pct)+12750)/25500;
 }
 
-// As in over16, apply the blend function only where the two layers
-// overlap. Keep the mask and opacity as a single weight in 0..25500
-// until the final rounding. All four channels stay premultiplied.
-unverified proc blendOverlap(bg,fg,ab,af,mode,weight) uses [] {
+// SVG soft light uses a cubic shadow curve up to 1/4, then a square
+// root. Evaluate the curve in premultiplied coordinates. For the upper
+// segment, the root starts within a factor of two of its final value.
+// Fifteen fractional bits keep the largest square below 2^62 for RGBA16.
+unverified proc softLightOverlap(bg,fg,ab,af) uses [] {
+    [bg,af] var base = bg*af;
+    [bg,ab] if (!bg || bg==ab) { [base] return base; }
+    [fg,af] if (2*fg<=af) {
+        [base,af,fg,bg,ab] return base-((af-2*fg)*bg*(ab-bg)+ab/2)/ab;
+    }
+    [bg,ab] if (4*bg<=ab) {
+        [bg,ab] var curve = 16*bg*bg-12*bg*ab+3*ab*ab;
+        [base,fg,af,bg,curve,ab] return base+((2*fg-af)*bg*curve+ab*ab/2)/(ab*ab);
+    }
+    [bg,ab] var square = bg*ab*1073741824;
+    [ab] var root = ab*32768;
+    [root,square] var step = (root+square/root)/2;
+    [step,root] while (step<root) {
+        [step] root = step;
+        [root,square] step = (root+square/root)/2;
+    }
+    [base,fg,af,root,bg] return base+((2*fg-af)*(root-32768*bg)+16384)/32768;
+}
+
+// Return ab * af * B(bg/ab,fg/af). Both the 8-bit preview and the 16-bit
+// export use these same products. u = ab*fg and v = af*bg. The overlap
+// vanishes when either sample is transparent, including at singularities.
+unverified proc blendProduct(bg,fg,ab,af,mode,u,v) uses [softLightOverlap] {
+    [mode] if (mode<=5) {
+        [mode,u,v,fg,bg,ab,af] return mode==0 ? u : mode==1 ? bg*fg :
+            mode==2 ? u+v-bg*fg : mode==3 ? (2*bg<=ab ? 2*bg*fg : ab*af-2*(ab-bg)*(af-fg)) :
+            mode==4 ? (u<v ? u : v) : (u>v ? u : v);
+    }
+    [mode] if (mode==6) { [u,v] return u>v ? u-v : v-u; } // Difference
+    [mode] if (mode==7) { [u,v,bg,fg] return u+v-2*bg*fg; } // Exclusion
+    [ab,af] var area = ab*af;
+    [area] if (!area) { [] return 0; }
+    [mode] if (mode==8) { // Hard light
+        [fg,af,bg,area,ab] return 2*fg<=af ? 2*bg*fg : area-2*(ab-bg)*(af-fg);
+    }
+    // Dodge preserves black. Burn preserves white. Test saturation
+    // before dividing, including full-white and full-black source ink.
+    [mode] if (mode==9) {
+        [bg,u,v,area,af,fg] return !bg ? 0 : u+v>=area ? area : (v*af+(af-fg)/2)/(af-fg);
+    }
+    [mode] if (mode==10) {
+        [bg,ab,area,u,v,af,fg] return bg==ab ? area : u+v<=area ? 0 : ((u+v-area)*af+fg/2)/fg;
+    }
+    [softLightOverlap,bg,fg,ab,af] return softLightOverlap(bg,fg,ab,af);
+}
+
+// Apply the blend function only where the two layers overlap. Keep the
+// mask and opacity as a single weight in 0..25500 until final rounding.
+unverified proc blendOverlap(bg,fg,ab,af,mode,weight) uses [blendProduct] {
     [ab,fg] var u = ab*fg;
     [af,bg] var v = af*bg;
-    [mode,u,v,fg,bg,ab,af] var overlap = mode==1 ? bg*fg :
-        mode==2 ? u+v-bg*fg : mode==3 ? (2*bg<=ab ? 2*bg*fg : ab*af-2*(ab-bg)*(af-fg)) :
-        mode==4 ? (u<v ? u : v) : (u>v ? u : v);
+    [blendProduct,bg,fg,ab,af,mode,u,v] var overlap = blendProduct(bg,fg,ab,af,mode,u,v);
     [bg,fg,u,v,overlap,weight] return (bg*6502500+(fg*255-u-v+overlap)*weight+3251250)/6502500;
 }
 
@@ -193,12 +242,23 @@ unverified proc transparentOver(bg,fg,weight,mode) uses [blendOverlap] {
 // Keep the opaque paper path's original per-channel rounding.
 unverified proc layerOver(bg,fg,pct,mode,mask,pos) uses [layerChannel,stackInfo,load32,transparentOver,brushMix] {
     [mask,load32,pos] var coverage = mask ? load32(mask,pos)/16777216 : 255;
-    [stackInfo] if (stackInfo[1206]) {
+    [stackInfo,mode] if (stackInfo[1206] || mode>5) {
         [transparentOver,bg,fg,pct,coverage,mode] return transparentOver(bg,fg,pct*coverage,mode);
     }
     [coverage] if (coverage<255) { [brushMix,fg,coverage] fg = brushMix(0,fg,coverage); }
     [fg] var a = fg/16777216;
     [a,pct] if (!a || !pct) { [bg] return bg; }
+    // Share compositeChannel's exact weights and rounding across RGB.
+    // This avoids separate layerChannel and compositeChannel calls per
+    // channel while redrawing normal paint over opaque paper.
+    [mode,a] if (!mode && a<255) {
+        [a,pct] var lower = 25500-a*pct;
+        [pct] var upper = 255*pct;
+        [bg,fg,lower,upper] return 4278190080+
+            ((bg/65536%256*lower+fg/65536%256*upper+12750)/25500)*65536+
+            ((bg/256%256*lower+fg/256%256*upper+12750)/25500)*256+
+            (bg%256*lower+fg%256*upper+12750)/25500;
+    }
     // An opaque normal source has no per-pixel alpha term, so opacity
     // changes on imported photographs avoid three channel calls per pixel.
     [a,mode] if (a==255 && !mode) {
@@ -296,14 +356,14 @@ unverified proc markLayer(p) uses [editTiles,stackInfo,docTiles] {
     [] return 0;
 }
 
-unverified proc layerToggle(i) uses [paintUp,layerSlot,editBegin,markLayer,stackInfo,editCommit] {
+unverified proc layerToggle(i) uses [paintUp,layerSlot,editBegin,markLayer,stackInfo,commitVisibility] {
     [paintUp] paintUp();
     [layerSlot,i] var p = layerSlot(i);
     [p] if (p<0) { [] return 0; }
     [editBegin] editBegin(-1);
     [markLayer,p] markLayer(p);
     [stackInfo,p] stackInfo[14+p] = !stackInfo[14+p];
-    [editCommit] return editCommit(1);
+    [commitVisibility,p] return commitVisibility(p);
 }
 
 unverified proc layerSetOpacity(percent) uses [paintUp,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
@@ -319,7 +379,7 @@ unverified proc layerSetOpacity(percent) uses [paintUp,layerSlot,layerActive,edi
 unverified proc layerSetMode(mode) uses [paintUp,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,mode,stackInfo] if (p<0 || mode<0 || mode>5 || mode==stackInfo[3002+p]) { [] return 0; }
+    [p,mode,stackInfo] if (p<0 || mode<0 || mode>11 || mode==stackInfo[3002+p]) { [] return 0; }
     [editBegin] editBegin(-1);
     [markLayer,p] markLayer(p);
     [stackInfo,p,mode] stackInfo[3002+p] = mode;
