@@ -2,9 +2,9 @@
 
 KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 Krita 的繪圖工作流程。專案與 KDE / Krita 官方無隸屬關係。目前提供 Apple Silicon Mac 開發版。
 
-**[下載 v0.21.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.21.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.21.0)
+**[下載 v0.22.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.22.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.22.0)
 
-需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `b894e82e643388bca952cf7ad02503bb06aeeb9cb4d2fe1fd7aa7fb4c35f4bdd`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
+需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `c9752ae4efc6562e9f07be21d426a0c0a4cdfcca2a824e3b46d452eae0501a29`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
 ![KritaCL 工作區與九層山湖範例](docs/preview.png)
 
