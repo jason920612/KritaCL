@@ -3,7 +3,12 @@
 // Only canonical files generated here are accepted for editable read-back.
 buffer svgPending[1024];
 
+// Emit the sign before dividing so the center of pixel -1 stays "-0.5".
 unverified proc svgHalf(twice) uses [put,num] {
+    [twice] if (twice<0) {
+        [put] put("-");
+        [twice] twice = -twice;
+    }
     [num,twice] num(twice/2);
     [twice] if (twice%2) { [put] put(".5"); }
     [] return 1;
@@ -14,13 +19,13 @@ unverified proc svgElement(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [put,num,sv
     [put] put(" data-kritacl='");
     [num,kind] num(kind);
     [put] put(" ");
-    [num,x0] num(x0);
+    [svgHalf,x0] svgHalf(x0*2);
     [put] put(" ");
-    [num,y0] num(y0);
+    [svgHalf,y0] svgHalf(y0*2);
     [put] put(" ");
-    [num,x1] num(x1);
+    [svgHalf,x1] svgHalf(x1*2);
     [put] put(" ");
-    [num,y1] num(y1);
+    [svgHalf,y1] svgHalf(y1*2);
     [put] put(" ");
     [num,radius] num(radius);
     [put] put(" ");
@@ -41,9 +46,9 @@ unverified proc svgElement(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [put,num,sv
     } else {
         [kind] if (kind==8) {
             [put] put("' x='");
-            [num,x0,x1] num(x0<x1 ? x0 : x1);
+            [svgHalf,x0,x1] svgHalf((x0<x1 ? x0 : x1)*2);
             [put] put("' y='");
-            [num,y0,y1] num(y0<y1 ? y0 : y1);
+            [svgHalf,y0,y1] svgHalf((y0<y1 ? y0 : y1)*2);
             [put] put("' width='");
             [num,w] num(w);
             [put] put("' height='");
@@ -114,7 +119,7 @@ unverified proc saveSVG(url) uses [msg,msg2,svgEncode,vectorCount,vectorSaved] {
 // Treat input as inert text. Extract eight bounded decimal values per row,
 // then regenerate the entire file and compare every byte. No XML parser,
 // resources, scripts, entities or additional attributes are interpreted.
-unverified proc svgRow(row,k) uses [msg,msg1,ns,svgPending,vectorValid] {
+unverified proc svgRow(row,k) uses [msg,msg1,ns,svgPending,vectorBounded] {
     [msg,row] if (msg(row,"length")>320) { [] return 0; }
     [msg1,row,ns] var parts = msg1(row,"componentsSeparatedByString:",ns("'"));
     [msg,parts] if (msg(parts,"count")<3) { [] return 0; }
@@ -127,8 +132,8 @@ unverified proc svgRow(row,k) uses [msg,msg1,ns,svgPending,vectorValid] {
         [svgPending,k,j,msg,field] svgPending[k+j] = msg(field,"integerValue");
         [j] j = j+1;
     }
-    [svgPending,k,vectorValid] return (svgPending[k]!=7 || svgPending[k+5]) &&
-        vectorValid(svgPending[k],svgPending[k+1],svgPending[k+2],svgPending[k+3],
+    [svgPending,k,vectorBounded] return (svgPending[k]!=7 || svgPending[k+5]) &&
+        vectorBounded(svgPending[k],svgPending[k+1],svgPending[k+2],svgPending[k+3],
         svgPending[k+4],svgPending[k+5],svgPending[k+6],svgPending[k+7]);
 }
 

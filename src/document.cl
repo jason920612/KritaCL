@@ -1,7 +1,7 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset,forgetProjectFile] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset,forgetProjectFile,clearCanvasHistory] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -13,6 +13,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [paintUp] paintUp();
     [deselect] deselect();
     [forgetProjectFile] forgetProjectFile();
+    [clearCanvasHistory] clearCanvasHistory();
     [deepReset] deepReset();
     [stackInfo] stackInfo[1206] = 0;
     [stackInfo,count] stackInfo[0] = count;
@@ -55,7 +56,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
@@ -71,8 +72,12 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     }
     [kind] if (kind==14) { [saveSVGPanel] return saveSVGPanel(); }
     [kind] if (kind==15) {
+        [vectorState] var serial = vectorState[4];
         [loadSVGPanel] var status = loadSVGPanel();
         [status] if (status==1) {
+            [vectorState,serial] vectorState[4] = serial+1;
+            [vectorState] vectorState[2] = vectorState[4];
+            [vectorState] vectorState[3] = vectorState[4];
             [enterVectorEdit] enterVectorEdit();
             [projectBaseline] projectBaseline[4] = projectBaseline[4]+1;
         }

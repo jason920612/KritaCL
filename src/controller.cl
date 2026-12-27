@@ -150,7 +150,8 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOp
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView] {
+unverified proc controlAction(action,w,h) uses [canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView] {
+    [action,canvasHistoryAction,w,h] if ((action==2 || action==3) && canvasHistoryAction(action,w,h)) { [] return 1; }
     [state,action] if (state[19] && (action==2 || action==3)) {
         [vectorHistoryCommand,action] return vectorHistoryCommand(action==3);
     }

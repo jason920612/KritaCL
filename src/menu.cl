@@ -88,6 +88,15 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,edit] menuItem(edit,"向右移動  →","",0,88);
     [menuItem,edit] menuItem(edit,"向下移動  ↓","",0,89);
     [menuItem,edit] menuItem(edit,"向上移動  ↑","",0,90);
+    [menuGroup,bar] var imageMenu = menuGroup(bar,"影像");
+    [menuItem,imageMenu] menuItem(imageMenu,"調整畫布大小…","",0,300);
+    [menuItem,imageMenu] menuItem(imageMenu,"縮放影像…","",0,301);
+    [menuItem,imageMenu] menuItem(imageMenu,"裁切至選區邊界","",0,302);
+    [menuItem,imageMenu] menuItem(imageMenu,"順時針旋轉 90°","",0,303);
+    [menuItem,imageMenu] menuItem(imageMenu,"逆時針旋轉 90°","",0,304);
+    [menuItem,imageMenu] menuItem(imageMenu,"旋轉 180°","",0,305);
+    [menuItem,imageMenu] menuItem(imageMenu,"水平翻轉影像","",0,306);
+    [menuItem,imageMenu] menuItem(imageMenu,"垂直翻轉影像","",0,307);
     [menuGroup,bar] var view = menuGroup(bar,"檢視");
     [menuItem,view] menuItem(view,"符合視窗","0",0,17);
     [menuItem,view] menuItem(view,"放大","+",0,18);
@@ -245,11 +254,12 @@ unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc eventAction(w,h) uses [canvasCommand,takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [takeAction] var tag = takeAction();
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
+    [tag] if (tag>=300 && tag<=307) { [canvasCommand,tag,w,h] return canvasCommand(tag-300,w,h); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
     [tag] if (tag==188) { [msg1,host] msg1(host[0],"orderFrontStandardAboutPanel:",0); [] return 1; }
     [tag] if (tag==194) { [] return 41; }

@@ -1,3 +1,4 @@
 project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/paint_math.cl","src/brush.cl",
-    "src/paint.cl","src/layers.cl","src/tools.cl","src/png.cl","src/load.cl",
+    "src/paint.cl",
+    "tests/plane_history.cl","src/layers.cl","src/tools.cl","src/png.cl","src/load.cl",
     "src/vector.cl","src/vector_render.cl","src/svg.cl","tests/vector.cl"];

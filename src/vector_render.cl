@@ -2,10 +2,12 @@
 // plane. Never draw into the source, the editor composite or its history.
 buffer vectorSurface[1];
 
-unverified proc vectorDraw(ctx,i,x0,y0,x1,y1) uses [vectorGet,abiVec,abiCall,gfx,qvec,vec,rgba,docHeight] {
+// Core Graphics clips intersecting paths to the destination bitmap.
+unverified proc vectorDraw(ctx,i,x0,y0,x1,y1) uses [vectorGet,abiVec,abiCall,gfx,qvec,vec,rgba,docHeight,vectorOutside] {
     [docHeight] var last = docHeight()-1;
     [vectorGet,i] var kind = vectorGet(i,0);
     [vectorGet,i] var radius = vectorGet(i,5);
+    [vectorOutside,x0,y0,x1,y1,radius] if (vectorOutside(x0,y0,x1,y1,radius+1)) { [] return 0; }
     [vectorGet,i] var rgb = vectorGet(i,6);
     [vectorGet,i] var opacity = vectorGet(i,7);
     [abiVec,gfx,ctx,qvec,opacity] abiVec(gfx[21],ctx,0,0,0,0,0,qvec((opacity*256+50)/100,0,0,0));
@@ -70,8 +72,8 @@ unverified proc vectorPixels(base) uses [vectorRender] {
     [vectorRender,base] var ptr = vectorRender(base,-1,0,0,0,0);
     [ptr,base] return ptr ? ptr : base;
 }
-unverified proc vectorPreview(base,x0,y0,x1,y1) uses [vectorRender,vectorPixels,vectorSelected,vectorValid] {
-    [vectorValid,x0,y0,x1,y1] if (!vectorValid(8,x0,y0,x1,y1,0,0,100)) {
+unverified proc vectorPreview(base,x0,y0,x1,y1) uses [vectorRender,vectorPixels,vectorSelected,vectorBounded] {
+    [vectorBounded,x0,y0,x1,y1] if (!vectorBounded(8,x0,y0,x1,y1,0,0,100)) {
         [vectorPixels,base] return vectorPixels(base);
     }
     [vectorRender,base,vectorSelected,x0,y0,x1,y1] var ptr = vectorRender(base,vectorSelected(),x0,y0,x1,y1);
@@ -80,7 +82,7 @@ unverified proc vectorPreview(base,x0,y0,x1,y1) uses [vectorRender,vectorPixels,
 
 // Mark only tiles within the stroke bounds. Conservative tag 1 includes
 // anti-aliased edges and holes inside closed outlines.
-unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles,docColumns,docHeight] {
+unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles,docColumns,docHeight,vectorOutside] {
     [docColumns] var columns = docColumns();
     [docHeight] var rows = (docHeight()+63)/64;
     [vectorGet,i] var x0 = vectorGet(i,1);
@@ -88,6 +90,7 @@ unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles,docColumns,d
     [vectorGet,i] var x1 = vectorGet(i,3);
     [vectorGet,i] var y1 = vectorGet(i,4);
     [vectorGet,i] var pad = vectorGet(i,5)+1;
+    [vectorOutside,x0,y0,x1,y1,pad] if (vectorOutside(x0,y0,x1,y1,pad)) { [] return 0; }
     [x0,x1,pad] var left = (x0<x1 ? x0 : x1)-pad;
     [x0,x1,pad] var right = (x0>x1 ? x0 : x1)+pad;
     [y0,y1,pad] var top = (y0<y1 ? y0 : y1)-pad;

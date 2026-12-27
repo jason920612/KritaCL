@@ -9,10 +9,13 @@ CL_RELEASE_SHA := 9bfeddaf55ab45ab8675ca725311280ffda12b6d4fd66c47490e9820093ac2
 CL_SEED_SHA := 1352149f4503f3dc38b1bb20d9273d1f94b2808dcaa0a15a7a262cd7e411a208
 CL_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f83c72501
 
-# The raw lowering and linker change the effect and exemption manifests.
-# Keep upstream contracts intact and reject unreviewed manifest changes.
-CL_CONTRACTS_SHA := 5b56cfd46fc440e7b45308a104927d0d5c0f72011d46c3e2a319fa2561ecca4b
-CL_EFFECTS_SHA := 020feedfd20678a5a83ed13e98cb3675a1e31480e706603dfad1113b6b2cfac8
+# Check the upstream baseline before regenerating the reviewed desktop manifests.
+# With 128 members the largest source position is 128 * 2000000 + 1048577.
+# Its token header (position * 8 + 4) still fits i32. The packed token
+# (header * 65536 + 65535) stays i64. Only the files and tails tables grow.
+CL_UPSTREAM_CONTRACTS_SHA := 5b56cfd46fc440e7b45308a104927d0d5c0f72011d46c3e2a319fa2561ecca4b
+CL_CONTRACTS_SHA := 74c8b92a2c5d09b573c24ef17b16de67dd4ac7d0a31089c73b3b7aa95ed3643c
+CL_EFFECTS_SHA := 2f8a3c7102ab2ff916ed59f8d9e6ade90b4eb56684f04968bf2dc9b90a446a95
 CL_LIMITS_SHA := 585b3f4bb071e1515165ef1fb22bc0cdf78ce029ff80f2251d9b47f82036bfd9
 
 build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl
@@ -44,6 +47,8 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl
 	check_sha $(CL_STOCK_SHA) stock; \
 	patch -s -F0 -p1 < "$$root/toolchain/desktop.patch"; \
 	cp "$$root/toolchain/abi.cl" compiler/macos/desktop.cl; \
+	check_sha $(CL_UPSTREAM_CONTRACTS_SHA) compiler/macos_contracts.json; \
+	./stock preview-contracts compiler/macos.clproj > compiler/macos_contracts.json; \
 	check_sha $(CL_CONTRACTS_SHA) compiler/macos_contracts.json; \
 	./stock preview-effects compiler/macos.clproj > compiler/macos_effects.json; \
 	check_sha $(CL_EFFECTS_SHA) compiler/macos_effects.json; \

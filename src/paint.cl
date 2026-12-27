@@ -14,8 +14,8 @@ buffer snapshotVersion[12];
 //  width, height, background]. Not used as document or undo storage.
 buffer alternate[7];
 
-// Every transaction modifies at most one physical plane. Capture all stack
-// metadata, the affected plane (-1 for metadata only) and its dirty tiles.
+// Ordinary transactions modify at most one physical plane. Whole-canvas
+// transactions supply their own plane snapshots in canvas_history.cl.
 buffer editPlane[1];
 buffer editStack[16874];
 buffer editTiles[1152];
@@ -108,8 +108,10 @@ unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyM
     [] return 0;
 }
 
-unverified proc editCommit(redraw) uses [historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,snapshots,original,revision,snapshotVersion,docTiles] {
+// Nonnegative slots store one plane. -1 stores metadata, -2 the whole canvas.
+unverified proc editCommit(redraw) uses [canvasCommitHook,historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,snapshots,original,revision,snapshotVersion,docTiles] {
     [historyCursor] var next = historyCursor[0];
+    [canvasCommitHook,next] canvasCommitHook(next);
     [snapshotVersion,next,revision] snapshotVersion[next] = revision[0];
     [revision] revision[2] = revision[2]+1;
     [revision] revision[0] = revision[2];
@@ -209,10 +211,11 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
     [result] return result;
 }
 
-unverified proc paintHistory(direction) uses [alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
+unverified proc paintHistory(direction) uses [canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
     [paintUp] paintUp();
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
     [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 11 : 0))%12;
+    [historyPlane,chosen,canvasHistorySwap,direction] if (historyPlane[chosen]== -2 && !canvasHistorySwap(chosen,direction)) { [] return 0; }
     [revision] var current = revision[0];
     [revision,snapshotVersion,chosen] revision[0] = snapshotVersion[chosen];
     [snapshotVersion,chosen,current] snapshotVersion[chosen] = current;
@@ -231,13 +234,13 @@ unverified proc paintHistory(direction) uses [alternate,alternateMatches,swapAlt
         [historyStack,chosen,i,tmp] historyStack[chosen*16874+i] = tmp;
         [i] i = i+1;
     }
-    [p,alternateMatches,current,alternate,revision] if (p<0 && alternateMatches(current) && alternate[2]==revision[0]) {
+    [p,alternateMatches,current,alternate,revision] if (p== -1 && alternateMatches(current) && alternate[2]==revision[0]) {
         [swapAlternate] swapAlternate();
     } else {
         [] i = 0;
         [docTiles] var count = docTiles();
         [i,count] while (i<count) {
-            [historyTiles,chosen,i] if (historyTiles[chosen*1152+i]) { [layerTile,i] layerTile(i); }
+            [historyTiles,chosen,i,p] if (p== -2 || historyTiles[chosen*1152+i]) { [layerTile,i] layerTile(i); }
             [i] i = i+1;
         }
     }

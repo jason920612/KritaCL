@@ -1,2 +1,3 @@
-project ["src/extent.cl","src/native.cl","src/paint_math.cl","src/brush.cl","src/paint.cl","src/layers.cl",
+project ["src/extent.cl","src/native.cl","src/paint_math.cl","src/brush.cl","src/paint.cl",
+    "tests/plane_history.cl","src/layers.cl",
     "src/tools.cl","src/affine.cl","tests/affine.cl"];

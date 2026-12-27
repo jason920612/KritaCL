@@ -29,12 +29,22 @@ unverified proc vectorSelect(i) uses [vectorState] {
     [vectorState,i] vectorState[1] = i+1;
     [] return 1;
 }
-unverified proc vectorValid(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [docWidth,docHeight] {
+// A crop may leave either endpoint outside the current document. Keep a
+// bounded working space for saved shapes and integer distance tests. Even
+// with a 4096 px radius and 2 px tolerance, 2 * (32768 + 8196)^4 < 2^63.
+unverified proc vectorBounded(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [] {
+    [kind,x0,y0,x1,y1,radius,rgb,opacity] return kind>=7 && kind<=9 &&
+        x0>= -16384 && x0<16384 && y0>= -16384 && y0<16384 &&
+        x1>= -16384 && x1<16384 && y1>= -16384 && y1<16384 &&
+        radius>=0 && radius<=4096 && rgb>=0 && rgb<=16777215 && opacity>=1 && opacity<=100;
+}
+// Gestures that create a shape still start and end inside the canvas.
+unverified proc vectorValid(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [docWidth,docHeight,vectorBounded] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [kind,x0,y0,x1,y1,radius,rgb,opacity,w,h] return kind>=7 && kind<=9 &&
+    [kind,x0,y0,x1,y1,radius,rgb,opacity,w,h,vectorBounded] return radius<=100 &&
         x0>=0 && x0<w && y0>=0 && y0<h && x1>=0 && x1<w && y1>=0 && y1<h &&
-        radius>=0 && radius<=100 && rgb>=0 && rgb<=16777215 && opacity>=1 && opacity<=100;
+        vectorBounded(kind,x0,y0,x1,y1,radius,rgb,opacity);
 }
 
 // Swap whole states for undo/redo so insertion order and selection survive
@@ -105,10 +115,10 @@ unverified proc vectorAdd(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [vectorState
     [vectorState] vectorState[1] = vectorState[0];
     [vectorWrite,kind,x0,y0,x1,y1,radius,rgb,opacity] return vectorWrite(kind,x0,y0,x1,y1,radius,rgb,opacity);
 }
-unverified proc vectorSet(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [vectorSelected,vectorValid,vectorGet,vectorBegin,vectorWrite] {
+unverified proc vectorSet(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [vectorSelected,vectorBounded,vectorGet,vectorBegin,vectorWrite] {
     [vectorSelected] var i = vectorSelected();
-    [i,vectorValid,kind,x0,y0,x1,y1,radius,rgb,opacity] if (i<0 ||
-        !vectorValid(kind,x0,y0,x1,y1,radius,rgb,opacity)) { [] return 0; }
+    [i,vectorBounded,kind,x0,y0,x1,y1,radius,rgb,opacity] if (i<0 ||
+        !vectorBounded(kind,x0,y0,x1,y1,radius,rgb,opacity)) { [] return 0; }
     [kind,radius] if (kind==7 && !radius) { [] radius = 1; }
     [i,vectorGet,kind,x0,y0,x1,y1,radius,rgb,opacity] if (kind==vectorGet(i,0) &&
         x0==vectorGet(i,1) && y0==vectorGet(i,2) && x1==vectorGet(i,3) && y1==vectorGet(i,4) &&
@@ -124,6 +134,15 @@ unverified proc vectorStyle(radius,rgb,opacity) uses [vectorSelected,vectorGet,v
 unverified proc vectorClampDelta(a,b,delta,limit) uses [] {
     [a,b] var low = a<b ? a : b;
     [a,b] var high = a>b ? a : b;
+    // Normal drags keep both points inside. A cropped shape can move
+    // without snapping or stretching, even if wider than the canvas.
+    [low,high,limit] if (low<0 || high>limit) {
+        [high] var least = high<0 ? 0 : -high;
+        [low,limit] var most = low>limit ? 0 : limit-low;
+        [least,low] if (least< -16384-low) { [low] least = -16384-low; }
+        [most,high] if (most>16383-high) { [high] most = 16383-high; }
+        [delta,least,most] return delta<least ? least : delta>most ? most : delta;
+    }
     [delta,low,high,limit] return delta< -low ? -low : delta>limit-high ? limit-high : delta;
 }
 unverified proc vectorMove(dx,dy) uses [vectorSelected,vectorGet,vectorSet,vectorClampDelta,docWidth,docHeight] {
@@ -178,13 +197,22 @@ unverified proc vectorInside(kind,dx,dy,w,h) uses [] {
     [dx,dy,w,h] if (dx>w || dy>h) { [] return 0; }
     [kind,dx,dy,w,h] return kind==8 || dx*dx*h*h+dy*dy*w*w<=w*w*h*h;
 }
-unverified proc vectorContains(i,x,y,tolerance) uses [vectorGet,vectorOnLine,vectorInside] {
+// Keep a fully cropped shape from intercepting nearby clicks. Rendering
+// and tile marking include one extra pixel for an anti-aliased fringe.
+unverified proc vectorOutside(x0,y0,x1,y1,pad) uses [docWidth,docHeight] {
+    [x0,y0,x1,y1,pad,docWidth,docHeight] return (x0< -pad && x1< -pad) ||
+        (y0< -pad && y1< -pad) || (x0>=docWidth()+pad && x1>=docWidth()+pad) ||
+        (y0>=docHeight()+pad && y1>=docHeight()+pad);
+}
+
+unverified proc vectorContains(i,x,y,tolerance) uses [vectorGet,vectorOnLine,vectorInside,vectorOutside] {
     [vectorGet,i] var kind = vectorGet(i,0);
     [vectorGet,i] var x0 = vectorGet(i,1);
     [vectorGet,i] var y0 = vectorGet(i,2);
     [vectorGet,i] var x1 = vectorGet(i,3);
     [vectorGet,i] var y1 = vectorGet(i,4);
     [vectorGet,i] var radius = vectorGet(i,5);
+    [vectorOutside,x0,y0,x1,y1,radius] if (vectorOutside(x0,y0,x1,y1,radius)) { [] return 0; }
     [kind] if (kind==7) {
         [vectorOnLine,x,y,x0,y0,x1,y1,radius,tolerance] return vectorOnLine(x-x0,y-y0,x1-x0,y1-y0,radius+tolerance);
     }

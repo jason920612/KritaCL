@@ -117,3 +117,145 @@
      [] i = 0;
      [i,mDataBytes] while (i<mDataBytes[1]) {
          [mValues,i] var text = mValues[i];
+--- a/compiler/syntax.cl
++++ b/compiler/syntax.cl
+@@ -5,4 +5,4 @@
+ buffer currentToken[1];
+-buffer files[65];
+-buffer tails[65];
++buffer files[129];
++buffer tails[129];
+ buffer fileCount[1];
+--- a/compiler/project.cl
++++ b/compiler/project.cl
+@@ -10,3 +10,3 @@
+         [fileCount] var i = fileCount[0]+1;
+-        [i] if (i>64) { [error] error("limit"); }
++        [i] if (i>128) { [error] error("limit"); }
+         [memberPath,directory,readWord] var path = memberPath(directory,readWord(-1),0);
+--- a/compiler/contracts.cl
++++ b/compiler/contracts.cl
+@@ -173,3 +173,3 @@
+ // Use a disjoint interval per input. A 1 MiB file has at most 1048577 lines.
+-intent SourceBase(file: 0..64) -> 0..128000000 {
++intent SourceBase(file: 0..128) -> 0..256000000 {
+     uses [];
+--- a/compiler/bookkeeping.cl
++++ b/compiler/bookkeeping.cl
+@@ -297,3 +297,3 @@
+
+-intent SourceFile(position: 0..129048577) -> 0..64 {
++intent SourceFile(position: 0..257048577) -> 0..128 {
+     uses [];
+@@ -305,3 +305,3 @@
+
+-intent SourceLine(position: 0..129048577) -> 0..1999999 {
++intent SourceLine(position: 0..257048577) -> 0..1999999 {
+     uses [];
+@@ -315,3 +315,3 @@
+ // decoding every valid location recovers the original file and line.
+-intent SourcePosition(file: 0..64, lineIndex: 1..1048577) -> 1..129048577 {
++intent SourcePosition(file: 0..128, lineIndex: 1..1048577) -> 1..257048577 {
+     uses [SourceBase,SourceFile,SourceLine];
+@@ -321,3 +321,3 @@
+ proc sourcePosition implements SourcePosition {
+-    [sourceBase,file,lineIndex] var encoded: 1..129048577 = sourceBase(file) + lineIndex;
++    [sourceBase,file,lineIndex] var encoded: 1..257048577 = sourceBase(file) + lineIndex;
+     [sourceFile,encoded,file] assert sourceFile(encoded) == file;
+@@ -330,3 +330,3 @@
+ // distinguish empty strings (kind 3, spelling 0) from file ends.
+-intent TokenHeader(position: 1..129048577, category: 0..4) -> 8..1032388620 {
++intent TokenHeader(position: 1..257048577, category: 0..4) -> 8..2056388620 {
+     uses [];
+@@ -338,3 +338,3 @@
+ }
+-intent PackToken<i64>(header: 8..1032388620, spelling: 0..65535) -> 524288..67658620665855 {
++intent PackToken<i64>(header: 8..2056388620, spelling: 0..65535) -> 524288..134767484665855 {
+     uses [];
+@@ -346,3 +346,3 @@
+ }
+-intent TokenText<i64>(word: 524288..67658620665855) -> 0..65535 {
++intent TokenText<i64>(word: 524288..134767484665855) -> 0..65535 {
+     uses [];
+@@ -353,3 +353,3 @@
+ }
+-intent TokenKind<i64>(word: 524288..67658620665855) -> 0..7 {
++intent TokenKind<i64>(word: 524288..134767484665855) -> 0..7 {
+     uses [];
+@@ -360,3 +360,3 @@
+ }
+-intent TokenPosition<i64>(word: 524288..67658620665855) -> 1..129048577 {
++intent TokenPosition<i64>(word: 524288..134767484665855) -> 1..257048577 {
+     uses [];
+@@ -370,4 +370,4 @@
+ // Both ordinary tokens and the EOF sentinel go through this contract.
+-intent EncodeToken<i64>(position: 1..129048577, category: 0..4,
+-                        spelling: 0..65535) -> 524288..67658620665855 {
++intent EncodeToken<i64>(position: 1..257048577, category: 0..4,
++                        spelling: 0..65535) -> 524288..134767484665855 {
+     uses [TokenHeader,PackToken,TokenPosition,TokenKind,TokenText];
+@@ -387,3 +387,3 @@
+ // sentinel, including the final slot in the physical table.
+-intent NextToken<i64>(position[1]: 0..1048575, current[1]: 524288..67658620665855) -> 0..1048575 {
++intent NextToken<i64>(position[1]: 0..1048575, current[1]: 524288..134767484665855) -> 0..1048575 {
+     uses [TokenKind];
+@@ -400,4 +400,4 @@
+ // the word before the cursor moves, including a quoted empty string.
+-intent SetToken<i64>(position[1]: 0..1048575, current[1]: 0..67658620665855,
+-                    index: 0..1048575, word: 524288..67658620665855) -> 0..65535 {
++intent SetToken<i64>(position[1]: 0..1048575, current[1]: 0..134767484665855,
++                    index: 0..1048575, word: 524288..134767484665855) -> 0..65535 {
+     uses [];
+@@ -414,3 +414,3 @@
+
+-intent Row<i64>(current[1]: 524288..67658620665855) -> 1..129048577 {
++intent Row<i64>(current[1]: 524288..134767484665855) -> 1..257048577 {
+     uses [TokenPosition];
+@@ -423,3 +423,3 @@
+ // Quoted strings are never syntax, even if their spelling is a keyword.
+-intent Peek<i64>(current[1]: 524288..67658620665855, marker: 1..65535) -> 0..65535 {
++intent Peek<i64>(current[1]: 524288..134767484665855, marker: 1..65535) -> 0..65535 {
+     uses [TokenKind,TokenText];
+@@ -434,3 +434,3 @@
+ // quoted words in a graph. Zero accepts any spelling of that kind.
+-intent TypeToken<i64>(current[1]: 524288..67658620665855, json: 0..1, keyword: 0..65535) -> 0..1 {
++intent TypeToken<i64>(current[1]: 524288..134767484665855, json: 0..1, keyword: 0..65535) -> 0..1 {
+     uses [TokenKind,TokenText];
+@@ -447,4 +447,4 @@
+ // A syntax probe returns zero on mismatch. EOF prevents an advance.
+-intent Pop<i64>(position[1]: 0..1048575, current[1]: 524288..67658620665855,
+-                following: 524288..67658620665855, expected: -2..65535, scan: -5..-1) -> -5..65535 {
++intent Pop<i64>(position[1]: 0..1048575, current[1]: 524288..134767484665855,
++                following: 524288..134767484665855, expected: -2..65535, scan: -5..-1) -> -5..65535 {
+     uses [NextToken,TokenKind,TokenText];
+@@ -633,3 +633,3 @@
+ // A quoted word cannot introduce a source declaration.
+-intent SourceSection<i64>(current[1]: 524288..67658620665855, following: 524288..67658620665855,
++intent SourceSection<i64>(current[1]: 524288..134767484665855, following: 524288..134767484665855,
+     bufferKey: 1..65535, skipKey: 1..65535, procKey: 1..65535) -> 0..1 {
+--- a/compiler/frames.cl
++++ b/compiler/frames.cl
+@@ -59,5 +59,5 @@
+     valueCell[1]: -9223372036854775808..9223372036854775807,
+-    sourceCell[1]: 0..129048577, levelCell[1]: -64..64,
++    sourceCell[1]: 0..257048577, levelCell[1]: -64..64,
+     tag: -65535..65535, payload: -9223372036854775808..9223372036854775807,
+-    position: 1..129048577) -> 1..131071 {
++    position: 1..257048577) -> 1..131071 {
+     uses [];
+--- a/compiler/symbols.cl
++++ b/compiler/symbols.cl
+@@ -89,4 +89,4 @@
+ // and return zero, outside every valid owner's interval.
+-intent Node(owner: 1..1024, used[1]: 0..32, lines[32]: 0..129048577,
+-            position: 1..129048577) -> 0..32799 {
++intent Node(owner: 1..1024, used[1]: 0..32, lines[32]: 0..257048577,
++            position: 1..257048577) -> 0..32799 {
+     uses [];
+--- a/compiler/edge_rules.cl
++++ b/compiler/edge_rules.cl
+@@ -148,3 +148,3 @@
+ intent RegisterSymbol(forward[1]: 0..1024, reverse[1]: 0..65535, total[1]: 0..1024,
+-                      location[1]: 0..129048577, key: 1..65535, id: 1..1024, at: 1..129048577) -> 0..1024 {
++                      location[1]: 0..257048577, key: 1..65535, id: 1..1024, at: 1..257048577) -> 0..1024 {
+     uses [];
