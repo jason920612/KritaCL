@@ -76,18 +76,17 @@
                  [] var j = 0;
 --- a/compiler/macos/lowering.cl
 +++ b/compiler/macos/lowering.cl
-@@ -308,3 +308,5 @@
+@@ -314,3 +314,4 @@
                  [lhs,i] var l = lhs[i];
 -                [extent,i] var width = extent[i];
-+                // Raw locals occupy one slot, even if their statement ID
-+                // coincides with a contracted array parameter descriptor.
++                // Raw locals do not use the checked descriptor tables.
 +                [spec,f,extent,i] var width = spec[f] ? extent[i] : 0;
-                 [op,l] if (op[l]=="at") {
-@@ -319,3 +321,3 @@
-                     mStream(armFinish(k,op[l]=="at",l ? slot[l] : n,
--                        varUnit[l ? target[l] : i]=="$string",!spec[f],"03070b0f13171b1f23272b2f33373b3f43474b4f53575b5f63676b6f73777b7f83878b8f93979b9fa3a7abafb3b7bbbfc3c7cbcfd3d7dbdfe3e7ebeff3f7fbff"));
-+                        spec[f] && varUnit[l ? target[l] : i]=="$string",!spec[f],"03070b0f13171b1f23272b2f33373b3f43474b4f53575b5f63676b6f73777b7f83878b8f93979b9fa3a7abafb3b7bbbfc3c7cbcfd3d7dbdfe3e7ebeff3f7fbff"));
-                 [width] if (width) {
+                 [op,l] var indexed=op[l]=="at";
+@@ -326,3 +327,3 @@
+                     mStream(armFinish(k,indexed,l ? slot[l] : n,
+-                        varUnit[l ? target[l] : i]=="$string",spec[f],"03070b0f13171b1f23272b2f33373b3f43474b4f53575b5f63676b6f73777b7f83878b8f93979b9fa3a7abafb3b7bbbfc3c7cbcfd3d7dbdfe3e7ebeff3f7fbff0123456789abcdef",width,lengthSlot[i]));
++                        spec[f] && varUnit[l ? target[l] : i]=="$string",spec[f],"03070b0f13171b1f23272b2f33373b3f43474b4f53575b5f63676b6f73777b7f83878b8f93979b9fa3a7abafb3b7bbbfc3c7cbcfd3d7dbdfe3e7ebeff3f7fbff0123456789abcdef",width,width<0 ? lengthSlot[i] : 0));
+                 [n,k] n = n+(k==2);
 --- a/compiler/macos/parser.cl
 +++ b/compiler/macos/parser.cl
 @@ -126,3 +126,5 @@

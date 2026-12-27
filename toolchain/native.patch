@@ -88,18 +88,20 @@
 +// records leave room for the two-cell view within 1048576 slots. Record
 +// two repeats the first with bit 47 set. A single word leaves it clear.
  // A conditional branch can reach 1 MiB backwards. An unbound destination
-@@ -29,16 +29,16 @@
- // stores the native condition plus 17. Code 16 never reaches the table.
+@@ -32,17 +32,17 @@
+ // conditional branch can need a second word at the last legal position.
 -intent A64Commit<i64>(position[2]:0..2097152, slotCell[2]:0..140737488355327,
 +intent A64Commit<i64>(position[2]:0..4194304, slotCell[2]:0..281474976710655,
                        label:0..262143, kind:0..126, binding:0..8589934591) -> 0..0 {
      uses [];
--    requires position[0]>=4096 && position[0]<=2097148 && position[0]%4==0 && position[1]*4<=position[0]-4096 && slotCell[0]==0 && slotCell[1]==0 &&
-+    requires position[0]>=4096 && position[0]<=4194300 && position[0]%4==0 && position[1]*4<=position[0]-4096 && slotCell[0]==0 && slotCell[1]==0 &&
-         (kind<16 || (kind>=32 && kind%32!=31)) &&
-         (kind>=32 || binding==0 || (binding%16==1 && binding/4<=position[0])) &&
--        (position[0]<=2097144 || (kind<16 && (kind>=14 || binding==0 || binding/4>=position[0]-1048576)));
-+        (position[0]<=4194296 || (kind<16 && (kind>=14 || binding==0 || binding/4>=position[0]-1048576)));
+-    requires position[0]>=4096 && position[0]<=2097148 && position[0]%4==0 && position[1]*4<=position[0]-4096 &&
++    requires position[0]>=4096 && position[0]<=4194300 && position[0]%4==0 && position[1]*4<=position[0]-4096 &&
+         slotCell[0]+slotCell[1]==0 && (kind<16 || kind>=32 && kind%32!=31) &&
+-        (kind>=32 ? position[0]<=2097144 :
++        (kind>=32 ? position[0]<=4194296 :
+          binding==0 || binding%16==1 && binding/4<=position[0] &&
+-             (kind>=14 || position[0]<=2097144 || binding/4>=position[0]-1048576));
++             (kind>=14 || position[0]<=4194296 || binding/4>=position[0]-1048576));
      updates slotCell[0] = (position[0]*262144+label)*128+kind+
 -        (kind<14 && (binding==0 ? position[0]<1048576 : binding/4<position[0]-1048576) ? 17 : 0);
 -    updates slotCell[1] = kind>=32 || (kind<14 && (binding==0 ? position[0]<1048576 : binding/4<position[0]-1048576)) ?

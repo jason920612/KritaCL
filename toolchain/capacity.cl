@@ -248,7 +248,7 @@ unverified proc checkedExpressions(overflow) uses [put,num] {
     [] return 0;
 }
 
-// At 14419 rows __text is exactly 0x3f3000 bytes. Including the 4 KiB
+// At 14418 rows __text is exactly 0x3f2fec bytes. Including the 4 KiB
 // header, one 16 KiB data page and the signature gives 4194176 bytes.
 // One more row needs a new text page. The loop exercises both directions
 // of a long branch and the per-row buffer references require relocations
@@ -257,7 +257,7 @@ unverified proc imageFixture(overflow) uses [put,num] {
     [put] put("buffer ink[1];\nunverified proc imageProbe() uses [ink] {\n[] var run=1;\n[run] while(run) {\n");
     [] var i = 0;
     [] var expected = 0;
-    [i,overflow] while (i<14419+overflow) {
+    [i,overflow] while (i<14418+overflow) {
         [put] put("[ink] ink[0]=(ink[0]+1)%97+(ink[0]+1)%13;\n");
         [expected] expected = (expected+1)%97+(expected+1)%13;
         [i] i = i+1;

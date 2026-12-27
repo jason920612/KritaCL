@@ -2,18 +2,20 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.382
-CL_REV := d4098e752694faa9368a3cfa71fe92c970f14aff
-CL_SOURCE_SHA := 0a8beadd899d2d8b1e38561a9724c5df1e238236f78f548ea51fcdb9a9c5065c
-CL_STOCK_SHA := b83c9285c1e02e3cbce1b4f84aeff1a62ae2c830159945496ba536d8c5a2a1e7
+CL_VERSION := 1.384
+CL_REV := 91eefa8668bf5d526d8790a0566b3ad255786a9a
+CL_SOURCE_SHA := f55052cb3f0f07135db58720b542ca8fe9b0084a62595fed7f16a860a46724bd
+CL_STOCK_SHA := bb32dc01015767e3cfe271cfd939bc8d5f5f85c2541e8b35cebe882f89e0f87d
 # Stock still emits a two-bank publisher. The first pass builds the
 # compiler that can emit a four-bank publisher for the next two passes.
-CL_DESKTOP_SEED_SHA := 8ed89f4fc36d12da901b206c92799c936d651fb1ae4173b0402ece2c2de5f717
-CL_DESKTOP_SHA := 399b24b4b4bba83ea6639f3fd4b3036d542eff52e2ece6f47a049a813bf8c8d2
+CL_DESKTOP_SEED_SHA := f15b71040938164e57a5119aabccf7e96571ded103f37f127303ed08e962bae2
+CL_DESKTOP_SHA := 2984962879e6a109b016d808c2c4cdbb91f30f3a2233c6ac894e7415baa15cd5
 
 # The published Apple Silicon seed exhausts its expression table while
 # compiling the current compiler. The first bridge lacks the proof budget
-# for 1.382, so use verified 1.381 to compile the upstream sources.
+# for 1.384. Verified 1.381 compiles the first pass. The new Mac runtime
+# requires a second pass to match the upstream bootstrap digest.
+CL_STOCK_SEED_SHA := 24ed4a360df4c4b6b58d713eda901943c5196038f98eeaf867c8297376cc211b
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_PROOF_REV := e315dbe2826cfef0845c69e1eef3ca21fc108263
@@ -35,12 +37,14 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # Raw procedures may extend the expression graph to 262143 nodes.
 # Native images, including signatures, have four 1 MiB banks.
 # The token and literal data limits stay fixed.
-CL_UPSTREAM_CONTRACTS_SHA := 15f05cc13cf5584a8627164c570bf220bf92fd4cb87182086724a55cc53fc223
-CL_CONTRACTS_SHA := 31fbfd815c4bc97153a9279c1410e8a45548dfb4c9cb62b08bc7562d098fe4bc
-CL_EFFECTS_SHA := 38fc2fbaefec2eb7678764d51efedd78f0295af422fd2bdfc73a3c2e155e9d40
-CL_LIMITS_SHA := 9c98370762506e3e4ed86d594e867e7474ea518b6b2c1344a458a37c3f62ab19
+CL_UPSTREAM_CONTRACTS_SHA := 673b33a8511ee2f14cad4079bbfe8effe9ce066e7c28b954a9e0b3fdc9b7e651
+CL_CONTRACTS_SHA := 167d13eab81a61380d1f775c6b812466c697fd65c48e8f308d5750c75542bc92
+CL_EFFECTS_SHA := 281519ff34c41ddf5bee7e0a32a4a336f6c30b7d21c4351173cd538d020b030f
+CL_LIMITS_SHA := 1c47d7fc7ef1b7fc8df0e41c89b202911d308472ccc0ae731f797e27471c9edd
 
-build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/expressions.patch toolchain/native.patch toolchain/definitions.patch toolchain/abi.cl toolchain/capacity.cl toolchain/lanes.cl
+# Upstream has filled all 64 members accepted by its stock compiler.
+# Append the Darwin procedures to the final lowering unit in staging.
+build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/expressions.patch toolchain/native.patch toolchain/definitions.patch toolchain/abi.cl toolchain/capacity.cl toolchain/lanes.cl toolchain/heap.cl
 	@set -eu; \
 	test "$$(uname -sm)" = 'Darwin arm64' || { echo 'Apple Silicon macOS required' >&2; exit 1; }; \
 	mkdir -p build; \
@@ -80,7 +84,10 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.pa
 	    ../bridge/stock build compiler/macos.clproj machine --allow-procedures --self -o stock; \
 	    check_sha $(CL_PROOF_STOCK_SHA) stock; \
 	    cd ..; \
-	    ./proof/stock build compiler/macos.clproj machine --allow-procedures --self -o stock; \
+	    ./proof/stock build compiler/macos.clproj machine --allow-procedures --self -o stock-seed; \
+	    check_sha $(CL_STOCK_SEED_SHA) stock-seed; \
+	    codesign --verify --strict stock-seed; \
+	    ./stock-seed build compiler/macos.clproj machine --allow-procedures --self -o stock; \
 	fi; \
 	check_sha $(CL_STOCK_SHA) stock; \
 	./stock build compiler/macos.clproj machine --allow-procedures --self -o clself-macos-arm64; \
@@ -93,7 +100,7 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.pa
 	patch -s -F0 -p1 < "$$root/toolchain/expressions.patch"; \
 	patch -s -F0 -p1 < "$$root/toolchain/native.patch"; \
 	patch -s -F0 -p1 < "$$root/toolchain/definitions.patch"; \
-	cp "$$root/toolchain/abi.cl" compiler/macos/desktop.cl; \
+	cat "$$root/toolchain/abi.cl" >> compiler/macos/lowering.cl; \
 	check_sha $(CL_UPSTREAM_CONTRACTS_SHA) compiler/macos_contracts.json; \
 	./stock preview-contracts compiler/macos.clproj > compiler/macos_contracts.json; \
 	check_sha $(CL_CONTRACTS_SHA) compiler/macos_contracts.json; \
@@ -173,6 +180,16 @@ define verify_capacity
 	./capacity procedure >> first.cl; \
 	: > member2.cl; \
 	reject limit.clproj "$$(cat diagnostic)"; \
+	: > first.cl; \
+	cp "$(CURDIR)/toolchain/heap.cl" last.cl; \
+	"$$compiler" check limit.clproj --strict > out; \
+	"$$compiler" build limit.clproj farHeap --strict -o heapProbe; \
+	test "$$(./heapProbe 0)" = 0; \
+	test "$$(./heapProbe 1)" = 7; \
+	test "$$(./heapProbe 1048576)" = 7; \
+	"$$compiler" graph limit.clproj --strict > heap.json; \
+	"$$compiler" build heap.json farHeap --strict -o heapGraph; \
+	cmp heapProbe heapGraph; \
 	"$$compiler" check raw.cl > out; \
 	grep -Fqx 'EXEMPT 4096 procedures, 0 buffers; dependencies checked' out; \
 	head -n 2048 raw.cl > half.cl; \

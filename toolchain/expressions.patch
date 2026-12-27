@@ -128,7 +128,7 @@
              [mStream,raw] mStream(raw ? "bl boundary;" : "bl input;");
 -            [mExpr,f,raw] mExpr(f,131072+raw);
 +            [mExpr,f,raw] mExpr(f,262144+raw);
-             [mStream,armReturn,text,raw,armCommandRuntime] mStream(raw ? armReturn(2*text) : armCommandRuntime(text));
+             [mStream,armReturn,text,raw,armCommandRuntime] mStream(raw ? armReturn(text) : armCommandRuntime(text));
 --- a/compiler/macos/lowering.cl
 +++ b/compiler/macos/lowering.cl
 @@ -147,7 +147,7 @@
@@ -161,8 +161,8 @@
              [mPatch,done] return mPatch(done,-1);
 @@ -277,3 +277,3 @@
  // block cannot advance the parent's cursor. Proof statements emit no code.
--unverified proc mBlock(f,i,n) uses [desktopABI,bufIndex,fnName,armReturn,armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,child,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
-+unverified proc mBlock(f,i,n) uses [desktopABI,bufIndex,fnName,armReturn,armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,operandAt,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
+-unverified proc mBlock(f,i,n) uses [desktopABI,bufIndex,fnName,armReturn,lengthSlot,armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,child,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
++unverified proc mBlock(f,i,n) uses [desktopABI,bufIndex,fnName,armReturn,lengthSlot,armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,operandAt,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
      [i] if (i<0) {
 @@ -317,3 +317,3 @@
                  } else {

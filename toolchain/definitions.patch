@@ -269,7 +269,7 @@
 +// Named labels: 65537..69632 for all definitions, 72001..73024 and
 +// 74001..75024 for checked stubs, 71001..71512 for user buffers.
  // Only raw entries emit the session and the reachable boundary labels.
- unverified proc mBoundary(entry,self,raw,mode,f) uses [armCommandRuntime,size,bufIndex,failAt,armNextField,armFieldName,mStream,armSession,nb,listedMode,mPatch,armPublish,armSystemRuntime,armInputRuntime,armOutputRuntime,reached,boundaryUse,spec,arity,mExpr,paramUnit,updateCount,parameterRow,extent,armTag,armRecord,armFrame,armReturn,lower,upper,outUnit] {
+ unverified proc mBoundary(entry,self,raw,mode,f) uses [armCommandRuntime,size,bufIndex,failAt,armNextField,armFieldName,mStream,armSession,nb,listedMode,mPatch,armPublish,armSystemRuntime,armRuntime,reached,boundaryUse,spec,arity,mExpr,paramUnit,updateCount,parameterRow,extent,armTag,armFrame,armReturn,lower,upper,outUnit] {
 @@ -290,8 +290,8 @@
              [outUnit,spec,f] var text = outUnit[spec[f]]=="$string";
              [text,raw] if (text && raw) {
