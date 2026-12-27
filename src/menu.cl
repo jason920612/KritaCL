@@ -72,7 +72,7 @@ unverified proc refreshOpacityMenu() uses [opacityItems,opacityAvailable,opacity
     [msg1,opacityItems,opacitySolo] msg1(opacityItems[12],"setState:",opacitySolo());
     [msg1,opacityItems,ns,opacityEditing,tr] msg1(opacityItems[3],"setTitle:",ns(opacityEditing() ?
         tr("結束遮罩編輯  Done","Done Editing Mask") : tr("編輯遮罩  Edit Mask","Edit Mask")));
-    [msg1,opacityItems,ns,opacityBadge,layerActive,tr] msg1(opacityItems[4],"setTitle:",ns(opacityBadge(layerActive())==2 ?
+    [msg1,opacityItems,ns,opacityBadge,layerActive,tr,opacityEditing] msg1(opacityItems[4],"setTitle:",ns(!opacityEditing() && opacityBadge(layerActive())==2 ?
         tr("啟用遮罩  Enable","Enable Mask") : tr("停用遮罩  Disable","Disable Mask")));
     [] return 1;
 }
@@ -268,6 +268,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,layers,tr] menuItem(layers,tr("下移一層","Lower Layer"),"",0,135);
     [menuItem,layers,tr] menuItem(layers,tr("刪除目前圖層","Delete Current Layer"),"",0,136);
     [installFolderMenu,layers] installFolderMenu(layers);
+    [menuItem,layers,tr] menuItem(layers,tr("管理遮罩與選區…","Manage Masks & Selections…"),"",0,490);
     [installOpacityMenu,layers] installOpacityMenu(layers);
     [menuItem,layers,tr] menuItem(layers,tr("以下一層的 Alpha 遮罩目前圖層","Mask with Alpha of Layer Below"),"",0,150);
     [menuItem,layers,tr] menuItem(layers,tr("解除下層 Alpha 遮罩連結","Unlink Alpha Mask from Layer Below"),"",0,151);
@@ -443,7 +444,7 @@ unverified proc eventAction(w,h) uses [rampEdit,fxState,warp,takeAction,state,bl
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result,wasTransforming,warp,fxState,rampEdit] return (redraw || wasTransforming!=warp[0]+fxState[0]+rampEdit[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend,kpPanel,dynPanel,specialPanel,artPanel,mybPanel] {
+unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend,kpPanel,dynPanel,specialPanel,artPanel,mybPanel,mattePanel] {
     [finishStroke] if (!finishStroke()) { [state] state[10] = 0; [] return 1; }
     [rampEdit] if (rampEdit[0]) {
         [rampRelease] rampRelease();
@@ -465,6 +466,7 @@ unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,m
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(-1); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [pauseFrames] pauseFrames();
+    [tag] if (tag==490) { [mattePanel] return mattePanel(); }
     [tag] if (tag>=390 && tag<=402) { [opacityUI,tag] return opacityUI(tag-390); }
     [tag,opacityEditing] if (opacityEditing() && (tag==5 || tag==110 || tag==160 || tag==162 || tag==186 ||
         tag==327 || (tag>=83 && tag<=90) || (tag>=100 && tag<=106))) { [] return 0; }

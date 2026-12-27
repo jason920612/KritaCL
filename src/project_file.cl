@@ -197,7 +197,7 @@ unverified proc kraRiskLine(list,item,name,more) uses [msg,msg1,ns,classOf] {
 // preserves alpha locks, paint masks (even disabled), isolated groups,
 // group tags and alpha links through the KritaCL XML attributes. Opening
 // the timeline alone is a view change. Only timing data needs ORA.
-unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,folderCount,docBytes,selection,vectorCount,frameRate,stackInfo,layerId,layerName,adjustKind,celHold] {
+unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,folderCount,docBytes,selection,vectorCount,frameRate,stackInfo,layerId,layerName,adjustKind,celHold,kraMaskDevices] {
     [msg,classOf] var list = msg(classOf("NSMutableString"),"string");
     [list] if (!list) { [ns,tr] return ns(tr("無法檢查 KRA 相容性。","Could not check KRA compatibility.")); }
     [layerCount] var count = layerCount();
@@ -210,6 +210,9 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
     // Same bank limit as copyPlanesFit, without setting an import error.
     [count,docBytes] if (count>503316480/docBytes()) {
         [kraRiskLine,list,tr] kraRiskLine(list,tr("圖層展開後超過 480 MiB","Expanded paint layers exceed 480 MiB"),0,0);
+    }
+    [count,folderCount,kraMaskDevices] if (count<=12 && folderCount()<=12 && kraMaskDevices(0,0)<0) {
+        [kraRiskLine,list,tr] kraRiskLine(list,tr("遮罩超過 256 張或展開後超過 480 MiB","More than 256 masks or 480 MiB of mask pixels"),0,0);
     }
     [selection] if (selection[0]) {
         [kraRiskLine,list,tr] kraRiskLine(list,tr("目前的選區","Current selection"),0,0);
@@ -269,7 +272,7 @@ unverified proc confirmKraAlternative(details) uses [msg,msg1,classOf,ns,tr] {
 // Validate an encoded native save without loading it into the editor.
 // The XML must describe the current paint stack, including its folders,
 // active layer and masks. One scratch plane suffices for all devices.
-unverified proc kraCheckDevices(files,icc,count,tmp) uses [copyMem,msg,msg1,ns,kraMember,load32,kraReadDevice,transparentPaper,layerSlot,slotMap,kraMaskMember,kraMaskPixels,docWidth,docHeight,abiCall,symbol,docBytes,layerRead] {
+unverified proc kraCheckDevices(files,icc,count,tmp) uses [copyMem,msg,msg1,ns,kraMember,load32,kraReadDevice,transparentPaper,kraMaskMember,kraMaskPixels,docWidth,docHeight,abiCall,symbol,docBytes,layerRead,kraRowOwner,matteCount,kraMaskIndex,matteList,mattePixels] {
     [transparentPaper] var i = transparentPaper() ? 0 : -1;
     [i,count] while (i<count) {
         [msg1,files,ns,kraMember,i] var profile = msg1(files,"objectForKey:",ns(kraMember(i,".icc")));
@@ -282,26 +285,35 @@ unverified proc kraCheckDevices(files,icc,count,tmp) uses [copyMem,msg,msg1,ns,k
             [layerRead,i] var originalPixels = layerRead(i);
             [originalPixels,abiCall,symbol,tmp,docBytes] if (!originalPixels || abiCall(symbol("memcmp"),tmp,originalPixels,docBytes(),0,0,0,0)) { [] return 0; }
         }
-        [i,slotMap,layerSlot] var mask = i<0 ? 0 : slotMap(layerSlot(i));
-        [mask] if (mask) {
-            [msg1,files,ns,kraMaskMember,i] var pixels = msg1(files,"objectForKey:",ns(kraMaskMember(i,0)));
-            [msg1,files,ns,kraMaskMember,i] var white = msg1(files,"objectForKey:",ns(kraMaskMember(i,1)));
-            [msg,white] if (msg(white,"length")!=1) { [] return 0; }
-            [copyMem,tmp,msg,white] copyMem(tmp,msg(white,"bytes"),1);
-            [load32,white,kraMaskPixels,pixels,tmp,docWidth,docHeight,abiCall,symbol,mask] if (load32(tmp,0)%256!=255 ||
-                !kraMaskPixels(pixels,white,0,0,tmp,docWidth(),docHeight()) ||
-                abiCall(symbol("memcmp"),mask,tmp,docWidth()*docHeight(),0,0,0,0)) { [] return 0; }
-        }
         [i] i = i+1;
+    }
+    [] var row = 0;
+    [row] while (row<25) {
+        [kraRowOwner,row] var owner = kraRowOwner(row);
+        [owner,matteCount] var n = owner== -1000001 ? 0 : matteCount(owner);
+        [] i = 0;
+        [i,n] while (i<n) {
+            [kraMaskIndex,row,i,matteList,owner] var id = kraMaskIndex(row,i,matteList(owner)!=0);
+            [msg1,files,ns,kraMaskMember,id] var pixels = msg1(files,"objectForKey:",ns(kraMaskMember(id,0)));
+            [msg1,files,ns,kraMaskMember,id] var defaultPixel = msg1(files,"objectForKey:",ns(kraMaskMember(id,1)));
+            [msg,defaultPixel] if (msg(defaultPixel,"length")!=1) { [] return 0; }
+            [copyMem,tmp,msg,defaultPixel] copyMem(tmp,msg(defaultPixel,"bytes"),1);
+            [mattePixels,owner,i] var plane = mattePixels(owner,i);
+            [plane,load32,tmp,row,kraMaskPixels,pixels,defaultPixel,docWidth,docHeight,abiCall,symbol] if (!plane || load32(tmp,0)%256!=(row==24 ? 0 : 255) ||
+                !kraMaskPixels(pixels,defaultPixel,0,0,tmp,docWidth(),docHeight()) ||
+                abiCall(symbol("memcmp"),plane,tmp,docWidth()*docHeight(),0,0,0,0)) { [] return 0; }
+            [i] i = i+1;
+        }
+        [row] row = row+1;
     }
     [] return 1;
 }
 
-unverified proc kraCheckArchive(data) uses [unpackRasterZip,msg,msg1,ns,kraLayers,kraXML,layerCount,oraMaskCount,transparentPaper,completeRaster,load32,oraDimension,docWidth,docHeight,memAlloc,memFree,docBytes,kraCheckDevices] {
+unverified proc kraCheckArchive(data) uses [unpackRasterZip,msg,msg1,ns,kraLayers,kraXML,layerCount,transparentPaper,completeRaster,load32,oraDimension,docWidth,docHeight,memAlloc,memFree,docBytes,kraCheckDevices,kraMaskDevices] {
     [unpackRasterZip,data] var files = unpackRasterZip(data,2);
     [layerCount] var count = layerCount();
     [files,count] if (!files || count<1 || count>12) { [] return 0; }
-    [oraMaskCount,count] var masks = oraMaskCount(count);
+    [kraMaskDevices] var masks = kraMaskDevices(0,0);
     [msg,files,count,transparentPaper,masks] if (masks<0 ||
         msg(files,"count")!=5+3*(count+1-transparentPaper())+2*masks) { [] return 0; }
     [msg1,files,ns] var mime = msg1(files,"objectForKey:",ns("mimetype"));

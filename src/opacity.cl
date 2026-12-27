@@ -7,8 +7,12 @@
 // Reserve for the live stack, 100 historical versions and one staged canvas.
 buffer opacityState[6]; // edit slot + 1, wet map, gray surface, surface key, pool size, solo
 
-unverified proc opacityEditing() uses [opacityState,stackInfo,orderSlot,slotMap,slotDisabled] {
+unverified proc opacityEditing() uses [opacityState,stackInfo,orderSlot,slotMap,slotDisabled,folderContains,layerActive,matteEnabled,matteActive] {
     [stackInfo,opacityState] if (!stackInfo[0] || !opacityState[0]) { [] return 0; }
+    [opacityState] if (opacityState[0]<0) {
+        [opacityState] var group = opacityState[0];
+        [folderContains,group,layerActive,matteEnabled,matteActive] return folderContains(-group,layerActive()) && matteEnabled(group,matteActive(group));
+    }
     [stackInfo,orderSlot] var p = orderSlot(stackInfo[1]);
     [opacityState,p,slotMap,slotDisabled] return opacityState[0]==p+1 && slotMap(p) && !slotDisabled(p);
 }
@@ -36,7 +40,7 @@ unverified proc opacityCollect(reset) uses [historyPreview,opacitySweep] {
 
 // Call after publishing the new stack and undo counts. An abandoned
 // redo branch, an evicted snapshot and a flattened stack are all handled.
-unverified proc opacitySweep(reset) uses [opacityState,historyHasMask,opacityEditing,memFree,pooledMap,putPooledMap] {
+unverified proc opacitySweep(reset) uses [opacityState,historyHasMask,opacityEditing,memFree,pooledMap,putPooledMap,matteSweep] {
     [reset,opacityEditing] if (reset || !opacityEditing()) { [opacityState] opacityState[0] = 0; [opacityState] opacityState[5] = 0; }
     [] var kept = 0;
     [] var i = 0;
@@ -52,6 +56,7 @@ unverified proc opacitySweep(reset) uses [opacityState,historyHasMask,opacityEdi
         [i] i = i+1;
     }
     [opacityState,kept] opacityState[4] = kept;
+    [matteSweep,reset] matteSweep(reset);
     [] return 1;
 }
 
@@ -65,10 +70,11 @@ unverified proc opacityGray(pixel) uses [maskLuma] {
 unverified proc brushSurface(p) uses [opacityState,planeAt] {
     [opacityState,p,planeAt] return opacityState[1] ? opacityState[2] : planeAt(p);
 }
-unverified proc opacityExpand(p) uses [maxPlaneBytes,opacityState,memAlloc,docBytes,store32,load32,slotMap] {
+unverified proc opacityExpand(p) uses [maxPlaneBytes,opacityState,memAlloc,docBytes,store32,load32,slotMap,mattePixels,matteActive] {
     [opacityState] if (!opacityState[2]) { [opacityState,memAlloc,maxPlaneBytes] opacityState[2] = memAlloc(maxPlaneBytes()); }
     [opacityState] if (!opacityState[2]) { [] return 0; }
-    [p,slotMap] var old = slotMap(p);
+    [opacityState,mattePixels,matteActive,slotMap,p] var old = opacityState[0]<0 ? mattePixels(opacityState[0],matteActive(opacityState[0])) : slotMap(p);
+    [old] if (!old) { [] return 0; }
     [opacityState,old] if (opacityState[3]!=old) {
         [docBytes] var n = docBytes()/4;
         [] var i = 0;
@@ -89,7 +95,9 @@ unverified proc opacitySolo() uses [opacityState,opacityEditing] {
 unverified proc opacityPixels() uses [opacitySolo,opacityExpand,layerSlot,layerActive] {
     [opacitySolo,opacityExpand,layerSlot,layerActive] return opacitySolo() ? opacityExpand(layerSlot(layerActive())) : 0;
 }
-unverified proc opacityDown(p) uses [opacityState,opacityExpand,memAlloc,docBytes,copyMem,editBegin,editPlane,original,layerCapacity,slotMap,putSlotMap] {
+unverified proc opacityDown(p) uses [opacityState,opacityExpand,memAlloc,docBytes,copyMem,editBegin,editPlane,original,layerCapacity,slotMap,putSlotMap,matteList,matteDown] {
+    [opacityState,p] var owner = opacityState[0]<0 ? opacityState[0] : p;
+    [matteList,owner] if (matteList(owner)) { [matteDown,p,owner] return matteDown(p,owner); }
     [opacityExpand,p,opacityState,layerCapacity] if (!opacityExpand(p) || opacityState[4]>=102*layerCapacity()) { [] return 0; }
     [docBytes] var n = docBytes()/4;
     [memAlloc,n] var ptr = memAlloc(n+4);
@@ -103,7 +111,8 @@ unverified proc opacityDown(p) uses [opacityState,opacityExpand,memAlloc,docByte
     [p,ptr,putSlotMap] putSlotMap(p,ptr);
     [] return 1;
 }
-unverified proc opacityUp(changed) uses [editPlane,opacityState,opacityAdopt,editCommit,memFree,abiCall,symbol,docBytes,load64,stackBank,putSlotMap] {
+unverified proc opacityUp(changed) uses [editPlane,opacityState,opacityAdopt,editCommit,memFree,abiCall,symbol,docBytes,load64,stackBank,putSlotMap,matteState,matteUp] {
+    [matteState] if (matteState[2]) { [matteUp,changed] return matteUp(changed); }
     [editPlane] var p = editPlane[0];
     [editPlane] editPlane[0] = -1;
     [opacityState] var ptr = opacityState[1];
@@ -121,7 +130,7 @@ unverified proc opacityUp(changed) uses [editPlane,opacityState,opacityAdopt,edi
 
 // Bake only the attached coverage into the premultiplied raster. Linked
 // alpha, layer opacity, blending and the selection remain independent.
-unverified proc opacityBake(p) uses [stackInfo,editBegin,docBytes,load32,brushMix,store32,markStack,docTiles,editCommit,slotFilter,slotLock,slotDisabled,planeAt,slotMap,putSlotMap,slotTag,putSlotTag] {
+unverified proc opacityBake(p) uses [stackInfo,editBegin,docBytes,load32,brushMix,store32,markStack,docTiles,editCommit,slotFilter,slotLock,slotDisabled,planeAt,slotMap,putSlotMap,slotTag,putSlotTag,putRecordWord,matteWord] {
     [stackInfo,p,slotFilter,slotLock,slotDisabled] if (slotFilter(p) || stackInfo[2]==p+1 || slotLock(p) || slotDisabled(p)) { [] return 0; }
     [editBegin,p] editBegin(p);
     [p,planeAt] var pixels = planeAt(p);
@@ -136,6 +145,7 @@ unverified proc opacityBake(p) uses [stackInfo,editBegin,docBytes,load32,brushMi
         [i] i = i+1;
     }
     [p,putSlotMap] putSlotMap(p,0);
+    [putRecordWord,matteWord,p] putRecordWord(matteWord(p),0);
     [] i = 0;
     [i,docTiles] while (i<docTiles()) {
         [p,i,slotTag] if (slotTag(p,i)==2) { [p,i,putSlotTag] putSlotTag(p,i,1); }
@@ -168,12 +178,15 @@ unverified proc opacityBuild(id,old) uses [docWidth,docHeight,memAlloc,abiCall,s
     [ptr] return ptr;
 }
 
-unverified proc opacityCommand(id) uses [opacityEditing,opacityExpand,finishStroke,layerSlot,layerActive,selection,opacityState,editBegin,editCommit,markLayer,opacityBake,memAlloc,docBytes,copyMem,applyMask,opacityBuild,opacityAdopt,memFree,abiCall,symbol,slotMap,slotDisabled,putSlotMap,putSlotDisabled,layerCapacity] {
+unverified proc opacityCommand(id) uses [opacityEditing,opacityExpand,finishStroke,layerSlot,layerActive,selection,opacityState,editBegin,editCommit,markLayer,opacityBake,memAlloc,docBytes,copyMem,applyMask,opacityBuild,opacityAdopt,memFree,abiCall,symbol,slotMap,slotDisabled,putSlotMap,putSlotDisabled,layerCapacity,matteList,matteCommand,matteFits,docWidth,docHeight] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [id,p] if (id<0 || id>12 || p<0) { [] return 0; }
+    [opacityState,opacityEditing,p] var owner = opacityState[0]<0 && opacityEditing() ? opacityState[0] : p;
+    [matteList,owner] if (matteList(owner)) { [matteCommand,owner,id] return matteCommand(owner,id); }
     [p,slotMap] var old = slotMap(p);
     [id,old,selection] if ((id<=2 && old) || (id>=3 && !old) || ((id==2 || id==9) && !selection[0])) { [] return 0; }
+    [id,matteFits,docWidth,docHeight] if (id<=2 && !matteFits(docWidth(),docHeight(),1)) { [] return 0; }
     [id] if (id==12) {
         [opacityEditing,opacityExpand,p] if (!opacityEditing() || !opacityExpand(p)) { [] return 0; }
         [opacityState] opacityState[5] = !opacityState[5];

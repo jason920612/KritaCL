@@ -200,7 +200,7 @@ unverified proc compareNativeImage(url,curves) uses [vectorRender,docWidth,docHe
     [docHeight] var h = docHeight();
     [msg,msg1,classOf,docBytes] var ptr = msg(msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()),"mutableBytes");
     [ptr] if (!ptr) { [] return 0; }
-    [curves,vectorRender,state] var source = curves ? vectorRender(state[9],-1,0,0,0,0) : state[9];
+    [curves,vectorRender,state] var source = curves==1 ? vectorRender(state[9],-1,0,0,0,0) : state[9];
     [source] if (!source) { [] return 0; }
     [copyMem,ptr,source,docBytes] copyMem(ptr,source,docBytes());
     [loadImageDocument,url,docWidth,w,docHeight,h] if (!loadImageDocument(url,0) || docWidth()!=w || docHeight()!=h) { [] return 0; }
@@ -212,6 +212,7 @@ unverified proc compareNativeImage(url,curves) uses [vectorRender,docWidth,docHe
         [load32,ptr,pos] var a = load32(ptr,pos);
         [load32,state,pos] var b = load32(state[9],pos);
         [a,b] if (a!=b) {
+            [curves,a,b] if (curves==2 && a/16777216!=b/16777216) { [] return 0; }
             [changed] changed = changed+1;
             [] var chan = 0;
             [chan] while (chan<4) {
@@ -230,6 +231,7 @@ unverified proc compareNativeImage(url,curves) uses [vectorRender,docWidth,docHe
     [put] put(" pixels differ, max 8-bit channel error ");
     [num,peak] num(peak);
     [put] put("\n");
+    [curves] if (curves==2) { [peak] return peak<=2; }
     [curves] if (curves) {
         // Quartz and Krita sample antialiased edges differently. Compare
         // the entire print, including the subpixel lines over the waves.
@@ -241,7 +243,7 @@ unverified proc compareNativeImage(url,curves) uses [vectorRender,docWidth,docHe
     [peak] return peak<=1;
 }
 
-unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks,interopA4,interopSaveMasks,put,num] {
+unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks,interopA4,interopSaveMasks,put,num,interopBeacon] {
     [nargs,cocoaInit] if (nargs()!=4 || !cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
@@ -256,6 +258,11 @@ unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,
             [put] put("\n");
         }
         [code] return code ? 6 : 0;
+    }
+    [arg] if (arg(1)=="read-beacon" || arg(1)=="compare-beacon") {
+        [interopBeacon] var passed = interopBeacon();
+        [msg,pool] msg(pool,"drain");
+        [passed] return passed ? 0 : 8;
     }
     [arg] if (arg(1)=="compare-svg") {
         [openVectorDocument,interopPath,vectorCount,compareNativeImage] var good = openVectorDocument(interopPath(2)) &&
@@ -287,4 +294,48 @@ unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,
         arg(1)=="compare" && compareNativeImage(url,0);
     [msg,pool] msg(pool,"drain");
     [ok] return ok ? 0 : 4;
+}
+
+// Take owned copies before switching documents. Krita's command-line
+// exporter clears the active layer marker but leaves the artwork intact.
+unverified proc interopBeaconMasks(data,owner,n) uses [matteCount,mattePixels,matteEnabled,msg1,matteTitle,msg2,classOf,docBytes] {
+    [matteCount,owner,n] if (matteCount(owner)!=n) { [] return 0; }
+    [] var i = 0;
+    [i,n] while (i<n) {
+        [mattePixels,owner,i] var pixels = mattePixels(owner,i);
+        [pixels,matteEnabled,owner,i] if (!pixels || !matteEnabled(owner,i)) { [] return 0; }
+        [msg1,data,matteTitle,owner,i] msg1(data,"addObject:",matteTitle(owner,i));
+        [msg1,data,msg2,classOf,pixels,docBytes] msg1(data,"addObject:",msg2(classOf("NSData"),"dataWithBytes:length:",pixels,docBytes()/4));
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc interopBeaconState() uses [docWidth,docHeight,layerCount,folderCount,folderOf,msg,classOf,msg1,msg2,paper,docBytes,layerRead,interopBeaconMasks,layerSlot,layerName,folderName] {
+    [docWidth,docHeight,layerCount,folderCount,folderOf] if (docWidth()!=1152 || docHeight()!=768 || layerCount()!=9 || folderCount()!=1 ||
+        !folderOf(4) || folderOf(4)!=folderOf(5)) { [] return 0; }
+    [msg,classOf] var data = msg(classOf("NSMutableArray"),"array");
+    [msg1,data,msg2,classOf,paper,docBytes] msg1(data,"addObject:",msg2(classOf("NSData"),"dataWithBytes:length:",paper[0],docBytes()));
+    [] var i = 0;
+    [i] while (i<9) {
+        [layerRead,i] var ptr = layerRead(i);
+        [ptr,interopBeaconMasks,data,layerSlot,i] if (!ptr || !interopBeaconMasks(data,layerSlot(i),i==4 ? 2 : 0)) { [] return 0; }
+        [msg1,data,layerName,i] msg1(data,"addObject:",layerName(i));
+        [msg1,data,classOf,folderOf,i] msg1(data,"addObject:",msg1(classOf("NSNumber"),"numberWithInteger:",folderOf(i)));
+        [msg1,data,msg2,classOf,ptr,docBytes] msg1(data,"addObject:",msg2(classOf("NSData"),"dataWithBytes:length:",ptr,docBytes()));
+        [i] i = i+1;
+    }
+    [msg1,data,folderName,folderOf] msg1(data,"addObject:",folderName(folderOf(4)));
+    [interopBeaconMasks,data,folderOf] return interopBeaconMasks(data,-folderOf(4),1) && interopBeaconMasks(data,-1000000,1) ? data : 0;
+}
+
+unverified proc interopBeacon() uses [loadKRA,interopPath,layerActive,arg,compareNativeImage,interopBeaconState,msg1,put,num] {
+    [loadKRA,interopPath,layerActive] if (!loadKRA(interopPath(2)) || layerActive()!=4) { [] return 0; }
+    [arg] if (arg(1)=="compare-beacon") { [compareNativeImage,interopPath] return compareNativeImage(interopPath(3),2); }
+    [interopBeaconState] var data = interopBeaconState();
+    [data,loadKRA,interopPath,msg1,interopBeaconState] if (!data || !loadKRA(interopPath(3)) || !msg1(data,"isEqualToArray:",interopBeaconState())) { [] return 0; }
+    [put] put("Beacon preserved nine layers, three masks and one saved selection. Active layer 4 -> ");
+    [num,layerActive] num(layerActive());
+    [put] put("\n");
+    [] return 1;
 }

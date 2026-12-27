@@ -1,18 +1,10 @@
-// Paint layers may own one raster transparency mask. Parse every child
-// explicitly so that an unsupported filter, vector selection or additional
-// mask cannot silently disappear when opening an editable document.
-unverified proc kraMaskChild(layer) uses [msg,msg1,oraMaskRef,oraIs,oraAttr] {
+// Reject unrepresented mask children instead of silently flattening them.
+unverified proc kraMaskChildren(layer) uses [msg,oraMaskRef,msg1,oraIs] {
     [msg,layer,oraMaskRef] if (msg(layer,"childCount")!=1 || oraMaskRef(layer)) { [] return 0; }
     [msg1,layer] var box = msg1(layer,"childAtIndex:",0);
     [msg,box,oraIs] if (msg(box,"kind")!=2 || !oraIs(msg(box,"name"),"masks") ||
-        msg(msg(box,"attributes"),"count") || msg(box,"childCount")!=1) { [] return 0; }
-    [msg1,box] var mask = msg1(box,"childAtIndex:",0);
-    [msg,mask,oraIs,oraAttr,oraMaskRef] if (msg(mask,"kind")!=2 || !oraIs(msg(mask,"name"),"mask") ||
-        msg(mask,"childCount") || oraMaskRef(mask) || !oraIs(oraAttr(mask,"nodetype",""),"transparencymask") ||
-        !oraIs(oraAttr(mask,"keyframes",""),"") || !oraIs(oraAttr(mask,"intimeline","0"),"0") ||
-        !oraIs(oraAttr(mask,"layerstyle",""),"") || !oraIs(oraAttr(mask,"opacity","255"),"255") ||
-        !oraIs(oraAttr(mask,"compositeop","normal"),"normal")) { [] return 0; }
-    [mask] return mask;
+        msg(msg(box,"attributes"),"count") || !msg(box,"childCount")) { [] return 0; }
+    [msg,box] return msg(box,"children");
 }
 
 // The mask has its own device offset. Krita renumbers files during a
@@ -43,16 +35,20 @@ unverified proc kraStageOneMask(mask,base,members,seen,slot,i) uses [oraAttr,ora
         kraMaskPixels(data,defaults,left,top,dst,docWidth(),docHeight());
 }
 
-unverified proc kraStageMasks(stack,count,members,base,stage) uses [msg,classOf,msg1,kraMaskChild,kraStageOneMask,oraMaskMembers,ns,kraPaperDevice] {
+unverified proc kraStageMasks(stack,count,members,base,stage,table) uses [msg,classOf,msg1,oraMaskMembers,ns,kraPaperDevice,kraMaskChildren,kraStageList,xmlFolders,kraBranchMasks] {
     [msg,classOf] var seen = msg(classOf("NSMutableSet"),"set");
     [] var i = 0;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var layer = msg1(stack,"childAtIndex:",count-1-i);
         [msg,layer] if (msg(layer,"childCount")) {
-            [kraMaskChild,layer] var mask = kraMaskChild(layer);
-            [mask,kraStageOneMask,base,members,seen,stage,i] if (!mask ||
-                !kraStageOneMask(mask,base,members,seen,stage+i*16,i)) { [] return 0; }
+            [kraMaskChildren,layer] var items = kraMaskChildren(layer);
+            [items,kraStageList,i,members,base,seen,stage,table] if (!items || !kraStageList(items,i,members,base,seen,stage,table)) { [] return 0; }
         }
+        [i] i = i+1;
+    }
+    [] i = 0;
+    [i,xmlFolders] while (i<=xmlFolders[0]) {
+        [kraStageList,kraBranchMasks,i,members,base,seen,stage,table] if (!kraStageList(kraBranchMasks[i],i ? 11+i : 24,members,base,seen,stage,table)) { [] return 0; }
         [i] i = i+1;
     }
     [base] if (!base) {
@@ -75,12 +71,14 @@ unverified proc kraStageMasks(stack,count,members,base,stage) uses [msg,classOf,
 }
 
 // base == 0 identifies KritaCL archives, including the older KCM1 format.
-unverified proc kraCommitMasks(stack,count,active,pixels,records,transparent,members,base) uses [memAlloc,oraMaskStage,kraStageMasks,commitMaskedStack] {
+unverified proc kraCommitMasks(stack,count,active,pixels,records,transparent,members,base) uses [memAlloc,oraMaskStage,kraStageMasks,commitMaskedStack,memFree,kraFinishLists] {
     [memAlloc,count] var stage = memAlloc(count*16);
     [stage] if (!stage) { [] return 0; }
-    [base,oraMaskStage,stack,count,pixels,members,stage,kraStageMasks] var ok =
+    [memAlloc] var table = memAlloc(224);
+    [table] if (!table) { [memFree,stage] memFree(stage); [] return 0; }
+    [base,oraMaskStage,stack,count,pixels,members,stage,kraStageMasks,table] var valid =
         (base || oraMaskStage(stack,count,pixels,members,1,stage)) &&
-        kraStageMasks(stack,count,members,base,stage);
-    [commitMaskedStack,stack,count,active,pixels,records,transparent,stage,ok] return
-        commitMaskedStack(stack,count,active,pixels,records,transparent,stage,ok);
+        kraStageMasks(stack,count,members,base,stage,table);
+    [commitMaskedStack,stack,count,active,pixels,records,transparent,stage,valid] var ok = commitMaskedStack(stack,count,active,pixels,records,transparent,stage,valid);
+    [kraFinishLists,table,ok,transparent] return kraFinishLists(table,ok,transparent);
 }

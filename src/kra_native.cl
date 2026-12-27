@@ -150,7 +150,7 @@ unverified proc kraNativeDevice(data,dst,w,h,left,top,scratch) uses [kraReadTile
 // embedded NULs and processing instructions. Never access the DTD URL.
 unverified proc kraNativeXML(data) uses [msg,msg1,msg2,msg3,classOf,abiCall,symbol,ns,oraAttr,oraIs] {
     [msg,data] var n = msg(data,"length");
-    [n] if (n<100 || n>65536) { [] return 0; }
+    [n] if (n<100 || n>262144) { [] return 0; }
     [msg2,msg,classOf,data] var xml = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
     [xml] if (!xml) { [] return 0; }
     [msg,xml] msg(xml,"autorelease");

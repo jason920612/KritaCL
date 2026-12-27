@@ -196,7 +196,202 @@ unverified proc fixtureMaskDraft(manager) uses [createCanvas,bucket,layerAdd,opa
     [opacityCommand,load32,paper] return opacityCommand(8) && load32(paper[0],0)==4294901760 ? 0 : 1783;
 }
 
-unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,msg1,msg2,classOf,ns,fixtureMaskRoundTrip] {
+
+// Mix a legacy KCM1 layer with advanced lists, noncontiguous group IDs
+// and the selection library. All planes include an unaligned last byte.
+unverified proc oraMatteFixtureTitle(i) uses [ns] {
+    [ns,i] return ns(i==0 ? "髮絲 <&> 🌿" : i==1 ? "水彩\t暗部" :
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+}
+unverified proc oraMatteFixtureRows(owner,n,tag,write) uses [matteMake,matteList,matteCount,matteActive,memAlloc,mattePixels,oraMatteFixtureTitle,matteFill,memFree,matteDiscard,matteEnabled,msg1,matteTitle,maskByte,load32,matteInstall] {
+    [n] var active = n-1;
+    [write,matteMake,n,active,matteList,owner] var list = write ? matteMake(n,active) : matteList(owner);
+    [list,write,matteCount,owner,n,matteActive,active] if (!list || (!write && (matteCount(owner)!=n || matteActive(owner)!=active))) { [] return 0; }
+    [] var i = 0;
+    [i,n] while (i<n) {
+        [write,memAlloc,mattePixels,owner,i] var map = write ? memAlloc(293) : mattePixels(owner,i);
+        [oraMatteFixtureTitle,i] var title = oraMatteFixtureTitle(i);
+        [map] if (!map) { [] return 0; }
+        [write] if (write) {
+            [matteFill,list,i,title,map] if (!matteFill(list,i,title,i!=1,map)) { [memFree,map] memFree(map); [matteDiscard,list] matteDiscard(list); [] return 0; }
+        } else {
+            [matteEnabled,owner,i,msg1,matteTitle,title] if (matteEnabled(owner,i)!=(i!=1) ||
+                !msg1(matteTitle(owner,i),"isEqualToString:",title)) { [] return 0; }
+        }
+        [] var j = 0;
+        [j] while (j<289) {
+            [j,tag,i] var weight = (j+tag*37+i*97)%256;
+            [write] if (write) { [maskByte,map,j,weight] maskByte(map,j,weight); }
+            else { [load32,map,j,weight] if (load32(map,j)%256!=weight) { [] return 0; } }
+            [j] j = j+1;
+        }
+        [i] i = i+1;
+    }
+    [write] if (write) { [matteInstall,owner,list] matteInstall(owner,list); }
+    [] return 1;
+}
+unverified proc oraMatteFixtureSetup() uses [vectorReset,createCanvas,bucket,opacityCommand,opacityExit,layerAdd,layerShift,layerReserve,folderInstall,ns,folderConnect,oraMatteFixtureRows,layerSlot,setPaperTransparent,memAlloc,maskByte,applyMask,matteAction,selectBox,selectFeather,selectCombine] {
+    [vectorReset] vectorReset();
+    [createCanvas,bucket,opacityCommand,opacityExit,layerAdd,layerShift,layerReserve] if (createCanvas(17,17,1)!=1 || !bucket(0,0,255,100) || !opacityCommand(0) || !opacityExit() ||
+        !layerAdd() || !bucket(0,0,16711680,100) || !layerAdd() || !bucket(0,0,65280,100) ||
+        !layerShift(-1) || !layerReserve(8)) { [] return 0; }
+    [folderInstall,ns,folderConnect,oraMatteFixtureRows,layerSlot,setPaperTransparent] if (!folderInstall(8,0,85,0,1,0,ns("天空")) || !folderInstall(6,8,72,0,1,0,ns("內層")) ||
+        !folderConnect(2,6) || !folderConnect(1,8) || !oraMatteFixtureRows(layerSlot(1),1,1,1) ||
+        !oraMatteFixtureRows(layerSlot(2),3,2,1) || !oraMatteFixtureRows(-8,2,3,1) ||
+        !oraMatteFixtureRows(-6,1,4,1) || !setPaperTransparent(1)) { [] return 0; }
+    [memAlloc] var weights = memAlloc(293);
+    [weights] if (!weights) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<289) {
+        [maskByte,weights,i] maskByte(weights,i,i%256);
+        [i] i = i+1;
+    }
+    [applyMask,weights,matteAction,ns,selectBox,selectFeather,selectCombine] return applyMask(weights,0) && matteAction(-1000000,-1,2,ns("灰階")) &&
+        selectBox(0,0,15,14) && selectFeather(2) && selectCombine(8,8,8,8,0,2) &&
+        matteAction(-1000000,-1,2,ns("羽化")) && selectBox(4,4,6,6);
+}
+
+unverified proc oraMatteFixtureCheck(before,weights) uses [layerCount,docWidth,docHeight,folderCount,folderParent,folderOf,transparentPaper,matteList,layerSlot,slotMap,selectionWeight,load32,layerPointer,oraMatteFixtureRows,abiCall,symbol,paper,msg,docBytes,matteCount,matteActive,oraIs,matteTitle,matteSelect,selectMap,mattePixels] {
+    [layerCount,docWidth,docHeight,folderCount,folderParent,folderOf,transparentPaper,matteList,layerSlot,slotMap,selectionWeight,load32,layerPointer] if (layerCount()!=3 || docWidth()!=17 || docHeight()!=17 || folderCount()!=2 ||
+        folderParent(folderOf(2))!=folderOf(1) || !folderOf(1) || !transparentPaper() ||
+        matteList(layerSlot(0)) || !slotMap(layerSlot(0)) || !selectionWeight(4,4) ||
+        selectionWeight(3,3) || load32(layerPointer(2),0)!=4294901760) { [] return 0; }
+    [oraMatteFixtureRows,layerSlot,folderOf,abiCall,symbol,paper,msg,before,docBytes] if (!oraMatteFixtureRows(layerSlot(1),1,1,0) || !oraMatteFixtureRows(layerSlot(2),3,2,0) ||
+        !oraMatteFixtureRows(-folderOf(1),2,3,0) || !oraMatteFixtureRows(-folderOf(2),1,4,0) ||
+        abiCall(symbol("memcmp"),paper[0],msg(before,"bytes"),docBytes(),0,0,0,0)) { [] return 0; }
+    [matteCount,matteActive,oraIs,matteTitle,matteSelect] if (matteCount(-1000000)!=2 || matteActive(-1000000)!=1 ||
+        !oraIs(matteTitle(-1000000,0),"灰階") || !oraIs(matteTitle(-1000000,1),"羽化") ||
+        !matteSelect(-1000000,0)) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<289) {
+        [selectionWeight,i] if (selectionWeight(i%17,i/17)!=i%256) { [] return 0; }
+        [i] i = i+1;
+    }
+    [matteSelect,selectMap,mattePixels,selectionWeight,abiCall,symbol,msg,weights] return matteSelect(-1000000,1) && selectMap[0] && selectMap[0]!=mattePixels(-1000000,1) &&
+        !selectionWeight(8,8) && !abiCall(symbol("memcmp"),selectMap[0],msg(weights,"bytes"),289,0,0,0,0);
+}
+
+// Mutate the parsed members so ZIP integrity alone cannot explain a
+// rejection. Most cases fail at the last record with four lists staged.
+unverified proc oraMatteFixtureBad(files,mode) uses [msg1,classOf,ns,oraMattePath,msg2,msg,oraPath,oraMaskPath,store32,oraSelectionCRC,loadOraMembers] {
+    [msg1,classOf,files] var damaged = msg1(classOf("NSMutableDictionary"),"dictionaryWithDictionary:",files);
+    [ns,oraMattePath] var key = ns(oraMattePath(8));
+    [msg1,damaged,key] var item = msg1(damaged,"objectForKey:",key);
+    [item] if (!item) { [] return 0; }
+    [mode] if (mode==0) { [msg1,damaged,key] msg1(damaged,"removeObjectForKey:",key); }
+    [mode] if (mode==1) { [msg2,damaged,item,ns,oraMattePath] msg2(damaged,"setObject:forKey:",item,ns(oraMattePath(9))); }
+    [mode] if (mode==2) {
+        [msg1,damaged,ns] var xml = msg1(damaged,"objectForKey:",ns("stack.xml"));
+        [msg,msg2,classOf,xml] var old = msg(msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",xml,4),"autorelease");
+        [msg2,old,ns] var changed = msg2(old,"stringByReplacingOccurrencesOfString:withString:",ns("天空"),ns("夕陽"));
+        [msg2,damaged,msg1,changed,ns] msg2(damaged,"setObject:forKey:",msg1(changed,"dataUsingEncoding:",4),ns("stack.xml"));
+    }
+    [mode] if (mode==3) {
+        [msg1,files,ns,oraPath] var png = msg1(files,"objectForKey:",ns(oraPath(1)));
+        [msg2,damaged,png,ns,oraPath] msg2(damaged,"setObject:forKey:",png,ns(oraPath(2)));
+    }
+    [mode] if (mode==4) { [msg1,damaged,ns,oraMaskPath] msg1(damaged,"removeObjectForKey:",ns(oraMaskPath(0))); }
+    [mode] if (mode>=5) {
+        [msg1,classOf,item] var data = msg1(classOf("NSMutableData"),"dataWithData:",item);
+        [msg,data] var p = msg(data,"mutableBytes");
+        [msg,data] var end = msg(data,"length")-4;
+        [p,end] if (!p || end<50) { [] return 0; }
+        [mode] if (mode==5) { [store32,p] store32(p,0,0); }
+        [mode] if (mode==6) { [store32,p] store32(p,4,16); }
+        [mode] if (mode==7) { [store32,p] store32(p,12,6); }
+        [mode] if (mode==8) { [store32,p] store32(p,16,0); }
+        [mode] if (mode==9) { [store32,p] store32(p,20,257); }
+        [mode] if (mode==10) { [store32,p] store32(p,24,0); }
+        [mode] if (mode==11) { [store32,p] store32(p,28,2); }
+        [mode] if (mode==12) { [store32,p] store32(p,32,97); }
+        [mode] if (mode==13) { [store32,p] store32(p,44,4294967295); }
+        [mode] if (mode==14) { [store32,p] store32(p,44,0); }
+        [mode] if (mode==15) { [store32,p] store32(p,40,1); }
+        [mode] if (mode==16) { [store32,p] store32(p,55,1234); }
+        [mode] if (mode<16) { [store32,p,end,oraSelectionCRC] store32(p,end,oraSelectionCRC(p,end)); }
+        [mode] if (mode==17) { [msg1,data,end] msg1(data,"setLength:",end+3); }
+        [msg2,damaged,data,key] msg2(damaged,"setObject:forKey:",data,key);
+    }
+    [damaged,loadOraMembers] return damaged && !loadOraMembers(damaged);
+}
+
+unverified proc oraMatteFixtureRollback(files) uses [createCanvas,bucket,selectBox,selectFeather,matteAction,ns,matteList,selectMap,revision,oraMatteFixtureBad,layerCount,docWidth,docHeight,projectDirty,load32,layerPointer,paintUndo,paintRedo,tileFailAfter,loadOraMembers] {
+    [createCanvas,bucket,selectBox,selectFeather,matteAction,ns] if (createCanvas(9,5,1)!=1 || !bucket(0,0,255,100) || !selectBox(0,0,6,3) ||
+        !selectFeather(1) || !matteAction(-1000000,-1,2,ns("保留"))) { [] return 2280; }
+    [matteList] var list = matteList(-1000000);
+    [selectMap] var old = selectMap[0];
+    [revision] var stamp = revision[0];
+    [] var mode = 0;
+    [mode] while (mode<18) {
+        [oraMatteFixtureBad,files,mode] if (!oraMatteFixtureBad(files,mode)) { [mode] return 2281+mode; }
+        [list,matteList,old,selectMap,stamp,revision,layerCount,docWidth,docHeight,projectDirty,load32,layerPointer] if (list!=matteList(-1000000) || old!=selectMap[0] || stamp!=revision[0] ||
+            layerCount()!=1 || docWidth()!=9 || docHeight()!=5 || !projectDirty() ||
+            load32(layerPointer(0),0)!=4278190335) { [] return 2299; }
+        [mode] mode = mode+1;
+    }
+    // Fail the second raster tile after all lists have been staged.
+    [tileFailAfter] tileFailAfter(1);
+    [loadOraMembers,files] var replaced = loadOraMembers(files);
+    [tileFailAfter] tileFailAfter(-1);
+    [replaced,list,matteList,old,selectMap,stamp,revision,docWidth,docHeight] if (replaced || list!=matteList(-1000000) || old!=selectMap[0] || stamp!=revision[0] ||
+        docWidth()!=9 || docHeight()!=5) { [] return 2306; }
+    [paintUndo,matteList,paintRedo,list] return paintUndo() && !matteList(-1000000) && paintRedo() && matteList(-1000000)==list ? 0 : 2300;
+}
+
+// A selection library can be the only extension in a flat document.
+// The upper bound and a non-final active index both survive reopening.
+unverified proc oraMatteFixtureCapacity(url) uses [createCanvas,matteMake,memAlloc,matteDiscard,maskByte,matteFill,ns,memFree,matteInstall,saveORA,loadORA,matteCount,matteActive,matteList,slotMap,selection,matteSelect,selectionWeight] {
+    [createCanvas] if (createCanvas(1,1,1)!=1) { [] return 2301; }
+    [matteMake] var list = matteMake(256,31);
+    [list] if (!list) { [] return 2302; }
+    [] var i = 0;
+    [i] while (i<256) {
+        [memAlloc] var plane = memAlloc(5);
+        [plane] if (!plane) { [matteDiscard,list] matteDiscard(list); [] return 2303; }
+        [maskByte,plane,i] maskByte(plane,0,i ? i : 255);
+        [matteFill,list,i,ns,plane] if (!matteFill(list,i,ns("單點"),1,plane)) {
+            [memFree,plane] memFree(plane);
+            [matteDiscard,list] matteDiscard(list);
+            [] return 2304;
+        }
+        [i] i = i+1;
+    }
+    [matteInstall,list] matteInstall(-1000000,list);
+    [saveORA,url,createCanvas,loadORA,matteCount,matteActive,matteList,slotMap,selection,matteSelect,selectionWeight] if (!saveORA(url) || createCanvas(2,2,1)!=1 || !loadORA(url) ||
+        matteCount(-1000000)!=256 || matteActive(-1000000)!=31 || matteList(0) || slotMap(0) ||
+        selection[0] || !matteSelect(-1000000,31) || selectionWeight(0,0)!=31 ||
+        !matteSelect(-1000000,255) || selectionWeight(0,0)!=255) { [] return 2305; }
+    [] return 0;
+}
+
+unverified proc oraMatteFixture(url,manager) uses [oraMatteFixtureSetup,msg2,classOf,paper,docBytes,mattePixels,saveORA,oraUnpack,readProjectFile,oraMaskMembers,msg1,ns,oraMaskPath,createCanvas,loadORA,projectDirty,oraMatteFixtureCheck,matteAction,recovery,msg,draftTickAt,draftRelease,restoreDraft,oraIs,matteTitle,matteCount,layerSlot,folderOf,abiCall,symbol,draftEnd,oraMatteFixtureRollback,oraMatteFixtureCapacity] {
+    [oraMatteFixtureSetup] if (!oraMatteFixtureSetup()) { [] return 2270; }
+    [msg2,classOf,paper,docBytes] var before = msg2(classOf("NSData"),"dataWithBytes:length:",paper[0],docBytes());
+    [msg2,classOf,mattePixels] var weights = msg2(classOf("NSData"),"dataWithBytes:length:",mattePixels(-1000000,1),289);
+    [saveORA,url] if (!saveORA(url)) { [] return 2271; }
+    [oraUnpack,readProjectFile,url] var files = oraUnpack(readProjectFile(url));
+    [files,oraMaskMembers,msg1,ns,oraMaskPath] if (!files || oraMaskMembers(files)!=10 || !msg1(files,"objectForKey:",ns(oraMaskPath(0))) ||
+        msg1(files,"objectForKey:",ns(oraMaskPath(1))) || msg1(files,"objectForKey:",ns(oraMaskPath(2)))) { [] return 2272; }
+    [createCanvas,loadORA,url,projectDirty,oraMatteFixtureCheck,before,weights] if (createCanvas(1,1,0)!=1 || !loadORA(url) || projectDirty() ||
+        !oraMatteFixtureCheck(before,weights)) { [] return 2273; }
+    // A library-only edit must start the autosave timer even when the
+    // project was clean. Restore the real draft and verify the new name.
+    [matteAction,ns,projectDirty,recovery] if (!matteAction(-1000000,1,3,ns("羽化 2")) || !projectDirty() || recovery[0]) { [] return 2274; }
+    [msg,manager] var dir = msg(manager,"temporaryDirectory");
+    [draftTickAt,dir] if (draftTickAt(1,dir) || draftTickAt(60000000001,dir)!=1) { [] return 2275; }
+    [msg,recovery] var draft = msg(msg(recovery[0],"retain"),"autorelease");
+    [draftRelease] draftRelease();
+    [createCanvas,restoreDraft,draft,projectDirty,oraIs,matteTitle,matteCount,layerSlot,folderOf,abiCall,symbol,paper,msg,before,docBytes] var ok = createCanvas(1,1,0)==1 && restoreDraft(draft) && projectDirty() &&
+        oraIs(matteTitle(-1000000,1),"羽化 2") && matteCount(layerSlot(2))==3 &&
+        matteCount(-folderOf(1))==2 && !abiCall(symbol("memcmp"),paper[0],msg(before,"bytes"),docBytes(),0,0,0,0);
+    [draftEnd] draftEnd();
+    [msg2,manager,draft] msg2(manager,"removeItemAtURL:error:",draft,0);
+    [ok] if (!ok) { [] return 2276; }
+    [oraMatteFixtureRollback,files] var status = oraMatteFixtureRollback(files);
+    [status,oraMatteFixtureCapacity,url] return status ? status : oraMatteFixtureCapacity(url);
+}
+
+unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,msg1,msg2,classOf,ns,fixtureMaskRoundTrip,oraMatteFixture] {
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
     [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
@@ -212,6 +407,7 @@ unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,
     [status] if (!status) { [fixtureMaskRollback,ora] status = fixtureMaskRollback(ora,0); }
     [status] if (!status) { [fixtureMaskRollback,kra] status = fixtureMaskRollback(kra,1); }
     [status] if (!status) { [fixtureMaskDraft,manager] status = fixtureMaskDraft(manager); }
+    [status] if (!status) { [oraMatteFixture,ora,manager] status = oraMatteFixture(ora,manager); }
     [msg2,manager,ora] msg2(manager,"removeItemAtURL:error:",ora,0);
     [msg2,manager,kra] msg2(manager,"removeItemAtURL:error:",kra,0);
     [msg,pool] msg(pool,"drain");

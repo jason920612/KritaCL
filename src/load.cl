@@ -97,9 +97,7 @@ unverified proc readLocalFile(url) uses [readBoundedFile] {
 
 // A full BGRA8 image uses 126.6 MiB. Leave room for PNG filter bytes,
 // profiles, compression framing and native 64 × 64 tile headers.
-// ORA and KRA share a separate whole-archive ceiling.
 unverified proc rasterFileLimit() uses [] { [] return 150994944; }
-unverified proc projectFileLimit() uses [] { [] return 671088640; }
 unverified proc readProjectFile(url) uses [readBoundedFile,projectFileLimit] {
     [readBoundedFile,url,projectFileLimit] return readBoundedFile(url,projectFileLimit());
 }

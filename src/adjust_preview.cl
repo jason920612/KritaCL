@@ -82,7 +82,7 @@ unverified proc fxBegin(edit) uses [fxState,warp,layerCount,layerActive,layerSlo
 
 // Only metadata is substituted for this synchronous sample pass. No
 // AppKit calls or callbacks until after restoring the entire prefix.
-unverified proc fxSetup() uses [fxState,stackInfo,fxBackup,adjustSet,copyMem,stackBank,layerCapacity,orderSlot,slotParent,putOrderSlot,putSlotParent,putSlotVisible,putSlotMap,putSlotDisabled,putSlotLink,putSlotMode,putSlotOpacity] {
+unverified proc fxSetup() uses [fxState,stackInfo,fxBackup,adjustSet,copyMem,stackBank,layerCapacity,orderSlot,slotParent,putOrderSlot,putSlotParent,putSlotVisible,putSlotMap,putSlotDisabled,putSlotLink,putSlotMode,putSlotOpacity,putRecordWord,matteWord] {
     [] var i = 0;
     [i] while (i<11) { [fxBackup,stackInfo,i] fxBackup[i] = stackInfo[i]; [i] i = i+1; }
     [copyMem,stackBank,layerCapacity] copyMem(stackBank[5],stackBank[1],1792*layerCapacity());
@@ -101,6 +101,7 @@ unverified proc fxSetup() uses [fxState,stackInfo,fxBackup,adjustSet,copyMem,sta
         [p,parent,putSlotParent] putSlotParent(p,parent);
         [p,putSlotVisible] putSlotVisible(p,1);
         [p,fxState,putSlotMap] putSlotMap(p,fxState[10]);
+        [putRecordWord,matteWord,p] putRecordWord(matteWord(p),0);
         [p,putSlotDisabled] putSlotDisabled(p,0);
         [p,putSlotLink] putSlotLink(p,0);
         [p,putSlotMode] putSlotMode(p,0);

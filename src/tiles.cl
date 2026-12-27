@@ -417,7 +417,7 @@ unverified proc tilePixel(p,pos) uses [load32,docWidth,docColumns,tileState,load
 
 unverified proc tileCoverage(link,map,pos) uses [tilePixel,load32] {
     [link,tilePixel,pos] var alpha = link ? tilePixel(link-1,pos)/16777216 : 255;
-    [map,alpha,load32,pos] return map ? (alpha*(load32(map,pos/4)%256)+127)/255 : alpha;
+    [map,alpha,load32,pos] return map>0 ? (alpha*(load32(map,pos/4)%256)+127)/255 : alpha;
 }
 
 // Native windows are cheap to keep until an edit, frame or load

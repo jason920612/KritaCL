@@ -7,14 +7,19 @@ unverified proc opacityBadge(i) uses [layerSlot,slotMap,slotDisabled] {
     [slot,slotDisabled] return slotDisabled(slot) ? 2 : 1;
 }
 
-unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,opacityEditing,layerLock,layerId,stackInfo,state,slotFilter,layerSlot] {
+unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,opacityEditing,layerLock,layerId,stackInfo,state,slotFilter,layerSlot,matteEditOwner,matteCount] {
     [id,state] if (id<0 || id>12 || state[19]) { [] return 0; }
+    // Group editing must still offer Done, Solo and grayscale fills
+    // even if the selected child has no transparency mask of its own.
+    [opacityEditing,matteEditOwner] if (opacityEditing() && matteEditOwner()<0) {
+        [id,selection] return id>=3 && id!=7 && (id!=9 || selection[0]);
+    }
     [layerActive] var i = layerActive();
     [opacityBadge,i] var badge = opacityBadge(i);
     [badge] if (!badge) { [id,selection] return id<=1 || (id==2 && selection[0]); }
     [id] if (id<=2) { [] return 0; }
     [id] if (id==3) { [badge] return badge==1; }
-    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo,slotFilter,layerSlot] return badge==1 && !layerLock(i) && !slotFilter(layerSlot(i)) && layerId(i)!=stackInfo[2]; }
+    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo,slotFilter,layerSlot,matteCount] return badge==1 && matteCount(layerSlot(i))==1 && !layerLock(i) && !slotFilter(layerSlot(i)) && layerId(i)!=stackInfo[2]; }
     [id] if (id==9) { [selection] return selection[0]; }
     [id] if (id>=10) { [opacityEditing] return opacityEditing(); }
     [] return 1;
@@ -90,29 +95,33 @@ unverified proc opacityThumbnail(plane,x,y) uses [layerSlot,docWidth,docHeight,u
     [] return 1;
 }
 
-unverified proc drawOpacityBadge(x,cy,badge,editing,plane) uses [uiRound,opacityThumbnail,line,label,english,tr] {
+unverified proc drawOpacityBadge(x,cy,badge,editing,plane) uses [uiRound,opacityThumbnail,line,label,english,tr,matteCount,layerSlot,uiValue] {
     [badge,editing] var edge = editing ? 8372203 : badge==2 ? 6448746 : 5075136;
     [uiRound,x,cy,edge] uiRound(x+186,cy-9,41,18,edge);
     [uiRound,x,cy,editing] uiRound(x+187,cy-8,39,16,editing ? 2513283 : 2434600);
     [opacityThumbnail,plane,x,cy] opacityThumbnail(plane,x+190,cy-5);
     [badge] if (badge==2) { [line,x,cy] line(x+189,cy+6,x+201,cy-6,2,16700276); }
+    [matteCount,layerSlot,plane] var n = matteCount(layerSlot(plane));
+    [n] if (n>1) { [label,x,n,cy,uiValue] return label(x+(n<10 ? 209 : n<100 ? 206 : 203),cy-7,11,16777215,uiValue(n,"")); }
     [label,x,cy,badge,editing,english,tr] return label(x+202,cy-7,english() ? 9 : 11,badge==2 ? 12041670 : 16777215,
         badge==2 ? tr("停用","Off") : editing ? tr("編輯","Edit") : tr("遮罩","Mask"));
 }
 
 // Cursor feedback owns points 0–250. Even a 900-point window leaves a
 // 335-point strip before the paper button for the target and exit action.
-unverified proc opacityStatus(w,y) uses [state,uiRound,label,rect,layerActive,layerVisible,layerOpacity,folderOf,folderVisible,folderOpacity,folderParent,opacitySolo,tr,english] {
+unverified proc opacityStatus(w,y) uses [state,uiRound,label,rect,layerActive,layerVisible,layerOpacity,folderOf,folderVisible,folderOpacity,folderParent,opacitySolo,tr,english,matteEditOwner] {
     [layerActive] var i = layerActive();
-    [i,layerVisible,layerOpacity] var visible = layerVisible(i) && layerOpacity(i);
-    [folderOf,i] var parent = folderOf(i);
+    [matteEditOwner] var owner = matteEditOwner();
+    [owner,layerVisible,i,layerOpacity] var visible = owner<0 || (layerVisible(i) && layerOpacity(i));
+    [owner,folderOf,i] var parent = owner<0 ? -owner : folderOf(i);
     [parent,visible] while (parent && visible) {
         [visible,folderVisible,folderOpacity,parent] visible = visible && folderVisible(parent) && folderOpacity(parent);
         [folderParent,parent] parent = folderParent(parent);
     }
     [opacitySolo] var solo = opacitySolo();
     [uiRound,y,visible,solo] uiRound(255,y+3,81,20,!visible ? 7618335 : solo ? 3704520 : 2513283);
-    [label,y,visible,solo,tr,english] label(263,y+5,english() && !visible ? 11 : 12,16777215,!visible ? tr("圖層不可見","Layer hidden") : solo ? tr("灰階 Solo","Mask solo") : tr("遮罩 Mask","Edit mask"));
+    [label,y,visible,solo,tr,english,owner] label(263,y+5,english() && !visible ? 11 : 12,16777215,!visible ? (owner<0 ? tr("群組不可見","Group hidden") : tr("圖層不可見","Layer hidden")) :
+        solo ? tr("灰階 Solo","Mask solo") : owner<0 ? tr("群組遮罩","Group mask") : tr("遮罩 Mask","Edit mask"));
     [] var j = 0;
     [j] while (j<2) {
         [j] var x = 342+j*72;
@@ -126,7 +135,7 @@ unverified proc opacityStatus(w,y) uses [state,uiRound,label,rect,layerActive,la
     [uiRound,y] uiRound(486,y+3,98,20,3750462);
     [label,y,tr] label(495,y+5,12,16777215,tr("結束遮罩  Esc","Exit mask  Esc"));
     [w] if (w>=1060) {
-        [label,y,visible,solo,w,tr,english] label(596,y+5,english() && w<1140 ? 11 : 12,12041670,!visible ? tr("請先顯示圖層或提高不透明度","Show layer or raise opacity") :
+        [label,y,visible,solo,w,tr,english,owner] label(596,y+5,english() && w<1140 ? 11 : 12,12041670,!visible ? (owner<0 ? tr("請先顯示群組或提高不透明度","Show group or raise opacity") : tr("請先顯示圖層或提高不透明度","Show layer or raise opacity")) :
             solo ? tr("按「灰階」返回合成影像","Click solo to view all layers") :
             w>=1140 ? tr("按「遮罩」單獨檢視  ·  灰階控制透明度","Click Edit mask for grayscale view") : tr("按「遮罩」單獨檢視","Click Edit mask to solo"));
     }

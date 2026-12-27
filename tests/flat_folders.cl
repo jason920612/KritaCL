@@ -1,6 +1,7 @@
 // Standalone archive fixtures expose two or twelve raster layers only.
 // The folder integration suite exercises the full compositor and model.
 unverified proc folderCount() uses [] { [] return 0; }
+unverified proc folderExists(id) uses [] { [] return 0; }
 unverified proc folderOf(i) uses [] { [] return 0; }
 unverified proc folderParent(id) uses [] { [] return 0; }
 unverified proc folderVisible(id) uses [] { [] return 1; }
@@ -55,3 +56,19 @@ unverified proc tileFreePlane(dir) uses [] { [] return 1; }
 unverified proc fixtureLayerData(pixels,index) uses [load64,docBytes,tileDirBytes] {
     [pixels,index,load64,docBytes,tileDirBytes] return pixels<0 ? load64(-pixels+index*tileDirBytes()) : pixels+index*docBytes();
 }
+
+// Multi-mask documents use the live model in the mask integration suite.
+unverified proc matteList(owner) uses [] { [] return 0; }
+unverified proc matteAdvanced() uses [] { [] return 0; }
+unverified proc matteCount(owner) uses [] { [] return 0; }
+unverified proc matteActive(owner) uses [] { [] return 0; }
+unverified proc mattePixels(owner,i) uses [] { [] return 0; }
+unverified proc matteTitle(owner,i) uses [] { [] return 0; }
+unverified proc matteEnabled(owner,i) uses [] { [] return 0; }
+unverified proc matteMake(n,active) uses [] { [] return 0; }
+unverified proc matteFill(list,i,name,enabled,plane) uses [] { [] return 0; }
+unverified proc matteDiscard(list) uses [] { [] return 0; }
+unverified proc matteInstall(owner,list) uses [] { [] return 0; }
+
+unverified proc fitLayerName(value) uses [] { [value] return value; }
+unverified proc cleanLayerName(value) uses [] { [value] return value; }

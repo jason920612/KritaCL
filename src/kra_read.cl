@@ -100,7 +100,7 @@ unverified proc kraReadDevice(data,dst) uses [msg,abiCall,symbol,utf,len,kraDeci
 // any DTD processing. As with ORA, never resolve external entities.
 unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symbol,oraIs,oraAttr] {
     [msg,data] var n = msg(data,"length");
-    [n] if (n<1 || n>32768) { [] return 0; }
+    [n] if (n<1 || n>262144) { [] return 0; }
     [msg2,msg,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
     [text] if (!text) { [] return 0; }
     [msg,text] msg(text,"autorelease");
@@ -208,8 +208,9 @@ unverified proc kraFolderNode(node,parent) uses [oraMaskRef,oraIs,oraAttr,msg,kr
 
 // Preserve root attributes and selected flags while staging the hierarchy
 // in preorder. Paint children are validated separately before commit.
-unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraAttr,kraFolderNode,folderStageLeaf,folderStageCheck,xmlFolders,xmlLeaves] {
+unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraAttr,kraFolderNode,folderStageLeaf,folderStageCheck,xmlFolders,xmlLeaves,kraBranchBegin,kraBranchMasks] {
     [folderStageReset] folderStageReset();
+    [kraBranchBegin] if (!kraBranchBegin(0)) { [] return 0; }
     [msg,classOf] var leaves = msg(classOf("NSMutableArray"),"array");
     [oraBranches,stack] oraBranches[0] = stack;
     [oraBranches] oraBranches[1] = 0;
@@ -218,26 +219,31 @@ unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,
         [oraBranches,id] var branch = oraBranches[2*id];
         [oraBranches,id] var at = oraBranches[2*id+1];
         [msg,branch] var length = msg(branch,"childCount");
-        [length,oraIs,msg,branch,oraMaskRef] if (length<1 || length>13 || !oraIs(msg(branch,"name"),"layers") || oraMaskRef(branch)) { [] return 0; }
+        [length,oraIs,msg,branch,oraMaskRef] if (length<1 || length>269 || !oraIs(msg(branch,"name"),"layers") || oraMaskRef(branch)) { [] return 0; }
         [at,length] if (at==length) {
             [xmlFolders,id] id = id ? xmlFolders[6*id] : -1;
         } else {
             [oraBranches,id,at] oraBranches[2*id+1] = at+1;
             [msg1,branch,at] var node = msg1(branch,"childAtIndex:",at);
-            [msg,node,oraIs] if (msg(node,"kind")!=2 || !oraIs(msg(node,"name"),"layer")) { [] return 0; }
-            [oraIs,oraAttr,node] if (oraIs(oraAttr(node,"nodetype",""),"grouplayer")) {
-                [kraFolderNode,node,id] id = kraFolderNode(node,id);
-                [id] if (!id) { [] return 0; }
-                [oraBranches,id,node,msg1] oraBranches[2*id] = msg1(node,"childAtIndex:",0);
-                [oraBranches,id] oraBranches[2*id+1] = 0;
+            [msg,node] if (msg(node,"kind")!=2) { [] return 0; }
+            [oraIs,msg,node] if (oraIs(msg(node,"name"),"mask")) {
+                [msg1,kraBranchMasks,id,node] msg1(kraBranchMasks[id],"addObject:",node);
             } else {
-                [folderStageLeaf,id] if (!folderStageLeaf(id)) { [] return 0; }
-                [msg1,leaves,msg,node] msg1(leaves,"addObject:",msg(msg(node,"copy"),"autorelease"));
+                [oraIs,msg,node] if (!oraIs(msg(node,"name"),"layer")) { [] return 0; }
+                [oraIs,oraAttr,node] if (oraIs(oraAttr(node,"nodetype",""),"grouplayer")) {
+                    [kraFolderNode,node,id] id = kraFolderNode(node,id);
+                    [id,kraBranchBegin] if (!id || !kraBranchBegin(id)) { [] return 0; }
+                    [oraBranches,id,msg1,node] oraBranches[2*id] = msg1(node,"childAtIndex:",0);
+                    [oraBranches,id] oraBranches[2*id+1] = 0;
+                } else {
+                    [folderStageLeaf,id] if (!folderStageLeaf(id)) { [] return 0; }
+                    [msg1,leaves,msg,node] msg1(leaves,"addObject:",msg(msg(node,"copy"),"autorelease"));
+                }
             }
         }
     }
     [folderStageCheck,xmlLeaves,paperFlag] if (!folderStageCheck(xmlLeaves[0]-paperFlag,paperFlag)) { [] return 0; }
-    [xmlFolders] if (!xmlFolders[0]) { [stack] return stack; }
+    [xmlFolders,msg,kraBranchMasks] if (!xmlFolders[0] && !msg(kraBranchMasks[0],"count")) { [stack] return stack; }
     // Copy the parent as well to preserve KritaCL paper and extent fields.
     [msg,stack] var image = msg(msg(msg(stack,"parent"),"copy"),"autorelease");
     [] var i = 0;
@@ -330,8 +336,8 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA,tr] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "限 12 個 sRGB 8 位元繪圖層，每層可附一張點陣透明度遮罩。每邊最多 7680 像素，總計 33,177,600 像素。圖層展開後合計最多 480 MiB，8K 最多 3 層。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。",
-        "Open up to 12 paint layers in 8-bit sRGB, each with one raster transparency mask. Limits are 7,680 px per side, 33,177,600 pixels in total and 480 MiB of full-size paint layers (3 at 8K). For external KRA files, KritaCL crops pixels outside the canvas, unlocks layers, and shortens long layer names. If a file won’t open, try importing its merged image.")));
+        "限 12 個 sRGB 8 位元繪圖層，圖層、群組的透明度遮罩和已儲存的選取遮罩合計最多 256 張、480 MiB。每邊最多 7680 像素，總計 33,177,600 像素。圖層展開後合計最多 480 MiB，8K 最多 3 層。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層及遮罩名稱。不支援的檔案可嘗試匯入合成圖。",
+        "Open up to 12 paint layers in 8-bit sRGB, with up to 256 raster masks (480 MiB) across layers, groups and saved selections. Limits are 7,680 px per side, 33,177,600 pixels in total and 480 MiB of full-size paint layers (3 at 8K). For external KRA files, KritaCL crops pixels outside the canvas, unlocks layers, and shortens long layer and mask names. If a file won’t open, try importing its merged image.")));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));
@@ -369,11 +375,8 @@ unverified proc kraMatches(members,path,expected) uses [msg1,ns] {
 // Device equality covers hidden RGB, tile padding, default pixels and
 // every mask sample, independently of the rendered image. Never stage a
 // second whole archive, or keep the previous plane's encoding alive.
-unverified proc kraDeviceRisks(issues,members,icc) uses [msg,msg1,classOf,abiCall,symbol,layerCount,transparentPaper,kraMatches,kraMember,kraDevice,kraRisk,layerRead,slotMap,layerSlot,kraMaskMember] {
+unverified proc kraDeviceRisks(issues,members,icc) uses [msg,msg1,classOf,layerCount,transparentPaper,kraMatches,kraMember,kraDevice,kraRisk,layerRead,kraMaskDevices] {
     [msg1,classOf] var clear = msg1(classOf("NSMutableData"),"dataWithLength:",4);
-    [msg1,classOf] var white = msg1(classOf("NSMutableData"),"dataWithLength:",1);
-    [msg,white] var whitePtr = msg(white,"mutableBytes");
-    [whitePtr] if (whitePtr) { [abiCall,symbol,whitePtr] abiCall(symbol("memset"),whitePtr,255,1,0,0,0,0); }
     [layerCount] var count = layerCount();
     [transparentPaper] var i = transparentPaper() ? 0 : -1;
     [count,i] var expected = 5+3*(count-i);
@@ -388,19 +391,12 @@ unverified proc kraDeviceRisks(issues,members,icc) uses [msg,msg1,classOf,abiCal
             [kraRisk,issues] kraRisk(issues,"• 圖層或白紙的原始像素無法完整還原。","• Original layer or paper pixels cannot be reproduced exactly.");
         }
         [msg,pool] msg(pool,"drain");
-        [i,slotMap,layerSlot] var map = i<0 ? 0 : slotMap(layerSlot(i));
-        [map] if (map) {
-            [expected] expected = expected+2;
-            [msg,classOf] pool = msg(classOf("NSAutoreleasePool"),"new");
-            [whitePtr,kraMatches,members,kraMaskMember,i,white,kraDevice,map] if (!whitePtr ||
-                !kraMatches(members,kraMaskMember(i,1),white) ||
-                !kraMatches(members,kraMaskMember(i,0),kraDevice(map,1))) {
-                [kraRisk,issues] kraRisk(issues,"• 透明度遮罩的原始像素無法完整還原。","• Original transparency mask pixels cannot be reproduced exactly.");
-            }
-            [msg,pool] msg(pool,"drain");
-        }
         [i] i = i+1;
     }
+    [kraMaskDevices,members] var n = kraMaskDevices(members,0);
+    [n] if (n<0) {
+        [kraRisk,issues] kraRisk(issues,"• 透明度或選取遮罩的原始像素無法完整還原。","• Original transparency or selection mask pixels cannot be reproduced exactly.");
+    } else { [expected,n] expected = expected+n*2; }
     [profiles] if (!profiles) {
         [kraRisk,issues] kraRisk(issues,"• 文件或圖層使用不同的 ICC 色彩描述檔。","• The document or a layer uses a different ICC color profile.");
     }
@@ -452,7 +448,7 @@ unverified proc kraExternalRisks(issues,members,image,icc) uses [msg,msg1,ns,cla
                 [kraRisk,issues] kraRisk(issues,"• 圖層或遮罩的原始偏移量會遺失。","• Original layer or mask offsets would be lost.");
             }
             [msg1,oraAttr,node] if (msg1(oraAttr(node,"name",""),"lengthOfBytesUsingEncoding:",4)>96) {
-                [kraRisk,issues] kraRisk(issues,"• 過長的圖層或群組名稱會截短。","• Long layer or group names would be shortened.");
+                [kraRisk,issues] kraRisk(issues,"• 過長的圖層、群組或遮罩名稱會截短。","• Long layer, group or mask names would be shortened.");
             }
             [msg,oraAttr,node] var alpha = msg(oraAttr(node,"opacity","255"),"integerValue");
             [alpha] if (((alpha*100+127)/255*255+50)/100!=alpha) {

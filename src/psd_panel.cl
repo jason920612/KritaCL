@@ -32,12 +32,14 @@ unverified proc psdHasDisabledMask() uses [layerCount,layerSlot,slotMap,slotDisa
     [] return 0;
 }
 
-unverified proc configurePSDPanel(kind) uses [psdHasDisabledMask,msg,msg1,classOf,ns,tr,psdCanExport,copyLimitAlert,copyPanelMessage] {
+unverified proc configurePSDPanel(kind) uses [psdHasDisabledMask,msg,msg1,classOf,ns,tr,psdCanExport,copyLimitAlert,copyPanelMessage,matteAdvanced] {
     [kind,copyLimitAlert] if (kind==47 && copyLimitAlert(1)) { [] return 0; }
     [kind,psdCanExport] if (kind==47 && !psdCanExport()) {
         [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
         [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("無法匯出分層 PSD","Cannot export layered PSD")));
-        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(
+        [msg1,alert,ns,tr,matteAdvanced] msg1(alert,"setInformativeText:",ns(
+            matteAdvanced() ? tr("目前的 PSD 匯出無法保留命名、多重或群組遮罩及選取庫。請儲存完整 ORA，或改用合成影像匯出。",
+               "Layered PSD export cannot preserve named, multiple or group masks and saved selections. Save the full ORA or export a composite image.") :
             tr("PSD 無法保留以另一圖層 Alpha 為遮罩的連結。請儲存完整 ORA，再解除連結或平面化後匯出。",
                "PSD cannot preserve links to another layer’s alpha. Save a full ORA, then remove the links or flatten before exporting.")));
         [msg,alert] msg(alert,"runModal");

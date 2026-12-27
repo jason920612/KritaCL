@@ -5,6 +5,9 @@
 // 7621 canvas has 8280 tiles, more than a 7680 by 4320 canvas (8160).
 unverified proc maxCanvasSide() uses [] { [] return 7680; }
 unverified proc maxPlaneBytes() uses [] { [] return 132710400; }
+// ORA and KRA share a whole-archive ceiling. Use it for the canvas
+// preflight too, before allocating enlarged copies of mask planes.
+unverified proc projectFileLimit() uses [] { [] return 671088640; }
 unverified proc tileCapacity() uses [] { [] return 8448; }
 unverified proc tileDirBytes() uses [tileCapacity] { [tileCapacity] return 8*tileCapacity(); }
 

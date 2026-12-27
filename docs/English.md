@@ -6,6 +6,18 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Shape the lighthouse beam
+
+![Last Light, a nine-layer lighthouse scene with a masked beam and a moonlit bay](beacon.png)
+
+Open `beacon.ora` or `beacon.kra`, select **燈束 · Beacon** and choose **Layer → Manage Masks & Selections…**.
+
+1. Disable **Cloud shadows** to see the light through the clouds. Enable it again and try **Aperture**. Select **Paint Grayscale** to hide part of the beam with black or reveal it with white. Press **Esc** to return to the layer.
+2. Switch the target to the **Lantern** parent group. Toggle **Distance haze** to compare its effect on the group.
+3. Switch to **Document · Saved selections**, select **Moon**, click **Load as Selection** and then **Done**. Paint inside the moon and press **⌘D** to deselect. To keep a feathered selection of your own, use **Save Selection…** in the same list.
+
+Each layer, group and the saved selection list can hold up to 256 entries, subject to the project size limit. Rename, duplicate, move, disable or delete individual masks. Enabled masks apply from bottom to top, rounding after each step. Use **⌘Z** to undo an edit. Run `make example-beacon` to rebuild [the artwork](../examples/beacon.cl) and check both editable files against the original composite.
+
 ## Paint with MyPaint presets
 
 Open **Brush → MyPaint Brushes…**. Pick **Reeds** and click **Use Brush**. Vary the pressure and speed of a looping stroke to see the width change. Try **ReedsWet** over a boundary between two colors on the same paint layer. The wet brush picks up the underlying pigment.
@@ -67,7 +79,7 @@ Press **⌘N** to choose **A3 Portrait** or **A3 Landscape** for print at 300 pp
 1. Press **⌘N** and choose **A4 Portrait** or **A4 Landscape** for 2480 × 3508 or 3508 × 2480 pixels at 300 ppi. Select a transparent background to avoid a separate paper layer.
 2. Use **File → Open Layered KRA (Experimental)** to edit an existing drawing. Try `aurora-300ppi.kra`. Paint black on the upper layer’s transparency mask to hide part of the aurora. Paint white to reveal it. The landscape stays on its own layer.
 3. **Image → Print Size** shows millimetres and both resolution values. Changing ppi preserves every pixel and takes one undo step. The two axes swap on a quarter turn. ORA and layered KRA keep three decimal places. A missing value defaults to 72 ppi.
-4. Keep an ORA master with **⌥⇧⌘S**. Use **File → Export KRA Copy (Experimental)** for the return trip and open the copy in Krita. Preserve your original KRA. Direct saving back to it and full Krita document support are still pending.
+4. Keep an ORA master with **⌥⇧⌘S**. Use **File → Export KRA Copy (Experimental)** for the return trip and open the copy in Krita. Preserve your original KRA. KritaCL keeps files saved by Krita protected against direct overwrites.
 
 The [A4 test](https://github.com/jason920612/KritaCL/issues/1) covers sRGB RGBA8, two paint layers and one raster transparency mask. In both orientations, the bottom layer occupies all 2,145 tiles. `make interop` checks two native Krita saves, crossing a tile boundary with the brush and mask, undo and redo, every byte of both layers and the mask, layer names, order and both resolution values. Tested with Krita 5.3.5.
 
@@ -135,7 +147,7 @@ Choose from Tone, Invert, Grayscale, Sepia, RGB gains, Threshold, Posterize and 
 4. Click **Edit mask** in the bottom bar to inspect the mask in grayscale. Click **Mask solo** to see the whole illustration again.
 5. Press **Esc** to return to the paint layer. Click the mask thumbnail or press **⇧⌘M** to edit it again.
 
-To try this on your own artwork, select a paint layer and choose **Layer → Transparency Mask → Add White Mask (Reveal All)**. Each paint layer can have one mask.
+To try this on your own artwork, select a paint layer and choose **Layer → Transparency Mask → Add White Mask (Reveal All)**. Use **Manage Masks & Selections…** to add more masks or edit a parent group.
 
 ## Move, resize and rotate
 
@@ -143,7 +155,7 @@ To try this on your own artwork, select a paint layer and choose **Layer → Tra
 
 Choose **File → Open Free Transform Example “Moving Moons”**. Drag the two moons at the bottom right toward the rings. Hold **Shift** and pull a corner to enlarge them proportionally. Drag the round handle or outside the box to rotate. Shift snaps rotation to 15° steps.
 
-On your own artwork, press **⌘T** or choose **Edit → Free Transform**. With a selection, the selected paint and its outline move together. Without one, the tool transforms the current paint layer. If the layer has a transparency mask, transforming the whole layer moves its mask too. Start in mask editing mode to transform the mask alone.
+On your own artwork, press **⌘T** or choose **Edit → Free Transform**. With a selection, the selected paint and its outline move together. Without one, the tool transforms the current paint layer. Transforming the whole layer moves all its masks, including disabled ones. Start in mask editing mode to transform the mask alone.
 
 Click the measurements to enter dimensions, angle and center coordinates. Try **346 × 346 px**, **−21°**, **X 945**, **Y 489.5** in the example. Click **Preview** to keep adjusting. Click **Smooth** to switch to **Nearest** for pixel art. Hold Space and drag to pan, or scroll to zoom.
 
@@ -180,7 +192,7 @@ Press **⌘O** or choose **File → Open Layered PSD…**. Try opening `twilight
 - Save your editable ORA project first. Choose **File → Export Layered PSD Copy…** to share a copy. Vectors become one paint layer. White paper becomes a separate background layer. Keep your ORA for vectors, high-precision originals, selection and frame timing. Links to another layer’s alpha must be removed or flattened before export.
 - KritaCL preserves disabled mask flags. Krita 5.3.5 enables these masks when opening PSD files. Check each mask’s visibility after import. Some macOS thumbnails show brighter translucent areas.
 
-The reader accepts 8-bit RGB PSD v1 files up to 416 MiB with up to 12 paint layers and 12 isolated groups. Each paint layer can have one editable pixel mask. Import crops pixels outside the canvas and converts embedded RGB profiles to sRGB. Opacity is rounded to whole percentages. Position locks, editing locks and extra saved channels are omitted. A fourth channel in a layerless file is treated as transparency. Export uses 8-bit sRGB. Interoperability has been tested with Krita 5.3.5. Adobe Photoshop has yet to be tested.
+The reader accepts 8-bit RGB PSD v1 files up to 416 MiB with up to 12 paint layers and 12 isolated groups. PSD supports one editable pixel mask per paint layer. Layered PSD export stops if the project has named masks, stacks, group masks or saved selections. Import crops pixels outside the canvas and converts embedded RGB profiles to sRGB. Opacity is rounded to whole percentages. Position locks, editing locks and extra saved channels are omitted. A fourth channel in a layerless file is treated as transparency. Export uses 8-bit sRGB. Interoperability has been tested with Krita 5.3.5. Adobe Photoshop has yet to be tested.
 
 ## Try a 100-layer painting
 
@@ -190,7 +202,7 @@ Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0
 
 Choose **File → Save Full ORA Project As…** to keep your layers, masks, current selection, vectors and animation settings together. Save explicitly after changing only a selection, since that alone won’t trigger a save prompt. **⌘S** saves ORA in paint mode and SVG in vector mode.
 
-Export a PNG to share. Keep your own ORA master because other editors may drop KritaCL-specific data. KRA export is experimental and omits selections and animation timing.
+Export a PNG to share. Keep your own ORA master because other editors may drop KritaCL-specific data. Other ORA readers may show the original layers without the masks. Experimental KRA export preserves up to 256 native raster masks in total, including saved selections and group masks, within a 480 MiB expanded mask budget. Save a selection by name before deselecting. KRA copies omit the active selection and animation timing.
 
 KritaCL writes a separate recovery copy about once a minute when you have unsaved edits and aren’t dragging or playing animation. After a crash, launch the app directly, choose **Recover** if prompted and save a new ORA. You can also use **File → Show Recovery Folder**.
 

@@ -90,7 +90,7 @@ unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContai
 // Frame preview, ghosts and both animation encoders consume the same
 // premultiplied image. A temporary bitmap owns the masked copy, leaving
 // the plane and the current frame preview untouched on export.
-unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix,slotFilter,slotLink,celStep] {
+unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix,slotFilter,slotLink,celStep,matteColor,celMatte,folderOf,matteList,folderParent] {
     [layerSlot,index] var p = layerSlot(index);
     [p,slotFilter] if (p<0 || slotFilter(p)) { [] return 0; }
     [celPlan,index] var end = celPlan(index);
@@ -99,7 +99,8 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
     [renderMaskMap,p] var map = renderMaskMap(p);
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [map,link,end] if (!map && !link && !end) { [snapshot,src,w,h] return snapshot(src,w,h); }
+    [celMatte,folderOf,index] var parent = celMatte(folderOf(index));
+    [map,link,end,parent] if (!map && !link && !end && !parent) { [snapshot,src,w,h] return snapshot(src,w,h); }
     [newBitmap,w,h] var ctx = newBitmap(0,w,h);
     [ctx] if (!ctx) { [] return 0; }
     [abiCall,symbol,ctx] var dst = abiCall(symbol("CGBitmapContextGetData"),ctx,0,0,0,0,0,0);
@@ -110,6 +111,7 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
         [pos,bytes] while (pos<bytes) {
             [load32,src,pos] var color = load32(src,pos);
             [color] if (color) {
+                [map] if (map<0) { [matteColor,color,map,pos] color = matteColor(color,-map,pos/4); }
                 [renderCoverage,link,map,pos] var weight = renderCoverage(link,map,pos);
                 [weight] if (weight<255) { [weight,brushMix,color] color = weight ? brushMix(0,color,weight) : 0; }
                 [] var j = 0;
@@ -117,6 +119,11 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
                     [adjustSample,j,color,pos,celStep] color = adjustSample(celStep(j),color,pos,celStep(j+1),
                         celStep(j+2),celStep(j+3));
                     [j] j = j+4;
+                }
+                [parent] var group = parent;
+                [color,group] while (color && group) {
+                    [matteColor,color,matteList,group,pos] color = matteColor(color,matteList(-group),pos/4);
+                    [celMatte,folderParent,group] group = celMatte(folderParent(group));
                 }
             }
             [store32,dst,pos,color] store32(dst,pos,color);
@@ -169,10 +176,10 @@ unverified proc onionTint(context,index,previous) uses [layerOpacity,celImage,do
     [] return 1;
 }
 
-unverified proc onionBackground(index) uses [onionCache,revision,layerActive,celLinked,celOrdinal,celLayer,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx,maxPlaneBytes] {
+unverified proc onionBackground(index) uses [onionCache,revision,layerActive,celLinked,celOrdinal,celLayer,pen,memAlloc,copyMem,blankPlanes,transparentPaper,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx,maxPlaneBytes,opacityState] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [pen,layerActive,index,celLinked] var cacheable = !pen[0] || (index==layerActive() && !celLinked(index));
+    [pen,layerActive,index,celLinked,opacityState] var cacheable = !pen[0] || (index==layerActive() && !celLinked(index) && opacityState[0]>=0);
     [cacheable,onionCache,revision,index,w,h,transparentPaper] if (cacheable && onionCache[5]==transparentPaper() && onionCache[1]==revision[0] &&
         onionCache[2]==index && onionCache[3]==w && onionCache[4]==h) { [onionCache] return onionCache[0]; }
     [onionCache] if (!onionCache[0]) { [onionCache,memAlloc,maxPlaneBytes] onionCache[0] = memAlloc(maxPlaneBytes()); }
@@ -394,4 +401,9 @@ unverified proc saveGIFPanel(fps) uses [gifTicks,animationLimitAlert,classOf,msg
         [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("gif")));
     }
     [presentAnimationCopy,panel,encodeGIF,fps] return presentAnimationCopy(panel,encodeGIF(fps));
+}
+
+unverified proc celMatte(id) uses [matteList,folderParent] {
+    [id,matteList] while (id && !matteList(-id)) { [folderParent,id] id = folderParent(id); }
+    [id] return id;
 }

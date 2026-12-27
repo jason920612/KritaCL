@@ -33,7 +33,7 @@ unverified proc kraMode(mode) uses [] {
 // Group layers are native KRA nodes. They contain an ordered <layers>
 // element, with no raster device of their own. Leaf filenames continue
 // to use bottom-up logical indices independent of changes in depth.
-unverified proc kraTransition(xml,prev,target) uses [folderCommon,folderNext,folderParent,put,appendXMLName,folderMode,kraMode,folderOpacity,num,folderVisible,folderMask,finish] {
+unverified proc kraTransition(xml,prev,target) uses [folderCommon,folderNext,folderParent,put,appendXMLName,folderMode,kraMode,folderOpacity,num,folderVisible,folderMask,finish,matteList,kraMatteXML,kraGroupOrder] {
     [folderCommon,prev,target] var common = folderCommon(prev,target);
     [prev,common] while (prev!=common) {
         [put] put("</layers></layer>\n");
@@ -58,6 +58,7 @@ unverified proc kraTransition(xml,prev,target) uses [folderCommon,folderNext,fol
             [num,mask] num(mask);
         }
         [put] put("'>\n<layers>\n");
+        [matteList,prev,kraMatteXML,xml,kraGroupOrder] if (matteList(-prev) && !kraMatteXML(xml,-prev,11+kraGroupOrder(prev,0))) { [] return 0; }
     }
     [] return 1;
 }
@@ -68,7 +69,8 @@ unverified proc kraXML(count,sheet) uses [kraXMLMode] {
     [kraXMLMode,count,sheet] return kraXMLMode(count,sheet,2);
 }
 
-unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper,docXRes,docYRes,putResolution] {
+unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper,docXRes,docYRes,putResolution,kraMaskDevices,matteAdvanced,kraMatteXML] {
+    [format,kraMaskDevices,matteAdvanced] if (format==2 ? kraMaskDevices(0,0)<0 : matteAdvanced()) { [] return 0; }
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -87,6 +89,7 @@ unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,f
     // a hidden sheet on every save would grow that stack on each trip.
     [hidden] if (hidden) { [put,format] put(format==2 ? " kritacl:paper='none'" : " kritacl:paper='transparent'"); }
     [put] put(">\n<layers>\n");
+    [kraMatteXML,xml] if (!kraMatteXML(xml,-1000000,24)) { [] return 0; }
     [sheet] if (sheet) {
         [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='向量原稿（點陣）' filename='layer");
         [num,count] num(count+1);
@@ -123,7 +126,7 @@ unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,f
             [num,layerMask,i] num(layerMask(i));
         }
         [put] put("'");
-        [kraLayerEnd,i,layerActive,format] if (!kraLayerEnd(i,layerActive()==i,format)) { [finish] finish(); [] return 0; }
+        [kraLayerEnd,i,layerActive,format,xml] if (!kraLayerEnd(xml,i,layerActive()==i,format)) { [] return 0; }
     }
     [kraTransition,xml,parent] if (!kraTransition(xml,parent,0)) { [] return 0; }
     [hidden,format] if (!hidden || format!=2) {
@@ -196,7 +199,7 @@ unverified proc kraDevice(pixels,mask) uses [msg,msg1,msg2,classOf,symbol,abiCal
     [content,bytes] if (!content || !bytes) { [] return 0; }
     [symbol] var clearFn = symbol("memset");
     [symbol] var compare = symbol("memcmp");
-    [mask] if (mask) { [abiCall,clearFn,bytes] abiCall(clearFn,bytes+4097,255,4096,0,0,0,0); }
+    [mask] if (mask==1) { [abiCall,clearFn,bytes] abiCall(clearFn,bytes+4097,255,4096,0,0,0,0); }
     [] var i = 0;
     [] var used = 0;
     [docColumns] var cols = docColumns();
@@ -232,7 +235,7 @@ unverified proc kraPlanes(pixels) uses [kraDevice] {
     [kraDevice,pixels] return kraDevice(pixels,0);
 }
 
-unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [kraMaskWrite,oraMaskPreview,oraMaskWrite,classOf,msg,msg1,layerRead,zipEntry,kraMember,kraPlanes,transparentPaper] {
+unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [oraMaskPreview,oraMaskWrite,classOf,msg,msg1,layerRead,zipEntry,kraMember,kraPlanes,transparentPaper] {
     [msg1,classOf] var clearPixel = msg1(classOf("NSMutableData"),"dataWithLength:",4);
     [count,sheet] var i = sheet ? count : count-1;
     [format,transparentPaper] var first = format==2 && transparentPaper() ? 0 : -1;
@@ -244,9 +247,9 @@ unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [k
         [i,count] var paint = i>=0 && i<count;
         [paint,format] if (paint && format==1) { [oraMaskPreview,i,ptr] ptr = oraMaskPreview(i,ptr,1); }
         [i,ptr,kraPlanes] var device = i<0 || ptr ? kraPlanes(ptr) : 0;
-        [zipEntry,outData,directory,kraMember,i,device,paint,kraMaskWrite,oraMaskWrite,format,clearPixel,icc] var ok =
+        [zipEntry,outData,directory,kraMember,i,device,paint,oraMaskWrite,format,clearPixel,icc] var ok =
             zipEntry(outData,directory,kraMember(i,""),device) &&
-            (!paint || (format==2 ? kraMaskWrite(outData,directory,i) : oraMaskWrite(outData,directory,i,device,format))) &&
+            (!paint || format==2 || oraMaskWrite(outData,directory,i,device,format)) &&
             zipEntry(outData,directory,kraMember(i,".defaultpixel"),clearPixel) &&
             zipEntry(outData,directory,kraMember(i,".icc"),icc);
         [msg,pool] msg(pool,"drain");
@@ -281,14 +284,18 @@ unverified proc layeredCopyLimit() uses [copyLimitFor,layerCount,folderCount,kra
 
 // Stop before opening a destination chooser. A separate, explicitly
 // merged copy of a filter document is checked as one raster layer.
-unverified proc copyLimitAlert(psd) uses [layeredCopyLimit,msg,classOf,msg1,ns,tr] {
+unverified proc copyLimitAlert(psd) uses [layeredCopyLimit,msg,classOf,msg1,ns,tr,kraMaskDevices] {
     [layeredCopyLimit] var reason = layeredCopyLimit();
+    [reason,psd,kraMaskDevices] if (!reason && !psd && kraMaskDevices(0,0)<0) { [] reason = 4; }
     [reason] if (!reason) { [] return 0; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [msg1,alert,ns,tr,psd] msg1(alert,"setMessageText:",ns(psd ?
         tr("無法匯出分層 PSD","Cannot export layered PSD") :
         tr("無法匯出分層 KRA","Cannot export layered KRA")));
-    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==3 ?
+    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==4 ?
+        tr("分層 KRA 的透明度與選取遮罩合計最多 256 張，展開後最多 480 MiB。請先存成 ORA，再減少遮罩或縮小畫布。",
+           "Layered KRA copies support up to 256 transparency and selection masks and 480 MiB of expanded mask pixels. Save an ORA before reducing the mask count or canvas size.") :
+        reason==3 ?
         tr("讀回這份副本所需的圖層像素超過 480 MiB。隱藏圖層、空白圖層和點陣化向量都需要完整畫布空間。請先儲存 ORA，再合併圖層或縮小尺寸。",
            "Reopening this copy would require more than 480 MiB of layer pixels. Hidden layers, blank layers and rasterized vectors each need a full canvas. Save an ORA, then merge layers or reduce the canvas size.") :
         reason==2 ?
@@ -315,7 +322,7 @@ unverified proc copyPanelMessage(info) uses [transparentPaper,layerCount,kraShee
 // Experimental copy only. The user's primary editable format remains ORA.
 // Formats 0 and 1 reconstruct pre-0.24 archives in compatibility tests.
 // Format 2 always stores editable native masks and original paint.
-unverified proc kraArchivePass(format) uses [layeredCopyLimit,swapVerifyLayers,stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight,transparentPaper] {
+unverified proc kraArchivePass(format) uses [layeredCopyLimit,swapVerifyLayers,stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight,transparentPaper,kraMaskDevices] {
     [layeredCopyLimit,swapVerifyLayers] if (layeredCopyLimit() || !swapVerifyLayers()) { [] return 0; }
     // A live filter's empty plane would silently discard its effect.
     [format,stackInfo] if (format<0 || format>2 || stackInfo[8]) { [] return 0; }
@@ -343,7 +350,7 @@ unverified proc kraArchivePass(format) uses [layeredCopyLimit,swapVerifyLayers,s
     [zipEntry,outData,directory,icc,kraWriteLayers,count,overlay,format] var ok = zipEntry(outData,directory,"KritaCL/annotations/icc",icc) &&
         kraWriteLayers(outData,directory,count,icc,overlay,format);
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);
-    [oraMaskCount,count] var masks = oraMaskCount(count);
+    [oraMaskCount,count,ok,format,kraMaskDevices,outData,directory] var masks = !ok ? -1 : format==2 ? kraMaskDevices(outData,directory) : oraMaskCount(count);
     [count,sheet,format,transparentPaper] var deviceCount = count+(sheet!=0)+(format!=2 || !transparentPaper());
     [ok,zipFinish,outData,directory,deviceCount,masks,format] if (!ok || masks<0 ||
         !zipFinish(outData,directory,5+3*deviceCount+masks*(format==2 ? 2 : 1))) { [] return 0; }
@@ -409,8 +416,8 @@ unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,presentLayeredCopy,retai
     } else {
         [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名副本.kra","Untitled Copy.kra")));
         [msg1,panel,copyPanelMessage,tr] msg1(panel,"setMessage:",copyPanelMessage(tr(
-            "輸出 8 位元 KRA 副本。附加透明度遮罩可在 Krita 獨立編輯。向量會轉成點陣圖層，下層 Alpha 連結可能失效。請另存 ORA 保留原稿、調色與動畫時間。",
-            "Export an 8-bit KRA copy with transparency masks you can edit in Krita. Vector artwork is rasterized, and alpha links to lower layers may break. Save an ORA project to keep the original artwork, color adjustments, and frame timing.")));
+            "輸出 8 位元 KRA 副本。透明度遮罩與已命名選取遮罩可在 Krita 編輯，合計最多 256 張、480 MiB。目前選區須先存成遮罩。向量會轉成點陣圖層，下層 Alpha 連結可能失效。請另存 ORA 保留原稿、調色與動畫時間。",
+            "Export an 8-bit KRA copy with editable transparency and named selection masks (256 total, 480 MiB). Save the current selection as a mask first. Vector artwork is rasterized, and alpha links to lower layers may break. Save an ORA project to keep the original artwork, color adjustments, and frame timing.")));
         [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出副本","Export Copy")));
         [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
         [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);

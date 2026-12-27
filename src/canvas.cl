@@ -1,10 +1,11 @@
 // Whole-document operations. All raster samples are generated in private
 // memory before the first live plane changes. The staging allocation then
 // becomes the inverse operation in the paint history ring.
-unverified proc canvasValid(nw,nh,op,param) uses [docWidth,docHeight,layerCount,canvasVectors,layerCapacity] {
+unverified proc canvasValid(nw,nh,op,param) uses [docWidth,docHeight,layerCount,canvasVectors,layerCapacity,matteFits] {
     [layerCount,layerCapacity] if (layerCount()<1 || layerCount()>layerCapacity()) { [] return 0; }
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
+    [nw,nh,w,h,matteFits] if (nw*nh>w*h && !matteFits(nw,nh,0)) { [] return 0; }
     [op,nw,w,nh,h] if (op<3 && nw==w && nh==h) { [] return 0; }
     [op] if (op==0) {
         [param] var dx = param/16384-8192;
@@ -33,21 +34,14 @@ unverified proc canvasDeep(row,dst,nw,nh,op,param) uses [deepSource,msg,msg1,cla
 // Reserve a private map for each attached mask before touching the live
 // stack. Expansion outside the old canvas starts white, so new paint in
 // the exposed margin is visible. The new raster itself starts transparent.
-unverified proc canvasMaskStage(row,p,nw,nh,op,param) uses [docWidth,docHeight,memAlloc,store64,abiCall,symbol,shiftCanvasPlane,turnCanvasPlane,nearestCanvasPlane,linearCanvasPlane,slotMap,swapReject] {
+unverified proc canvasMaskStage(row,p,nw,nh,op,param) uses [memAlloc,store64,slotMap,swapReject,matteList,canvasMatteMap] {
+    [matteList,p] if (matteList(p)) { [] return 1; }
     [p,slotMap] var src = slotMap(p);
     [src] if (!src) { [] return 1; }
-    [docWidth] var w = docWidth();
-    [docHeight] var h = docHeight();
     [memAlloc,nw,nh] var dst = memAlloc(nw*nh+4);
     [dst] if (!dst) { [swapReject] return swapReject(1); }
     [store64,row,p,dst] store64(row+205672+8*p,dst);
-    [op] if (op==0) {
-        [abiCall,symbol,nw,nh,dst] abiCall(symbol("memset"),dst,255,nw*nh,0,0,0,0);
-        [shiftCanvasPlane,src,dst,w,h,nw,nh,param] return shiftCanvasPlane(src,dst,w,h,nw,nh,1,param);
-    }
-    [op] if (op>=3) { [turnCanvasPlane,src,dst,w,h,op] return turnCanvasPlane(src,dst,w,h,op,1); }
-    [op,nearestCanvasPlane,src,dst,w,h,nw,nh,linearCanvasPlane] return op==1 ?
-        nearestCanvasPlane(src,dst,w,h,nw,nh,1) : linearCanvasPlane(src,dst,w,h,nw,nh,1);
+    [canvasMatteMap,src,dst,nw,nh,op,param] return canvasMatteMap(src,dst,nw,nh,op,param,1);
 }
 
 // Old and new maps move between the two metadata snapshots automatically.
@@ -147,7 +141,7 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,tileView,tilePark,docTi
     [] return 1;
 }
 
-unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tileState,canvasSwapDir,docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,finishStroke,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit,layerCapacity,tileCapacity] {
+unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tileState,canvasSwapDir,docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,finishStroke,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit,layerCapacity,tileCapacity,matteAdvanced,canvasMatteStage,swapReject,canvasMatteFinish] {
     [canvasBook,canvasValid,nw,nh,op,param] if (canvasBook[100] || !canvasValid(nw,nh,op,param)) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [swapFetch,tileState,layerCapacity,tileCapacity] if (!swapFetch(tileState[0],tileCapacity()*layerCapacity())) { [] return 0; }
@@ -157,10 +151,16 @@ unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tile
         [] return 0;
     }
     [canvasBook] var row = canvasBook[100];
+    [matteAdvanced,canvasMatteStage,nw,nh,op,param] var stage = matteAdvanced() ? canvasMatteStage(nw,nh,op,param) : 0;
+    [stage,matteAdvanced] if (!stage && matteAdvanced()) {
+        [freeCanvasSlot] freeCanvasSlot(100);
+        [swapReject] return swapReject(1);
+    }
     [canvasSheet,row] canvasSheet(row,0);
     [editBegin] editBegin(-2);
     [canvasVectors,nw,nh,op,param] if (!canvasVectors(nw,nh,op,param,1)) {
         [canvasSheet,row] canvasSheet(row,1);
+        [canvasMatteFinish,stage] canvasMatteFinish(stage,0);
         [freeCanvasSlot] freeCanvasSlot(100);
         [] return 0;
     }
@@ -173,6 +173,7 @@ unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tile
     [vectorState] vectorState[7] = 0;
     [resetSelection] resetSelection();
     [canvasMaskInstall,row] canvasMaskInstall(row);
+    [canvasMatteFinish,stage] canvasMatteFinish(stage,1);
     [canvasSwapPlanes,row] canvasSwapPlanes(row);
     // A quarter turn exchanges the two physical axes, even on a square
     // pixel grid. The old values were captured by editBegin above.
@@ -215,4 +216,77 @@ unverified proc canvasCommand(id,w,h) uses [finishStroke,dismissPickers,state,cu
     [vectorEditing] if (vectorEditing()) { [vectorReadStyle] vectorReadStyle(); }
     [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   影像已更新","KritaCL   ·   Image updated"));
     [controlResize,w,h] return controlResize(w,h);
+}
+
+// Transform every list, including disabled rows. Selections exclude
+// exposed margins. Transparency masks reveal new paint there.
+unverified proc canvasMatteMap(src,dst,nw,nh,op,param,reveal) uses [docWidth,docHeight,abiCall,symbol,shiftCanvasPlane,turnCanvasPlane,nearestCanvasPlane,linearCanvasPlane] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [op] if (!op) {
+        [reveal] if (reveal) { [abiCall,symbol,dst,nw,nh] abiCall(symbol("memset"),dst,255,nw*nh,0,0,0,0); }
+        [shiftCanvasPlane,src,dst,w,h,nw,nh,param] return shiftCanvasPlane(src,dst,w,h,nw,nh,1,param);
+    }
+    [op] if (op>=3) { [turnCanvasPlane,src,dst,w,h,op] return turnCanvasPlane(src,dst,w,h,op,1); }
+    [op,nearestCanvasPlane,src,dst,w,h,nw,nh,linearCanvasPlane] return op==1 ? nearestCanvasPlane(src,dst,w,h,nw,nh,1) : linearCanvasPlane(src,dst,w,h,nw,nh,1);
+}
+unverified proc canvasMatteList(owner,nw,nh,op,param) uses [matteList,load64,matteMake,matteRow,memAlloc,matteBind,memFree,matteDiscard,copyMem,canvasMatteMap,matteAt,matteReused] {
+    [matteList,owner] var src = matteList(owner);
+    [load64,src] var n = load64(src);
+    [matteMake,n,load64,src] var list = matteMake(n,load64(src+8));
+    [list] if (!list) { [] return 0; }
+    [] var i = 0;
+    [i,n] while (i<n) {
+        [matteReused,src,list,i] if (!matteReused(src,list,i)) {
+            [matteRow,list,i] var row = matteRow(list,i);
+            [memAlloc,nw,nh] var dst = memAlloc(nw*nh+4);
+            [dst,matteBind,row] if (!dst || !matteBind(row,dst)) {
+                [dst] if (dst) { [memFree,dst] memFree(dst); }
+                [matteDiscard,list] matteDiscard(list);
+                [] return 0;
+            }
+            [copyMem,row,matteRow,src,i] copyMem(row+8,matteRow(src,i)+8,120);
+            [canvasMatteMap,matteAt,src,i,dst,nw,nh,op,param,owner] if (!canvasMatteMap(matteAt(src,i),dst,nw,nh,op,param,owner!= -1000000)) {
+                [matteDiscard,list] matteDiscard(list);
+                [] return 0;
+            }
+        }
+        [i] i = i+1;
+    }
+    [list] return list;
+}
+unverified proc canvasMatteFinish(stage,commit) uses [load64,matteInstall,matteDiscard,memFree] {
+    [stage] if (!stage) { [] return 0; }
+    [load64,stage] var count = load64(stage);
+    [count] while (count) {
+        [load64,stage,count] var list = load64(stage+count*16);
+        [commit] if (commit) { [matteInstall,load64,stage,count,list] matteInstall(load64(stage+count*16-8),list); }
+        else { [matteDiscard,list] matteDiscard(list); }
+        [count] count = count-1;
+    }
+    [memFree,stage] memFree(stage);
+    [] return 1;
+}
+unverified proc canvasMatteStage(nw,nh,op,param) uses [layerCapacity,memAlloc,matteList,matteValid,canvasMatteList,canvasMatteFinish,store64] {
+    [layerCapacity] var limit = layerCapacity();
+    [memAlloc,limit] var stage = memAlloc(24+32*limit);
+    [stage] if (!stage) { [] return 0; }
+    [limit] var k = -limit;
+    [] var n = 0;
+    [k,limit] while (k<=limit) {
+        [k,limit] var owner = k==limit ? -1000000 : k;
+        [matteList,owner,matteValid] if (matteList(owner) && matteValid(owner)) {
+            [canvasMatteList,owner,nw,nh,op,param] var list = canvasMatteList(owner,nw,nh,op,param);
+            [list] if (!list) {
+                [canvasMatteFinish,stage] canvasMatteFinish(stage,0);
+                [] return 0;
+            }
+            [n] n = n+1;
+            [store64,stage,n] store64(stage,n);
+            [store64,stage,n,owner] store64(stage+n*16-8,owner);
+            [store64,stage,n,list] store64(stage+n*16,list);
+        }
+        [k] k = k+1;
+    }
+    [stage] return stage;
 }

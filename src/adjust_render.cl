@@ -99,8 +99,8 @@ unverified proc adjustPixel(p,pixel,weight,scale) uses [adjustRGB] {
 
 // Screen and cel filters share a single interpolation, without rounding
 // the product of coverage and linked alpha to an 8-bit intermediate.
-unverified proc adjustSample(p,pixel,pos,pct,link,map) uses [load32,adjustPixel] {
+unverified proc adjustSample(p,pixel,pos,pct,link,map) uses [load32,adjustPixel,matteScale] {
     [link,load32,pos] var alpha = link ? load32(link,pos)/16777216 : 255;
-    [map,load32,pos] var coverage = map ? load32(map,pos/4)%256 : 255;
+    [map,load32,pos,matteScale] var coverage = map<0 ? matteScale(255,-map,pos/4) : map ? load32(map,pos/4)%256 : 255;
     [adjustPixel,p,pixel,pct,alpha,coverage] return adjustPixel(p,pixel,pct*alpha*coverage,6502500);
 }

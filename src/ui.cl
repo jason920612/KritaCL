@@ -754,7 +754,7 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [uiStackNumber,folderRowAt,uiLayerThumb,objectPanel,adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,opacityEditing,drawOpacityBadge,english,tr] {
+unverified proc uiLayers(x,h) uses [uiStackNumber,folderRowAt,uiLayerThumb,objectPanel,adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,drawOpacityBadge,english,tr,matteEditOwner] {
     [state] if (state[19]) { [objectPanel,x,h] return objectPanel(x,h); }
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
@@ -821,7 +821,7 @@ unverified proc uiLayers(x,h) uses [uiStackNumber,folderRowAt,uiLayerThumb,objec
             [line,arrow,cy] line(arrow,cy+3,arrow+4,cy-1,1,14935786);
             [opacityBadge,plane] var badge = opacityBadge(plane);
             [badge] if (badge) {
-                [drawOpacityBadge,x,cy,badge,chosen,opacityEditing,plane] drawOpacityBadge(x,cy,badge,chosen && opacityEditing(),plane);
+                [drawOpacityBadge,x,cy,badge,chosen,plane,matteEditOwner,layerSlot] drawOpacityBadge(x,cy,badge,chosen && matteEditOwner()==layerSlot(plane),plane);
             } else {
                 [label,x,cy,uiValue,chosen,pct,layerOpacity,plane] label(x+190,cy-8,12,12041670,uiValue(chosen ? pct : layerOpacity(plane),"%"));
             }
@@ -1261,7 +1261,7 @@ unverified proc uiDrop() uses [uiPicker,layerSetOpacity] {
     [] return 1;
 }
 
-unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode] {
+unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode,matteEditOwner,matteCount,layerSlot,mattePanel] {
     [state] if (state[19]) { [objectHit,sx,y,h] return objectHit(sx,y,h); }
     [y,uiLayerY,h] var dy = y-uiLayerY(h);
     [dy,sx,uiLayerJump,y,h] if (dy>=60 && sx>=230 && uiLayerJump(y,h)) {
@@ -1299,6 +1299,8 @@ unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,ob
     [opacityBadge,i] var badge = opacityBadge(i);
     [badge,sx] if (badge && sx>=185 && sx<229) {
         [leaveVectorMode] leaveVectorMode();
+        [opacityEditing,matteEditOwner] if (opacityEditing() && matteEditOwner()<0) { [opacityUI] opacityUI(3); }
+        [matteCount,layerSlot,i] if (matteCount(layerSlot(i))>1) { [mattePanel] return mattePanel(); }
         [opacityUI,badge] opacityUI(badge==2 ? 4 : 3);
         [] return 1;
     }

@@ -43,15 +43,18 @@ unverified proc over16(bg,fg,ab,af,mode,alpha) uses [blendProduct] {
     [out,alpha] return out>alpha ? alpha : out;
 }
 
+// Absolute pixel base for mask stacks while compositing a folder span.
+buffer deepMaskBase[1];
+
 // Size and i use BGRA8 byte units. A raw plane or mask uses twice that
 // stride and stays in RGBA16 throughout the composite. The low four
 // bits of style hold the blend mode, with percent opacity above them.
-unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,store32,over16] {
+unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,store32,over16,deepMaskBase,matteScale] {
     [style] var pct = style/16;
     [style] var mode = style%16;
     // Keep both coverages and opacity in one product until the final
     // channel division. The maximum numerator is 65535² * 255 * 100.
-    [map] var scale = map ? 6553500*255 : 6553500;
+    [map] var scale = map>0 ? 6553500*255 : 6553500;
     [scale] var half = scale/2;
     [] var i = 0;
     [i,size] while (i<size) {
@@ -64,7 +67,14 @@ unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,s
             [raw,ba] var b = raw ? ba%65536 : ba%256*257;
             [pct,mask,rawMask,load32,i] var f = pct*(rawMask ? load32(rawMask,i*2+4)/65536 :
                 mask ? load32(mask,i)/16777216*257 : 65535);
-            [map] if (map) { [f,load32,map,i] f = f*(load32(map,i/4)%256); }
+            [map] if (map>0) { [f,load32,map,i] f = f*(load32(map,i/4)%256); }
+            [map] if (map<0) {
+                [deepMaskBase,i] var index = deepMaskBase[0]+i/4;
+                [matteScale,r,map,index] r = matteScale(r,-map,index);
+                [matteScale,g,map,index] g = matteScale(g,-map,index);
+                [matteScale,b,map,index] b = matteScale(b,-map,index);
+                [matteScale,a,map,index] a = matteScale(a,-map,index);
+            }
             [f,scale] if (f!=scale) {
                 [r,f,half,scale] r = (r*f+half)/scale;
                 [g,f,half,scale] g = (g*f+half)/scale;
@@ -91,7 +101,7 @@ unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,s
 
 // A high precision mask reads the original 16-bit alpha even when
 // its 8-bit screen preview has rounded down to transparent.
-unverified proc adjustSpan(dst,p,pct,mask,rawMask,map,size) uses [load32,store32,adjustRGB] {
+unverified proc adjustSpan(dst,p,pct,mask,rawMask,map,size) uses [load32,store32,adjustRGB,matteScale,deepMaskBase] {
     [] var i = 0;
     [i,size] while (i<size) {
         [load32,dst,i] var ba = load32(dst,2*i+4);
@@ -99,7 +109,7 @@ unverified proc adjustSpan(dst,p,pct,mask,rawMask,map,size) uses [load32,store32
         [a] if (a) {
             [load32,rawMask,i,mask] var alpha = rawMask ? load32(rawMask,i*2+4)/65536 :
                 mask ? load32(mask,i)/16777216*257 : 65535;
-            [map,load32,i] var coverage = map ? load32(map,i/4)%256 : 255;
+            [map,load32,i,matteScale,deepMaskBase] var coverage = map<0 ? matteScale(255,-map,deepMaskBase[0]+i/4) : map ? load32(map,i/4)%256 : 255;
             [alpha,coverage] if (alpha && coverage) {
                 [load32,dst,i] var rg = load32(dst,2*i);
                 [adjustRGB,p,rg,ba,a,pct,alpha,coverage] var rgb = adjustRGB(p,rg%65536,rg/65536,ba%65536,a,
@@ -123,7 +133,7 @@ unverified proc deepPlane(dst,p,raw,rawMask) uses [tileView,docBytes,deepSpan,re
 // Composite in runs of up to 4096 pixels. Each folder uses a 32 KiB
 // transparent scratch span regardless of document size or nesting depth.
 // A deep source may be invisible yet supply the full 16-bit mask alpha.
-unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol,layerCapacity,renderOp] {
+unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol,layerCapacity,renderOp,deepMaskBase] {
     [folderPlan] var end = folderPlan(-1);
     [end] if (!end) { [] return 1; }
     [memAlloc,layerCapacity] var scratch = memAlloc(32768*layerCapacity());
@@ -143,7 +153,8 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,d
             [cover,source,raw,offset] var maskHi = cover && cover==source ? raw+offset*2 : 0;
             [cover,tileView,offset] var mask = cover ? tileView(cover-1)+offset : 0;
             [i,renderOp] var map = renderOp(i+5);
-            [map] if (map) { [map,offset] map = map+offset/4; }
+            [map] if (map>0) { [map,offset] map = map+offset/4; }
+            [deepMaskBase,offset] deepMaskBase[0] = offset/4;
             [key] if (key<0) {
                 [adjustSpan,target,key,i,mask,maskHi,map,size,renderOp]
                     adjustSpan(target,-key-1,renderOp(i+2),mask,maskHi,map,size);
@@ -159,6 +170,7 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,d
         [offset,size] offset = offset+size;
     }
     [memFree,scratch] memFree(scratch);
+    [deepMaskBase] deepMaskBase[0] = 0;
     [] return 1;
 }
 

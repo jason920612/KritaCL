@@ -44,6 +44,13 @@ build/myb.png: build/clself myb-example.clproj $(wildcard src/*.cl) brushes/blos
 $(MYB_PREVIEWS): build/myb.png
 	@test -s "$@" || build/myb-example
 
+.PHONY: example-beacon
+example-beacon: build/clself beacon-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/beacon.cl
+	@set -eu; \
+	$(CL) build beacon-example.clproj beaconExample --allow-procedures -o build/beacon-$$$$; \
+	mv build/beacon-$$$$ build/beacon; \
+	build/beacon
+
 .PHONY: compare-masks
 compare-masks: build/clself tests/mask_reference.cl tests/mask_reference.csv
 	@set -eu; \
@@ -252,7 +259,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural myb; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural myb matte; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -286,6 +293,7 @@ check: build/clself
 	    if test "$$name" = special; then entry=testSpecial; fi; \
 	    if test "$$name" = natural; then entry=testNatural; fi; \
 	    if test "$$name" = myb; then entry=testMyb; fi; \
+	    if test "$$name" = matte; then entry=testMatte; fi; \
 	    if test "$$name" = layers; then entry=testManyLayers; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
@@ -368,7 +376,7 @@ package: app package-myb
 # disposable home. Use only local fixtures produced by this checkout.
 KRITA_BIN ?= /Applications/Krita.app/Contents/MacOS/krita
 .PHONY: interop
-interop: build/clself build/crane.svg build/sample.ora build/halo.ora build/twilight.kra build/twilight.psd
+interop: build/clself example-beacon build/crane.svg build/sample.ora build/halo.ora build/twilight.kra build/twilight.psd
 	@set -eu; \
 	test -x "$(KRITA_BIN)" || { echo 'Set KRITA_BIN to an installed Krita executable.'; exit 1; }; \
 	stage=$$(mktemp -d "$$PWD/build/interop.XXXXXXXX"); \
@@ -393,6 +401,10 @@ interop: build/clself build/crane.svg build/sample.ora build/halo.ora build/twil
 	    krita_export "$$name-edited.kra" "$$name-final.kra"; \
 	    "$$stage/check" "a4-$$layout" verify "$$name-final.kra"; \
 	done; \
+	krita_export "$$PWD/build/beacon.kra" "$$stage/beacon.png"; \
+	"$$stage/check" compare-beacon "$$PWD/build/beacon.kra" "$$stage/beacon.png"; \
+	krita_export "$$PWD/build/beacon.kra" "$$stage/beacon-native.kra"; \
+	"$$stage/check" read-beacon "$$PWD/build/beacon.kra" "$$stage/beacon-native.kra"; \
 	krita_export "$$PWD/build/crane.svg" "$$stage/crane.png"; \
 	"$$stage/check" compare-svg "$$PWD/build/crane.svg" "$$stage/crane.png"; \
 	original="$$PWD/build/sample.ora"; \

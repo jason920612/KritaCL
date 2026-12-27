@@ -177,7 +177,7 @@ unverified proc canvasReview(w,h,op,param) uses [tr,msg,msg1,ns,classOf,canvasRe
 }
 
 // 1 applied, 0 cancelled or unchanged, -1 unavailable or staging failed.
-unverified proc canvasPanel(scale) uses [maxCanvasSide,tr,msg,msg1,msg3,msgV,vec,ns,classOf,canvasIntro,transformField,transformNumber,uiValue,docWidth,docHeight,canvasAnchors,canvasSampler,canvasSizeToken,canvasPlacement,canvasReview,canvasChange] {
+unverified proc canvasPanel(scale) uses [maxCanvasSide,tr,msg,msg1,msg3,msgV,vec,ns,classOf,canvasIntro,transformField,transformNumber,uiValue,docWidth,docHeight,canvasAnchors,canvasSampler,canvasSizeToken,canvasPlacement,canvasReview,canvasChange,matteFits] {
     [scale] if (scale!=0 && scale!=1) { [] return -1; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [tr,msg1,alert,ns,scale] msg1(alert,"setMessageText:",ns(scale ? tr("縮放影像","Scale Image") : tr("調整畫布大小","Resize Canvas")));
@@ -234,13 +234,19 @@ unverified proc canvasPanel(scale) uses [maxCanvasSide,tr,msg,msg1,msg3,msgV,vec
                 [canvasPlacement,ow,oh,w,h,anchor] param = canvasPlacement(ow,oh,w,h,anchor);
                 [param] if (!param) { [] return -1; }
             }
-            [] var apply = 1;
-            [scale,w,h,ow,oh] if (scale || w<ow || h<oh) {
-                [canvasReview,w,h,op,param] apply = canvasReview(w,h,op,param);
+            [w,h,ow,oh,matteFits] if (w*h>ow*oh && !matteFits(w,h,0)) {
+                [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr(
+                    "這個尺寸的遮罩資料會超過專案的 640 MiB 上限。請縮小尺寸或減少遮罩與命名選區。",
+                    "At this size the masks alone exceed the 640 MiB project limit. Reduce the dimensions or remove masks or saved selections.")));
+            } else {
+                [] var apply = 1;
+                [scale,w,h,ow,oh] if (scale || w<ow || h<oh) {
+                    [canvasReview,w,h,op,param] apply = canvasReview(w,h,op,param);
+                }
+                [apply] if (apply<=0) { [apply] return apply; }
+                [apply] if (apply==1) { [canvasChange,w,h,op,param] return canvasChange(w,h,op,param) ? 1 : -1; }
+                [msg1,alert,ns,canvasIntro,scale] msg1(alert,"setInformativeText:",ns(canvasIntro(scale)));
             }
-            [apply] if (apply<=0) { [apply] return apply; }
-            [apply] if (apply==1) { [canvasChange,w,h,op,param] return canvasChange(w,h,op,param) ? 1 : -1; }
-            [msg1,alert,ns,canvasIntro,scale] msg1(alert,"setInformativeText:",ns(canvasIntro(scale)));
         }
     }
     [] return 0;

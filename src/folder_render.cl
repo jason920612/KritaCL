@@ -6,7 +6,7 @@
 // Each step: slot + 1 for paint, -(slot + 1) for a filter, capacity + ID for a
 // completed group. Subsequent fields are the destination ID
 // (zero for paper), opacity, blend mode, physical mask slot + 1,
-// and the enabled byte map. Group results have no attached byte map.
+// and a byte map or negative ordered mask list, including for groups.
 buffer folderStroke[3]; // cached pen epoch, tile, instruction limit
 
 unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord] {
@@ -27,7 +27,7 @@ unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFil
 // A skipped leaf cannot keep a group open. Close immediately after the
 // highest contributing leaf, including any ancestors ending at that leaf.
 // Tile -1 includes the whole image and never relies on 8-bit occupancy.
-unverified proc folderPlan(tile) uses [stackInfo,folderContribution,folderStroke,renderMaskMap,orderSlot,putRenderKeep,renderKeep,slotParent,putRenderStop,recordWord,putRenderOp,slotFilter,slotOpacity,slotMode,slotLink,renderStop,layerCapacity] {
+unverified proc folderPlan(tile) uses [stackInfo,folderContribution,folderStroke,renderMaskMap,orderSlot,putRenderKeep,renderKeep,slotParent,putRenderStop,recordWord,putRenderOp,slotFilter,slotOpacity,slotMode,slotLink,renderStop,layerCapacity,matteList] {
     [folderStroke] folderStroke[0] = 0;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
@@ -62,7 +62,7 @@ unverified proc folderPlan(tile) uses [stackInfo,folderContribution,folderStroke
                 [end,base,putRenderOp,recordWord] putRenderOp(end+2,recordWord(base+2));
                 [end,base,putRenderOp,recordWord] putRenderOp(end+3,recordWord(base+4));
                 [end,base,putRenderOp,recordWord] putRenderOp(end+4,recordWord(base+5));
-                [end,putRenderOp] putRenderOp(end+5,0);
+                [end,putRenderOp,matteList,id] putRenderOp(end+5,-matteList(-id));
                 [end] end = end+6;
                 [base,recordWord] id = recordWord(base+1);
             }
@@ -82,7 +82,7 @@ unverified proc folderAdjust(pos,i,key) uses [tileView,adjustSample,renderOp,ren
     [] return 1;
 }
 
-unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust,putRenderInk,renderOp,layerCapacity,renderInk] {
+unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust,putRenderInk,renderOp,layerCapacity,renderInk,matteColor] {
     [stackInfo,putRenderInk] putRenderInk(0,stackInfo[6] ? 0 : 4294967295);
     [] var i = 0;
     [i,end] while (i<end) {
@@ -100,7 +100,8 @@ unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,
                 [i,renderOp] var mode = renderOp(i+3);
                 [i,renderOp] var source = renderOp(i+4);
                 [i,renderOp] var map = renderOp(i+5);
-                [source,map,tileCoverage,pos] var coverage = source || map ? tileCoverage(source,map,pos) : 255;
+                [map] if (map<0) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
+                [source,map,tileCoverage,pos] var coverage = source || map>0 ? tileCoverage(source,map,pos) : 255;
                 [id] if (id) {
                     [id,transparentOver,fg,pct,coverage,mode,putRenderInk,renderInk]
                         putRenderInk(id,transparentOver(renderInk(id),fg,pct*coverage,mode));

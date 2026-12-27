@@ -255,12 +255,28 @@ unverified proc layerOver(bg,fg,pct,mode,mask,pos) uses [layerBlend,renderCovera
 
 // Attached maps use one padded byte per pixel. A linked mask always
 // supplies its paint plane's original alpha, independent of its own map.
-unverified proc renderMaskMap(p) uses [slotDisabled,slotMap] {
-    [p,slotDisabled,slotMap] return slotDisabled(p) ? 0 : slotMap(p);
+unverified proc renderMaskMap(p) uses [slotDisabled,slotMap,matteList,load64,matteRow,matteAt] {
+    [matteList,p] var list = matteList(p);
+    [list] if (list) {
+        // Disabled rows must never change the rounding of the only
+        // enabled map, even with translucent ink or layer opacity.
+        [] var i = 0;
+        [load64,list] var n = load64(list);
+        [] var single = 0;
+        [i,n] while (i<n) {
+            [load64,matteRow,list,i] if (load64(matteRow(list,i)+8)) {
+                [single] if (single) { [list] return -list; }
+                [matteAt,list,i] single = matteAt(list,i);
+            }
+            [i] i = i+1;
+        }
+        [single] return single;
+    }
+    [slotDisabled,p,slotMap] return slotDisabled(p) ? 0 : slotMap(p);
 }
 unverified proc renderCoverage(link,map,pos) uses [load32] {
     [link,load32,pos] var alpha = link ? load32(link,pos)/16777216 : 255;
-    [map,alpha,load32,pos] return map ? (alpha*(load32(map,pos/4)%256)+127)/255 : alpha;
+    [map,alpha,load32,pos] return map>0 ? (alpha*(load32(map,pos/4)%256)+127)/255 : alpha;
 }
 
 unverified proc layerBlend(bg,fg,pct,mode,coverage) uses [layerChannel,stackInfo,transparentOver,brushMix] {
@@ -299,7 +315,7 @@ unverified proc layerBlend(bg,fg,pct,mode,coverage) uses [layerChannel,stackInfo
 }
 
 // Called only for pixels actually touched by the brush.
-unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,layerBlend,store32,paper,tilePixel,folderPixel,load32,orderSlot,slotVisible,slotOpacity,slotTag,planeState,planeAt,slotLink,slotMode] {
+unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,layerBlend,store32,paper,tilePixel,folderPixel,load32,orderSlot,slotVisible,slotOpacity,slotTag,planeState,planeAt,slotLink,slotMode,matteColor] {
     [stackInfo] if (stackInfo[7] || stackInfo[8]) { [store32,paper,pos,tile,folderPixel] return store32(paper[0],pos,folderPixel(pos,tile)); }
     [stackInfo] var rgb = stackInfo[6] ? 0 : 4294967295;
     [] var i = 0;
@@ -310,7 +326,8 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,
             [fg] if (fg) {
                 [p,slotLink] var mask = slotLink(p);
                 [renderMaskMap,p] var map = renderMaskMap(p);
-                [mask,map,tileCoverage,pos] var coverage = mask || map ? tileCoverage(mask,map,pos) : 255;
+                [map] if (map<0) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
+                [mask,map,tileCoverage,pos] var coverage = mask || map>0 ? tileCoverage(mask,map,pos) : 255;
                 [layerBlend,rgb,fg,p,coverage,slotOpacity,slotMode] rgb = layerBlend(rgb,fg,slotOpacity(p),slotMode(p),coverage);
             }
         }
@@ -321,7 +338,7 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,
 
 // History and layer operations redraw only marked tiles. First copy the
 // highest fully opaque source (or paper), then blend nonempty layers above.
-unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome,tileDirBytes] {
+unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome,tileDirBytes,matteColor] {
     [stackInfo] if (stackInfo[7] || stackInfo[8]) { [folderTile,tile] return folderTile(tile); }
     [tile,docColumns] var left = tile%docColumns()*64;
     [tile,docColumns] var top = tile/docColumns()*64;
@@ -368,7 +385,8 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,pape
                 [offset,end] while (offset<end) {
                     [load32,src,offset,delta] var fg = load32(src,offset+delta);
                     [fg] if (fg) {
-                        [mask,map,tileCoverage,offset] var coverage = mask || map ? tileCoverage(mask,map,offset) : 255;
+                        [map] if (map<0) { [matteColor,fg,map,offset] fg = matteColor(fg,-map,offset/4); }
+                        [mask,map,tileCoverage,offset] var coverage = mask || map>0 ? tileCoverage(mask,map,offset) : 255;
                         [store32,dst,offset,layerBlend,load32,fg,pct,mode,coverage]
                             store32(dst,offset,layerBlend(load32(dst,offset),fg,pct,mode,coverage));
                     }
@@ -449,7 +467,7 @@ unverified proc layerShift(delta) uses [folderShift,finishStroke,layerActive,lay
 // Hidden slots can still contain archived pixels after a stack merge.
 // Save the slot before recycling it so a single-plane snapshot is enough
 // for insert, duplicate, paste, merge or flatten, even after undo.
-unverified proc layerInsert() uses [adjustSet,finishStroke,stackInfo,editBegin,clearPlane,layerNameClear,layerReserve,orderSlot,putSlotMap,putSlotDisabled,putOrderSlot,putSlotParent,slotParent,putSlotHold,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup] {
+unverified proc layerInsert() uses [adjustSet,finishStroke,stackInfo,editBegin,clearPlane,layerNameClear,layerReserve,orderSlot,putSlotMap,putSlotDisabled,putOrderSlot,putSlotParent,slotParent,putSlotHold,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putRecordWord,matteWord] {
     [finishStroke] if (!finishStroke()) { [] return -1; }
     [stackInfo] var n = stackInfo[0];
     [n,layerReserve] if (n<1 || !layerReserve(n+1)) { [] return -1; }
@@ -458,7 +476,8 @@ unverified proc layerInsert() uses [adjustSet,finishStroke,stackInfo,editBegin,c
     [clearPlane,p] clearPlane(p);
     [layerNameClear,p] layerNameClear(p);
     [adjustSet,p] adjustSet(p,0,0,0,0);
-    [p,putSlotMap] putSlotMap(p,0);
+    [putRecordWord,matteWord,p] putRecordWord(matteWord(p),0);
+    [putSlotMap,p] putSlotMap(p,0);
     [p,putSlotDisabled] putSlotDisabled(p,0);
     [stackInfo] var at = stackInfo[1]+1;
     [n] var i = n;
@@ -496,7 +515,7 @@ unverified proc clearPlane(p) uses [markLayer,tileClone,tileReset,blankPlanes,do
     [] return 0;
 }
 
-unverified proc layerDelete() uses [folderPrune,finishStroke,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit,detachSource,slotFilter,putSlotFilter,putSlotMap,putSlotDisabled,putOrderSlot,orderSlot,slotParent,putSlotParent] {
+unverified proc layerDelete() uses [folderPrune,finishStroke,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit,detachSource,slotFilter,putSlotFilter,putSlotMap,putSlotDisabled,putOrderSlot,orderSlot,slotParent,putSlotParent,putRecordWord,matteWord] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [stackInfo] var n = stackInfo[0];
     [n] if (n<=1) { [] return 0; }
@@ -506,7 +525,8 @@ unverified proc layerDelete() uses [folderPrune,finishStroke,stackInfo,layerActi
     [clearPlane,p] clearPlane(p);
     [detachSource,p] detachSource(p);
     [p,slotFilter] if (slotFilter(p)) { [stackInfo] stackInfo[8] = stackInfo[8]-1; [p,putSlotFilter] putSlotFilter(p,0); }
-    [p,putSlotMap] putSlotMap(p,0);
+    [putRecordWord,matteWord,p] putRecordWord(matteWord(p),0);
+    [putSlotMap,p] putSlotMap(p,0);
     [p,putSlotDisabled] putSlotDisabled(p,0);
     [p,stackInfo] if (stackInfo[2]==p+1) { [stackInfo] stackInfo[2] = 0; }
     [i,n] while (i<n-1) {
@@ -555,10 +575,10 @@ unverified proc layerImport(ptr) uses [opacityEditing,finishStroke,layerSlot,lay
 
 // These commands keep inactive slot data untouched until a later insert
 // explicitly snapshots and clears it. No additional history plane needed.
-unverified proc layerDuplicate() uses [swapVerifyLayers,adjustSet,layerSlot,layerActive,layerInsert,tileClone,tileView,stackInfo,editTiles,editCommit,docTiles,copyLayerName,planeAt,slotFilter,slotFirst,slotSecond,slotThird,putSlotMap,slotMap,putSlotDisabled,slotDisabled,putSlotHold,slotHold,putSlotVisible,slotVisible,putSlotOpacity,slotOpacity,putSlotMode,slotMode,putSlotLock,slotLock,putSlotLink,slotLink,putSlotGroup,slotGroup,putSlotTag,slotTag] {
+unverified proc layerDuplicate() uses [swapVerifyLayers,adjustSet,layerSlot,layerActive,layerInsert,tileClone,tileView,stackInfo,editTiles,editCommit,docTiles,copyLayerName,planeAt,slotFilter,slotFirst,slotSecond,slotThird,putSlotMap,slotMap,putSlotDisabled,slotDisabled,putSlotHold,slotHold,putSlotVisible,slotVisible,putSlotOpacity,slotOpacity,putSlotMode,slotMode,putSlotLock,slotLock,putSlotLink,slotLink,putSlotGroup,slotGroup,putSlotTag,slotTag,putRecordWord,matteWord,matteList,matteCount,matteFits,docWidth,docHeight] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [layerSlot,layerActive] var src = layerSlot(layerActive());
-    [src] if (src<0) { [] return 0; }
+    [src,matteCount,matteFits,docWidth,docHeight] if (src<0 || (matteCount(src) && !matteFits(docWidth(),docHeight(),matteCount(src)))) { [] return 0; }
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
     [tileClone,p,src,tileView,planeAt] tileClone(planeAt(p),tileView(src));
@@ -568,6 +588,7 @@ unverified proc layerDuplicate() uses [swapVerifyLayers,adjustSet,layerSlot,laye
         [stackInfo] stackInfo[8] = stackInfo[8]+1;
     }
     [p,src,putSlotMap,slotMap] putSlotMap(p,slotMap(src));
+    [putRecordWord,matteWord,p,matteList,src] putRecordWord(matteWord(p),matteList(src));
     [p,src,putSlotDisabled,slotDisabled] putSlotDisabled(p,slotDisabled(src));
     [p,src,putSlotHold,slotHold] putSlotHold(p,slotHold(src));
     [p,src,putSlotVisible,slotVisible] putSlotVisible(p,slotVisible(src));
@@ -608,7 +629,7 @@ unverified proc flattenedTag(ptr,tile) uses [docWidth,docHeight,docColumns,tileE
     [tag] return tag;
 }
 
-unverified proc layerFlatten() uses [swapVerifyLayers,folderReset,finishStroke,stackInfo,editBegin,copyMem,paper,editTiles,editCommit,docBytes,docTiles,flattenedTag,orderSlot,planeAt,layerCapacity,putSlotMap,putSlotDisabled,adjustSet,putSlotHold,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putSlotTag] {
+unverified proc layerFlatten() uses [swapVerifyLayers,folderReset,finishStroke,stackInfo,editBegin,copyMem,paper,editTiles,editCommit,docBytes,docTiles,flattenedTag,orderSlot,planeAt,layerCapacity,putSlotMap,putSlotDisabled,adjustSet,putSlotHold,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putSlotTag,putRecordWord,matteWord] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [orderSlot] var p = orderSlot(0);
@@ -617,6 +638,7 @@ unverified proc layerFlatten() uses [swapVerifyLayers,folderReset,finishStroke,s
     [folderReset] folderReset();
     [] var key = 0;
     [key,layerCapacity] while (key<layerCapacity()) {
+        [putRecordWord,matteWord,key] putRecordWord(matteWord(key),0);
         [putSlotMap,key] putSlotMap(key,0);
         [putSlotDisabled,key] putSlotDisabled(key,0);
         [adjustSet,key] adjustSet(key,0,0,0,0);

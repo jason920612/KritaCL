@@ -549,3 +549,6 @@ unverified proc rampOpen() uses [] { [] return 1; }
 unverified proc kraBound() uses [] { [] return 0; }
 
 unverified proc kraProtected() uses [] { [] return 0; }
+
+// The controller-only build omits native modal panels.
+unverified proc mattePanel() uses [] { [] return 1; }
