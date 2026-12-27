@@ -38,7 +38,7 @@
 | 工作 | 建議順序 |
 |---|---|
 | 筆刷 | [#8 預設及資源包](https://github.com/jason920612/KritaCL/issues/8) → [#9 手寫筆動態曲線](https://github.com/jason920612/KritaCL/issues/9) → [#10 仿製與專用筆刷](https://github.com/jason920612/KritaCL/issues/10)、[#11 自然及素描筆刷](https://github.com/jason920612/KritaCL/issues/11)、[#12 MyPaint 預設](https://github.com/jason920612/KritaCL/issues/12)。已有三支可重播的原創預設和四組動態曲線範例。已有五種專用模式和八種自然與幾何筆刷。MyPaint 已支援 v3 預設與同名預覽，實體繪圖板試畫及其餘動態輸入仍待補足。 |
-| 遮罩 | #4 和 #7 穩定後加入 [#13 多重、群組及選取遮罩](https://github.com/jason920612/KritaCL/issues/13)，再做 [#14 變形與濾鏡遮罩](https://github.com/jason920612/KritaCL/issues/14)、[#15 線稿上色遮罩](https://github.com/jason920612/KritaCL/issues/15) 和 [#19 進階變形](https://github.com/jason920612/KritaCL/issues/19)。 |
+| 遮罩 | #4 和 #7 穩定後加入 [#13 多重、群組及選取遮罩](https://github.com/jason920612/KritaCL/issues/13)。先核對[原版的順序與灰階量測](MaskReference.md)，再做 [#14 變形與濾鏡遮罩](https://github.com/jason920612/KritaCL/issues/14)、[#15 線稿上色遮罩](https://github.com/jason920612/KritaCL/issues/15) 和 [#19 進階變形](https://github.com/jason920612/KritaCL/issues/19)。 |
 | 圖層及精度 | [#16 複製連動、外部檔案及填充圖層](https://github.com/jason920612/KritaCL/issues/16) 需要新的圖層模型。[#17 混合、穿透群組及樣式](https://github.com/jason920612/KritaCL/issues/17) 要與 KRA 的合成結果比對。[#18 高色深直接繪製](https://github.com/jason920612/KritaCL/issues/18) 要同步驗證圖塊儲存和檔案往返。 |
 
 ## P2　完整創作流程

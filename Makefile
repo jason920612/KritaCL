@@ -44,6 +44,16 @@ build/myb.png: build/clself myb-example.clproj $(wildcard src/*.cl) brushes/blos
 $(MYB_PREVIEWS): build/myb.png
 	@test -s "$@" || build/myb-example
 
+.PHONY: compare-masks
+compare-masks: build/clself tests/mask_reference.cl tests/mask_reference.csv
+	@set -eu; \
+	stage=$$(mktemp -d "$$PWD/build/masks.XXXXXXXX"); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	$(CL) build tests/mask_reference.cl maskReference --allow-procedures -o "$$stage/run"; \
+	"$$stage/run" > "$$stage/alpha.csv"; \
+	cmp tests/mask_reference.csv "$$stage/alpha.csv"; \
+	echo 'Mask arithmetic matches all eight 256-sample Krita 5.3.5 reference rows'
+
 compare-myb: build/clself myb-tests.clproj $(wildcard src/*.cl tests/myb*.cl) brushes/blossom.cl $(MYB_PRESETS)
 	@set -eu; \
 	$(CL) build myb-tests.clproj measureMyb --allow-procedures -o build/myb-compare-$$$$; \
