@@ -5,6 +5,25 @@ unverified proc clipSample(i,x,y) uses [load32,layerPointer,rasterOffset] {
     [load32,layerPointer,i,rasterOffset,x,y] return load32(layerPointer(i),rasterOffset(x,y));
 }
 
+unverified proc checkExtentPaste(board) uses [selectBox,bucket,clipboardOn,paintUndo,deselect,setExtent,clipSample,selection,historyCursor] {
+    // A copy from the bottom right of a large document must not reuse
+    // that source position when pasted into a much smaller one.
+    [selectBox] selectBox(2047,998,2050,999);
+    [bucket,clipboardOn,board,paintUndo,deselect] if (!bucket(2050,999,16711680,100) ||
+        !clipboardOn(board,0) || !paintUndo() || !deselect()) { [] return 41; }
+    [setExtent,clipboardOn,board,clipSample,paintUndo] if (!setExtent(19,23) ||
+        !clipboardOn(board,2) || clipSample(1,7,10)!=4294901760 ||
+        clipSample(1,10,11)!=4294901760 || clipSample(1,11,11) || !paintUndo()) { [] return 42; }
+    [clipboardOn,board,selection] if (!clipboardOn(board,5) || selection[3]!=18 ||
+        selection[4]!=22 || !clipboardOn(board,6)) { [] return 43; }
+    // The original four-pixel span must shrink to fit.
+    [setExtent,clipboardOn,board,clipSample,paintUndo] if (!setExtent(2,4) || !clipboardOn(board,2) ||
+        clipSample(1,0,1)!=4294901760 || clipSample(1,1,1)!=4294901760 ||
+        clipSample(1,0,2) || !paintUndo()) { [] return 44; }
+    [historyCursor] historyCursor[2] = 0;
+    [] return 0;
+}
+
 unverified proc checkCopy(board) uses [clipboardOn,selection,selectBox,bucket,clipSample,layerToggleLock,layerToggle,msg1,ns,paintSaved,paintDirty,paintUndo,paintRedo] {
     [clipboardOn,board,selection] if (!clipboardOn(board,5) || selection[3]!=1199 ||
         selection[4]!=799 || !clipboardOn(board,6) || selection[0]) { [] return 11; }
@@ -83,13 +102,16 @@ unverified proc checkExternal(board) uses [msg,msg1,msg2,ns,classOf,clipboardOn,
     [] return 0;
 }
 
-unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,checkCopy,checkPaste,checkExternal,memFree,clipLocal,put,num] {
+unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,checkCopy,checkPaste,checkExternal,memFree,clipLocal,put,num,setExtent,restoreExtent,checkExtentPaste] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
+    [setExtent] var token = setExtent(2051,1000);
+    [token,graphicsInit,paintInit] if (!token || !graphicsInit() || !paintInit()) { [] return 2; }
     [msg,classOf] var board = msg(classOf("NSPasteboard"),"pasteboardWithUniqueName");
     [board] if (!board) { [] return 3; }
-    [checkCopy,board] var failed = checkCopy(board);
+    [checkExtentPaste,board] var failed = checkExtentPaste(board);
+    [restoreExtent,token] restoreExtent(token);
+    [failed] if (!failed) { [checkCopy,board] failed = checkCopy(board); }
     [failed] if (!failed) { [checkPaste,board] failed = checkPaste(board); }
     [failed] if (!failed) { [checkExternal,board] failed = checkExternal(board); }
     [msg,board] msg(board,"releaseGlobally");

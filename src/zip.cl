@@ -12,7 +12,7 @@ unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol
     [msg,path] var n = msg(path,"length");
     [msg,data] var size = msg(data,"length");
     [msg,output] var offset = msg(output,"length");
-    [n,size,offset] if (n<1 || n>255 || size<1 || size>8388608 || offset+n+size+30>67108864) { [] return 0; }
+    [n,size,offset] if (n<1 || n>255 || size<1 || size>33554432 || offset+n+size+30>268435456) { [] return 0; }
     [abiCall,zipCrc,msg,data,size] var crc = abiCall(zipCrc[0],0,msg(data,"bytes"),size,0,0,0,0);
     [classOf] var bufferClass = classOf("NSMutableData");
     [msg1,bufferClass] var localHeader = msg1(bufferClass,"dataWithLength:",30);
@@ -52,6 +52,7 @@ unverified proc zipFinish(output,directory,count) uses [msg1,classOf,msg,store32
     [p] if (!p) { [] return 0; }
     [msg,output] var start = msg(output,"length");
     [msg,directory] var size = msg(directory,"length");
+    [start,size] if (start+size+22>268435456) { [] return 0; }
     [store32,p] store32(p,0,101010256);
     [store32,p,count] store32(p,8,count*65537);
     [store32,p,size] store32(p,12,size);

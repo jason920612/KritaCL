@@ -100,12 +100,14 @@ unverified proc checkAngles(ptr) uses [affinePoint,selectBox,affineLayer,affineA
     [count,paintUndo] return count>2 && paintUndo() ? 0 : 40;
 }
 
-unverified proc checkBorders(ptr) uses [affinePoint,selectBox,deselect,affineLayer,affineAt,paintUndo,paintDirty,paintSaved] {
-    [affinePoint] if (!affinePoint(0,0,16711680,100) || !affinePoint(1199,799,16711680,100)) { [] return 41; }
+unverified proc checkBorders(ptr) uses [affinePoint,selectBox,deselect,affineLayer,affineAt,paintUndo,paintDirty,paintSaved,docWidth,docHeight] {
+    [docWidth] var x = docWidth()-1;
+    [docHeight] var y = docHeight()-1;
+    [affinePoint,x,y] if (!affinePoint(0,0,16711680,100) || !affinePoint(x,y,16711680,100)) { [] return 41; }
     [affineLayer] if (affineLayer(1,1,45,1)) { [] return 42; }
-    [selectBox] selectBox(1195,795,1199,799);
-    [affineLayer,affineAt,ptr,paintUndo] if (!affineLayer(80,80,0,1) ||
-        affineAt(ptr,1199,799)!=1077936128 || !paintUndo()) { [] return 43; }
+    [selectBox,x,y] selectBox(x-4,y-4,x,y);
+    [affineLayer,affineAt,ptr,paintUndo,x,y] if (!affineLayer(80,80,0,1) ||
+        affineAt(ptr,x,y)!=1077936128 || !paintUndo()) { [] return 43; }
     [selectBox] selectBox(0,0,4,4);
     [affineLayer,affineAt,ptr,paintUndo] if (!affineLayer(80,80,0,1) ||
         affineAt(ptr,0,0)!=1077936128 || !paintUndo()) { [] return 44; }
@@ -115,16 +117,16 @@ unverified proc checkBorders(ptr) uses [affinePoint,selectBox,deselect,affineLay
         affineAt(ptr,3,0)!=4294901760 || affineAt(ptr,0,0) || !paintUndo()) { [] return 45; }
     [deselect] deselect();
     [paintSaved] paintSaved();
-    [affineLayer,affineAt,ptr,paintUndo,paintDirty] if (!affineLayer(100,100,180,1) ||
-        affineAt(ptr,1098,699)!=2155872256 || !paintUndo() || paintDirty()) { [] return 46; }
+    [affineLayer,affineAt,ptr,paintUndo,paintDirty,x,y] if (!affineLayer(100,100,180,1) ||
+        affineAt(ptr,x-101,y-100)!=2155872256 || !paintUndo() || paintDirty()) { [] return 46; }
     // Exercise worst-case source distances at the smallest accepted scale.
-    [affineLayer,affineAt,ptr,paintUndo] if (!affineLayer(1,1,37,1) ||
-        affineAt(ptr,1199,799) || !paintUndo() || affineAt(ptr,1199,799)!=4294901760) { [] return 47; }
+    [affineLayer,affineAt,ptr,paintUndo,x,y] if (!affineLayer(1,1,37,1) ||
+        affineAt(ptr,x,y) || !paintUndo() || affineAt(ptr,x,y)!=4294901760) { [] return 47; }
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,layerPointer,checkTrig,checkScale,checkAngles,checkBorders,num,put] {
-    [nativeInit,paintInit] if (!nativeInit() || !paintInit()) { [] return 1; }
+unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,checkTrig,checkScale,checkAngles,checkBorders,num,put] {
+    [nativeInit,setExtent,paintInit] if (!nativeInit() || !setExtent(1024,4096) || !paintInit()) { [] return 1; }
     [layerPointer] var ptr = layerPointer(0);
     [checkTrig] var failed = checkTrig();
     [failed] if (!failed) { [checkScale,ptr] failed = checkScale(ptr); }

@@ -1,22 +1,22 @@
 // Export kinds 0, 1 and 2 are the composite as PNG, JPEG and 16-bit TIFF.
 // Kinds 3 and 4 export the active layer, preserving the original alpha
 // independent of the visibility and opacity used when compositing it.
-unverified proc exportValid(kind,scale) uses [selection] {
+unverified proc exportValid(kind,scale) uses [selection,docWidth,docHeight] {
     [scale] if (scale!=50 && scale!=100 && scale!=200) { [] return 0; }
     [kind] if (kind!=4) { [kind] return kind>=0 && kind<4; }
-    [selection] return selection[0] && selection[1]>=0 && selection[2]>=0 &&
-        selection[3]>=selection[1] && selection[4]>=selection[2] && selection[3]<1200 && selection[4]<800;
+    [selection,docWidth,docHeight] return selection[0] && selection[1]>=0 && selection[2]>=0 &&
+        selection[3]>=selection[1] && selection[4]>=selection[2] && selection[3]<docWidth() && selection[4]<docHeight();
 }
 
-unverified proc exportSize(kind,scale,axis) uses [selection] {
-    [kind,axis,selection] var n = kind==4 ? selection[axis+3]-selection[axis+1]+1 : axis ? 800 : 1200;
+unverified proc exportSize(kind,scale,axis) uses [selection,docWidth,docHeight] {
+    [kind,axis,selection,docWidth,docHeight] var n = kind==4 ? selection[axis+3]-selection[axis+1]+1 : axis ? docHeight() : docWidth();
     [n,scale] return (n*scale+50)/100;
 }
 
-unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage] {
+unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight] {
     [kind,layerPointer,layerActive,state] var pixels = kind>=3 ? layerPointer(layerActive()) : state[9];
     [pixels] if (!pixels) { [] return 0; }
-    [snapshot,pixels] var image = snapshot(pixels,1200,800);
+    [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
     [kind,image] if (kind!=4 || !image) { [image] return image; }
     // The selection is inclusive, with its origin at the top left.
     [abiVec,symbol,image,vec,selection,exportSize] var crop = abiVec(symbol("CGImageCreateWithImageInRect"),image,0,0,0,0,0,

@@ -86,10 +86,32 @@ unverified proc textClipCases() uses [layerSelect,layerToggleLock,layerLock,laye
     [textLayer,ns,layerCount] return !textLayer(ns("A"),0,0,48,0,100) && layerCount()==12 ? 0 : 45;
 }
 
-unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,textControlCases,textInvalidCases,textGlyphCases,textClipCases,put,num] {
+// Use a private scratch buffer before initializing the document. Check
+// partial tiles, long rows, portrait layout, and a guard after the raster.
+unverified proc textSizeCase(w,h) uses [setExtent,restoreExtent,docBytes,docTiles,memAlloc,memFree,blankPlanes,store32,load32,textMask,textTint,ns,textTiles] {
+    [setExtent,w,h] var previous = setExtent(w,h);
+    [previous] if (!previous) { [] return 0; }
+    [docBytes] var bytes = docBytes();
+    [memAlloc,bytes,w] var scratch = memAlloc(bytes+4+4*w);
+    [scratch] if (!scratch) { [] return 0; }
+    [blankPlanes,scratch,bytes] blankPlanes[0] = scratch+bytes+4;
+    [store32,scratch,bytes] store32(scratch,bytes,305419896);
+    [textMask,scratch,ns,w,h,textTint,textTiles,docTiles,load32,bytes] var ok =
+        textMask(scratch,ns("A"),w-56,h-44,24) && textTint(scratch,w-56,h-44,65280,100) &&
+        textTiles[docTiles()-1] && load32(scratch,bytes)==305419896;
+    [blankPlanes] blankPlanes[0] = 0;
+    [memFree,scratch] memFree(scratch);
+    [restoreExtent,previous] restoreExtent(previous);
+    [ok] return ok;
+}
+
+unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,textControlCases,textInvalidCases,textGlyphCases,textClipCases,put,num,textSizeCase] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
+    [graphicsInit] if (!graphicsInit()) { [] return 2; }
+    [textSizeCase] if (!textSizeCase(319,191) || !textSizeCase(191,319) ||
+        !textSizeCase(4096,1024) || !textSizeCase(1024,4096)) { [] return 51; }
+    [paintInit] if (!paintInit()) { [] return 3; }
     [textControlCases] var failed = textControlCases();
     [failed] if (!failed) { [textInvalidCases] failed = textInvalidCases(); }
     [failed] if (!failed) { [textGlyphCases] failed = textGlyphCases(); }

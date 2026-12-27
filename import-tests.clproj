@@ -1,1 +1,1 @@
-project ["src/native.cl","src/cocoa.cl","src/graphics.cl","src/png.cl","src/load.cl","tests/import.cl"];
+project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/png.cl","src/load.cl","tests/import.cl"];

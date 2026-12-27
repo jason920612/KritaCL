@@ -1,5 +1,6 @@
 project [
     "src/paint_math.cl",
+    "src/extent.cl",
     "src/native.cl",
     "src/cocoa.cl",
     "src/window.cl",

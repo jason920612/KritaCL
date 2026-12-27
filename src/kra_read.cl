@@ -31,13 +31,15 @@ unverified proc kraPremultiply(pixel) uses [] {
 
 // dst == 0 verifies the implicit white paper. Every other tile targets a
 // newly zeroed staging plane. Reject nonempty samples outside the canvas.
-unverified proc kraReadTile(p,dst,x,y) uses [load32,store32,kraPremultiply,kraStraight] {
+unverified proc kraReadTile(p,dst,x,y) uses [load32,store32,kraPremultiply,kraStraight,docWidth,docHeight] {
     [] var row = 0;
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
     [row] while (row<64) {
         [] var col = 0;
         [col] while (col<64) {
             [load32,p,row,col] var pixel = load32(p,4*(row*64+col));
-            [x,y,row,col] if (x+col>=1200 || y+row>=800) {
+            [x,y,row,col,w,h] if (x+col>=w || y+row>=h) {
                 [pixel] if (pixel) { [] return 0; }
             } else {
                 [dst] if (!dst) {
@@ -46,7 +48,7 @@ unverified proc kraReadTile(p,dst,x,y) uses [load32,store32,kraPremultiply,kraSt
                     [pixel] if (pixel) {
                         [kraPremultiply,pixel] var v = kraPremultiply(pixel);
                         [kraStraight,v,pixel] if (kraStraight(v)!=pixel) { [] return 0; }
-                        [store32,dst,y,row,x,col,v] store32(dst,4*((y+row)*1200+x+col),v);
+                        [store32,dst,y,row,x,col,v,w] store32(dst,4*((y+row)*w+x+col),v);
                     }
                 }
             }
@@ -59,7 +61,7 @@ unverified proc kraReadTile(p,dst,x,y) uses [load32,store32,kraPremultiply,kraSt
 
 // Exactly 64x64 BGRA8 tiles, row-major order, no duplicates. The LZF
 // container flag must be zero for an uncompressed interleaved tile.
-unverified proc kraReadDevice(data,dst) uses [msg,abiCall,symbol,utf,len,kraDecimal,load32,kraReadTile] {
+unverified proc kraReadDevice(data,dst) uses [msg,abiCall,symbol,utf,len,kraDecimal,load32,kraReadTile,docWidth,docHeight,docTiles] {
     [] var header = "VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA ";
     [msg,data] var n = msg(data,"length");
     [msg,data] var p = msg(data,"bytes");
@@ -68,7 +70,9 @@ unverified proc kraReadDevice(data,dst) uses [msg,abiCall,symbol,utf,len,kraDeci
         abiCall(compare,p,utf(header),len(header),0,0,0,0)) { [] return 0; }
     [kraDecimal,p,n,len,header] var first = kraDecimal(p,n,len(header),10);
     [first] var count = first%65536;
-    [first,count,dst] if (first<0 || count>247 || (!dst && count!=247)) { [] return 0; }
+    [first,count,dst,docTiles] if (first<0 || count>docTiles() || (!dst && count!=docTiles())) { [] return 0; }
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
     [first] var pos = first/65536;
     [] var previous = -1;
     [] var tag = "LZF,16385\n";
@@ -79,8 +83,8 @@ unverified proc kraReadDevice(data,dst) uses [msg,abiCall,symbol,utf,len,kraDeci
         [fieldY] if (fieldY<0) { [] return 0; }
         [fieldX] var x = fieldX%65536;
         [fieldY] var y = fieldY%65536;
-        [x,y,previous] if (x>=1200 || y>=800 || x%64 || y%64 || y*1200+x<=previous) { [] return 0; }
-        [x,y] previous = y*1200+x;
+        [x,y,previous,width,height] if (x>=width || y>=height || x%64 || y%64 || y*width+x<=previous) { [] return 0; }
+        [x,y,width] previous = y*width+x;
         [fieldY] pos = fieldY/65536;
         [pos,len,tag,n,abiCall,compare,p,utf] if (pos+len(tag)+16385>n ||
             abiCall(compare,p+pos,utf(tag),len(tag),0,0,0,0)) { [] return 0; }
@@ -116,7 +120,6 @@ unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symb
     [msg,image,oraIs,oraAttr] if (!oraIs(msg(image,"name"),"IMAGE") || msg(image,"childCount")!=1 ||
         msg(msg(image,"attributes"),"count")!=7 || !oraIs(oraAttr(image,"x-res",""),"72") ||
         !oraIs(oraAttr(image,"y-res",""),"72") ||
-        !oraIs(oraAttr(image,"width",""),"1200") || !oraIs(oraAttr(image,"height",""),"800") ||
         !oraIs(oraAttr(image,"colorspacename",""),"RGBA") || !oraIs(oraAttr(image,"name",""),"KritaCL") ||
         !oraIs(oraAttr(image,"mime",""),"application/x-kra")) { [] return 0; }
     [msg1,image] var stack = msg1(image,"childAtIndex:",0);
@@ -165,7 +168,7 @@ unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,ns,oraIs,oraAttr,or
     [oraIs,selected] return oraIs(selected,"true");
 }
 
-unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,replaceDocument] {
+unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,replaceDocument,docBytes] {
     [msg1,members,ns] var icc = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
     [msg,icc,load32] if (msg(icc,"length")<128 || load32(msg(icc,"bytes"),36)!=1886610273) { [] return 0; }
     [] var active = -1;
@@ -181,14 +184,14 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
         [msg1,profile,icc,msg,fallback,load32] if (!msg1(profile,"isEqualToData:",icc) ||
             msg(fallback,"length")!=4 || load32(msg(fallback,"bytes"),0)) { [] return 0; }
         [msg1,members,ns,kraMember,i] var device = msg1(members,"objectForKey:",ns(kraMember(i,"")));
-        [kraReadDevice,device,i,pixels] if (!kraReadDevice(device,i<0 ? 0 : pixels+3840000*i)) { [] return 0; }
+        [kraReadDevice,device,i,pixels,docBytes] if (!kraReadDevice(device,i<0 ? 0 : pixels+docBytes()*i)) { [] return 0; }
         [i] i = i+1;
     }
     [active,replaceDocument,count,pixels,metadata] return active>=0 && replaceDocument(count,active,pixels,metadata);
 }
 
-unverified proc loadKRA(url) uses [unpackRasterZip,readLocalFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen] {
-    [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),2);
+unverified proc loadKRA(url) uses [unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes] {
+    [unpackRasterZip,readProjectFile,url] var members = unpackRasterZip(readProjectFile(url),2);
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [mime] if (!mime) { [] return 0; }
     [msg1,mime,ns] var canonical = msg1(mime,"isEqualToData:",msg1(ns("application/x-krita"),"dataUsingEncoding:",4));
@@ -201,10 +204,16 @@ unverified proc loadKRA(url) uses [unpackRasterZip,readLocalFile,msg,msg1,ns,kra
         !msg(msg1(members,"objectForKey:",ns("preview.png")),"length")) { [] return 0; }
     [msg,stack] var count = msg(stack,"childCount")-1;
     [count,msg,members] if (count<1 || count>12 || msg(members,"count")!=5+3*(count+1)) { [] return 0; }
-    [memAlloc,count] var pixels = memAlloc(count*(3840000+16));
-    [pixels] if (!pixels) { [] return 0; }
-    [kraInstall,members,stack,count,pixels] var ok = kraInstall(members,stack,count,pixels,pixels+count*3840000);
-    [memFree,pixels] memFree(pixels);
+    [msg,stack] var image = msg(stack,"parent");
+    [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
+    [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
+    [setExtent,w,h] var previous = setExtent(w,h);
+    [previous] if (!previous) { [] return 0; }
+    [docBytes,count] var bytes = docBytes()*count;
+    [memAlloc,bytes,count] var pixels = memAlloc(bytes+count*16);
+    [pixels,kraInstall,members,stack,count,bytes] var ok = pixels && kraInstall(members,stack,count,pixels,pixels+bytes);
+    [pixels] if (pixels) { [memFree,pixels] memFree(pixels); }
+    [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }
     [ok] return ok;
 }
 
@@ -213,7 +222,7 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("可開啟 KritaCL 副本，或最多 12 層、1200 × 800 以內的 sRGB 8 位元繪圖圖層。外部 KRA 靠左上放置，裁掉畫布外像素，重新編號並解除編輯鎖定。不支援的檔案可嘗試匯入合成圖。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。外部 KRA 會裁掉畫布外像素，重新編號並解除編輯鎖定。不支援的檔案可嘗試匯入合成圖。"));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

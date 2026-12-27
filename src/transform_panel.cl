@@ -1,21 +1,21 @@
-// Reject junk after a number and missing values. The sentinel 1001 is
+// Reject junk after a number and missing values. The sentinel 10000 is
 // outside all three user ranges.
 unverified proc transformNumber(field,low,high) uses [msg,msg1] {
     [msg,field] var s = msg(field,"stringValue");
     [msg,s] var n = msg(s,"length");
-    [n] if (!n || n>5) { [] return 1001; }
+    [n] if (!n || n>5) { [] return 10000; }
     [msg1,s] var neg = msg1(s,"characterAtIndex:",0)==45;
     [neg] var i = neg;
-    [i,n] if (i>=n) { [] return 1001; }
+    [i,n] if (i>=n) { [] return 10000; }
     [] var value = 0;
     [i,n] while (i<n) {
         [msg1,s,i] var c = msg1(s,"characterAtIndex:",i);
-        [c] if (c<48 || c>57) { [] return 1001; }
+        [c] if (c<48 || c>57) { [] return 10000; }
         [value,c] value = value*10+c-48;
         [i] i = i+1;
     }
     [neg] if (neg) { [value] value = -value; }
-    [value,low,high] return value<low || value>high ? 1001 : value;
+    [value,low,high] return value<low || value>high ? 10000 : value;
 }
 
 unverified proc transformField(container,y,title,initial) uses [msg1,classOf,ns,msgV,vec] {
@@ -54,6 +54,36 @@ unverified proc transformPanel() uses [paintUp,state,classOf,msg,msg1,msg3,msgV,
             [affineLayer,sx,sy,degrees,msg,linear] return affineLayer(sx,sy,degrees,msg(linear,"state")==1);
         }
         [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入範圍內的整數。"));
+    }
+    [] return 0;
+}
+
+// The previous extent is valid until a whole new document is installed.
+// A failure leaves both the old pixel layout and its history usable.
+unverified proc newCanvas(w,h) uses [paintUp,setExtent,fileOperation,restoreExtent] {
+    [paintUp] paintUp();
+    [setExtent,w,h] var old = setExtent(w,h);
+    [old] if (!old) { [] return -1; }
+    [fileOperation] var ok = fileOperation(9);
+    [ok] if (ok!=1) { [restoreExtent,old] restoreExtent(old); }
+    [ok] return ok;
+}
+unverified proc newCanvasPanel() uses [msg,msg1,msgV,vec,classOf,ns,transformField,transformNumber,newCanvas,validExtent,uiValue,docWidth,docHeight] {
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("新增畫布"));
+    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("sRGB、每色頻 8 位元。每邊 1 至 4096 像素，總計最多 4,194,304 像素。"));
+    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,78)),"autorelease");
+    [transformField,view,uiValue,docWidth] var width = transformField(view,44,"寬度（像素）",uiValue(docWidth(),""));
+    [transformField,view,uiValue,docHeight] var height = transformField(view,8,"高度（像素）",uiValue(docHeight(),""));
+    [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("建立畫布"));
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,msg,alert,width] msg1(msg(alert,"window"),"setInitialFirstResponder:",width);
+    [msg,alert] while (msg(alert,"runModal")==1000) {
+        [transformNumber,width] var w = transformNumber(width,1,4096);
+        [transformNumber,height] var h = transformNumber(height,1,4096);
+        [validExtent,w,h] if (validExtent(w,h)) { [newCanvas,w,h] return newCanvas(w,h); }
+        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 1 到 4096 的整數，寬乘高不可超過 4,194,304。"));
     }
     [] return 0;
 }

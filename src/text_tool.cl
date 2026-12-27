@@ -1,15 +1,15 @@
 // AppKit shapes the entire Unicode string, including font fallback, line
 // wrapping and explicit newlines. All drawing happens in a temporary mask.
 // The document changes only after at least one visible pixel was produced.
-buffer textTiles[247];
+buffer textTiles[1152];
 buffer textDefaults[1];
 
-unverified proc textAllowed(x,y,rgb,opacity) uses [layerCount] {
-    [x,y,rgb,opacity,layerCount] return x>=0 && x<1200 && y>=0 && y<800 &&
+unverified proc textAllowed(x,y,rgb,opacity) uses [layerCount,docWidth,docHeight] {
+    [x,y,rgb,opacity,layerCount,docWidth,docHeight] return x>=0 && x<docWidth() && y>=0 && y<docHeight() &&
         rgb>=0 && rgb<=16777215 && opacity>=1 && opacity<=100 && layerCount()>=1 && layerCount()<12;
 }
 
-unverified proc textMask(raw,text,x,y,size) uses [msg,msg1,msg2,msgV,classOf,vec,load64,symbol,gfx,newBitmap,abiCall,abiVec] {
+unverified proc textMask(raw,text,x,y,size) uses [msg,msg1,msg2,msgV,classOf,vec,load64,symbol,gfx,newBitmap,abiCall,abiVec,docWidth,docHeight] {
     [msgV,classOf,vec,size] var font = msgV(classOf("NSFont"),"systemFontOfSize:",0,0,0,0,vec(size,0,0,0));
     [msg,classOf] var ink = msg(classOf("NSColor"),"whiteColor");
     [msg,classOf] var attrs = msg(classOf("NSMutableDictionary"),"dictionary");
@@ -19,7 +19,9 @@ unverified proc textMask(raw,text,x,y,size) uses [msg,msg1,msg2,msgV,classOf,vec
     [msg2,attrs,font,gfx] msg2(attrs,"setObject:forKey:",font,gfx[16]);
     [msg2,attrs,ink,gfx] msg2(attrs,"setObject:forKey:",ink,gfx[17]);
     [msg2,attrs,paragraph,load64,symbol] msg2(attrs,"setObject:forKey:",paragraph,load64(symbol("NSParagraphStyleAttributeName")));
-    [newBitmap,raw] var ctx = newBitmap(raw,1200,800);
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [newBitmap,raw,w,h] var ctx = newBitmap(raw,w,h);
     [ctx] if (!ctx) { [] return 0; }
     [classOf] var graphics = classOf("NSGraphicsContext");
     [msg2,graphics,ctx] var target = msg2(graphics,"graphicsContextWithCGContext:flipped:",ctx,0);
@@ -28,12 +30,12 @@ unverified proc textMask(raw,text,x,y,size) uses [msg,msg1,msg2,msgV,classOf,vec
         [msg1,graphics,target] msg1(graphics,"setCurrentContext:",target);
         [abiCall,symbol,ctx] abiCall(symbol("CGContextSetShouldAntialias"),ctx,1,0,0,0,0,0);
         [abiCall,symbol,ctx] abiCall(symbol("CGContextSetShouldSmoothFonts"),ctx,0,0,0,0,0,0);
-        [abiVec,gfx,ctx,vec,x,y] abiVec(gfx[19],ctx,0,0,0,0,0,vec(x,0,1200-x,800-y));
+        [abiVec,gfx,ctx,vec,x,y,w,h] abiVec(gfx[19],ctx,0,0,0,0,0,vec(x,0,w-x,h-y));
         // Use a taller layout box than the clip so the last partly visible
         // line is drawn. A click near the right edge may show only a glyph
         // fragment. AppKit needs room to lay out at least one character.
-        [x,size] var width = 1200-x<size ? size : 1200-x;
-        [msgV,text,attrs,vec,x,size,width,y] msgV(text,"drawWithRect:options:attributes:",3,attrs,0,0,vec(x,-size*3,width,800-y+size*3));
+        [x,size,w] var width = w-x<size ? size : w-x;
+        [msgV,text,attrs,vec,x,size,width,y,h] msgV(text,"drawWithRect:options:attributes:",3,attrs,0,0,vec(x,-size*3,width,h-y+size*3));
         [msg,graphics] msg(graphics,"restoreGraphicsState");
     }
     [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
@@ -42,9 +44,13 @@ unverified proc textMask(raw,text,x,y,size) uses [msg,msg1,msg2,msgV,classOf,vec
 
 // Convert coverage into premultiplied BGRA, honoring foreground color
 // even for glyphs supplied by a color font. Skip transparent scanlines.
-unverified proc textTint(raw,x,y,rgb,opacity) uses [textTiles,symbol,abiCall,blankPlanes,load32,store32,brushTile] {
+unverified proc textTint(raw,x,y,rgb,opacity) uses [textTiles,symbol,abiCall,blankPlanes,load32,store32,docColumns,docWidth,docHeight,docTiles] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [docColumns] var columns = docColumns();
+    [docTiles] var count = docTiles();
     [] var i = 0;
-    [i] while (i<247) {
+    [i,count] while (i<count) {
         [textTiles,i] textTiles[i] = 0;
         [i] i = i+1;
     }
@@ -53,11 +59,11 @@ unverified proc textTint(raw,x,y,rgb,opacity) uses [textTiles,symbol,abiCall,bla
     [rgb] var green = rgb/256%256;
     [rgb] var blue = rgb%256;
     [] var visible = 0;
-    [y] while (y<800) {
-        [x,y] var pos = (y*1200+x)*4;
-        [abiCall,compare,raw,pos,blankPlanes,x] if (abiCall(compare,raw+pos,blankPlanes[0],(1200-x)*4,0,0,0,0)) {
+    [y,h] while (y<h) {
+        [x,y,w] var pos = (y*w+x)*4;
+        [abiCall,compare,raw,pos,blankPlanes,x,w] if (abiCall(compare,raw+pos,blankPlanes[0],(w-x)*4,0,0,0,0)) {
             [x] var col = x;
-            [col] while (col<1200) {
+            [col,w] while (col<w) {
                 [load32,raw,pos] var pixel = load32(raw,pos);
                 [pixel] if (pixel) {
                     [pixel,opacity] var alpha = (pixel/16777216*opacity+50)/100;
@@ -65,7 +71,7 @@ unverified proc textTint(raw,x,y,rgb,opacity) uses [textTiles,symbol,abiCall,bla
                         ((green*alpha+127)/255)*256+(blue*alpha+127)/255;
                     [store32,raw,pos,tint] store32(raw,pos,tint);
                     [alpha] if (alpha) {
-                        [textTiles,brushTile,col,y] textTiles[brushTile(col,y)] = 1;
+                        [textTiles,columns,col,y] textTiles[y/64*columns+col/64] = 1;
                         [] visible = 1;
                     }
                 }
@@ -78,15 +84,16 @@ unverified proc textTint(raw,x,y,rgb,opacity) uses [textTiles,symbol,abiCall,bla
     [visible] return visible;
 }
 
-unverified proc textInsert(raw) uses [layerInsert,copyMem,planes,textTiles,stackInfo,editTiles,editCommit] {
+unverified proc textInsert(raw) uses [layerInsert,copyMem,planes,textTiles,stackInfo,editTiles,editCommit,docBytes,docTiles] {
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
-    [copyMem,planes,p,raw] copyMem(planes[p],raw,3840000);
+    [copyMem,planes,p,raw,docBytes] copyMem(planes[p],raw,docBytes());
+    [docTiles] var count = docTiles();
     [] var tile = 0;
-    [tile] while (tile<247) {
+    [tile,count] while (tile<count) {
         [textTiles,tile] if (textTiles[tile]) {
             [editTiles,tile] editTiles[tile] = 1;
-            [stackInfo,p,tile] stackInfo[38+p*247+tile] = 1;
+            [stackInfo,p,tile] stackInfo[3050+p*1152+tile] = 1;
         }
         [tile] tile = tile+1;
     }
@@ -95,10 +102,10 @@ unverified proc textInsert(raw) uses [layerInsert,copyMem,planes,textTiles,stack
 
 // text is an NSString. The top-left anchor, font size and wrap area are
 // measured in canvas pixels, independent of zoom and display scale.
-unverified proc textLayer(text,x,y,size,rgb,opacity) uses [textAllowed,msg,memAlloc,textMask,textTint,textInsert,memFree] {
+unverified proc textLayer(text,x,y,size,rgb,opacity) uses [textAllowed,msg,memAlloc,textMask,textTint,textInsert,memFree,docBytes] {
     [textAllowed,x,y,rgb,opacity,size,text,msg] if (!textAllowed(x,y,rgb,opacity) ||
         size<8 || size>256 || !text || !msg(text,"length") || msg(text,"length")>2048) { [] return 0; }
-    [memAlloc] var raw = memAlloc(3840000);
+    [memAlloc,docBytes] var raw = memAlloc(docBytes());
     [raw] if (!raw) { [] return 0; }
     [textMask,raw,text,x,y,size,textTint,rgb,opacity,textInsert] var ok = textMask(raw,text,x,y,size) &&
         textTint(raw,x,y,rgb,opacity) && textInsert(raw);

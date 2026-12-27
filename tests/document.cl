@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -58,6 +58,8 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
         [testRecovery,base] status = testRecovery(base);
         [msg2,manager,base] msg2(manager,"removeItemAtURL:error:",base,0);
     }
+    [status] if (!status) { [checkExtents,url] status = checkExtents(url); }
+    [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("Document round trip, history and pixel identity OK\n"); }
@@ -165,4 +167,54 @@ unverified proc testRecovery(dir) uses [draftWrite,recovery,validDraft,msg,first
         !restoreDraft(url) || !paintDirty() || vectorGet(0,1)!=212 || load32(state[9],0)!=4278190335) { [] return 82; }
     [draftEnd] draftEnd();
     [firstDraft,dir,acceptFile] return !firstDraft(dir) && acceptFile(-1,1180,730)== -1 ? 0 : 83;
+}
+
+// Sweep both ends of the allocation envelope. Crossing document sizes
+// must not carry pixels from a discarded layer or a stale undo slot.
+unverified proc checkSize(url,w,h) uses [newCanvas,afterOpen,layerAdd,layerPointer,docWidth,docHeight,docBytes,docTiles,load32,state,paintUndo,paintRedo,paintDown,paintUp,saveORA,loadORA,saveKRA,loadKRA,vectorAdd,vectorGet,vectorCount,animationFrame,exportSize,paintDirty,enterVectorEdit] {
+    [newCanvas,w,h] if (newCanvas(w,h)!=1) { [] return 91; }
+    [afterOpen] afterOpen(9,900,580);
+    [docWidth,docHeight,w,h,docBytes,docTiles,state] if (docWidth()!=w || docHeight()!=h || docBytes()!=4*w*h ||
+        docTiles()!=(w+63)/64*((h+63)/64) || state[7]<1 || state[8]<1) { [] return 92; }
+    [docBytes] var last = docBytes()-4;
+    [load32,state,last,paintDirty,paintUndo,layerAdd,layerPointer] if (load32(state[9],last)!=4294967295 || paintDirty() ||
+        paintUndo() || !layerAdd() || load32(layerPointer(1),last)) { [] return 93; }
+    [paintDown,w,h,paintUp,load32,state,last] if (!paintDown(w-1,h-1,4,16711680,100,0) || !paintUp() ||
+        load32(state[9],last)!=4294901760) { [] return 94; }
+    [paintUndo,paintRedo,load32,state,last] if (!paintUndo() || load32(state[9],last)!=4294967295 ||
+        !paintRedo() || load32(state[9],last)!=4294901760) { [] return 95; }
+    [animationFrame,load32,last,exportSize,w,h] if (!animationFrame(1) ||
+        load32(animationFrame(1),last)!=4294901760 || exportSize(0,100,0)!=w || exportSize(0,100,1)!=h) { [] return 96; }
+    [vectorAdd,w,h,enterVectorEdit] if (!vectorAdd(8,0,0,w-1,h-1,0,255,20) || !enterVectorEdit()) { [] return 97; }
+    [saveORA,url,newCanvas] if (!saveORA(url) || newCanvas(59,31)!=1) { [] return 98; }
+    [afterOpen] afterOpen(9,900,580);
+    [vectorCount,loadORA,url,docWidth,w,docHeight,h,vectorGet] if (vectorCount() || !loadORA(url) || docWidth()!=w ||
+        docHeight()!=h || vectorGet(0,3)!=w-1 || vectorGet(0,4)!=h-1) { [] return 99; }
+    [load32,state,last,paintDirty] if (load32(state[9],last)!=4294901760 || paintDirty()) { [] return 100; }
+    [saveKRA,url,newCanvas] if (!saveKRA(url) || newCanvas(100,97)!=1) { [] return 101; }
+    [afterOpen] afterOpen(9,900,580);
+    [loadKRA,url,docWidth,w,docHeight,h,load32,state,last] if (!loadKRA(url) || docWidth()!=w ||
+        docHeight()!=h || load32(state[9],last)!=4294901760) { [] return 102; }
+    [] return 0;
+}
+unverified proc checkExtents(url) uses [newCanvas,docWidth,docHeight,checkSize,put,num] {
+    [docWidth] var oldWidth = docWidth();
+    [docHeight] var oldHeight = docHeight();
+    [newCanvas,docWidth,docHeight,oldWidth,oldHeight] if (newCanvas(0,10)!= -1 || newCanvas(4097,1)!= -1 ||
+        newCanvas(4096,1025)!= -1 || docWidth()!=oldWidth || docHeight()!=oldHeight) { [] return 90; }
+    [] var i = 0;
+    [i] while (i<4) {
+        [i] var w = i==0 ? 1 : i==1 ? 257 : i==2 ? 1920 : 4096;
+        [i] var h = i==0 ? 1 : i==1 ? 513 : i==2 ? 1080 : 1024;
+        [checkSize,url,w,h] var result = checkSize(url,w,h);
+        [result] if (result) {
+            [num,w] num(w);
+            [put] put(" x ");
+            [num,h] num(h);
+            [put] put("\n");
+            [result] return result;
+        }
+        [i] i = i+1;
+    }
+    [] return 0;
 }

@@ -29,12 +29,12 @@ unverified proc affineSin(degrees) uses [] {
     [sum,sign] return sign*((sum+64)/128);
 }
 
-unverified proc affineNearest(src,w,h,u,v) uses [load32] {
+unverified proc affineNearest(src,w,h,u,v,stride) uses [load32] {
     [u,v,w,h] if (u< -8388608 || v< -8388608 ||
         u>=w*16777216-8388608 || v>=h*16777216-8388608) { [] return 0; }
     [u] var x = (u+8388608)/16777216;
     [v] var y = (v+8388608)/16777216;
-    [load32,src,x,y] return load32(src,4*(y*1200+x));
+    [load32,src,x,y,stride] return load32(src,4*(y*stride+x));
 }
 
 // Interpolate premultiplied channels independently with the same four
@@ -57,7 +57,7 @@ unverified proc affineBlend(a,b,c,d,fx,fy) uses [] {
     [alpha,red,green,blue] return alpha*16777216+red*65536+green*256+blue;
 }
 
-unverified proc affineLinear(src,w,h,u,v) uses [load32,affineBlend] {
+unverified proc affineLinear(src,w,h,u,v,stride) uses [load32,affineBlend] {
     [u,v,w,h] if (u<= -16777216 || v<= -16777216 || u>=w*16777216 || v>=h*16777216) { [] return 0; }
     // Add one pixel before rounding to Q16. This makes division floor
     // correctly on the left and top borders despite signed truncation.
@@ -68,20 +68,20 @@ unverified proc affineLinear(src,w,h,u,v) uses [load32,affineBlend] {
     [x,y,w,h] if (x>=w || y>=h) { [] return 0; }
     [sx] var fx = sx%65536;
     [sy] var fy = sy%65536;
-    [x,y] var offset = 4*(y*1200+x);
+    [x,y,stride] var offset = 4*(y*stride+x);
     [x,y,load32,src,offset] var a = x>=0 && y>=0 ? load32(src,offset) : 0;
     [fx,fy] if (!fx && !fy) { [a] return a; }
     // Each tap is checked independently. Pixels outside the source
     // selection contribute transparent black, even on a populated plane.
     [x,w,y,load32,src,offset] var b = x+1<w && y>=0 ? load32(src,offset+4) : 0;
-    [x,y,h,load32,src,offset] var c = x>=0 && y+1<h ? load32(src,offset+4800) : 0;
-    [x,w,y,h,load32,src,offset] var d = x+1<w && y+1<h ? load32(src,offset+4804) : 0;
+    [x,y,h,load32,src,offset,stride] var c = x>=0 && y+1<h ? load32(src,offset+4*stride) : 0;
+    [x,w,y,h,load32,src,offset,stride] var d = x+1<w && y+1<h ? load32(src,offset+4*stride+4) : 0;
     [affineBlend,a,b,c,d,fx,fy] return affineBlend(a,b,c,d,fx,fy);
 }
 
 // Percent scales are positive integers. The selection itself stays fixed.
 // One immutable source and one edit transaction cover both transforms.
-unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,stackInfo,selection,affineSin,editBegin,original,affineLinear,affineNearest,load32,toolWrite,editCommit] {
+unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,stackInfo,selection,affineSin,editBegin,original,affineLinear,affineNearest,load32,toolWrite,editCommit,docWidth,docHeight] {
     [scaleX,scaleY,degrees,bilinear] if (scaleX<1 || scaleX>1000 || scaleY<1 || scaleY>1000 ||
         degrees< -360 || degrees>360 || bilinear<0 || bilinear>1 ||
         (scaleX==100 && scaleY==100 && !(degrees%360))) { [] return 0; }
@@ -89,14 +89,15 @@ unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,
     [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
-    [selection] var w = selection[0] ? selection[3]-selection[1]+1 : 1200;
-    [selection] var h = selection[0] ? selection[4]-selection[2]+1 : 800;
+    [docWidth] var stride = docWidth();
+    [selection,stride] var w = selection[0] ? selection[3]-selection[1]+1 : stride;
+    [selection,docHeight] var h = selection[0] ? selection[4]-selection[2]+1 : docHeight();
     [w,h] if (w==1 && h==1) { [] return 0; }
     [affineSin,degrees] var sine = affineSin(degrees);
     [affineSin,degrees] var cosine = affineSin(degrees+90);
     [w] var cx = (w-1)*8388608;
     [h] var cy = (h-1)*8388608;
-    [left,top] var start = top*1200+left;
+    [left,top,stride] var start = top*stride+left;
     [editBegin,p] editBegin(p);
     [original,start] var src = original[0]+4*start;
     [] var changed = 0;
@@ -111,9 +112,9 @@ unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,
         [x,w] while (x<w) {
             [cx,along,scaleX] var u = cx+along/scaleX;
             [cy,across,scaleY] var v = cy+across/scaleY;
-            [bilinear,affineLinear,affineNearest,src,w,h,u,v] var color = bilinear ?
-                affineLinear(src,w,h,u,v) : affineNearest(src,w,h,u,v);
-            [y,x] var index = 1200*y+x;
+            [bilinear,affineLinear,affineNearest,src,w,h,u,v,stride] var color = bilinear ?
+                affineLinear(src,w,h,u,v,stride) : affineNearest(src,w,h,u,v,stride);
+            [y,x,stride] var index = stride*y+x;
             [load32,src,index,color] if (load32(src,index*4)!=color) {
                 [toolWrite,p,start,index,color] toolWrite(p,start+index,color);
                 [] changed = 1;

@@ -6,6 +6,7 @@ buffer timeline[6];
 buffer blendPopup[1];
 buffer cursorPopup[1];
 unverified proc drawUI(w,h) uses [] { [] return 0; }
+unverified proc uiDocumentSize() uses [] { [] return "1200 × 800 px"; }
 unverified proc stripX(w) uses [] { [] return 52; }
 unverified proc stripY(h) uses [] { [h] return h-77; }
 unverified proc stripWidth(w) uses [] { [w] return w-300; }
@@ -89,7 +90,31 @@ unverified proc footprintChecks() uses [state,setBrushStyle,setBrushSymmetry,beg
     [] return 0;
 }
 
-unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,installCursorTracking,msgV,vec,motionChecks,footprintChecks,put,num] {
+unverified proc cursorSizeChecks() uses [setExtent,restoreExtent,state,setBrushSymmetry,cursorMove,beginUI,drawCursor,abiCall,symbol,surface,cursorAlpha,finishUI,hoverPoint] {
+    [setExtent] var previous = setExtent(191,319);
+    [state] state[4] = 100;
+    [state] state[5] = 100;
+    [state] state[6] = 100;
+    [state] state[7] = 191;
+    [state] state[8] = 319;
+    [setBrushSymmetry] setBrushSymmetry(3);
+    [beginUI,cursorMove,drawCursor] if (!beginUI(900,580,1) || !cursorMove(120,120,900,580) ||
+        !drawCursor(900,580)) { [] return 31; }
+    [abiCall,symbol,surface] var ptr = abiCall(symbol("CGBitmapContextGetData"),surface[0],0,0,0,0,0,0);
+    [cursorAlpha,ptr] if (!cursorAlpha(ptr,120,120) || !cursorAlpha(ptr,270,120) ||
+        !cursorAlpha(ptr,120,398) || !cursorAlpha(ptr,270,398)) { [] return 32; }
+    [finishUI] finishUI();
+    [setExtent] setExtent(1,1);
+    [state] state[4] = 5;
+    [state] state[7] = 1;
+    [state] state[8] = 1;
+    [cursorMove,hoverPoint] if (cursorMove(100,100,900,580)!=2 || hoverPoint[3] || hoverPoint[4] ||
+        cursorMove(101,100,900,580)!=2 || cursorMove(100,101,900,580)) { [] return 33; }
+    [restoreExtent,previous] restoreExtent(previous);
+    [] return 0;
+}
+
+unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,installCursorTracking,msgV,vec,motionChecks,footprintChecks,put,num,cursorSizeChecks] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [msg,classOf] msg(classOf("NSApplication"),"sharedApplication");
@@ -99,6 +124,7 @@ unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,installCursorTra
     [msg,view] msg(view,"release");
     [motionChecks] var failed = motionChecks();
     [failed] if (!failed) { [footprintChecks] failed = footprintChecks(); }
+    [failed] if (!failed) { [cursorSizeChecks] failed = cursorSizeChecks(); }
     [msg,pool] msg(pool,"drain");
     [failed] if (failed) {
         [put] put("cursor test failed ");

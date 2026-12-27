@@ -141,7 +141,7 @@ unverified proc vectorPress(x,y) uses [state,vectorSelected,vectorHandle,vectorH
     [] return 1;
 }
 
-unverified proc vectorDrag(x,y,release) uses [vDrag,vectorGet,vectorSelected,uiClamp,vectorSet,vectorClampDelta] {
+unverified proc vectorDrag(x,y,release) uses [vDrag,vectorGet,vectorSelected,uiClamp,vectorSet,vectorClampDelta,docWidth,docHeight] {
     [vDrag] var item = vDrag[7];
     [item,vectorSelected] if (item!=vectorSelected()) { [] return 1; }
     [vectorGet,item] var x0 = vectorGet(item,1);
@@ -151,14 +151,16 @@ unverified proc vectorDrag(x,y,release) uses [vDrag,vectorGet,vectorSelected,uiC
     [vDrag] var handle = vDrag[6];
     [x,vDrag] var dx = x-vDrag[4];
     [y,vDrag] var dy = y-vDrag[5];
+    [docWidth] var xmax = docWidth()-1;
+    [docHeight] var ymax = docHeight()-1;
     [handle] if (!handle) {
-        [vectorClampDelta,dx,x0,x1] dx = vectorClampDelta(x0,x1,dx,1199);
-        [vectorClampDelta,dy,y0,y1] dy = vectorClampDelta(y0,y1,dy,799);
+        [vectorClampDelta,dx,x0,x1,xmax] dx = vectorClampDelta(x0,x1,dx,xmax);
+        [vectorClampDelta,dy,y0,y1,ymax] dy = vectorClampDelta(y0,y1,dy,ymax);
     }
-    [vDrag,uiClamp,x0,handle,dx] vDrag[0] = uiClamp(x0+(handle==2 || handle==4 ? 0 : dx),0,1199);
-    [vDrag,uiClamp,y0,handle,dy] vDrag[1] = uiClamp(y0+(handle==2 || handle==3 ? 0 : dy),0,799);
-    [vDrag,uiClamp,x1,handle,dx] vDrag[2] = uiClamp(x1+(handle==1 || handle==3 ? 0 : dx),0,1199);
-    [vDrag,uiClamp,y1,handle,dy] vDrag[3] = uiClamp(y1+(handle==1 || handle==4 ? 0 : dy),0,799);
+    [vDrag,uiClamp,x0,handle,dx,xmax] vDrag[0] = uiClamp(x0+(handle==2 || handle==4 ? 0 : dx),0,xmax);
+    [vDrag,uiClamp,y0,handle,dy,ymax] vDrag[1] = uiClamp(y0+(handle==2 || handle==3 ? 0 : dy),0,ymax);
+    [vDrag,uiClamp,x1,handle,dx,xmax] vDrag[2] = uiClamp(x1+(handle==1 || handle==3 ? 0 : dx),0,xmax);
+    [vDrag,uiClamp,y1,handle,dy,ymax] vDrag[3] = uiClamp(y1+(handle==1 || handle==4 ? 0 : dy),0,ymax);
     [release,vDrag,x0,y0,x1,y1] if (release && (vDrag[0]!=x0 || vDrag[1]!=y0 || vDrag[2]!=x1 || vDrag[3]!=y1)) {
         [vectorSet,vectorGet,item,vDrag] vectorSet(vectorGet(item,0),vDrag[0],vDrag[1],vDrag[2],vDrag[3],
             vectorGet(item,5),vectorGet(item,6),vectorGet(item,7));

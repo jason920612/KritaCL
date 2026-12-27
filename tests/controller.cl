@@ -357,13 +357,45 @@ unverified proc testColorTool() uses [colorRequest,keyEvent,pointerEvent,state] 
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool,testColorTool] {
+// Geometry tests run before allocating any paint planes. Restore the default
+// extent before replaying the fixed, pixel-exact 1200 × 800 regression suite.
+unverified proc testExtentGeometry() uses [setExtent,restoreExtent,controlInit,controlZoom,positionCanvas,keyEvent,pointerEvent,state,selection,deselect,testVectorExtent] {
+    [setExtent] var extentToken = setExtent(1,1);
+    [controlInit] controlInit(0,900,580);
+    [extentToken,state] if (!extentToken || state[4]!=800 || state[7]!=8 || state[8]!=8 ||
+        state[5]!=348 || state[6]!=301) { [] return 171; }
+    [controlZoom,state] if (!controlZoom(900,580,5) || state[7]!=1 || state[8]!=1 ||
+        !controlZoom(900,580,800) || state[5]!=348 || state[6]!=301) { [] return 172; }
+    [positionCanvas,state] if (!positionCanvas(900,580,-900,-900) || state[5]!=52 || state[6]!=56 ||
+        !positionCanvas(900,580,2000,2000) || state[5]!=644 || state[6]!=546) { [] return 173; }
+    [keyEvent,pointerEvent,selection] if (!keyEvent(15,0,900,580) || !pointerEvent(1,651,553,900,580) ||
+        !pointerEvent(2,710,612,900,580) || !selection[0] || selection[1] || selection[2] ||
+        selection[3] || selection[4]) { [] return 174; }
+    [deselect] deselect();
+    [setExtent] setExtent(1024,4096);
+    [controlInit] controlInit(0,900,580);
+    [state,keyEvent,selection] if (state[4]!=11 || state[7]!=113 || state[8]!=451 ||
+        !keyEvent(0,1048576,900,580) || selection[3]!=1023 || selection[4]!=4095) { [] return 175; }
+    [deselect] deselect();
+    [setExtent] setExtent(4096,1024);
+    [controlInit] controlInit(0,900,580);
+    [state] if (state[4]!=14 || state[7]!=574 || state[8]!=144) { [] return 176; }
+    [setExtent] setExtent(67,93);
+    [controlInit] controlInit(0,900,580);
+    [testVectorExtent] if (!testVectorExtent()) { [] return 177; }
+    [restoreExtent,extentToken] restoreExtent(extentToken);
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool,testColorTool,testExtentGeometry] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
+    [testExtentGeometry] var failed = testExtentGeometry();
+    [failed] if (failed) { [failed] return failed; }
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 2; }
     [controlInit,canvas] controlInit(canvas,900,580);
     [drawUI] drawUI(900,580);
-    [testKeys] var failed = testKeys();
+    [testKeys] failed = testKeys();
     [failed] if (!failed) { [testDock] failed = testDock(); }
     [failed] if (!failed) { [testColorTool] failed = testColorTool(); }
     [failed] if (!failed) { [testCanvas,canvas] failed = testCanvas(canvas); }

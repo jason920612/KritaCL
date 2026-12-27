@@ -1,8 +1,8 @@
 // A KRA import deliberately reads only the full-resolution merged image.
 // Never treat preview.png as an editable document or as full-size pixels.
-unverified proc importKra(dst,url) uses [unpackRasterZip,readLocalFile,msg1,ns,msg,completeRaster,load32,abiCall,symbol,rasterThumbnail,fitRaster,releaseImage] {
+unverified proc importKra(dst,url) uses [unpackRasterZip,readProjectFile,msg1,ns,msg,completeRaster,load32,abiCall,symbol,rasterThumbnail,fitRaster,releaseImage] {
     [dst] if (!dst) { [] return 0; }
-    [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),1);
+    [unpackRasterZip,readProjectFile,url] var members = unpackRasterZip(readProjectFile(url),1);
     [members] if (!members) { [] return 0; }
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [msg1,mime,ns,members] if ((!msg1(mime,"isEqualToData:",msg1(ns("application/x-krita"),"dataUsingEncoding:",4)) &&
@@ -28,11 +28,15 @@ unverified proc kraMode(mode) uses [] {
 
 // The ZIP mimetype is application/x-krita. The IMAGE element has a
 // different, historic MIME value. Syntax 2 requires a DOC doctype.
-unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1] {
+unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight] {
     [capture] capture();
     [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE DOC>\n");
     [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' xmlns:kritacl='urn:kritacl:document:1' editor='KritaCL' syntaxVersion='2.0'>\n");
-    [put] put("<IMAGE width='1200' height='800' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='72' y-res='72'>\n<layers>\n");
+    [put] put("<IMAGE width='");
+    [num,docWidth] num(docWidth());
+    [put] put("' height='");
+    [num,docHeight] num(docHeight());
+    [put] put("' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='72' y-res='72'>\n<layers>\n");
     [count] var i = count;
     [i] while (i>0) {
         [i] i = i-1;
@@ -90,15 +94,17 @@ unverified proc kraStraight(pixel) uses [] {
 // Tile version 2 permits either compressed planar samples or raw
 // interleaved samples. Use the 0 flag and 64x64x4 raw bytes. Coordinates
 // refer to pixels. Omit empty tiles and pad edge tiles with transparency.
-unverified proc kraTile(data,pixels,x,y,clearFn) uses [abiCall,load32,kraStraight,store32] {
+unverified proc kraTile(data,pixels,x,y,clearFn) uses [abiCall,load32,kraStraight,store32,docWidth,docHeight] {
     [abiCall,clearFn,data] abiCall(clearFn,data,0,16385,0,0,0,0);
     [] var row = 0;
     [] var used = 0;
-    [row,y] while (row<64 && y+row<800) {
-        [row,y,x] var src = 4*((y+row)*1200+x);
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [row,y,h] while (row<64 && y+row<h) {
+        [row,y,x,w] var src = 4*((y+row)*w+x);
         [row] var dst = 1+row*256;
         [] var col = 0;
-        [col,x] while (col<64 && x+col<1200) {
+        [col,x,w] while (col<64 && x+col<w) {
             [pixels,load32,src,col] var color = pixels ? load32(pixels,src+4*col) : 4294967295;
             [color] if (color) {
                 [store32,data,dst,col,kraStraight,color] store32(data,dst+4*col,kraStraight(color));
@@ -111,7 +117,7 @@ unverified proc kraTile(data,pixels,x,y,clearFn) uses [abiCall,load32,kraStraigh
     [used] return used;
 }
 
-unverified proc kraPlanes(pixels) uses [msg,msg1,classOf,symbol,kraTile,capture,put,num,finish,ns] {
+unverified proc kraPlanes(pixels) uses [msg,msg1,classOf,symbol,kraTile,capture,put,num,finish,ns,docColumns,docTiles] {
     [msg,classOf] var content = msg(classOf("NSMutableData"),"data");
     [msg1,classOf] var tile = msg1(classOf("NSMutableData"),"dataWithLength:",16385);
     [msg,tile] var bytes = msg(tile,"mutableBytes");
@@ -119,9 +125,11 @@ unverified proc kraPlanes(pixels) uses [msg,msg1,classOf,symbol,kraTile,capture,
     [symbol] var clearFn = symbol("memset");
     [] var i = 0;
     [] var used = 0;
-    [i] while (i<247) {
-        [i] var x = i%19*64;
-        [i] var y = i/19*64;
+    [docColumns] var cols = docColumns();
+    [docTiles] var total = docTiles();
+    [i,total] while (i<total) {
+        [i,cols] var x = i%cols*64;
+        [i,cols] var y = i/cols*64;
         [kraTile,bytes,pixels,x,y,clearFn] if (kraTile(bytes,pixels,x,y,clearFn)) {
             [capture] capture();
             [num,x] num(x);
@@ -164,7 +172,7 @@ unverified proc kraWriteLayers(outData,directory,count,icc) uses [classOf,msg,ms
 }
 
 // Experimental copy only. The user's primary editable format remains ORA.
-unverified proc saveKRA(url) uses [layerCount,state,msg,msg1,msg2,classOf,ns,zipEntry,kraXML,snapshot,oraRender,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish] {
+unverified proc saveKRA(url) uses [layerCount,state,msg,msg1,msg2,classOf,ns,zipEntry,kraXML,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight] {
     [layerCount] var count = layerCount();
     [url,msg,state,count] if (!url || !msg(url,"isFileURL") || !state[9] || count<1 || count>12) { [] return 0; }
     [msg,classOf] var outData = msg(classOf("NSMutableData"),"data");
@@ -172,9 +180,9 @@ unverified proc saveKRA(url) uses [layerCount,state,msg,msg1,msg2,classOf,ns,zip
     [msg1,ns] var mime = msg1(ns("application/x-krita"),"dataUsingEncoding:",4);
     [zipEntry,outData,directory,mime,kraXML,count] if (!zipEntry(outData,directory,"mimetype",mime) ||
         !zipEntry(outData,directory,"maindoc.xml",kraXML(count))) { [] return 0; }
-    [snapshot,state] var merged = snapshot(state[9],1200,800);
+    [snapshot,state,docWidth,docHeight] var merged = snapshot(state[9],docWidth(),docHeight());
     [merged] if (!merged) { [] return 0; }
-    [oraRender,merged] var preview = oraRender(merged,240,160);
+    [oraPreview,merged] var preview = oraPreview(merged);
     [zipEntry,outData,directory,oraPNG,merged,preview] if (!zipEntry(outData,directory,"mergedimage.png",oraPNG(merged)) ||
         !zipEntry(outData,directory,"preview.png",preview)) { [] return 0; }
     [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);

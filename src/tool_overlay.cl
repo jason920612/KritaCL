@@ -24,9 +24,9 @@ unverified proc shapeRadius() uses [gesture,state] {
     [gesture,state] return gesture[4]>=8 && state[15] ? 0 : state[0];
 }
 
-unverified proc moveTool(col,row,releaseButton) uses [gesture,state,uiClamp,selectBox,gradient,uiBackdrop,shapeDraw,shapeRadius,vectorAdd] {
-    [gesture,uiClamp,col] gesture[2] = uiClamp(col,0,1199);
-    [gesture,uiClamp,row] gesture[3] = uiClamp(row,0,799);
+unverified proc moveTool(col,row,releaseButton) uses [gesture,state,uiClamp,selectBox,gradient,uiBackdrop,shapeDraw,shapeRadius,vectorAdd,docWidth,docHeight] {
+    [gesture,uiClamp,col,docWidth] gesture[2] = uiClamp(col,0,docWidth()-1);
+    [gesture,uiClamp,row,docHeight] gesture[3] = uiClamp(row,0,docHeight()-1);
     [releaseButton] if (!releaseButton) { [] return 1; }
     [gesture] if (gesture[4]>=7) {
         [state] if (state[19]) {

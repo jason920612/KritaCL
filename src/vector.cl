@@ -29,9 +29,11 @@ unverified proc vectorSelect(i) uses [vectorState] {
     [vectorState,i] vectorState[1] = i+1;
     [] return 1;
 }
-unverified proc vectorValid(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [] {
-    [kind,x0,y0,x1,y1,radius,rgb,opacity] return kind>=7 && kind<=9 &&
-        x0>=0 && x0<1200 && y0>=0 && y0<800 && x1>=0 && x1<1200 && y1>=0 && y1<800 &&
+unverified proc vectorValid(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [docWidth,docHeight] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [kind,x0,y0,x1,y1,radius,rgb,opacity,w,h] return kind>=7 && kind<=9 &&
+        x0>=0 && x0<w && y0>=0 && y0<h && x1>=0 && x1<w && y1>=0 && y1<h &&
         radius>=0 && radius<=100 && rgb>=0 && rgb<=16777215 && opacity>=1 && opacity<=100;
 }
 
@@ -124,15 +126,15 @@ unverified proc vectorClampDelta(a,b,delta,limit) uses [] {
     [a,b] var high = a>b ? a : b;
     [delta,low,high,limit] return delta< -low ? -low : delta>limit-high ? limit-high : delta;
 }
-unverified proc vectorMove(dx,dy) uses [vectorSelected,vectorGet,vectorSet,vectorClampDelta] {
+unverified proc vectorMove(dx,dy) uses [vectorSelected,vectorGet,vectorSet,vectorClampDelta,docWidth,docHeight] {
     [vectorSelected] var i = vectorSelected();
     [i] if (i<0) { [] return 0; }
     [vectorGet,i] var x0 = vectorGet(i,1);
     [vectorGet,i] var y0 = vectorGet(i,2);
     [vectorGet,i] var x1 = vectorGet(i,3);
     [vectorGet,i] var y1 = vectorGet(i,4);
-    [vectorClampDelta,x0,x1,dx] dx = vectorClampDelta(x0,x1,dx,1199);
-    [vectorClampDelta,y0,y1,dy] dy = vectorClampDelta(y0,y1,dy,799);
+    [vectorClampDelta,x0,x1,dx,docWidth] dx = vectorClampDelta(x0,x1,dx,docWidth()-1);
+    [vectorClampDelta,y0,y1,dy,docHeight] dy = vectorClampDelta(y0,y1,dy,docHeight()-1);
     [vectorSet,vectorGet,i,x0,y0,x1,y1,dx,dy] return vectorSet(vectorGet(i,0),x0+dx,y0+dy,x1+dx,y1+dy,
         vectorGet(i,5),vectorGet(i,6),vectorGet(i,7));
 }
@@ -196,8 +198,8 @@ unverified proc vectorContains(i,x,y,tolerance) uses [vectorGet,vectorOnLine,vec
     [vectorInside,kind,dx,dy,w,h,pad,radius] return vectorInside(kind,dx,dy,w+pad,h+pad) &&
         (!radius || !vectorInside(kind,dx,dy,w-pad,h-pad));
 }
-unverified proc vectorHit(x,y) uses [vectorCount,vectorContains] {
-    [x,y] if (x<0 || x>=1200 || y<0 || y>=800) { [] return -1; }
+unverified proc vectorHit(x,y) uses [vectorCount,vectorContains,docWidth,docHeight] {
+    [x,y,docWidth,docHeight] if (x<0 || x>=docWidth() || y<0 || y>=docHeight()) { [] return -1; }
     // Exact hits have priority over nearby strokes.
     [] var tolerance = 0;
     [tolerance] while (tolerance<=2) {

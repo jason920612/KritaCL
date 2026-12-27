@@ -3,6 +3,38 @@ unverified proc pixelAt(img,x,y) uses [load32,rasterOffset] {
     [load32,img,rasterOffset,x,y] return load32(img,rasterOffset(x,y));
 }
 
+// Exercise the final byte at maximum capacity, then switch between empty
+// canvases without clearing the pen epoch or reallocating the planes.
+unverified proc checkExtents(img) uses [docBytes,docColumns,docTiles,rasterOffset,brushTile,pixelAt,paintDown,paintUp,paintUndo,paintRedo,bucket,setExtent,selectBox,selection,deselect,setBrushSymmetry,historyCursor] {
+    [docBytes,docColumns,docTiles,rasterOffset,brushTile,pixelAt,img] if (docBytes()!=16777216 ||
+        docColumns()!=64 || docTiles()!=1024 || rasterOffset(4095,1023)!=16777212 ||
+        brushTile(4095,1023)!=1023 || pixelAt(img,4095,1023)!=4294967295) { [] return 181; }
+    [paintDown,paintUp,pixelAt,img,paintUndo] if (!paintDown(4095,1023,1,0,100,0) || !paintUp() ||
+        pixelAt(img,4095,1023)!=4278190080 || !paintUndo()) { [] return 182; }
+    [bucket,pixelAt,img,paintUndo] if (!bucket(4095,1023,255,100) || pixelAt(img,0,0)!=4278190335 ||
+        !paintUndo() || pixelAt(img,4095,1023)!=4294967295) { [] return 183; }
+    [setExtent,docTiles,brushTile] if (setExtent(4096,1025) || !setExtent(4033,1039) ||
+        docTiles()!=1088 || brushTile(4032,1038)!=1087) { [] return 184; }
+    [selectBox,selection] if (!selectBox(4032,1038,9000,9000) ||
+        selection[3]!=4032 || selection[4]!=1038) { [] return 185; }
+    [bucket,pixelAt,img,paintUndo,paintRedo] if (!bucket(4032,1038,16711680,100) ||
+        pixelAt(img,4032,1038)!=4294901760 || !paintUndo() || !paintRedo() ||
+        pixelAt(img,4032,1038)!=4294901760 || !paintUndo()) { [] return 186; }
+    [deselect] deselect();
+    [setBrushSymmetry] setBrushSymmetry(3);
+    [setExtent,paintDown,paintUp,pixelAt,img,paintUndo] if (!setExtent(1,4096) ||
+        !paintDown(0,0,2,0,50,0) || !paintUp() || pixelAt(img,0,4095)!=4286545791 ||
+        !paintUndo()) { [] return 187; }
+    [setExtent,paintDown,paintUp,pixelAt,img,paintUndo] if (!setExtent(1,1) ||
+        !paintDown(0,0,2,0,50,0) || !paintUp() || pixelAt(img,0,0)!=4286545791 ||
+        !paintUndo()) { [] return 188; }
+    [setBrushSymmetry] setBrushSymmetry(0);
+    // All size-specific changes are undone. Drop their redo records before
+    // the standard-size fixtures take over the same empty paint engine.
+    [historyCursor] historyCursor[2] = 0;
+    [] return 0;
+}
+
 unverified proc checkStroke(img) uses [paintDown,paintMove,paintUp,paintUndo,paintRedo,paintClear,pixelAt] {
     [pixelAt,img,paintUndo,paintRedo] if (pixelAt(img,0,0)!=4294967295 ||
         pixelAt(img,1199,799)!=4294967295 || paintUndo() || paintRedo()) { [] return 11; }
@@ -118,13 +150,14 @@ unverified proc checkLayers(img) uses [layerCount,layerActive,layerId,layerVisib
     [] return 0;
 }
 
-unverified proc checkImport(img) uses [memAlloc,memFree,store32,copyMem,layerImport,paintUndo,paintRedo,pixelAt,paintDown,paintUp,paintClear] {
-    [memAlloc] var src = memAlloc(3840000);
+unverified proc checkImport(img) uses [memAlloc,memFree,store32,copyMem,layerImport,paintUndo,paintRedo,pixelAt,paintDown,paintUp,paintClear,docBytes] {
+    [docBytes] var bytes = docBytes();
+    [memAlloc,bytes] var src = memAlloc(bytes);
     [src] if (!src) { [] return 71; }
     [store32,src] store32(src,0,4278255360);
     [] var filled = 4;
-    [filled] while (filled<3840000) {
-        [filled] var step = filled>3840000-filled ? 3840000-filled : filled;
+    [filled,bytes] while (filled<bytes) {
+        [filled,bytes] var step = filled>bytes-filled ? bytes-filled : filled;
         [copyMem,src,filled,step] copyMem(src+filled,src,step);
         [filled,step] filled = filled+step;
     }
@@ -245,8 +278,8 @@ unverified proc checkGradient(img) uses [layerToggleLock,layerToggle,layerPointe
     [] return 0;
 }
 
-// The full raster exactly fills the fixed queue. This also exercises the
-// partially populated tiles right and bottom and the maximum ramp extent.
+// A full default raster includes partially populated tiles at the right
+// and bottom and a ramp covering the entire diagonal.
 unverified proc checkFullRaster(img) uses [bucket,pixelAt,gradient,paintUndo,paintRedo] {
     [bucket,pixelAt,img] if (!bucket(0,0,255,100) || pixelAt(img,1199,799)!=4278190335) { [] return 131; }
     [gradient,pixelAt,img] if (!gradient(0,0,1199,799,0,16777215,100) ||
@@ -370,11 +403,14 @@ unverified proc checkSpacing(img) uses [brushSpacing,setBrushSpacing,brushLength
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put] {
+unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
+    [setExtent] var token = setExtent(4096,1024);
     [paintInit] var img = paintInit();
-    [img] if (!img) { [] return 2; }
-    [checkStroke,img] var failed = checkStroke(img);
+    [img,token] if (!img || !token) { [] return 2; }
+    [checkExtents,img] var failed = checkExtents(img);
+    [restoreExtent,token] restoreExtent(token);
+    [failed] if (!failed) { [checkStroke,img] failed = checkStroke(img); }
     [failed] if (!failed) { [checkMirror,img] failed = checkMirror(img); }
     [failed] if (!failed) { [checkMirrorNibs,img] failed = checkMirrorNibs(img); }
     [failed] if (!failed) { [checkResponses,img] failed = checkResponses(img); }

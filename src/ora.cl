@@ -17,9 +17,13 @@ unverified proc oraOperation(mode) uses [] {
 
 // Only fixed text, numeric values and fixed paths enter this XML.
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns] {
+unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight] {
     [capture] capture();
-    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='1200' h='800' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='white'");
+    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='");
+    [num,docWidth] num(docWidth());
+    [put] put("' h='");
+    [num,docHeight] num(docHeight());
+    [put] put("' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='white'");
     [projectAttributes] projectAttributes();
     [put] put(">\n  <stack>\n");
     [total] var i = total;
@@ -69,7 +73,7 @@ unverified proc oraPNG(image) uses [msg,msg1,msg2,classOf,releaseImage] {
     [data] return data;
 }
 
-// Produce the opaque paper plane or the scaled 3:2 preview in sRGB.
+// Produce the opaque paper plane or the scaled preview in sRGB.
 unverified proc oraRender(merged,w,h) uses [newBitmap,abiVec,gfx,vec,rgba,abiCall,oraPNG] {
     [newBitmap,w,h] var ctx = newBitmap(0,w,h);
     [ctx] if (!ctx) { [] return 0; }
@@ -84,9 +88,22 @@ unverified proc oraRender(merged,w,h) uses [newBitmap,abiVec,gfx,vec,rgba,abiCal
     [oraPNG,image] return oraPNG(image);
 }
 
+// Thumbnails fit a 240-pixel square. Preserve the aspect ratio, avoid
+// enlarging small documents and keep a minimum of one pixel per axis.
+unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [w,h] var longest = w>h ? w : h;
+    [longest] if (longest>240) {
+        [w,longest] w = (w*240+longest/2)/longest;
+        [h,longest] h = (h*240+longest/2)/longest;
+    }
+    [oraRender,merged,w,h] return oraRender(merged,w ? w : 1,h ? h : 1);
+}
+
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,projectPixels] {
+unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,projectPixels,docWidth,docHeight,oraPreview] {
     [layerCount] var total = layerCount();
     [url,msg,state,total,layerActive] if (!url || !msg(url,"isFileURL") || !state[9] ||
         total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
@@ -98,20 +115,25 @@ unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,cl
     [zipEntry,archive,directory,oraStack,total] if (!zipEntry(archive,directory,"stack.xml",oraStack(total))) { [] return 0; }
     [projectPixels,state] var previewPixels = projectPixels(state[9]);
     [previewPixels] if (!previewPixels) { [] return 0; }
-    [snapshot,previewPixels] var merged = snapshot(previewPixels,1200,800);
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [snapshot,previewPixels,w,h] var merged = snapshot(previewPixels,w,h);
     [merged] if (!merged) { [] return 0; }
-    [oraRender,merged] var preview = oraRender(merged,240,160);
+    [oraPreview,merged] var preview = oraPreview(merged);
     [zipEntry,archive,directory,oraPNG,merged] if (!zipEntry(archive,directory,"mergedimage.png",oraPNG(merged))) { [] return 0; }
     [zipEntry,archive,directory,preview] if (!zipEntry(archive,directory,"Thumbnails/thumbnail.png",preview)) { [] return 0; }
     [] var i = 0;
     [i,total] while (i<total) {
         [layerPointer,i] var pixels = layerPointer(i);
         [pixels] if (!pixels) { [] return 0; }
-        [oraPNG,snapshot,pixels] var data = oraPNG(snapshot(pixels,1200,800));
-        [zipEntry,archive,directory,oraPath,i,data] if (!zipEntry(archive,directory,oraPath(i),data)) { [] return 0; }
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [oraPNG,snapshot,pixels,w,h] var data = oraPNG(snapshot(pixels,w,h));
+        [zipEntry,archive,directory,oraPath,i,data] var added = zipEntry(archive,directory,oraPath(i),data);
+        [msg,pool] msg(pool,"drain");
+        [added] if (!added) { [] return 0; }
         [i] i = i+1;
     }
-    [zipEntry,archive,directory,oraRender] if (!zipEntry(archive,directory,"data/paper.png",oraRender(0,1200,800))) { [] return 0; }
+    [zipEntry,archive,directory,oraRender,w,h] if (!zipEntry(archive,directory,"data/paper.png",oraRender(0,w,h))) { [] return 0; }
     [projectSheet,archive,directory] var extra = projectSheet(archive,directory);
     [extra,zipFinish,archive,directory,total] if (extra<0 || !zipFinish(archive,directory,total+5+extra)) { [] return 0; }
     [msg2,archive,url] return msg2(archive,"writeToURL:atomically:",url,1) ? 1 : 0;

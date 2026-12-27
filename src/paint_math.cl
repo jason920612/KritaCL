@@ -1,11 +1,12 @@
-// Coordinates are integer pixel centres in a top-to-bottom 1200 x 800 raster.
-// A four-byte access at the last pixel must end exactly at the byte limit.
-intent RasterOffset(x:0..1199,y:0..799) -> 0..3839996 {
+// Pixel coordinates address a tightly packed raster. The maximum plane
+// allocation holds 4,194,304 pixels even when a side is 4096 pixels.
+intent RasterOffset(x:0..4095,y:0..4095,width:1..4096) -> 0..16777212 {
     uses [];
-    ensures result==(y*1200+x)*4 && result+4<=3840000;
+    requires x<width && y*width+x<=4194303;
+    ensures result==(y*width+x)*4 && result+4<=16777216;
 }
-fn rasterOffset implements RasterOffset {
-    return [x,y] = (y*1200+x)*4;
+fn canvasOffset implements RasterOffset {
+    return [x,y,width] = (y*width+x)*4;
 }
 
 // Clamp a canvas-space position well outside the raster before squaring.
@@ -40,17 +41,18 @@ fn brushCoverage implements BrushCoverage {
     return [coverage,opacity] = (coverage*opacity+50)/100;
 }
 
-// A 19 x 13 grid covers the canvas. The last strip in each direction
-// is clipped to the actual raster dimensions.
-intent BrushTile(x:0..1199,y:0..799) -> 0..246 {
+// Dense 64 px tiles. The document extent bounds the number of columns
+// and the last partially occupied tile in each direction.
+intent BrushTile(x:0..4095,y:0..4095,columns:1..64) -> 0..1151 {
     uses [];
-    ensures result==y/64*19+x/64;
+    requires x/64<columns && y/64*columns+x/64<=1151;
+    ensures result==y/64*columns+x/64;
 }
-fn brushTile implements BrushTile {
-    return [x,y] = y/64*19+x/64;
+fn canvasTile implements BrushTile {
+    return [x,y,columns] = y/64*columns+x/64;
 }
 
-intent TileEnd(start:0..1199,limit:800..1200) -> 0..1200 {
+intent TileEnd(start:0..4095,limit:1..4096) -> 0..4096 {
     uses [];
     requires start<limit;
     ensures result==(start+64>limit ? limit : start+64);

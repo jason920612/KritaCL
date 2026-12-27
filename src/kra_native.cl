@@ -52,7 +52,7 @@ unverified proc kraLzf(p,n,dst) uses [kraByte,copyMem] {
 
 // An uncompressed (flag 0) tile is interleaved BGRA. LZF (flag 1)
 // contains complete blue, green, red and alpha planes in that order.
-// Clip to the imported document before adding it to the larger canvas.
+// Clip off-canvas samples before writing to the densely packed plane.
 unverified proc kraNativeTile(p,n,tmp,dst,x,y,w,h) uses [load32,kraLzf,kraByte,store32,kraPremultiply] {
     [n] if (n<5 || n>16385) { [] return 0; }
     [load32,p] var flag = load32(p,0)%256;
@@ -66,7 +66,7 @@ unverified proc kraNativeTile(p,n,tmp,dst,x,y,w,h) uses [load32,kraLzf,kraByte,s
                 load32(tmp,i)%256+load32(tmp,4096+i)%256*256+
                 load32(tmp,8192+i)%256*65536+kraByte(tmp,16384,12288+i)*16777216 :
                 load32(p,1+i*4);
-            [store32,dst,y,row,x,col,kraPremultiply,v] store32(dst,4*((y+row)*1200+x+col),kraPremultiply(v));
+            [store32,dst,y,row,x,col,kraPremultiply,v,w] store32(dst,4*((y+row)*w+x+col),kraPremultiply(v));
             [col] col = col+1;
         }
         [row] row = row+1;
@@ -94,7 +94,7 @@ unverified proc kraNativeDevice(data,dst,w,h,left,top,scratch) uses [msg,len,abi
         abiCall(compare,p,utf(header),len(header),0,0,0,0)) { [] return 0; }
     [kraDecimal,p,n,len,header] var first = kraDecimal(p,n,len(header),10);
     [first] var count = first%65536;
-    [first,count] if (first<0 || count>768) { [] return 0; }
+    [first,count] if (first<0 || count>1152) { [] return 0; }
     [first] var pos = first/65536;
     // Tiles may be in any order. One word per possible grid position.
     [scratch] var seen = scratch+16384;
@@ -170,7 +170,7 @@ unverified proc kraNativeLayers(image) uses [msg,msg1,oraIs,oraAttr] {
             [oraIs,tag] if (oraIs(tag,"ProjectionBackgroundColor")) {
                 [oraIs,oraAttr,item] if (!oraIs(oraAttr(item,"ColorData",""),"AAAAAA==")) { [] return 0; }
             } else {
-                [oraIs,tag] if (!oraIs(tag,"GlobalAssistantsColor") && !oraIs(tag,"ProofingWarningColor") &&
+                [oraIs,tag] if (!oraIs(tag,"GlobalAssistantsColor") && !oraIs(tag,"ProofingWarningColor") && !oraIs(tag,"ColorHistory") &&
                     !oraIs(tag,"Palettes") && !oraIs(tag,"resources") && !oraIs(tag,"animation") &&
                     !oraIs(tag,"compositions") && !oraIs(tag,"MirrorAxis")) { [] return 0; }
             }
@@ -213,8 +213,7 @@ unverified proc kraNativeOffset(value) uses [msg,msg1,ns,oraNumber] {
     [n,negative] return n<0 ? 9999 : negative ? 0-n : n;
 }
 
-// Default pixels can be opaque (e.g. a white background layer). Only
-// fill the original document rectangle, leaving the unused canvas clear.
+// Default pixels can be opaque (e.g. a white background layer).
 unverified proc kraNativeFill(dst,w,h,color) uses [kraPremultiply,copyMem,store32] {
     [kraPremultiply,color] var value = kraPremultiply(color);
     [value] if (!value) { [] return 0; }
@@ -225,7 +224,7 @@ unverified proc kraNativeFill(dst,w,h,color) uses [kraPremultiply,copyMem,store3
     }
     [] var y = 1;
     [y,h] while (y<h) {
-        [copyMem,dst,y,w] copyMem(dst+4800*y,dst,4*w);
+        [copyMem,dst,y,w] copyMem(dst+4*w*y,dst,4*w);
         [y] y = y+1;
     }
     [] return 1;
@@ -233,9 +232,9 @@ unverified proc kraNativeFill(dst,w,h,color) uses [kraPremultiply,copyMem,store3
 
 // ZIP member names stay in memory, never passed to file APIs. Reject
 // duplicate layer references, and require the same RGB profile throughout.
-unverified proc kraNativePaint(members,base,icc,layer,dst,size,scratch,seen) uses [oraAttr,msg,msg1,ns,kraNativeOffset,load32,kraNativeFill,kraNativeDevice] {
-    [size] var w = size/2048;
-    [size] var h = size%2048;
+unverified proc kraNativePaint(members,base,icc,layer,dst,scratch,seen) uses [oraAttr,msg,msg1,ns,kraNativeOffset,load32,kraNativeFill,kraNativeDevice,docWidth,docHeight] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
     [oraAttr,layer] var file = oraAttr(layer,"filename","");
     [msg1,file,ns,msg,seen] if (!msg1(file,"hasPrefix:",ns("layer")) || msg(file,"length")>48 ||
         msg1(file,"containsString:",ns("/")) || msg1(seen,"containsObject:",file)) { [] return 0; }
@@ -252,7 +251,7 @@ unverified proc kraNativePaint(members,base,icc,layer,dst,size,scratch,seen) use
     [kraNativeDevice,data,dst,w,h,left,top,scratch] return kraNativeDevice(data,dst,w,h,left,top,scratch);
 }
 
-unverified proc kraNativeInstall(members,image,stack,count,w,h,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,replaceDocument] {
+unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,replaceDocument,docBytes] {
     [oraAttr,image] var name = oraAttr(image,"name","");
     [msg,name,msg1,ns] if (!msg(name,"length") || msg(name,"length")>128 || msg1(name,"containsString:",ns("/"))) { [] return 0; }
     [msg1,members,name,ns] var icc = msg1(members,"objectForKey:",msg1(name,"stringByAppendingString:",ns("/annotations/icc")));
@@ -260,7 +259,8 @@ unverified proc kraNativeInstall(members,image,stack,count,w,h,pixels) uses [ora
         load32(msg(icc,"bytes"),36)!=1886610273 || load32(msg(icc,"bytes"),16)!=541214546) { [] return 0; }
     [msg1,name,ns] var base = msg1(name,"stringByAppendingString:",ns("/layers/"));
     [msg,classOf] var seen = msg(classOf("NSMutableSet"),"set");
-    [pixels,count] var records = pixels+3840000*count;
+    [docBytes] var stride = docBytes();
+    [pixels,count,stride] var records = pixels+stride*count;
     [records,count] var scratch = records+16*count;
     [] var active = -1;
     [] var i = 0;
@@ -269,24 +269,26 @@ unverified proc kraNativeInstall(members,image,stack,count,w,h,pixels) uses [ora
         [kraNativeRecord,layer,records,i] var selected = kraNativeRecord(layer,records+16*i);
         [selected,active] if (selected<0 || (selected && active>=0)) { [] return 0; }
         [selected] if (selected) { [i] active = i; }
-        [kraNativePaint,members,base,icc,layer,pixels,i,w,h,scratch,seen] if (
-            !kraNativePaint(members,base,icc,layer,pixels+3840000*i,w*2048+h,scratch,seen)) { [] return 0; }
+        [kraNativePaint,members,base,icc,layer,pixels,i,stride,scratch,seen] if (
+            !kraNativePaint(members,base,icc,layer,pixels+stride*i,scratch,seen)) { [] return 0; }
         [i] i = i+1;
     }
     [replaceDocument,count,active,pixels,records] return replaceDocument(count,active<0 ? count-1 : active,pixels,records);
 }
 
-unverified proc kraNativeOpen(members,xml) uses [kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree] {
+unverified proc kraNativeOpen(members,xml) uses [kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {
     [kraNativeXML,xml] var image = kraNativeXML(xml);
     [image] if (!image) { [] return 0; }
     [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
     [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
     [kraNativeLayers,image] var stack = kraNativeLayers(image);
     [msg,stack] var count = msg(stack,"childCount");
-    [count,w,h] if (count<1 || count>12 || w<1 || w>1200 || h<1 || h>800) { [] return 0; }
-    [memAlloc,count] var pixels = memAlloc(count*(3840000+16)+16384+129*129*4);
-    [pixels] if (!pixels) { [] return 0; }
-    [kraNativeInstall,members,image,stack,count,w,h,pixels] var ok = kraNativeInstall(members,image,stack,count,w,h,pixels);
-    [memFree,pixels] memFree(pixels);
+    [count] if (count<1 || count>12) { [] return 0; }
+    [setExtent,w,h] var previous = setExtent(w,h);
+    [previous] if (!previous) { [] return 0; }
+    [memAlloc,count,docBytes] var pixels = memAlloc(count*(docBytes()+16)+16384+129*129*4);
+    [pixels,kraNativeInstall,members,image,stack,count] var ok = pixels && kraNativeInstall(members,image,stack,count,pixels);
+    [pixels] if (pixels) { [memFree,pixels] memFree(pixels); }
+    [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }
     [ok] return ok;
 }

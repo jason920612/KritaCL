@@ -58,7 +58,7 @@ unverified proc verifyKraArchive(reader,data,cell) uses [abiCall,symbol,msg,msg1
         [abiCall,symbol,entry] var path = abiCall(symbol("archive_entry_pathname"),entry,0,0,0,0,0,0);
         [msg1,classOf,path] var name = msg1(classOf("NSString"),"stringWithUTF8String:",path);
         [abiCall,symbol,entry] var bytes = abiCall(symbol("archive_entry_size"),entry,0,0,0,0,0,0);
-        [bytes] if (bytes<1 || bytes>8388608) { [] return 14; }
+        [bytes] if (bytes<1 || bytes>33554432) { [] return 14; }
         [msg1,classOf,bytes] var member = msg1(classOf("NSMutableData"),"dataWithLength:",bytes);
         [abiCall,symbol,reader,msg,member,bytes] if (abiCall(symbol("archive_read_data"),reader,msg(member,"mutableBytes"),bytes,0,0,0,0)!=bytes) { [] return 15; }
         [oraIs,name] if (oraIs(name,"maindoc.xml")) {

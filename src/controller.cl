@@ -30,21 +30,27 @@ unverified proc decodeBrushProfile(saved) uses [state,setBrushStyle,smoothing,to
     [] return 1;
 }
 
-unverified proc fitPercent(w,h,border) uses [uiClamp] {
-    [w,border] var zx = (w-24-border*300)/12;
-    [h,border] var zy = (h-24-border*82)/8;
+unverified proc fitPercent(w,h,border) uses [uiClamp,docWidth,docHeight] {
+    [w,border,docWidth] var zx = (w-24-border*300)*100/docWidth();
+    [h,border,docHeight] var zy = (h-24-border*82)*100/docHeight();
     [uiClamp,zx,zy] return uiClamp(zx<zy ? zx : zy,1,800);
 }
-unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers] {
+// Round the visible box outward. The pixel conversion still uses nominal
+// zoom, so the final clickable point always maps inside the document.
+unverified proc setCanvasZoom(percent) uses [state,docWidth,docHeight] {
+    [state,percent] state[4] = percent;
+    [state,docWidth,percent] state[7] = (docWidth()*percent+99)/100;
+    [state,docHeight,percent] state[8] = (docHeight()*percent+99)/100;
+    [] return 1;
+}
+unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers,setCanvasZoom] {
     [dismissPickers] dismissPickers();
     [paintUp] paintUp();
     [state] state[10] = 0;
     [state] state[17] = 0;
     // Always allow a pasteboard margin of at least twelve points.
     [state] var border = 1-state[14];
-    [state,fitPercent,w,h,border] state[4] = fitPercent(w,h,border);
-    [state] state[7] = state[4]*12;
-    [state] state[8] = state[4]*8;
+    [setCanvasZoom,fitPercent,w,h,border] setCanvasZoom(fitPercent(w,h,border));
     [state,w,border] state[5] = (w-196*border-state[7])/2;
     [state,h,border] state[6] = (h+30*border-state[8])/2;
     [] return 1;
@@ -66,8 +72,10 @@ unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop] {
 
 unverified proc positionCanvas(w,h,x,y) uses [uiClamp,state] {
     [state] var border = 1-state[14];
-    [state,uiClamp,x,w,border] state[5] = uiClamp(x,32+52*border-state[7],w-32-248*border);
-    [state,uiClamp,y,h,border] state[6] = uiClamp(y,32+56*border-state[8],h-32-26*border);
+    [state] var gripX = state[7]<32 ? state[7] : 32;
+    [state] var gripY = state[8]<32 ? state[8] : 32;
+    [state,uiClamp,x,w,border,gripX] state[5] = uiClamp(x,gripX+52*border-state[7],w-gripX-248*border);
+    [state,uiClamp,y,h,border,gripY] state[6] = uiClamp(y,gripY+56*border-state[8],h-gripY-26*border);
     [] return 1;
 }
 
@@ -85,16 +93,18 @@ unverified proc togglePanels(w,h) uses [state,paintUp,fitPercent,controlResize,p
     [positionCanvas,w,h,state,d] return positionCanvas(w,h,state[5]+98*d,state[6]-15*d);
 }
 
-unverified proc zoomAround(w,h,requested,cx,cy) uses [uiClamp,state,positionCanvas] {
+unverified proc zoomAround(w,h,requested,cx,cy) uses [uiClamp,state,positionCanvas,setCanvasZoom] {
     [uiClamp,requested] var zoom = uiClamp(requested,5,800);
     [state] var previous = state[4];
     [zoom,previous] if (zoom==previous) { [] return 0; }
     // Anchor to the requested point, keeping a grab area visible after zoom.
-    [state,zoom] state[7] = zoom*12;
-    [state,zoom] state[8] = zoom*8;
-    [state,zoom] state[4] = zoom;
-    [positionCanvas,w,h,state,cx,cy,zoom,previous] return positionCanvas(w,h,
-        cx-(cx-state[5])*zoom/previous,cy-(cy-state[6])*zoom/previous);
+    [state] var border = 1-state[14];
+    [cx,w,border,state] var centerX = cx==w/2-98*border && state[5]==(w-196*border-state[7])/2;
+    [cy,h,border,state] var centerY = cy==h/2+15*border && state[6]==(h+30*border-state[8])/2;
+    [setCanvasZoom,zoom] setCanvasZoom(zoom);
+    [positionCanvas,w,h,state,cx,cy,zoom,previous,border,centerX,centerY] return positionCanvas(w,h,
+        centerX ? (w-196*border-state[7])/2 : cx-(cx-state[5])*zoom/previous,
+        centerY ? (h+30*border-state[8])/2 : cy-(cy-state[6])*zoom/previous);
 }
 
 unverified proc controlZoom(w,h,requested) uses [zoomAround,state] {
@@ -249,7 +259,7 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPane
     [changed] return changed;
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -288,7 +298,7 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction
     }
     [command,k] if (command && k==0) {
         [state] state[10] = 0;
-        [selectBox] selectBox(0,0,1199,799);
+        [selectBox,docWidth,docHeight] selectBox(0,0,docWidth()-1,docHeight()-1);
         [] return 1;
     }
     [command,k] if (command && k==6) {

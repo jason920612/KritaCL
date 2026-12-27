@@ -110,7 +110,9 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
     [installCursorTracking,host] installCursorTracking(host[2]);
     [smoke] if (!smoke) { [loadBrushProfile] loadBrushProfile(); }
-    [smoke,pendingURLs] if (!smoke && !pendingURLs()) { [offerRecovery] offerRecovery(); }
+    [smoke,pendingURLs] if (!smoke && !pendingURLs()) {
+        [offerRecovery] if (offerRecovery()) { [controlResize,w,h] controlResize(w,h); }
+    }
     [pendingURLs] if (pendingURLs()) {
         [acceptFile,queuedURL,w,h] var loaded = acceptFile(queuedURL(),w,h);
         [smoke,loaded] if (smoke && loaded!=1) { [] return 5; }

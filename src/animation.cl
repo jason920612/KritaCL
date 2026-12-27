@@ -3,18 +3,18 @@
 // Export has its own scratch buffer and never overwrites the live preview.
 buffer animationPreview[1];
 
-unverified proc composeFrame(index,dst) uses [layerPointer,layerOpacity,copyMem,blankPlanes,snapshot,newBitmap,abiVec,abiCall,qvec,vec,gfx,releaseImage] {
+unverified proc composeFrame(index,dst) uses [layerPointer,layerOpacity,copyMem,blankPlanes,snapshot,newBitmap,abiVec,abiCall,qvec,vec,gfx,releaseImage,docBytes,docWidth,docHeight] {
     [layerPointer,index] var src = layerPointer(index);
     [src,dst] if (!src || !dst) { [] return 0; }
-    [copyMem,dst,blankPlanes] copyMem(dst,blankPlanes[1],3840000);
+    [copyMem,dst,blankPlanes,docBytes] copyMem(dst,blankPlanes[1],docBytes());
     [layerOpacity,index] var opacity = layerOpacity(index);
     [opacity] if (!opacity) { [dst] return dst; }
-    [snapshot,src] var image = snapshot(src,1200,800);
+    [snapshot,src,docWidth,docHeight] var image = snapshot(src,docWidth(),docHeight());
     [image] if (!image) { [] return 0; }
-    [newBitmap,dst] var context = newBitmap(dst,1200,800);
+    [newBitmap,dst,docWidth,docHeight] var context = newBitmap(dst,docWidth(),docHeight());
     [context] if (context) {
         [abiVec,gfx,context,qvec,opacity] abiVec(gfx[21],context,0,0,0,0,0,qvec((opacity*256+50)/100,0,0,0));
-        [abiVec,gfx,context,image,vec] abiVec(gfx[13],context,image,0,0,0,0,vec(0,0,1200,800));
+        [abiVec,gfx,context,image,vec,docWidth,docHeight] abiVec(gfx[13],context,image,0,0,0,0,vec(0,0,docWidth(),docHeight()));
         [abiCall,gfx,context] abiCall(gfx[2],context,0,0,0,0,0,0);
     }
     [releaseImage,image] releaseImage(image);
@@ -25,7 +25,7 @@ unverified proc composeFrame(index,dst) uses [layerPointer,layerOpacity,copyMem,
 unverified proc animationFrame(index) uses [layerCount,animationPreview,memAlloc,composeFrame] {
     [index,layerCount] if (index<0 || index>=layerCount()) { [] return 0; }
     [animationPreview] if (!animationPreview[0]) {
-        [animationPreview,memAlloc] animationPreview[0] = memAlloc(3840000);
+        [animationPreview,memAlloc] animationPreview[0] = memAlloc(16777216);
     }
     [composeFrame,index,animationPreview] return composeFrame(index,animationPreview[0]);
 }
@@ -44,9 +44,9 @@ unverified proc gifProperties(key,value) uses [msg2,classOf,load64,symbol] {
     [msg2,classOf,gif,load64,symbol] return msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",gif,load64(symbol("kCGImagePropertyGIFDictionary")));
 }
 
-unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,snapshot,msg3,classOf,gifTicks,gifProperties,load64,symbol,abiCall,releaseImage] {
+unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,snapshot,msg3,classOf,gifTicks,gifProperties,load64,symbol,abiCall,releaseImage,docWidth,docHeight] {
     [composeFrame,index,scratch] if (!composeFrame(index,scratch)) { [] return 0; }
-    [snapshot,scratch] var frame = snapshot(scratch,1200,800);
+    [snapshot,scratch,docWidth,docHeight] var frame = snapshot(scratch,docWidth(),docHeight());
     [frame] if (!frame) { [] return 0; }
     [msg3,classOf,gifTicks,index,fps] var delay = msg3(classOf("NSDecimalNumber"),"decimalNumberWithMantissa:exponent:isNegative:",gifTicks(index,fps),-2,0);
     [gifProperties,load64,symbol,delay] var options = gifProperties(load64(symbol("kCGImagePropertyGIFDelayTime")),delay);
@@ -55,7 +55,7 @@ unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,snapsho
     [] return 1;
 }
 
-unverified proc saveGIF(url,fps) uses [layerCount,msg,classOf,gifTicks,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2] {
+unverified proc saveGIF(url,fps) uses [layerCount,msg,classOf,gifTicks,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
     [layerCount] var count = layerCount();
     [url,msg,count,gifTicks,fps] if (!url || !msg(url,"isFileURL") || !gifTicks(count-1,fps)) { [] return 0; }
     // ImageIO completes encoding in memory before the atomic file replace.
@@ -66,7 +66,7 @@ unverified proc saveGIF(url,fps) uses [layerCount,msg,classOf,gifTicks,abiCall,s
     [msg1,classOf] var repeat = msg1(classOf("NSNumber"),"numberWithInteger:",0);
     [gifProperties,load64,symbol,repeat] var options = gifProperties(load64(symbol("kCGImagePropertyGIFLoopCount")),repeat);
     [abiCall,symbol,destination,options] abiCall(symbol("CGImageDestinationSetProperties"),destination,options,0,0,0,0,0);
-    [memAlloc] var scratch = memAlloc(3840000);
+    [memAlloc,docBytes] var scratch = memAlloc(docBytes());
     [] var i = 0;
     [i,count,gifAdd,destination,scratch,fps] while (i<count && gifAdd(destination,scratch,i,fps)) {
         [i] i = i+1;

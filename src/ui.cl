@@ -675,11 +675,20 @@ unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatc
     [uiLayers,x,h] return uiLayers(x,h);
 }
 
-unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus] {
+unverified proc uiDocumentSize() uses [capture,num,put,finish,docWidth,docHeight] {
+    [capture] capture();
+    [num,docWidth] num(docWidth());
+    [put] put(" × ");
+    [num,docHeight] num(docHeight());
+    [put] put(" px");
+    [finish] return finish();
+}
+
+unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize] {
     [h] var y = h-26;
     [rect,w,y] rect(0,y,w,26,2434600);
     [rect,w,y] rect(0,y,w,1,4671823);
-    [label,y] label(16,y+5,12,14935786,"1200 × 800 px");
+    [label,y,uiDocumentSize] label(16,y+5,12,14935786,uiDocumentSize());
     [label,y] label(138,y+5,12,12041670,"RGBA8    /    sRGB");
     [uiVectorStatus,w,y] uiVectorStatus(w,y);
     [uiRound,w,y] uiRound(w-514,y+3,79,20,3750462);

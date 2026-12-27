@@ -1,4 +1,4 @@
-// The editor currently has one opaque 1200 x 800 sRGB canvas. Import a
+// The editor has one opaque sRGB canvas. Import a
 // flattened, orientation-correct image. Never decode into the live canvas.
 unverified proc saveJpeg(image,url) uses [saveBitmap] {
     [saveBitmap,image,url] return saveBitmap(image,url,1);
@@ -26,19 +26,26 @@ unverified proc completeRaster(contents,bytes) uses [msg,load32] {
 
 // Check a regular file's size before reading. Bound the actual read too,
 // and reject the result if the file grew or shrank under us.
-unverified proc readLocalFile(url) uses [msg,msg1,msg2,classOf,load64,symbol] {
+unverified proc readBoundedFile(url,limit) uses [msg,msg1,msg2,classOf,load64,symbol] {
     [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
     [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
     [msg2,manager,msg,url] var attrs = msg2(manager,"attributesOfItemAtPath:error:",msg(url,"path"),0);
     [attrs,msg,msg1,load64,symbol] if (!attrs ||
         !msg1(msg(attrs,"fileType"),"isEqualToString:",load64(symbol("NSFileTypeRegular")))) { [] return 0; }
     [msg,attrs] var bytes = msg(attrs,"fileSize");
-    [bytes] if (bytes<8 || bytes>67108864) { [] return 0; }
+    [bytes,limit] if (bytes<8 || bytes>limit) { [] return 0; }
     [msg2,classOf,url] var handle = msg2(classOf("NSFileHandle"),"fileHandleForReadingFromURL:error:",url,0);
     [handle] if (!handle) { [] return 0; }
     [msg2,handle,bytes] var contents = msg2(handle,"readDataUpToLength:error:",bytes+1,0);
     [msg1,handle] msg1(handle,"closeAndReturnError:",0);
     [msg,contents,bytes] return contents && msg(contents,"length")==bytes ? contents : 0;
+}
+
+unverified proc readLocalFile(url) uses [readBoundedFile] {
+    [readBoundedFile,url] return readBoundedFile(url,67108864);
+}
+unverified proc readProjectFile(url) uses [readBoundedFile] {
+    [readBoundedFile,url] return readBoundedFile(url,268435456);
 }
 
 unverified proc readRaster(url) uses [readLocalFile,msg,completeRaster] {
@@ -61,11 +68,11 @@ unverified proc validRaster(source) uses [abiCall,symbol,ns,msg,msg1,load64] {
     [width,height] return width>0 && height>0 && width<=16384 && height<=16384 && width*height<=48000000;
 }
 
-unverified proc rasterThumbnail(source) uses [validRaster,msg,classOf,msg1,msg2,load64,symbol,abiCall,releaseImage] {
+unverified proc rasterThumbnail(source) uses [validRaster,msg,classOf,msg1,msg2,load64,symbol,abiCall,releaseImage,docWidth,docHeight] {
     [validRaster,source] if (!validRaster(source)) { [] return 0; }
     [msg,classOf] var options = msg(classOf("NSMutableDictionary"),"dictionary");
     [load64,symbol] var enabled = load64(symbol("kCFBooleanTrue"));
-    [msg1,classOf] var longest = msg1(classOf("NSNumber"),"numberWithInteger:",1200);
+    [msg1,classOf,docWidth,docHeight] var longest = msg1(classOf("NSNumber"),"numberWithInteger:",docWidth()>docHeight() ? docWidth() : docHeight());
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceCreateThumbnailFromImageAlways")));
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceCreateThumbnailWithTransform")));
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceShouldCacheImmediately")));
@@ -80,23 +87,23 @@ unverified proc rasterThumbnail(source) uses [validRaster,msg,classOf,msg1,msg2,
 
 // Render on white at the largest aspect-preserving scale that fits.
 // Delay the single write to dst until after rendering has completed.
-unverified proc fitRaster(dst,image) uses [abiCall,abiVec,symbol,newBitmap,gfx,vec,rgba,copyMem] {
+unverified proc fitRaster(dst,image) uses [abiCall,abiVec,symbol,newBitmap,gfx,vec,rgba,copyMem,docWidth,docHeight,docBytes] {
     [abiCall,symbol,image] var w = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
     [abiCall,symbol,image] var h = abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0);
-    [w,h] if (w<1 || h<1 || w>1200 || h>1200) { [] return 0; }
-    [w,h] var wideImage = w*800>=h*1200;
-    [wideImage,w,h] var width = wideImage ? 1200 : (w*800+h/2)/h;
-    [wideImage,w,h] var height = wideImage ? (h*1200+w/2)/w : 800;
+    [w,h] if (w<1 || h<1 || w>4096 || h>4096) { [] return 0; }
+    [w,h,docWidth,docHeight] var wideImage = w*docHeight()>=h*docWidth();
+    [wideImage,w,h,docWidth,docHeight] var width = wideImage ? docWidth() : (w*docHeight()+h/2)/h;
+    [wideImage,w,h,docWidth,docHeight] var height = wideImage ? (h*docWidth()+w/2)/w : docHeight();
     [width] if (!width) { [] width = 1; }
     [height] if (!height) { [] height = 1; }
-    [newBitmap] var ctx = newBitmap(0,1200,800);
+    [newBitmap,docWidth,docHeight] var ctx = newBitmap(0,docWidth(),docHeight());
     [ctx] if (!ctx) { [] return 0; }
     [abiVec,gfx,ctx,rgba] abiVec(gfx[5],ctx,0,0,0,0,0,rgba(16777215));
-    [abiVec,gfx,ctx,vec] abiVec(gfx[6],ctx,0,0,0,0,0,vec(0,0,1200,800));
-    [abiVec,gfx,ctx,image,vec,width,height] abiVec(gfx[13],ctx,image,0,0,0,0,vec((1200-width)/2,(800-height)/2,width,height));
+    [abiVec,gfx,ctx,vec,docWidth,docHeight] abiVec(gfx[6],ctx,0,0,0,0,0,vec(0,0,docWidth(),docHeight()));
+    [abiVec,gfx,ctx,image,vec,width,height,docWidth,docHeight] abiVec(gfx[13],ctx,image,0,0,0,0,vec((docWidth()-width)/2,(docHeight()-height)/2,width,height));
     [abiCall,symbol,ctx] abiCall(symbol("CGContextFlush"),ctx,0,0,0,0,0,0);
     [abiCall,symbol,ctx] var pixels = abiCall(symbol("CGBitmapContextGetData"),ctx,0,0,0,0,0,0);
-    [pixels] if (pixels) { [copyMem,dst,pixels] copyMem(dst,pixels,3840000); }
+    [pixels] if (pixels) { [copyMem,dst,pixels,docBytes] copyMem(dst,pixels,docBytes()); }
     [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
     [pixels] return pixels!=0;
 }
@@ -121,7 +128,7 @@ unverified proc openPanel(dst) uses [msg,msg1,classOf,ns,loadURL] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("圖片會等比例置中於 1200 × 800 畫布，透明區域會填為白色。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("圖片會等比例置中於 目前畫布，透明區域會填為白色。"));
     [msg1,classOf,ns] var png = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.png"));
     [msg1,classOf,ns] var jpg = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.jpeg"));
     [msg,classOf] var allowed = msg(classOf("NSMutableArray"),"array");

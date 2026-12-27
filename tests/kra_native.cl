@@ -1,14 +1,15 @@
 // Self-contained external KRA fixture. No installed application, template
 // files, third-party code or bundled paint data are required.
-unverified proc assertNativeInstall(active,pixels,metadata) uses [load32] {
+unverified proc assertNativeInstall(active,pixels,metadata) uses [load32,docWidth,docHeight] {
+    [docWidth,docHeight] if (docWidth()!=6 || docHeight()!=4) { [] return 0; }
     [active,load32,metadata] if (active || load32(metadata,0)!=1 || load32(metadata,4)!=50 ||
         load32(metadata,8)!=2 || load32(metadata,12)!=1) { [] return 0; }
     // Device x=-64, y=0 translated by (+65,-1), clipped to 6x4.
     // Its leftmost column is default grey. The other five contain
     // straight BGRA (10,20,220,128) converted to premultiplied bytes.
     [] var i = 0;
-    [i] while (i<960000) {
-        [i] var expected = i/1200>=4 || i%1200>=6 ? 0 : i%1200==0 ? 4287137928 : 2154695173;
+    [i] while (i<24) {
+        [i] var expected = i%6==0 ? 4287137928 : 2154695173;
         [load32,pixels,i,expected] if (load32(pixels,i*4)!=expected) { [] return 0; }
         [i] i = i+1;
     }
@@ -46,8 +47,9 @@ unverified proc syntheticXML(variant) uses [capture,put,msg1,ns,finish] {
     [put] put("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE DOC PUBLIC '-//KDE//DTD krita 2.0//EN' 'http://www.calligra.org/DTD/krita-2.0.dtd'>\n");
     [variant] if (variant==9) { [put] put("<!DOCTYPE DOC [<!ENTITY extra 'value'>]>\n"); }
     [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' editor='Krita' syntaxVersion='2.0' kritaVersion='5.2.0'>\n");
-    [put,variant] put(variant==8 ? "<IMAGE width='1201'" : "<IMAGE width='6'");
-    [put] put(" height='4' profile='sRGB IEC61966-2.1' mime='application/x-kra' colorspacename='RGBA' name='Example'>\n<layers>\n");
+    [put,variant] put(variant==8 ? "<IMAGE width='4097' height='4'" :
+        variant==10 ? "<IMAGE width='4096' height='1025'" : "<IMAGE width='6' height='4'");
+    [put] put(" profile='sRGB IEC61966-2.1' mime='application/x-kra' colorspacename='RGBA' name='Example'>\n<layers>\n");
     [put] put("<layer opacity='128' x='65' y='-1' channellockflags='1110' colorspacename='RGBA' visible='1' ");
     [put,variant] put(variant==7 ? "nodetype='grouplayer'" : "nodetype='paintlayer'");
     [put] put(" compositeop='screen' locked='0' selected='true' filename='layer3' channelflags=''/>\n</layers>\n");
@@ -77,14 +79,16 @@ unverified proc syntheticKRA(url,icc,variant) uses [msg,classOf,msg1,ns,store32,
         zipFinish(data,dir,6) && msg2(data,"writeToURL:atomically:",url,1);
 }
 
-unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits] {
+unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits,setExtent,docWidth,docHeight] {
     [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
     [icc] if (!icc) { [] return 20; }
     [] var i = 0;
     [] var status = 0;
-    [i,status] while (i<10 && !status) {
+    [i,status] while (i<11 && !status) {
+        [setExtent] setExtent(7,9);
         [syntheticKRA,url,icc,i,loadKRA,commits] if (!syntheticKRA(url,icc,i) || loadKRA(url)!=(i==0) ||
             commits[0]!=2) { [i] status = 21+i; }
+        [i,docWidth,docHeight] if (docWidth()!=(i ? 7 : 6) || docHeight()!=(i ? 9 : 4)) { [i] status = 41+i; }
         [i] i = i+1;
     }
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);

@@ -41,9 +41,14 @@ unverified proc cursorMove(x,y,w,h) uses [cursorInside,cursorHide,state,hoverPoi
     [cursorInside,x,y,w,h] if (!cursorInside(x,y,w,h)) { [cursorHide] return cursorHide(); }
     [x,state] var col = (x-state[5])*100/state[4];
     [y,state] var row = (y-state[6])*100/state[4];
+    // A replacement document or zoom may have moved the same pixel to a
+    // new screen position. Compare against the current transform as well.
+    [hoverPoint,col,row,state,cursorInside,w,h] var same = hoverPoint[0] && col==hoverPoint[3] && row==hoverPoint[4] &&
+        cursorInside(hoverPoint[1],hoverPoint[2],w,h) &&
+        col==(hoverPoint[1]-state[5])*100/state[4] && row==(hoverPoint[2]-state[6])*100/state[4];
     [hoverPoint,x] hoverPoint[1] = x;
     [hoverPoint,y] hoverPoint[2] = y;
-    [hoverPoint,col,row] if (hoverPoint[0] && col==hoverPoint[3] && row==hoverPoint[4]) { [] return 0; }
+    [same] if (same) { [] return 0; }
     [hoverPoint] hoverPoint[0] = 1;
     [hoverPoint,col] hoverPoint[3] = col;
     [hoverPoint,row] hoverPoint[4] = row;
@@ -106,7 +111,7 @@ unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms
     [abiCall,gfx,surface] return abiCall(gfx[20],surface[0],0,0,0,0,0,0);
 }
 
-unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state] {
+unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,uiDocumentSize] {
     [h] var y = h-21;
     [rect,y] rect(8,y-3,242,23,2434600);
     [label,y] label(16,y,12,7715308,"X");
@@ -114,12 +119,12 @@ unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state] {
     [label,y] label(73,y,12,7715308,"Y");
     [label,y,uiValue,row] label(88,y,12,16053750,uiValue(row,""));
     [rect,y] rect(126,y+1,1,14,4671823);
-    [state] if (state[3]>1) { [label,y] return label(140,y,12,12041670,"1200 × 800 px"); }
+    [state] if (state[3]>1) { [label,y,uiDocumentSize] return label(140,y,12,12041670,uiDocumentSize()); }
     [label,y] label(140,y,12,12041670,"直徑");
     [label,y,uiValue,radius] return label(175,y,12,16053750,uiValue(radius*2," px"));
 }
 
-unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,uiClamp] {
+unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,uiClamp,docWidth,docHeight] {
     [cursorOpen,w,h] if (!cursorOpen(w,h)) { [] return 0; }
     [state,hoverPoint] var col = (hoverPoint[1]-state[5])*100/state[4];
     [state,hoverPoint] var row = (hoverPoint[2]-state[6])*100/state[4];
@@ -135,9 +140,11 @@ unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStat
     [uiClamp,state,border,h] var top = uiClamp(state[6],56*border,h-26*border);
     [uiClamp,state,border,h] var bottom = uiClamp(state[6]+state[8],56*border,h-26*border);
     [beginOverlayClip,left,h,bottom,right,top] beginOverlayClip(left,h-bottom,right-left,bottom-top);
-    [mirror] if (mirror%2) { [cursorFootprint,col,row,radius,nib] cursorFootprint(1199-col,row,radius,nib,1); }
-    [mirror] if (mirror>=2) { [cursorFootprint,col,row,radius,nib] cursorFootprint(col,799-row,radius,nib,2); }
-    [mirror] if (mirror==3) { [cursorFootprint,col,row,radius,nib] cursorFootprint(1199-col,799-row,radius,nib,3); }
+    [docWidth,col] var reflectedX = docWidth()-1-col;
+    [docHeight,row] var reflectedY = docHeight()-1-row;
+    [mirror] if (mirror%2) { [cursorFootprint,reflectedX,row,radius,nib] cursorFootprint(reflectedX,row,radius,nib,1); }
+    [mirror] if (mirror>=2) { [cursorFootprint,col,reflectedY,radius,nib] cursorFootprint(col,reflectedY,radius,nib,2); }
+    [mirror] if (mirror==3) { [cursorFootprint,reflectedX,reflectedY,radius,nib] cursorFootprint(reflectedX,reflectedY,radius,nib,3); }
     [cursorFootprint,col,row,radius,nib] cursorFootprint(col,row,radius,nib,0);
     [endOverlayClip] endOverlayClip();
     [] return 1;

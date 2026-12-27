@@ -14,11 +14,11 @@ unverified proc oraCentral(p,start,end,count,kra) uses [load32] {
         [settings] if (settings%2 || (settings/65536!=0 && settings/65536!=8)) { [] return 0; }
         [p,i,load32] var size = load32(p,i+24);
         [p,i,load32] var localOffset = load32(p,i+42);
-        [size,kra,localOffset,start,load32,p] if ((!kra && size>8388608) || localOffset+30>start ||
+        [size,kra,localOffset,start,load32,p] if ((!kra && size>33554432) || localOffset+30>start ||
             load32(p,localOffset)!=67324752) { [] return 0; }
         [total,size] total = total+size;
         [p,i,load32] var lengths = load32(p,i+28);
-        [total,lengths,kra] if ((!kra && total>67108864) || lengths%65536<1 || lengths%65536>255) { [] return 0; }
+        [total,lengths,kra] if ((!kra && total>268435456) || lengths%65536<1 || lengths%65536>255) { [] return 0; }
         [i,lengths,p,load32] i = i+46+lengths%65536+lengths/65536+load32(p,i+32)%65536;
         [count] count = count-1;
     }
@@ -29,7 +29,7 @@ unverified proc oraCentral(p,start,end,count,kra) uses [load32] {
 // the bounded KritaCL native subset, including its tile data.
 unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [msg,data] var n = msg(data,"length");
-    [n] if (n<76 || n>67108864) { [] return 0; }
+    [n] if (n<76 || n>268435456) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
     // Require STORE for ORA mimetype. Find EOCD in a bounded tail, accounting
     // for an optional archive comment. Reject multi-disk archives and ZIP64.
@@ -66,8 +66,8 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbo
     // Only mode 2 can verify them independently using the native DOC.
     [kra,msg1,key,ns] var optional = kra==2 && (msg1(key,"isEqualToString:",ns("mimetype")) ||
         msg1(key,"isEqualToString:",ns("preview.png")));
-    [bytes,total,merged,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>(merged ? 100663296 : 8388608) ||
-        total+bytes>(kra==1 ? 109051904 : 67108864)) { [] return -1; }
+    [bytes,total,merged,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>(merged ? 100663296 : 33554432) ||
+        total+bytes>(kra==1 ? 109051904 : 268435456)) { [] return -1; }
     // Read one byte beyond the reported length to detect size mismatches
     // and give libarchive the chance to report a failed CRC.
     [msg1,classOf,bytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",bytes+1);
@@ -129,7 +129,7 @@ unverified proc oraIs(s,text) uses [msg1,ns] {
 // Decode UTF-8 ourselves, remove the XML declaration, reject declarations,
 // processing instructions and NULs before invoking the XML parser. Also
 // disable all external entities (NSXMLNodeLoadExternalEntitiesNever).
-unverified proc oraXML(data) uses [msg,msg1,msg2,msg3,classOf,ns,abiCall,symbol,oraIs,oraAttr] {
+unverified proc oraXML(data) uses [msg,msg1,msg2,msg3,classOf,ns,abiCall,symbol,oraIs] {
     [msg,data] var bytes = msg(data,"length");
     [bytes] if (bytes<1 || bytes>32768) { [] return 0; }
     [msg2,msg,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
@@ -147,9 +147,7 @@ unverified proc oraXML(data) uses [msg,msg1,msg2,msg3,classOf,ns,abiCall,symbol,
     [doc] if (!doc) { [] return 0; }
     [msg,doc] msg(doc,"autorelease");
     [msg,doc] var root = msg(doc,"rootElement");
-    [oraIs,msg,root,oraAttr] if (!oraIs(msg(root,"name"),"image") ||
-        !oraIs(oraAttr(root,"w",""),"1200") || !oraIs(oraAttr(root,"h",""),"800") ||
-        msg(root,"childCount")!=1) { [] return 0; }
+    [oraIs,msg,root] if (!oraIs(msg(root,"name"),"image") || msg(root,"childCount")!=1) { [] return 0; }
     [root] return root;
 }
 
@@ -169,7 +167,7 @@ unverified proc oraNumber(text,opacity) uses [msg,msg1] {
             [c] if (c<48 || c>57) { [] return -1; }
             [fraction] if (fraction<3) { [v,c] v = v*10+c-48; }
             else { [c] if (c!=48) { [] return -1; } }
-            [v] if (v>1200) { [] return -1; }
+            [v] if (v>4096) { [] return -1; }
             [fraction] if (fraction) { [fraction] fraction = fraction+1; }
         }
         [i] i = i+1;
@@ -192,14 +190,14 @@ unverified proc oraDimension(v) uses [] {
     [v] return v%65536 ? -1 : v/65536%256*256+v/16777216;
 }
 
-unverified proc oraDecodePNG(data) uses [msg,completeRaster,load32,oraDimension,abiCall,symbol,msg2,classOf,load64,releaseImage] {
+unverified proc oraDecodePNG(data) uses [msg,completeRaster,load32,oraDimension,abiCall,symbol,msg2,classOf,load64,releaseImage,docWidth,docHeight] {
     [msg,data] var n = msg(data,"length");
     [n,completeRaster,data] if (n<45 || !completeRaster(data,n)) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
     [load32,p] if (load32(p,0)!=1196314761 || load32(p,8)!=218103808 || load32(p,12)!=1380206665) { [] return 0; }
     [oraDimension,load32,p] var w = oraDimension(load32(p,16));
     [oraDimension,load32,p] var h = oraDimension(load32(p,20));
-    [w,h] if (w<1 || w>1200 || h<1 || h>800) { [] return 0; }
+    [w,h,docWidth,docHeight] if (w<1 || w>docWidth() || h<1 || h>docHeight()) { [] return 0; }
     [abiCall,symbol,data] var source = abiCall(symbol("CGImageSourceCreateWithData"),data,0,0,0,0,0,0);
     [source] if (!source) { [] return 0; }
     [msg2,classOf,load64,symbol] var options = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",
@@ -217,13 +215,13 @@ unverified proc oraDecodePNG(data) uses [msg,completeRaster,load32,oraDimension,
     [image] return image;
 }
 
-unverified proc oraDrawLayer(image,dst,x,y) uses [abiCall,symbol,newBitmap,abiVec,gfx,vec] {
+unverified proc oraDrawLayer(image,dst,x,y) uses [abiCall,symbol,newBitmap,abiVec,gfx,vec,docWidth,docHeight] {
     [abiCall,symbol,image] var w = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
     [abiCall,symbol,image] var h = abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0);
-    [x,y,w,h] if (x<0 || y<0 || x+w>1200 || y+h>800) { [] return 0; }
-    [newBitmap,dst] var ctx = newBitmap(dst,1200,800);
+    [x,y,w,h,docWidth,docHeight] if (x<0 || y<0 || x+w>docWidth() || y+h>docHeight()) { [] return 0; }
+    [newBitmap,dst,docWidth,docHeight] var ctx = newBitmap(dst,docWidth(),docHeight());
     [ctx] if (!ctx) { [] return 0; }
-    [abiVec,gfx,ctx,image,vec,x,y,w,h] abiVec(gfx[13],ctx,image,0,0,0,0,vec(x,800-y-h,w,h));
+    [abiVec,gfx,ctx,image,vec,x,y,w,h,docHeight] abiVec(gfx[13],ctx,image,0,0,0,0,vec(x,docHeight()-y-h,w,h));
     [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
     [] return 1;
 }
@@ -260,14 +258,14 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraIs,msg,msg1,ora
 }
 
 // Check both metadata and pixel content before removing a white sheet.
-unverified proc oraIsPaper(node,members,pixels,metadata) uses [oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol] {
+unverified proc oraIsPaper(node,members,pixels,metadata) uses [oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes] {
     [oraIs,oraAttr,node] if (!oraIs(oraAttr(node,"src",""),"data/paper.png")) { [] return 0; }
     [oraDecodeLayer,node,members,pixels,metadata] if (oraDecodeLayer(node,members,pixels,metadata)!=0) { [] return 0; }
     [load32,metadata] if (load32(metadata,0)!=1 || load32(metadata,4)!=100 ||
         load32(metadata,8) || load32(metadata,12)) { [] return 0; }
     // Adjacent words must all equal the first one.
-    [load32,pixels,abiCall,symbol] return load32(pixels,0)==4294967295 &&
-        !abiCall(symbol("memcmp"),pixels,pixels+4,3839996,0,0,0,0);
+    [load32,pixels,abiCall,symbol,docBytes] return load32(pixels,0)==4294967295 &&
+        !abiCall(symbol("memcmp"),pixels,pixels+4,docBytes()-4,0,0,0,0);
 }
 
 // The first KritaCL writer had no namespace marker. Recognize its exact
@@ -287,7 +285,7 @@ unverified proc oraLegacyStack(stack,count) uses [msg1,oraIs,oraAttr,ns,oraPath]
     [] return 1;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,replaceDocument] {
+unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,replaceDocument,docBytes] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -297,8 +295,9 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
     [count] if (count<1 || count>13) { [] return 0; }
     [oraIs,oraAttr,root,oraLegacyStack,stack,count] var hasPaper =
         oraIs(oraAttr(root,"kritacl:paper",""),"white") || oraLegacyStack(stack,count);
-    [hasPaper,oraIsPaper,msg1,stack,count,members,pixels,metadata] if (hasPaper &&
-        oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels+46080000,metadata+192)) {
+    [docBytes] var stride = docBytes();
+    [hasPaper,oraIsPaper,msg1,stack,count,members,pixels,metadata,stride] if (hasPaper &&
+        oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels+12*stride,metadata+192)) {
         [count] count = count-1;
     }
     [count] if (count<1 || count>12) { [] return 0; }
@@ -306,7 +305,7 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
     [] var i = 0;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
-        [oraDecodeLayer,node,members,pixels,i,metadata] var selected = oraDecodeLayer(node,members,pixels+i*3840000,metadata+i*16);
+        [oraDecodeLayer,node,members,pixels,i,metadata,stride] var selected = oraDecodeLayer(node,members,pixels+i*stride,metadata+i*16);
         [selected,active] if (selected<0 || (selected && active>=0)) { [] return 0; }
         [selected] if (selected) { [i] active = i; }
         [i] i = i+1;
@@ -314,19 +313,32 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
     [replaceDocument,count,active,pixels,metadata] return replaceDocument(count,active<0 ? count-1 : active,pixels,metadata);
 }
 
-unverified proc loadORA(url) uses [readLocalFile,oraUnpack,oraXML,msg1,ns,memAlloc,oraInstall,memFree,projectStage,projectInstall] {
-    [oraUnpack,readLocalFile,url] var members = oraUnpack(readLocalFile(url));
-    [members] if (!members) { [] return 0; }
-    [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
-    [root] if (!root) { [] return 0; }
+unverified proc oraStage(root,members) uses [memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes] {
     [projectStage,root,members] var pending = projectStage(root,members);
     [pending] if (!pending) { [] return 0; }
     // Twelve planes, one scratch plane for the paper, thirteen descriptors.
-    [memAlloc] var pixels = memAlloc(49920208);
+    [docBytes] var bytes = 13*docBytes();
+    [memAlloc,bytes] var pixels = memAlloc(bytes+208);
     [pixels] if (!pixels) { [] return 0; }
-    [oraInstall,root,members,pixels] var ok = oraInstall(root,members,pixels,pixels+49920000);
+    [oraInstall,root,members,pixels,bytes] var ok = oraInstall(root,members,pixels,pixels+bytes);
     [memFree,pixels] memFree(pixels);
     [ok] if (ok) { [projectInstall,pending] projectInstall(pending); }
+    [ok] return ok;
+}
+
+// SVG staging and raster validation must agree on the new dimensions.
+// Only a complete install commits them to the live document.
+unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraNumber,oraAttr,setExtent,oraStage,restoreExtent] {
+    [oraUnpack,readProjectFile,url] var members = oraUnpack(readProjectFile(url));
+    [members] if (!members) { [] return 0; }
+    [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
+    [root] if (!root) { [] return 0; }
+    [oraNumber,oraAttr,root] var w = oraNumber(oraAttr(root,"w",""),0);
+    [oraNumber,oraAttr,root] var h = oraNumber(oraAttr(root,"h",""),0);
+    [setExtent,w,h] var previous = setExtent(w,h);
+    [previous] if (!previous) { [] return 0; }
+    [oraStage,root,members] var ok = oraStage(root,members);
+    [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }
     [ok] return ok;
 }
 
@@ -335,7 +347,7 @@ unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟 1200 × 800、最多十二個繪圖圖層的 OpenRaster 檔案。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟最多 12 個繪圖圖層的 OpenRaster 檔案。每邊上限 4096 像素，總像素上限 4,194,304。"));
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
     [ora] if (ora) {
         [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));

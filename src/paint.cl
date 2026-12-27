@@ -1,4 +1,4 @@
-// A stable 1200 x 800 BGRA8 composite over white, twelve transparent paint
+// A stable BGRA8 composite over white, twelve transparent paint
 // planes, twelve history slots, a working snapshot and two blank templates.
 // Plane allocations are contiguous for direct use by macOS. Repainting is
 // tracked independently in 64 x 64 tiles.
@@ -12,18 +12,18 @@ buffer snapshotVersion[12];
 // Every transaction modifies at most one physical plane. Capture all stack
 // metadata, the affected plane (-1 for metadata only) and its dirty tiles.
 buffer editPlane[1];
-buffer editStack[3050];
-buffer editTiles[247];
+buffer editStack[16874];
+buffer editTiles[1152];
 buffer historyPlane[12];
-buffer historyStack[36600];
-buffer historyTiles[2964];
+buffer historyStack[202488];
+buffer historyTiles[13824];
 
 // Pen state = down, changed, last X/Y, radius, premultiplied ink, opacity,
 // epoch, effective radius, last unfiltered X/Y, nib style, symmetry,
 // pressure curve, dab step, distance since last dab, smoothing level.
 // All mirrored paths share the strongest coverage in a single stroke.
 buffer pen[17];
-buffer coverageStamp[960000];
+buffer coverageStamp[1]; // persistent 64-bit epoch and strength per pixel
 // Store inverse pressure so the zero-initialized default is a full mouse
 // stroke. Smoothing is opt-in and is applied before rasterization.
 buffer penSettings[2];
@@ -46,56 +46,63 @@ unverified proc toggleSmooth() uses [penSettings] {
     [penSettings] return penSettings[1];
 }
 
-unverified proc paintInit() uses [memAlloc,paper,original,snapshots,store32,copyMem,planes,blankPlanes,stackInfo] {
+unverified proc rasterOffset(x,y) uses [canvasOffset,docWidth] {
+    [canvasOffset,x,y,docWidth] return canvasOffset(x,y,docWidth());
+}
+unverified proc brushTile(x,y) uses [canvasTile,docColumns] {
+    [canvasTile,x,y,docColumns] return canvasTile(x,y,docColumns());
+}
+
+// Keep a fixed stride between planes so changing the document extent
+// never invalidates an outstanding pointer. Only live raster bytes need
+// copying. The immutable blank templates cover the largest allowed size.
+unverified proc paintInit() uses [memAlloc,memFree,paper,original,snapshots,coverageStamp,copyMem,planes,blankPlanes,stackInfo,abiCall,symbol,docBytes] {
     [paper] if (paper[0]) { [paper] return paper[0]; }
-    [memAlloc] var start = memAlloc(107520000);
+    [memAlloc] var start = memAlloc(469762048);
     [start] if (!start) { [] return 0; }
+    [coverageStamp,memAlloc] coverageStamp[0] = memAlloc(33554432);
+    [coverageStamp] if (!coverageStamp[0]) { [memFree,start] memFree(start); [] return 0; }
     [paper,start] paper[0] = start;
-    [original,start] original[0] = start+3840000;
+    [original,start] original[0] = start+16777216;
     [] var i = 0;
     [i] while (i<12) {
-        [snapshots,i,start] snapshots[i] = start+(i+2)*3840000;
+        [snapshots,i,start] snapshots[i] = start+(i+2)*16777216;
         [i] i = i+1;
     }
     [] i = 0;
     [i] while (i<12) {
-        [planes,i,start] planes[i] = start+(i+14)*3840000;
+        [planes,i,start] planes[i] = start+(i+14)*16777216;
         [stackInfo,i] stackInfo[2+i] = i;
         [i] i = i+1;
     }
     [stackInfo] stackInfo[0] = 1;
     [stackInfo] stackInfo[14] = 1;
     [stackInfo] stackInfo[26] = 100;
-    [blankPlanes,start] blankPlanes[0] = start+99840000;
-    [blankPlanes,start] blankPlanes[1] = start+103680000;
-    [store32,start] store32(start,0,4294967295);
-    [] var filled = 4;
-    [filled] while (filled<3840000) {
-        [filled] var length = filled>3840000-filled ? 3840000-filled : filled;
-        [copyMem,start,filled,length] copyMem(start+filled,start,length);
-        [filled,length] filled = filled+length;
-    }
-    [copyMem,blankPlanes,start] copyMem(blankPlanes[1],start,3840000);
+    [blankPlanes,start] blankPlanes[0] = start+26*16777216;
+    [blankPlanes,start] blankPlanes[1] = start+27*16777216;
+    [abiCall,symbol,blankPlanes] abiCall(symbol("memset"),blankPlanes[1],255,16777216,0,0,0,0);
+    [copyMem,blankPlanes,start,docBytes] copyMem(start,blankPlanes[1],docBytes());
     [start] return start;
 }
 
-unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyMem,original,planes] {
+unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyMem,original,planes,docBytes,docTiles] {
     [editPlane,p] editPlane[0] = p;
-    [p] if (p>=0) { [copyMem,original,planes,p] copyMem(original[0],planes[p],3840000); }
+    [p] if (p>=0) { [copyMem,original,planes,p,docBytes] copyMem(original[0],planes[p],docBytes()); }
     [] var i = 0;
-    [i] while (i<3050) {
+    [i] while (i<16874) {
         [editStack,i,stackInfo] editStack[i] = stackInfo[i];
         [i] i = i+1;
     }
     [] i = 0;
-    [i] while (i<247) {
+    [docTiles] var count = docTiles();
+    [i,count] while (i<count) {
         [editTiles,i] editTiles[i] = 0;
         [i] i = i+1;
     }
     [] return 0;
 }
 
-unverified proc editCommit(redraw) uses [historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,snapshots,original,revision,snapshotVersion] {
+unverified proc editCommit(redraw) uses [historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,snapshots,original,revision,snapshotVersion,docTiles] {
     [historyCursor] var next = historyCursor[0];
     [snapshotVersion,next,revision] snapshotVersion[next] = revision[0];
     [revision] revision[2] = revision[2]+1;
@@ -107,13 +114,14 @@ unverified proc editCommit(redraw) uses [historyCursor,historyPlane,editPlane,hi
         [original,spare] original[0] = spare;
     }
     [] var i = 0;
-    [i] while (i<3050) {
-        [historyStack,next,i,editStack] historyStack[next*3050+i] = editStack[i];
+    [i] while (i<16874) {
+        [historyStack,next,i,editStack] historyStack[next*16874+i] = editStack[i];
         [i] i = i+1;
     }
     [] i = 0;
-    [i] while (i<247) {
-        [historyTiles,next,i,editTiles] historyTiles[next*247+i] = editTiles[i];
+    [docTiles] var count = docTiles();
+    [i,count] while (i<count) {
+        [historyTiles,next,i,editTiles] historyTiles[next*1152+i] = editTiles[i];
         [redraw,editTiles,i] if (redraw && editTiles[i]) { [layerTile,i] layerTile(i); }
         [i] i = i+1;
     }
@@ -144,7 +152,7 @@ unverified proc paintSaved() uses [paintUp,revision] {
     [] return 1;
 }
 
-unverified proc paintHistory(direction) uses [paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile] {
+unverified proc paintHistory(direction) uses [paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
     [paintUp] paintUp();
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
     [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 11 : 0))%12;
@@ -154,21 +162,22 @@ unverified proc paintHistory(direction) uses [paintUp,historyCursor,snapshots,co
     [historyPlane,chosen] var p = historyPlane[chosen];
     [p] if (p>=0) {
         [snapshots,chosen] var destination = snapshots[chosen];
-        [copyMem,original,planes,p] copyMem(original[0],planes[p],3840000);
-        [copyMem,planes,p,destination] copyMem(planes[p],destination,3840000);
+        [copyMem,original,planes,p,docBytes] copyMem(original[0],planes[p],docBytes());
+        [copyMem,planes,p,destination,docBytes] copyMem(planes[p],destination,docBytes());
         [snapshots,chosen,original] snapshots[chosen] = original[0];
         [original,destination] original[0] = destination;
     }
     [] var i = 0;
-    [i] while (i<3050) {
+    [i] while (i<16874) {
         [stackInfo,i] var tmp = stackInfo[i];
-        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*3050+i];
-        [historyStack,chosen,i,tmp] historyStack[chosen*3050+i] = tmp;
+        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*16874+i];
+        [historyStack,chosen,i,tmp] historyStack[chosen*16874+i] = tmp;
         [i] i = i+1;
     }
     [] i = 0;
-    [i] while (i<247) {
-        [historyTiles,chosen,i] if (historyTiles[chosen*247+i]) { [layerTile,i] layerTile(i); }
+    [docTiles] var count = docTiles();
+    [i,count] while (i<count) {
+        [historyTiles,chosen,i] if (historyTiles[chosen*1152+i]) { [layerTile,i] layerTile(i); }
         [i] i = i+1;
     }
     [historyCursor,direction,chosen] historyCursor[0] = direction==1 ? chosen : (chosen+1)%12;
@@ -192,13 +201,13 @@ unverified proc brushMix(base,ink,alpha) uses [brushChannel] {
 // Reflect the coverage itself. This mirrors the tilted nib and even the
 // individual chalk grains. Check the selection after reflection so a
 // gesture outside it can still paint a reflected copy inside it.
-unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,coverageStamp,rasterOffset,load32,original,brushMix,store32,brushTile,editTiles,stackInfo,layerPixel] {
+unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,coverageStamp,rasterOffset,load64,store64,load32,original,brushMix,store32,brushTile,editTiles,stackInfo,layerPixel] {
     [selection,x,y] if (selection[0] && (x<selection[1] || y<selection[2] ||
         x>selection[3] || y>selection[4])) { [] return 0; }
-    [x,y] var index = 1200*y+x;
-    [coverageStamp,index,epoch,alpha] if (coverageStamp[index]>=epoch+alpha) { [] return 0; }
-    [coverageStamp,index,epoch,alpha] coverageStamp[index] = epoch+alpha;
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
+    [coverageStamp,pos] var stamp = coverageStamp[0]+2*pos;
+    [load64,stamp,epoch,alpha] if (load64(stamp)>=epoch+alpha) { [] return 0; }
+    [store64,stamp,epoch,alpha] store64(stamp,epoch+alpha);
     [load32,original,pos] var before = load32(original[0],pos);
     // Alpha lock paints toward ink premultiplied by the old pixel alpha.
     [locked,brushMix,ink,before] var target = locked ? brushMix(0,ink,before/16777216) : ink;
@@ -207,7 +216,7 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,cov
     [store32,dst,pos,color] store32(dst,pos,color);
     [brushTile,x,y] var tile = brushTile(x,y);
     [editTiles,tile] editTiles[tile] = 1;
-    [stackInfo,p,tile] stackInfo[38+p*247+tile] = 1;
+    [stackInfo,p,tile] stackInfo[3050+p*1152+tile] = 1;
     [layerPixel,pos,tile] layerPixel(pos,tile);
     [] return 1;
 }
@@ -215,7 +224,7 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,cov
 // Rasterize the exact swept circle (capsule) between successive samples.
 // Its continuous footprint cannot leave gaps even on sparse input. Compute
 // squared distance to the segment in quarter-pixel-squared units.
-unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel] {
+unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight] {
     [editPlane] var p = editPlane[0];
     [planes,p] var dst = planes[p];
     [stackInfo,p] var locked = stackInfo[3014+p];
@@ -225,6 +234,8 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes
     [pen] var epoch = pen[7];
     [pen] var style = pen[11];
     [pen] var mirror = pen[12];
+    [docWidth] var lastX = docWidth()-1;
+    [docHeight] var lastY = docHeight()-1;
     [x1,x0] var dx = x1-x0;
     [y1,y0] var dy = y1-y0;
     [dx,dy] var norm = dx*dx+dy*dy;
@@ -234,9 +245,9 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes
     [y0,y1,r] var top = (y0<y1 ? y0 : y1)-r;
     [y0,y1,r] var bottom = (y0>y1 ? y0 : y1)+r;
     [left] if (left<0) { [] left = 0; }
-    [right] if (right>1199) { [] right = 1199; }
+    [right,lastX] if (right>lastX) { [lastX] right = lastX; }
     [top] if (top<0) { [] top = 0; }
-    [bottom] if (bottom>799) { [] bottom = 799; }
+    [bottom,lastY] if (bottom>lastY) { [lastY] bottom = lastY; }
     [selection,mirror] if (selection[0] && !mirror) {
         [left,selection] if (left<selection[1]) { [selection] left = selection[1]; }
         [top,selection] if (top<selection[2]) { [selection] top = selection[2]; }
@@ -280,12 +291,12 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes
                 }
                 [alpha] if (alpha) {
                     [paintPixel,p,dst,ink,locked,epoch,alpha,x,y] if (paintPixel(p,dst,ink,locked,epoch,alpha,x,y)) { [] changed = 1; }
-                    [mirror,paintPixel,p,dst,ink,locked,epoch,alpha,x,y] if (mirror%2 &&
-                        paintPixel(p,dst,ink,locked,epoch,alpha,1199-x,y)) { [] changed = 1; }
-                    [mirror,paintPixel,p,dst,ink,locked,epoch,alpha,x,y] if (mirror>=2 &&
-                        paintPixel(p,dst,ink,locked,epoch,alpha,x,799-y)) { [] changed = 1; }
-                    [mirror,paintPixel,p,dst,ink,locked,epoch,alpha,x,y] if (mirror==3 &&
-                        paintPixel(p,dst,ink,locked,epoch,alpha,1199-x,799-y)) { [] changed = 1; }
+                    [mirror,paintPixel,p,dst,ink,locked,epoch,alpha,x,y,lastX] if (mirror%2 &&
+                        paintPixel(p,dst,ink,locked,epoch,alpha,lastX-x,y)) { [] changed = 1; }
+                    [mirror,paintPixel,p,dst,ink,locked,epoch,alpha,x,y,lastY] if (mirror>=2 &&
+                        paintPixel(p,dst,ink,locked,epoch,alpha,x,lastY-y)) { [] changed = 1; }
+                    [mirror,paintPixel,p,dst,ink,locked,epoch,alpha,x,y,lastX,lastY] if (mirror==3 &&
+                        paintPixel(p,dst,ink,locked,epoch,alpha,lastX-x,lastY-y)) { [] changed = 1; }
                 }
             }
             [x] x = x+1;

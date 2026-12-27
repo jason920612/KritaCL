@@ -23,7 +23,7 @@ unverified proc colorCases(ptr) uses [selectBox,bucket,layerToggleLock,filterLay
     [] return 0;
 }
 
-unverified proc convolutionCases(ptr) uses [selectBox,bucket,filterLayer,readSample,paintUndo,layerToggleLock,layerToggle] {
+unverified proc convolutionCases(ptr) uses [selectBox,bucket,filterLayer,readSample,paintUndo,layerToggleLock,layerToggle,docWidth,docHeight] {
     [selectBox] selectBox(30,30,30,30);
     [bucket] bucket(30,30,16711680,100);
     [selectBox] selectBox(29,29,31,31);
@@ -54,11 +54,13 @@ unverified proc convolutionCases(ptr) uses [selectBox,bucket,filterLayer,readSam
 
     // A corner samples the final row and column twice, including on a
     // one-pixel selection. Nothing may read beyond the memory buffer.
-    [selectBox] selectBox(1199,799,1199,799);
-    [bucket] bucket(1199,799,16711680,100);
+    [docWidth] var x = docWidth()-1;
+    [docHeight] var y = docHeight()-1;
+    [selectBox,x,y] selectBox(x,y,x,y);
+    [bucket,x,y] bucket(x,y,16711680,100);
     [filterLayer] if (filterLayer(5) || filterLayer(6)) { [] return 25; }
-    [selectBox] selectBox(1197,797,1199,799);
-    [filterLayer,readSample,ptr] if (!filterLayer(5) || readSample(ptr,1199,799)!=2408513536) {
+    [selectBox,x,y] selectBox(x-2,y-2,x,y);
+    [filterLayer,readSample,ptr,x,y] if (!filterLayer(5) || readSample(ptr,x,y)!=2408513536) {
         [] return 26;
     }
     [] return 0;
@@ -96,8 +98,9 @@ unverified proc geometricCases(ptr) uses [selectBox,bucket,rotateLayer,moveLayer
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,layerPointer,filterLayer,moveLayer,colorCases,convolutionCases,geometricCases,put,num] {
-    [nativeInit,paintInit] if (!nativeInit() || !paintInit()) { [] return 1; }
+unverified proc main() uses [nativeInit,setExtent,paintInit,layerPointer,filterLayer,moveLayer,colorCases,convolutionCases,geometricCases,put,num] {
+    // Maximum row length exercises every slot in the Gaussian line buffer.
+    [nativeInit,setExtent,paintInit] if (!nativeInit() || !setExtent(4096,1024) || !paintInit()) { [] return 1; }
     [layerPointer] var ptr = layerPointer(0);
     [filterLayer,moveLayer] if (filterLayer(-1) || filterLayer(7) || moveLayer(0,0)) { [] return 2; }
     [colorCases,ptr] var failed = colorCases(ptr);

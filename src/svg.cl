@@ -78,9 +78,17 @@ unverified proc svgElement(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [put,num,sv
     [] return 1;
 }
 
-unverified proc svgEncode(count,pending) uses [capture,put,finish,svgPending,vectorObjects,svgElement,ns,msg1] {
+unverified proc svgEncode(count,pending) uses [capture,put,finish,svgPending,vectorObjects,svgElement,ns,msg1,num,docWidth,docHeight] {
     [capture] capture();
-    [put] put("<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='800' viewBox='0 0 1200 800' data-kritacl='1'>\n");
+    [put] put("<svg xmlns='http://www.w3.org/2000/svg' width='");
+    [num,docWidth] num(docWidth());
+    [put] put("' height='");
+    [num,docHeight] num(docHeight());
+    [put] put("' viewBox='0 0 ");
+    [num,docWidth] num(docWidth());
+    [put] put(" ");
+    [num,docHeight] num(docHeight());
+    [put] put("' data-kritacl='1'>\n");
     [] var k = 0;
     [k,count] while (k<count*8) {
         [pending] if (pending) {

@@ -16,13 +16,14 @@ unverified proc layerMode(i) uses [] { [i] return i%6; }
 unverified proc layerLock(i) uses [] { [i] return i%2; }
 unverified proc layerPointer(i) uses [devices] { [devices,i] return devices[i]; }
 
-unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup,assertNativeInstall] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup,assertNativeInstall,docBytes] {
     [commits] commits[0] = commits[0]+1;
     [count] if (count==1) { [assertNativeInstall,active,pixels,metadata] return assertNativeInstall(active,pixels,metadata); }
     [count,active] if (count!=12 || active!=7) { [] return 0; }
+    [docBytes] var stride = docBytes();
     [] var i = 0;
     [i,count] while (i<count) {
-        [abiCall,symbol,pixels,i,devices] if (abiCall(symbol("memcmp"),pixels+i*3840000,devices[i],3840000,0,0,0,0)) { [] return 0; }
+        [abiCall,symbol,pixels,i,devices,stride] if (abiCall(symbol("memcmp"),pixels+i*stride,devices[i],stride,0,0,0,0)) { [] return 0; }
         [load32,metadata,i,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup] if (
             load32(metadata,i*16)!=layerVisible(i) || load32(metadata,i*16+4)!=layerOpacity(i) ||
             load32(metadata,i*16+8)!=layerMode(i) || load32(metadata,i*16+12)!=layerLock(i)+layerGroup(i)*2+layerMask(i)*8) { [] return 0; }
@@ -33,7 +34,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiC
 
 // Rebuild a valid ZIP with a damaged native device. This exercises the
 // whole open path including CRC verification, without touching real files.
-unverified proc invalidKraArchive(members,url) uses [msg,msg1,msg2,classOf,ns,zipEntry,zipFinish,kraMember,loadKRA,commits] {
+unverified proc invalidKraArchive(members,url) uses [msg,msg1,msg2,classOf,ns,zipEntry,zipFinish,kraMember,loadKRA,commits,setExtent,docWidth,docHeight] {
     [msg,classOf] var out = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
     [] var i = 0;
@@ -45,8 +46,9 @@ unverified proc invalidKraArchive(members,url) uses [msg,msg1,msg2,classOf,ns,zi
         [zipEntry,out,dir,path,data] if (!zipEntry(out,dir,path,data)) { [] return 0; }
         [i] i = i+1;
     }
-    [zipFinish,out,dir,msg2,url,loadKRA,commits] return zipFinish(out,dir,44) &&
-        msg2(out,"writeToURL:atomically:",url,1) && !loadKRA(url) && commits[0]==1;
+    [setExtent] setExtent(65,71);
+    [zipFinish,out,dir,msg2,url,loadKRA,commits,docWidth,docHeight] return zipFinish(out,dir,44) &&
+        msg2(out,"writeToURL:atomically:",url,1) && !loadKRA(url) && commits[0]==1 && docWidth()==65 && docHeight()==71;
 }
 
 unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32,saveKRA,loadKRA,commits,unpackRasterZip,readLocalFile,msg,msg1,msg2,ns,kraReadDevice,kraLayers,classOf,invalidKraArchive] {
@@ -86,7 +88,23 @@ unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32
     [] return 0;
 }
 
-unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA] {
+unverified proc variableKRA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,devices,store32,saveKRA,loadKRA] {
+    [setExtent,w,h] if (!setExtent(w,h)) { [] return 60; }
+    [docBytes] var bytes = docBytes();
+    [abiCall,symbol,ptr,bytes] abiCall(symbol("memset"),ptr,0,bytes*13,0,0,0,0);
+    [abiCall,symbol,ptr,bytes] abiCall(symbol("memset"),ptr,255,bytes,0,0,0,0);
+    [] var i = 0;
+    [i] while (i<12) {
+        [devices,i,ptr,bytes] devices[i] = ptr+(i+1)*bytes;
+        [store32,devices,i,bytes] store32(devices[i],bytes-4,4278255360+i);
+        [i] i = i+1;
+    }
+    [saveKRA,url] if (!saveKRA(url)) { [] return 61; }
+    [setExtent] setExtent(3,2);
+    [loadKRA,url,docWidth,w,docHeight,h] return loadKRA(url) && docWidth()==w && docHeight()==h ? 0 : 62;
+}
+
+unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA,variableKRA] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -98,10 +116,13 @@ unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("kra"));
     [checkKraRead,url,ptr] var status = checkKraRead(url,ptr);
     [status] if (!status) { [testNativeKRA,url] status = testNativeKRA(url); }
+    [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,17,4096); }
+    [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,4096,13); }
+    [status] if (!status) { [variableKRA,url,ptr] status = variableKRA(url,ptr,1,1); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
-    [status] if (!status) { [put] put("12 KRA layers, links, native LZF, offsets and rejection tests OK\n"); }
+    [status] if (!status) { [put] put("Variable KRA sizes, 12 layers, links, native LZF and rollback OK\n"); }
     [status] return status;
 }
 

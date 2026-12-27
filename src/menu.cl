@@ -36,7 +36,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuGroup,bar] var app = menuGroup(bar,"KritaCL");
     [menuItem,app] menuItem(app,"結束 KritaCL","q",1048576,4);
     [menuGroup,bar] var file = menuGroup(bar,"檔案");
-    [menuItem,file] menuItem(file,"新增畫布","n",1048576,9);
+    [menuItem,file] menuItem(file,"新增畫布…","n",1048576,9);
     [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
     [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
     [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);

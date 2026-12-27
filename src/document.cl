@@ -1,7 +1,7 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,blankPlanes,layerTile,historyCursor,revision] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -24,16 +24,20 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
         [stackInfo,i,flags] stackInfo[3014+i] = flags%2;
         [stackInfo,i,flags] stackInfo[3026+i] = flags/8;
         [stackInfo,i,flags] stackInfo[3038+i] = flags/2%4;
-        [copyMem,planes,i,count,pixels,blankPlanes] copyMem(planes[i],i<count ? pixels+3840000*i : blankPlanes[0],3840000);
+        // Inactive slots are inaccessible. layerInsert clears each slot
+        // before exposing it. Avoid faulting in eleven unused 16 MiB planes.
+        [i,count] if (i<count) {
+            [copyMem,planes,i,pixels,docBytes] copyMem(planes[i],pixels+docBytes()*i,docBytes());
+        }
         [] var t = 0;
-        [t] while (t<247) {
-            [stackInfo,i,t,count] stackInfo[38+i*247+t] = i<count ? 1 : 0;
+        [t,docTiles] while (t<docTiles()) {
+            [stackInfo,i,t,count] stackInfo[3050+i*1152+t] = i<count ? 1 : 0;
             [t] t = t+1;
         }
         [i] i = i+1;
     }
     [] i = 0;
-    [i] while (i<247) {
+    [i,docTiles] while (i<docTiles()) {
         [layerTile,i] layerTile(i);
         [i] i = i+1;
     }
@@ -46,12 +50,12 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
     [kind] if (kind==9) {
-        [memAlloc] var blank = memAlloc(3840016);
+        [memAlloc,docBytes] var blank = memAlloc(docBytes()+16);
         [blank] if (!blank) { [] return -1; }
         [store32,blank] store32(blank,0,1);
         [store32,blank] store32(blank,4,100);
@@ -69,7 +73,7 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     [kind] if (kind==12) { [openKraPanel] return openKraPanel(); }
     [kind] if (kind==11) { [saveKraPanel] return saveKraPanel(); }
     [kind] if (kind==5 || kind==10) {
-        [memAlloc] var dst = memAlloc(3840000);
+        [memAlloc,docBytes] var dst = memAlloc(docBytes());
         [dst] if (!dst) { [] return -1; }
         [openPanel,dst,kind,importKraPanel] var readResult = kind==10 ? importKraPanel(dst) : openPanel(dst);
         [readResult,layerImport,dst] if (readResult==1 && !layerImport(dst)) { [] readResult = -1; }
@@ -89,8 +93,8 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     [] return -1;
 }
 
-unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns] {
-    [fileOperation,kind] var result = fileOperation(kind);
+unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPanel] {
+    [fileOperation,kind,newCanvasPanel] var result = kind==9 ? newCanvasPanel() : fileOperation(kind);
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result] if (result) {
         [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :

@@ -11,6 +11,22 @@ unverified proc vectorPreview(base,x0,y0,x1,y1) uses [vTest] {
     [base] return base;
 }
 
+unverified proc testVectorExtent() uses [state,keyEvent,pointerEvent,vectorGet,vectorReset,vectorNudge] {
+    // A 67 × 93 portrait at 509% spans 342 × 474 logical points. The
+    // rounded-out bottom right point maps to the last valid source pixel.
+    [state] if (state[4]!=509 || state[7]!=342 || state[8]!=474) { [] return 0; }
+    [state] var right = state[5]+state[7]-1;
+    [state] var bottom = state[6]+state[8]-1;
+    [keyEvent,pointerEvent,right,bottom,vectorGet] if (!keyEvent(40,0,900,580) ||
+        !pointerEvent(1,right,bottom,900,580) || !pointerEvent(2,0,0,900,580) ||
+        vectorGet(0,1)!=66 || vectorGet(0,2)!=92 || vectorGet(0,3) || vectorGet(0,4)) { [] return 0; }
+    [keyEvent,vectorNudge,pointerEvent,right,bottom,vectorGet] if (!keyEvent(46,0,900,580) ||
+        vectorNudge(1,10) || !pointerEvent(1,right,bottom,900,580) ||
+        !pointerEvent(2,899,579,900,580) || vectorGet(0,1)!=66 || vectorGet(0,2)!=92) { [] return 0; }
+    [vectorReset] vectorReset();
+    [] return 1;
+}
+
 unverified proc testVectorTools(canvas) uses [keyEvent,keyReleased,state,pointerEvent,vectorMode,vectorEditing,vectorGet,vectorCount,vectorSelected,vectorComposite,vTest,drawToolOverlay,toolOverlayOpen,drawUI,load32,rasterOffset,vectorNudge,vectorReset] {
     [keyEvent,vectorMode,state] if (!keyEvent(40,0,900,580) || !vectorMode() || state[3]!=8) { [] return 131; }
     [pointerEvent,vectorCount,vectorGet,load32,canvas,rasterOffset] if (!pointerEvent(1,352,305,900,580) ||

@@ -116,10 +116,32 @@ unverified proc vectorLimitCases(url) uses [vectorReset,vectorAdd,vectorCount,ve
     [] return 0;
 }
 
-unverified proc main() uses [cocoaInit,msg,msg1,msg2,ns,classOf,graphicsInit,paintInit,vectorEditorCases,vectorRenderCases,svgCases,vectorLimitCases,put,num] {
+unverified proc vectorSizeCase(w,h) uses [setExtent,restoreExtent,docBytes,memAlloc,memFree,vectorAdd,vectorPixels,vectorHit,vectorReset,load32] {
+    [setExtent,w,h] var previous = setExtent(w,h);
+    [previous] if (!previous) { [] return 0; }
+    [docBytes] var bytes = docBytes();
+    [memAlloc,bytes] var source = memAlloc(bytes);
+    [source,vectorAdd,w,h,vectorHit] var valid = source && vectorAdd(8,w-1,h-1,w-1,h-1,0,255,100) &&
+        !vectorAdd(8,w,0,w,0,0,255,100) && vectorHit(w-1,h-1)==0 && vectorHit(w,h-1)== -1;
+    [valid] if (valid) {
+        [vectorPixels,source] var preview = vectorPixels(source);
+        [preview,source,load32,bytes] valid = preview && preview!=source &&
+            load32(preview,bytes-4)==4278190335 && !load32(source,bytes-4) &&
+            (bytes==4 || !load32(preview,bytes-8));
+    }
+    [memFree,source] memFree(source);
+    [vectorReset] vectorReset();
+    [restoreExtent,previous] restoreExtent(previous);
+    [valid] return valid;
+}
+
+unverified proc main() uses [cocoaInit,msg,msg1,msg2,ns,classOf,graphicsInit,paintInit,vectorEditorCases,vectorRenderCases,svgCases,vectorLimitCases,put,num,vectorSizeCase] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
+    [graphicsInit] if (!graphicsInit()) { [] return 2; }
+    [vectorSizeCase] if (!vectorSizeCase(1,1) || !vectorSizeCase(4096,1024) ||
+        !vectorSizeCase(191,319) || !vectorSizeCase(1024,4096)) { [] return 51; }
+    [paintInit] if (!paintInit()) { [] return 3; }
     [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
     [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);

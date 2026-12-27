@@ -44,9 +44,11 @@ unverified proc shapeSamples(kind,dx,dy,w,h,radius) uses [ellipseSamples] {
     [outer,ellipseSamples,dx,dy,w,h,thick] return outer-ellipseSamples(dx,dy,w-thick,h-thick);
 }
 
-unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,editBegin,planes,stackInfo,shapeSamples,load32,toolColor,toolWrite,editCommit] {
-    [kind,x0,x1,y0,y1,radius,rgb,opacity] if (kind<7 || kind>9 || x0<0 || x0>=1200 || x1<0 || x1>=1200 ||
-        y0<0 || y0>=800 || y1<0 || y1>=800 || radius<0 || radius>100 || rgb<0 || rgb>16777215 ||
+unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,editBegin,planes,stackInfo,shapeSamples,load32,toolColor,toolWrite,editCommit,docWidth,docHeight] {
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
+    [kind,x0,x1,y0,y1,radius,rgb,opacity,width,height] if (kind<7 || kind>9 || x0<0 || x0>=width || x1<0 || x1>=width ||
+        y0<0 || y0>=height || y1<0 || y1>=height || radius<0 || radius>100 || rgb<0 || rgb>16777215 ||
         opacity<1 || opacity>100) { [] return 0; }
     [kind] if (kind==7) { [shapeLine,x0,y0,x1,y1,radius,rgb,opacity] return shapeLine(x0,y0,x1,y1,radius,rgb,opacity); }
     [editablePlane] var p = editablePlane();
@@ -62,8 +64,8 @@ unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,e
     [y0,y1,radius] var bottom = (y0<y1 ? y1 : y0)+radius;
     [left] if (left<0) { [] left = 0; }
     [top] if (top<0) { [] top = 0; }
-    [right] if (right>1199) { [] right = 1199; }
-    [bottom] if (bottom>799) { [] bottom = 799; }
+    [right,width] if (right>=width) { [width] right = width-1; }
+    [bottom,height] if (bottom>=height) { [height] bottom = height-1; }
     [selection] if (selection[0]) {
         [left,selection] if (left<selection[1]) { [selection] left = selection[1]; }
         [top,selection] if (top<selection[2]) { [selection] top = selection[2]; }
@@ -86,7 +88,7 @@ unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,e
             [shapeSamples,kind,dx,dy,w,h,radius] var samples = shapeSamples(kind,dx,dy,w,h,radius);
             [samples] if (samples) {
                 [samples,opacity] var alpha = (samples*255*opacity+800)/1600;
-                [y,x] var idx = y*1200+x;
+                [y,x,width] var idx = y*width+x;
                 [load32,pixels,idx] var base = load32(pixels,4*idx);
                 [toolColor,base,ink,alpha,locked] var color = toolColor(base,ink,alpha,locked);
                 [color,base] if (color!=base) {

@@ -73,7 +73,7 @@ unverified proc verifyMembers(reader,data,cell) uses [abiCall,symbol,msg,msg1,cl
             i==3 ? "Thumbnails/thumbnail.png" : i==4 ? "data/layer0.png" : i==5 ? "data/layer1.png" : "data/paper.png";
         [msg1,name,ns,expected] if (!msg1(name,"isEqualToString:",ns(expected))) { [] return 5; }
         [abiCall,symbol,entry] var bytes = abiCall(symbol("archive_entry_size"),entry,0,0,0,0,0,0);
-        [bytes] if (bytes<1 || bytes>8388608) { [] return 6; }
+        [bytes] if (bytes<1 || bytes>33554432) { [] return 6; }
         [msg1,classOf,bytes] var member = msg1(classOf("NSMutableData"),"dataWithLength:",bytes);
         [abiCall,symbol,reader,msg,member,bytes] if (abiCall(symbol("archive_read_data"),reader,msg(member,"mutableBytes"),bytes,0,0,0,0)!=bytes) { [] return 7; }
         [i,msg1,member,ns] if (!i && !msg1(member,"isEqualToData:",msg1(ns("image/openraster"),"dataUsingEncoding:",4))) { [] return 8; }
@@ -85,8 +85,14 @@ unverified proc verifyMembers(reader,data,cell) uses [abiCall,symbol,msg,msg1,cl
 }
 
 buffer installs[2];
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,installs] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,installs,docBytes,abiCall,symbol,sampleLayers] {
     [installs] installs[0] = installs[0]+1;
+    [installs] if (installs[1]==2) {
+        [docBytes] var stride = docBytes();
+        [count,active,abiCall,symbol,pixels,sampleLayers,stride] return count==2 && active==1 &&
+            !abiCall(symbol("memcmp"),pixels,sampleLayers[0],stride,0,0,0,0) &&
+            !abiCall(symbol("memcmp"),pixels+stride,sampleLayers[1],stride,0,0,0,0);
+    }
     [installs] if (installs[1]) {
         [count,active,load32,pixels,metadata] return count==1 && active==0 &&
             load32(pixels,0)==2155872256 && load32(metadata,0)==1 &&
@@ -101,17 +107,19 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,insta
 
 // A standard archive without the KritaCL extensions, an old two-plane
 // archive and a stack with an invalid upper layer all use the same PNGs.
-unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,zipEntry,zipFinish,msg2,loadORA,installs] {
+unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,zipEntry,zipFinish,msg2,loadORA,installs,docWidth,docHeight] {
     [oraUnpack,data] var members = oraUnpack(data);
     [msg1,members,ns] var red = msg1(members,"objectForKey:",ns("data/layer0.png"));
     [msg1,members,ns] var white = msg1(members,"objectForKey:",ns("data/paper.png"));
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [installs] installs[1] = 1;
     [] var i = 0;
-    [i] while (i<3) {
+    [i] while (i<5) {
         [i] var xml = i==0 ? "<image w='1200' h='800'><stack><layer src='data/layer0.png'/></stack></image>" :
             i==1 ? "<image w='1200' h='800'><stack><layer name='圖層 1' src='data/layer0.png'/><layer name='白紙' src='data/paper.png'/></stack></image>" :
-            "<image w='1200' h='800'><stack><layer src='data/missing.png'/><layer src='data/layer0.png'/></stack></image>";
+            i==2 ? "<image w='1600' h='810'><stack><layer src='data/missing.png'/><layer src='data/layer0.png'/></stack></image>" :
+            i==3 ? "<image w='4096' h='1025'><stack><layer src='data/layer0.png'/></stack></image>" :
+            "<image w='4097' h='800'><stack><layer src='data/layer0.png'/></stack></image>";
         [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
         [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
         [zipEntry,archive,dir,mime,red,white,msg1,ns,xml,zipFinish,msg2,url] if (
@@ -121,6 +129,7 @@ unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,
             !zipEntry(archive,dir,"data/paper.png",white) ||
             !zipFinish(archive,dir,4) || !msg2(archive,"writeToURL:atomically:",url,1)) { [] return 26; }
         [loadORA,url,i] if (loadORA(url)!=(i<2)) { [i] return 27+i; }
+        [docWidth,docHeight] if (docWidth()!=1200 || docHeight()!=800) { [] return 32; }
         [i] i = i+1;
     }
     [installs] return installs[0]==3 ? 0 : 30;
@@ -159,7 +168,29 @@ unverified proc testOraFile(url,ptr) uses [abiCall,symbol,store32,state,sampleLa
     [status,oraReopenTest,data,url] return status ? status : oraReopenTest(data,url);
 }
 
-unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put] {
+// The selection of project dimensions must precede vector staging.
+// Reject a simulated failed vector payload, then reopen the same file.
+unverified proc variableORA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docBytes,abiCall,symbol,sampleLayers,store32,saveORA,loadORA,installs] {
+    [setExtent,w,h] if (!setExtent(w,h)) { [] return 40; }
+    [docBytes] var stride = docBytes();
+    [abiCall,symbol,ptr,stride] abiCall(symbol("memset"),ptr,0,3*stride,0,0,0,0);
+    [abiCall,symbol,ptr,stride] abiCall(symbol("memset"),ptr,255,stride,0,0,0,0);
+    [sampleLayers,ptr,stride] sampleLayers[0] = ptr+stride;
+    [sampleLayers,ptr,stride] sampleLayers[1] = ptr+2*stride;
+    [store32,sampleLayers,stride] store32(sampleLayers[0],stride-4,2155872256);
+    [store32,sampleLayers] store32(sampleLayers[1],0,4278255360);
+    [saveORA,url] if (!saveORA(url)) { [] return 41; }
+    [setExtent] setExtent(41,39);
+    [installs] var commits = installs[0];
+    [installs] installs[1] = 3;
+    [loadORA,url,docWidth,docHeight,installs,commits] if (loadORA(url) || docWidth()!=41 ||
+        docHeight()!=39 || installs[0]!=commits) { [] return 42; }
+    [installs] installs[1] = 2;
+    [loadORA,url,docWidth,docHeight,w,h] if (!loadORA(url) || docWidth()!=w || docHeight()!=h) { [] return 43; }
+    [] return 0;
+}
+
+unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -170,10 +201,13 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("ora"));
     [testOraFile,url,ptr] var status = testOraFile(url,ptr);
+    [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,4096,7); }
+    [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,4095); }
+    [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,1,1); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
-    [status] if (!status) { [put] put("OpenRaster archive, XML, layers and preview OK\n"); }
+    [status] if (!status) { [put] put("OpenRaster variable sizes, rollback, XML, layers and preview OK\n"); }
     [status] return status;
 }
 
@@ -181,5 +215,8 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
 unverified proc projectAttributes() uses [] { [] return 0; }
 unverified proc projectSheet(archive,directory) uses [] { [] return 0; }
 unverified proc projectPixels(pixels) uses [] { [pixels] return pixels; }
-unverified proc projectStage(root,members) uses [] { [] return 1; }
+unverified proc projectStage(root,members) uses [installs,docWidth,docHeight,oraNumber,oraAttr] {
+    [installs,docWidth,docHeight,oraNumber,oraAttr,root] return installs[1]!=3 &&
+        docWidth()==oraNumber(oraAttr(root,"w",""),0) && docHeight()==oraNumber(oraAttr(root,"h",""),0);
+}
 unverified proc projectInstall(token) uses [] { [] return 1; }

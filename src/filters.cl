@@ -26,9 +26,9 @@ unverified proc colorFilter(id,pixel) uses [filterBound,filterLuma] {
 
 // A three-row rolling window suffices for the separable 3 x 3 Gaussian.
 // Store unrounded channel sums. Clamp border samples to the selection.
-buffer blurRows[3600];
-unverified proc blurRow(src,y,left,right,row) uses [load32,blurLanes,blurRows] {
-    [y,left] var pos = 4*(1200*y+left);
+buffer blurRows[12288];
+unverified proc blurRow(src,y,left,right,row) uses [load32,blurLanes,blurRows,docWidth] {
+    [y,left,docWidth] var pos = 4*(docWidth()*y+left);
     [src,pos,load32,blurLanes] var center = blurLanes(load32(src,pos));
     [center] var previous = center;
     [left] var x = left;
@@ -68,20 +68,22 @@ unverified proc blurResult(pixel,weighted,keepAlpha,sharpen) uses [filterBound] 
 }
 
 // 0 invert, 1 grayscale, 2 sepia, 3 brighten, 4 darken, 5 blur, 6 sharpen.
-unverified proc filterLayer(id) uses [editablePlane,selection,stackInfo,editBegin,original,blurRow,load32,blurRows,blurResult,colorFilter,toolWrite,editCommit] {
+unverified proc filterLayer(id) uses [editablePlane,selection,stackInfo,editBegin,original,blurRow,load32,blurRows,blurResult,colorFilter,toolWrite,editCommit,docWidth,docHeight] {
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
     [id] if (id<0 || id>6) { [] return 0; }
     [editablePlane] var p = editablePlane();
     [p] if (p<0) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var y = selection[0] ? selection[2] : 0;
-    [selection] var right = selection[0] ? selection[3] : 1199;
-    [selection] var bottom = selection[0] ? selection[4] : 799;
+    [selection,width] var right = selection[0] ? selection[3] : width-1;
+    [selection,height] var bottom = selection[0] ? selection[4] : height-1;
     [stackInfo,p,id] var keepAlpha = stackInfo[3014+p] || id==6;
     [editBegin,p] editBegin(p);
     [original] var src = original[0];
     [] var above = 0;
-    [] var center = 1200;
-    [] var below = 2400;
+    [width] var center = width;
+    [width] var below = width*2;
     [id] if (id>=5) {
         [blurRow,src,y,left,right,above] blurRow(src,y,left,right,above);
         [blurRow,src,y,left,right,center] blurRow(src,y,left,right,center);
@@ -93,7 +95,7 @@ unverified proc filterLayer(id) uses [editablePlane,selection,stackInfo,editBegi
         }
         [left] var x = left;
         [x,right] while (x<=right) {
-            [y,x] var idx = 1200*y+x;
+            [y,x,width] var idx = width*y+x;
             [src,load32,idx] var base = load32(src,idx*4);
             [] var color = 0;
             [id] if (id>=5) {
@@ -122,15 +124,17 @@ unverified proc filterLayer(id) uses [editablePlane,selection,stackInfo,editBegi
 // Rotation about its center uses a consistent half-pixel tie break when
 // width and height have different parity. The inverse recovers unclipped
 // samples. A transform that changes coverage is blocked by alpha lock.
-unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,stackInfo,editBegin,original,transformIndex,load32,toolWrite,editCommit] {
+unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,stackInfo,editBegin,original,transformIndex,load32,toolWrite,editCommit,docWidth,docHeight] {
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
     [stackInfo,p] if (p<0 || stackInfo[3014+p]) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
-    [selection] var right = selection[0] ? selection[3] : 1199;
-    [selection] var bottom = selection[0] ? selection[4] : 799;
+    [selection,width] var right = selection[0] ? selection[3] : width-1;
+    [selection,height] var bottom = selection[0] ? selection[4] : height-1;
     [left,right,top,bottom] var sum = (left+right+top+bottom)/2;
-    [left,right,top,bottom] var diff = (left+right-top-bottom+1600)/2-800;
+    [left,right,top,bottom] var diff = (left+right-top-bottom+8192)/2-4096;
     [editBegin,p] editBegin(p);
     [original] var src = original[0];
     [] var changed = 0;
@@ -140,9 +144,9 @@ unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,stackIn
         [x,right] while (x<=right) {
             [turn,y,diff,sum,x,dx] var sx = turn>0 ? y+diff : turn<0 ? sum-y : x-dx;
             [turn,x,diff,sum,y,dy] var sy = turn>0 ? sum-x : turn<0 ? x-diff : y-dy;
-            [transformIndex,sx,sy,left,top,right,bottom] var from = transformIndex(sx,sy,left,top,right,bottom);
+            [transformIndex,sx,sy,left,top,right,bottom,width] var from = transformIndex(sx,sy,left,top,right,bottom,width);
             [from,src,load32] var color = from<0 ? 0 : load32(src,from*4);
-            [x,y] var idx = 1200*y+x;
+            [x,y,width] var idx = width*y+x;
             [src,load32,idx,color] if (load32(src,idx*4)!=color) {
                 [toolWrite,p,idx,color] toolWrite(p,idx,color);
                 [] changed = 1;
@@ -158,10 +162,12 @@ unverified proc rotateLayer(clockwise) uses [transformLayer] {
     [transformLayer,clockwise] return transformLayer(clockwise ? 1 : -1,0,0);
 }
 
-unverified proc moveLayer(dx,dy) uses [transformLayer] {
+unverified proc moveLayer(dx,dy) uses [transformLayer,docWidth,docHeight] {
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
     [dx,dy] if (!dx && !dy) { [] return 0; }
     // Beyond the full width or height the selection is entirely vacated.
-    [transformLayer,dx,dy] return transformLayer(0,
-        dx< -1200 ? -1200 : dx>1200 ? 1200 : dx,
-        dy< -800 ? -800 : dy>800 ? 800 : dy);
+    [transformLayer,dx,dy,width,height] return transformLayer(0,
+        dx< -width ? -width : dx>width ? width : dx,
+        dy< -height ? -height : dy>height ? height : dy);
 }

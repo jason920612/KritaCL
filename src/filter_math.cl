@@ -30,13 +30,14 @@ fn blurLanes implements BlurLanes {
 
 // Outside the selected rectangle, the inverse transform samples
 // transparent black and must not attempt a memory read.
-intent TransformIndex(x:-2400..3599,y:-2400..3199,
-    left:0..1199,top:0..799,right:0..1199,bottom:0..799) -> -1..959999 {
+intent TransformIndex(x:-4096..8191,y:-4096..8191,
+    left:0..4095,top:0..4095,right:0..4095,bottom:0..4095,width:1..4096) -> -1..4194303 {
     uses [];
-    requires left<=right && top<=bottom;
-    ensures result==(x<left || x>right || y<top || y>bottom ? -1 : 1200*y+x);
+    requires left<=right && top<=bottom && right<width &&
+        (x<left || x>right || y<top || y>bottom || width*y+x<=4194303);
+    ensures result==(x<left || x>right || y<top || y>bottom ? -1 : width*y+x);
 }
 fn transformIndex implements TransformIndex {
-    return [x,y,left,right,top,bottom] =
-        x<left || x>right || y<top || y>bottom ? -1 : 1200*y+x;
+    return [x,y,left,right,top,bottom,width] =
+        x<left || x>right || y<top || y>bottom ? -1 : width*y+x;
 }

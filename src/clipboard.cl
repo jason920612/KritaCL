@@ -1,7 +1,8 @@
 // Retain one exact, premultiplied copy and its document coordinates. The
-// cache is valid only while the same pasteboard has the same change count.
-// [0..6] pixels, left, top, width, height, board identity, change count.
-buffer clipLocal[7];
+// cache is valid only for unchanged pasteboard contents and canvas extent.
+// [0..8] pixels, left, top, width, height, board identity, change count,
+// original canvas width and height.
+buffer clipLocal[9];
 
 unverified proc clipHasPixels(src,count) uses [load32] {
     [] var i = 0;
@@ -25,20 +26,22 @@ unverified proc clipEncode(raw,w,h,format) uses [snapshot,releaseImage,msg,msg1,
     [data,msg] return data && msg(data,"length") ? data : 0;
 }
 
-unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected] {
+unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
     [board] if (!board) { [] return 0; }
     [editablePlane] var p = editablePlane();
     [p,cut,stackInfo] if (p<0 || cut && stackInfo[3014+p]) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
-    [selection,left] var w = selection[0] ? selection[3]-left+1 : 1200;
-    [selection,top] var h = selection[0] ? selection[4]-top+1 : 800;
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
+    [selection,left,width] var w = selection[0] ? selection[3]-left+1 : width;
+    [selection,top,height] var h = selection[0] ? selection[4]-top+1 : height;
     [memAlloc,w,h] var raw = memAlloc(w*h*4);
     [raw] if (!raw) { [] return 0; }
-    [planes,p,top,left] var src = planes[p]+(top*1200+left)*4;
+    [planes,p,top,left,width] var src = planes[p]+(top*width+left)*4;
     [] var y = 0;
     [y,h] while (y<h) {
-        [copyMem,raw,y,w,src] copyMem(raw+y*w*4,src+y*4800,w*4);
+        [copyMem,raw,y,w,src,width] copyMem(raw+y*w*4,src+y*width*4,w*4);
         [y] y = y+1;
     }
     [clipHasPixels,raw,w,h,clipEncode] var data = clipHasPixels(raw,w*h) ? clipEncode(raw,w,h,4) : 0;
@@ -56,6 +59,8 @@ unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,plan
     [clipLocal,h] clipLocal[4] = h;
     [clipLocal,board] clipLocal[5] = board;
     [clipLocal,msg,board] clipLocal[6] = msg(board,"changeCount");
+    [clipLocal,width] clipLocal[7] = width;
+    [clipLocal,height] clipLocal[8] = height;
     // Only a successful publication permits the destructive half of Cut.
     [cut,clearSelected] return cut ? clearSelected() : 1;
 }
@@ -73,9 +78,11 @@ unverified proc clipOver(dst,src) uses [] {
 // Pasting into a selection centers the source there, then clips both axes.
 // A floating paste keeps its source location and drops the existing mask
 // so moveLayer can translate the new plane freely across the canvas.
-unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,deselect,editCommit] {
-    [raw,w,h,left,top] if (!raw || w<1 || h<1 || w>1200 || h>800 || left<0 || top<0 ||
-        left>1200-w || top>800-h) { [] return 0; }
+unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,deselect,editCommit,docWidth,docHeight] {
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
+    [raw,w,h,left,top,width,height] if (!raw || w<1 || h<1 || w>width || h>height || left<0 || top<0 ||
+        left>width-w || top>height-h) { [] return 0; }
     [paintUp] paintUp();
     [] var p = -1;
     [] var startX = 0;
@@ -107,7 +114,7 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,c
         [x,endX] while (x<endX) {
             [load32,raw,w,x,y] var ink = load32(raw,4*(y*w+x));
             [ink] if (ink) {
-                [top,left,x,y] var idx = (top+y)*1200+left+x;
+                [top,left,x,y,width] var idx = (top+y)*width+left+x;
                 [load32,dst,idx] var base = load32(dst,4*idx);
                 [clipOver,base,ink] var color = clipOver(base,ink);
                 [color,base] if (color!=base) {
@@ -125,7 +132,7 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,c
 
 // Accept a bounded, single-image TIFF from an external pasteboard as well
 // as PNG. Validate the actual type and dimensions before decoding.
-unverified proc clipTIFF(source) uses [abiCall,symbol,msg,msg1,ns,load64,msg2,classOf,releaseImage] {
+unverified proc clipTIFF(source) uses [abiCall,symbol,msg,msg1,ns,load64,msg2,classOf,releaseImage,docWidth,docHeight] {
     [abiCall,symbol,source] var format = abiCall(symbol("CGImageSourceGetType"),source,0,0,0,0,0,0);
     [format,msg1,ns,abiCall,symbol,source] if (!format || !msg1(format,"isEqualToString:",ns("public.tiff")) ||
         abiCall(symbol("CGImageSourceGetCount"),source,0,0,0,0,0,0)!=1) { [] return 0; }
@@ -137,7 +144,8 @@ unverified proc clipTIFF(source) uses [abiCall,symbol,msg,msg1,ns,load64,msg2,cl
     [w,h] if (w<1 || h<1 || w>16384 || h>16384 || w*h>48000000) { [] return 0; }
     [msg,classOf] var options = msg(classOf("NSMutableDictionary"),"dictionary");
     [load64,symbol] var enabled = load64(symbol("kCFBooleanTrue"));
-    [msg1,classOf] var limit = msg1(classOf("NSNumber"),"numberWithInteger:",1200);
+    [docWidth,docHeight] var longest = docWidth()>docHeight() ? docWidth() : docHeight();
+    [msg1,classOf,longest] var limit = msg1(classOf("NSNumber"),"numberWithInteger:",longest);
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceCreateThumbnailFromImageAlways")));
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceCreateThumbnailWithTransform")));
     [msg2,options,enabled,load64,symbol] msg2(options,"setObject:forKey:",enabled,load64(symbol("kCGImageSourceShouldCacheImmediately")));
@@ -152,14 +160,22 @@ unverified proc clipTIFF(source) uses [abiCall,symbol,msg,msg1,ns,load64,msg2,cl
 
 // External data is centered without enlarging it. Preserve alpha when
 // drawing it into a temporary premultiplied BGRA buffer.
-unverified proc clipRender(image,floating) uses [abiCall,symbol,memAlloc,newBitmap,memFree,abiVec,gfx,vec,clipInstall] {
+unverified proc clipRender(image,floating) uses [abiCall,symbol,memAlloc,newBitmap,memFree,abiVec,gfx,vec,clipInstall,docWidth,docHeight] {
     [abiCall,symbol,image] var w = abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0);
     [abiCall,symbol,image] var h = abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0);
-    [w,h] if (w<1 || h<1 || w>1200 || h>1200) { [] return 0; }
-    [h] if (h>800) {
-        [w,h] w = (w*800+h/2)/h;
-        [w] if (!w) { [] w = 1; }
-        [] h = 800;
+    [w,h] if (w<1 || h<1 || w>4096 || h>4096) { [] return 0; }
+    [docWidth] var width = docWidth();
+    [docHeight] var height = docHeight();
+    [w,h,width,height] if (w>width || h>height) {
+        [w,h,width,height] if (w*height>=h*width) {
+            [w,h,width] h = (h*width+w/2)/w;
+            [h] if (!h) { [] h = 1; }
+            [width] w = width;
+        } else {
+            [w,h,height] w = (w*height+h/2)/h;
+            [w] if (!w) { [] w = 1; }
+            [height] h = height;
+        }
     }
     [memAlloc,w,h] var raw = memAlloc(4*w*h);
     [raw] if (!raw) { [] return 0; }
@@ -168,14 +184,15 @@ unverified proc clipRender(image,floating) uses [abiCall,symbol,memAlloc,newBitm
     [abiVec,gfx,ctx,image,vec,w,h] abiVec(gfx[13],ctx,image,0,0,0,0,vec(0,0,w,h));
     [abiCall,symbol,ctx] abiCall(symbol("CGContextFlush"),ctx,0,0,0,0,0,0);
     [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
-    [clipInstall,raw,w,h,floating] var ok = clipInstall(raw,w,h,(1200-w)/2,(800-h)/2,floating);
+    [clipInstall,raw,w,h,floating,width,height] var ok = clipInstall(raw,w,h,(width-w)/2,(height-h)/2,floating);
     [memFree,raw] memFree(raw);
     [ok] return ok;
 }
 
-unverified proc clipPaste(board,floating) uses [clipLocal,msg,clipInstall,msg1,ns,completeRaster,abiCall,symbol,clipTIFF,rasterThumbnail,clipRender,releaseImage] {
+unverified proc clipPaste(board,floating) uses [clipLocal,msg,clipInstall,msg1,ns,completeRaster,abiCall,symbol,clipTIFF,rasterThumbnail,clipRender,releaseImage,docWidth,docHeight] {
     [board] if (!board) { [] return 0; }
-    [clipLocal,board,msg] if (clipLocal[0] && board==clipLocal[5] && msg(board,"changeCount")==clipLocal[6]) {
+    [clipLocal,board,msg,docWidth,docHeight] if (clipLocal[0] && board==clipLocal[5] &&
+        msg(board,"changeCount")==clipLocal[6] && docWidth()==clipLocal[7] && docHeight()==clipLocal[8]) {
         [clipInstall,clipLocal,floating] return clipInstall(clipLocal[0],clipLocal[3],clipLocal[4],clipLocal[1],clipLocal[2],floating);
     }
     [msg1,board,ns] var data = msg1(board,"dataForType:",ns("public.png"));
@@ -195,11 +212,11 @@ unverified proc clipPaste(board,floating) uses [clipLocal,msg,clipInstall,msg1,n
 }
 
 // Inject the board explicitly for deterministic tests on an isolated board.
-unverified proc clipboardOn(board,id) uses [clipCopy,clipPaste,clearSelected,selectBox,deselect] {
+unverified proc clipboardOn(board,id) uses [clipCopy,clipPaste,clearSelected,selectBox,deselect,docWidth,docHeight] {
     [id] if (id==0 || id==1) { [clipCopy,board,id] return clipCopy(board,id==1); }
     [id] if (id==2 || id==3) { [clipPaste,board,id] return clipPaste(board,id==2); }
     [id] if (id==4) { [clearSelected] return clearSelected(); }
-    [id] if (id==5) { [selectBox] return selectBox(0,0,1199,799); }
+    [id] if (id==5) { [selectBox,docWidth,docHeight] return selectBox(0,0,docWidth()-1,docHeight()-1); }
     [id] if (id==6) { [deselect] return deselect(); }
     [] return 0;
 }

@@ -1,9 +1,9 @@
 // Canvas pixels stay in document space. Only the composited presentation
 // follows pan, zoom and backing scale. The same Metal queue owns both passes.
-unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface] {
+unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,msg2,ns,surface,docWidth,docHeight] {
     [framePixels,vectorComposite] var pixels = vectorComposite(framePixels());
     [pixels] if (!pixels) { [] return 0; }
-    [snapshot,pixels] var image = snapshot(pixels,1200,800);
+    [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
     [image] if (!image) { [] return 0; }
     [msg1,classOf,image] var source = msg1(classOf("CIImage"),"imageWithCGImage:",image);
     [releaseImage,image] releaseImage(image);
@@ -11,8 +11,8 @@ unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComp
     // Build scale * zoom / 100 without rounding it to fixed-point steps.
     [msgV,transform,vec] msgV(transform,"scaleBy:",0,0,0,0,vec(100,0,0,0));
     [msg,transform] msg(transform,"invert");
-    [msgV,transform,vec,state,h,scale] msgV(transform,"translateXBy:yBy:",0,0,0,0,
-        vec(state[5]*scale*100,(h-state[6]-state[8])*scale*100,0,0));
+    [msgV,transform,vec,state,h,scale,docHeight] msgV(transform,"translateXBy:yBy:",0,0,0,0,
+        vec(state[5]*scale*100,((h-state[6])*100-docHeight()*state[4])*scale,0,0));
     [msgV,transform,vec,state,scale] msgV(transform,"scaleBy:",0,0,0,0,vec(state[4]*scale,0,0,0));
     [msg2,classOf,transform,ns] var params = msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",transform,ns("inputTransform"));
     [msg2,source,ns,params] var placed = msg2(source,"imageByApplyingFilter:withInputParameters:",ns("CIAffineTransform"),params);
