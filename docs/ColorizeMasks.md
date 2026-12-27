@@ -1,6 +1,6 @@
 # 用提示筆為線稿上色
 
-開啟「**檔案 → 開啟上色遮罩範例『彗星信差』**」，或下載 [courier.ora](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/courier.ora)。這張 800 × 600 的圖只有一個繪圖層。線稿、提示筆觸和算出的底色分開儲存，所以可以單獨改色。
+開啟「**檔案 → 開啟上色遮罩範例『彗星信差』**」，或下載 [courier.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/courier.ora)。這張 800 × 600 的圖只有一個繪圖層。線稿、提示筆觸和算出的底色分開儲存，所以可以單獨改色。
 
 | 線稿 | 線稿與提示 | 更新後的底色與線稿 |
 |---|---|---|

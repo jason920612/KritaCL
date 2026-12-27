@@ -1,6 +1,6 @@
 # 讓明信片換個角度
 
-開啟「**檔案 → 開啟效果遮罩範例『旅行手札』**」，或下載 [postcard.ora](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/postcard.ora)。畫布有 1536 × 1080 像素，紙張、航空信、郵戳、明信片、鉛筆和尤加利葉分成六層。開啟內建範例後請另存自己的工作檔。
+開啟「**檔案 → 開啟效果遮罩範例『旅行手札』**」，或下載 [postcard.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/postcard.ora)。畫布有 1536 × 1080 像素，紙張、航空信、郵戳、明信片、鉛筆和尤加利葉分成六層。開啟內建範例後請另存自己的工作檔。
 
 ![放在航空信上的燈塔明信片，左上方有尤加利葉，右下方有一支鉛筆](postcard-small.png)
 

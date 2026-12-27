@@ -10,19 +10,19 @@ KritaCL is an independent painting app written in Codelang. It runs on **Apple S
 
 ![A scarlet carp and its indigo clone above the lake](kites.png)
 
-Choose **File → Open Clone Layer Example “Carp in the Wind”** or open `kites.ora`. Paint a white star on **Scarlet**. It appears on **Indigo** in pale green because the clone has its own gradient map mask. Click the overlapping blue squares to drag the clone. Hold Shift to move along one axis. Set X to 65 and Y to 237 to line it up with the strings again.
+Choose **File → Open Clone Layer Example “Carp in the Wind”** or open [kites.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/kites.ora). Paint a white star on **Scarlet**. It appears on **Indigo** in pale green because the clone has its own gradient map mask. Click the overlapping blue squares to drag the clone. Hold Shift to move along one axis. Set X to 65 and Y to 237 to line it up with the strings again.
 
 Use **Layer → Clone, File & Fill Layers** to create a layer. Click its badge to edit it. Try changing the gradient on **Sky**, the spacing on **Dots**, or the solid color on **Lake**. Deleting a clone’s source makes its content transparent. Undo the deletion or choose a new source.
 
-**Sunrise** uses a linked PNG. Download `clouds.png` and choose **Relink Image File…** to reconnect it. Use **Reload Linked Image** after changing the image on disk. A failed reload keeps the last good preview. A full ORA stores the preview and filename only. Reopening it requires an explicit relink before reading a file from disk.
+**Sunrise** uses a linked PNG. Download [clouds.png](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/clouds.png) and choose **Relink Image File…** to reconnect it. Use **Reload Linked Image** after changing the image on disk. A failed reload keeps the last good preview. A full ORA stores the preview and filename only. Reopening it requires an explicit relink before reading a file from disk.
 
-Save a **full ORA** to keep editing. Live clone, file and fill layers block direct KRA saves and layered KRA or PSD export. For an independent copy, choose **Convert to Paint Layer**. Use PNG to share the result. Run `make example-kites` to rebuild the [sample](../examples/kites.cl).
+Save a **full ORA** to keep editing. Live clone, file and fill layers block direct KRA saves and layered KRA or PSD export. For an independent copy, choose **Convert to Paint Layer**. Krita 5.3.5 ignores the gradient map on Indigo when opening this ORA, so both fish appear red. Share the [composite PNG](kites.png) to preserve both colors. Run `make example-kites` to rebuild the [sample](../examples/kites.cl).
 
 ## Color a drawing with a few strokes
 
 ![Comet Courier with turquoise hair, a red scarf and a transparent background](courier.png)
 
-Choose **File → Open Colorize Mask Example “Comet Courier”** or open [courier.ora](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/courier.ora). Choose **Layer → Colorize Mask…**, switch to **Source** and leave **Show hints** on. Pick the coral swatch (`#FF7971`), choose **Recolor** and click the short turquoise stroke at the crown. Click **Update preview**. The other turquoise marks, eyes and transparent background stay in place. Set **Gap px** to 0, preview the break at the top of the hair, then restore it to 2.
+Choose **File → Open Colorize Mask Example “Comet Courier”** or open [courier.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/courier.ora). Choose **Layer → Colorize Mask…**, switch to **Source** and leave **Show hints** on. Pick the coral swatch (`#FF7971`), choose **Recolor** and click the short turquoise stroke at the crown. Click **Update preview**. The other turquoise marks, eyes and transparent background stay in place. Set **Gap px** to 0, preview the break at the top of the hair, then restore it to 2.
 
 On your own paint layer, use **Draw** for color, **Clear** for transparent areas and **Erase** to remove a hint. Enable **Remove white paper** for dark lines on white. **Apply** recalculates pending changes. **Cancel** discards the draft. After changing the ink, run **Layer → Update Colorize Mask**.
 
@@ -34,7 +34,7 @@ Save a **full ORA project** to keep editable hints. Other apps may discard them.
 
 ![A sunset postcard on an airmail envelope with a pencil and eucalyptus leaves](postcard-small.png)
 
-Choose **File → Open Effect Mask Example “Postcard”** or open [postcard.ora](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/postcard.ora). Select the Postcard layer and choose **Layer → Manage Masks & Selections…**. Disable **Perspective** to straighten the card. Disable **Late afternoon** to see the original colors. Turn both back on and use **Edit Effect…** to compare settings side by side. Press Return to preview a rotation of 4°.
+Choose **File → Open Effect Mask Example “Postcard”** or open [postcard.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/postcard.ora). Select the Postcard layer and choose **Layer → Manage Masks & Selections…**. Disable **Perspective** to straighten the card. Disable **Late afternoon** to see the original colors. Turn both back on and use **Edit Effect…** to compare settings side by side. Press Return to preview a rotation of 4°.
 
 A **Filter Mask…** starts with your selection or the entire layer. Choose **Paint Grayscale** to reveal the filter in white and preserve the input in black. Press Esc to return to the layer. Put the filter below the transform to move the tint with the paper, or above it to keep the tint in place.
 
@@ -46,7 +46,7 @@ Each paint layer can have one active transform and multiple filters. Painting us
 
 ![Last Light, a nine-layer lighthouse scene with a masked beam and a moonlit bay](beacon.png)
 
-Open [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/beacon.ora) or [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/beacon.kra), select **燈束 · Beacon** and choose **Layer → Manage Masks & Selections…**.
+Open [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/beacon.ora) or [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/beacon.kra), select **燈束 · Beacon** and choose **Layer → Manage Masks & Selections…**.
 
 1. Disable **Cloud shadows** to see the light through the clouds. Enable it again and try **Aperture**. Select **Paint Grayscale** to hide part of the beam with black or reveal it with white. Press **Esc** to return to the layer.
 2. Switch the target to the **Lantern** parent group. Toggle **Distance haze** to compare its effect on the group.
@@ -60,7 +60,7 @@ Open **Brush → MyPaint Brushes…**. Pick **Reeds** and click **Use Brush**. V
 
 ![Dry ink at two pressures and speeds alongside a wet brush crossing several colors](myb.png)
 
-Download [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/Reeds-MyPaint.zip) to try the same brushes in Krita.
+Download [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/Reeds-MyPaint.zip) to try the same brushes in Krita.
 
 Choose **Import .myb…** for a MyPaint v3 JSON preset. Put its optional PNG next to it, for example `Ink.myb` and `Ink_prev.png`. The left thumbnail comes from the file. The right sample is rendered by KritaCL. Check the list of skipped settings before using an imported brush. Import saves the preset immediately. **Cancel** leaves the brush in the library without applying it. **Remove…** removes the library copy and keeps the source files.
 
@@ -92,7 +92,7 @@ Choose an input for each output and shape the response with five sliders. The ex
 
 ## Import Krita brushes
 
-Use **Brush → Load Sample Brushes…** to try Tide Ink, Cove Weave and Cove Trail. All three are included. You can also download [tide.kpp](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/tide.kpp) and [cove.bundle](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/cove.bundle) separately. The two Cove brushes share a leaf tip and a woven texture. Try the same stroke with both to compare the spacing.
+Use **Brush → Load Sample Brushes…** to try Tide Ink, Cove Weave and Cove Trail. All three are included. You can also download [tide.kpp](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/tide.kpp) and [cove.bundle](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/cove.bundle) separately. The two Cove brushes share a leaf tip and a woven texture. Try the same stroke with both to compare the spacing.
 
 ![The same pressure sweep painted with three imported presets](kpp.png)
 
@@ -102,7 +102,7 @@ Open **Brush → Krita Brush Library…** to preview, select or remove a brush. 
 
 ## Save edits back to a KRA
 
-Open a **copy** of [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/twilight.kra) with **File → Open Layered KRA (Experimental)**. Paint on a layer and press **⌘S** in paint mode. KritaCL can update files written by its current KRA exporter when the original content can be reproduced and all edits can be saved. It writes a temporary file in the same folder, reads it back and checks the layers and masks before replacing the original.
+Open a **copy** of [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/twilight.kra) with **File → Open Layered KRA (Experimental)**. Paint on a layer and press **⌘S** in paint mode. KritaCL can update files written by its current KRA exporter when the original content can be reproduced and all edits can be saved. It writes a temporary file in the same folder, reads it back and checks the layers and masks before replacing the original.
 
 KRA files created or resaved by Krita stay protected. The toolbar shows **Save As…** for these files. If the source or your edits cannot be preserved, the app lists the reasons and offers **Save as ORA…** or **Cancel**. This can happen with a selection, vector artwork, filter layers or animation timing. A successful ORA save redirects future saves to the ORA. Use a different name for a KRA copy to send back to Krita. See the [compatibility table](KRA.md).
 
@@ -232,7 +232,7 @@ The reader accepts 8-bit RGB PSD v1 files up to 416 MiB with up to 12 paint laye
 
 ## Try a 100-layer painting
 
-Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/fireflies.ora) and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
+Open [fireflies.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/fireflies.ora) and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
 
 ## Save and recover your work
 

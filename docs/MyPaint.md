@@ -8,7 +8,7 @@
 2. 在同一圖層鋪一塊紅色和一塊白色，把前景改成藍色。選 **ReedsWet**，從紅色區域一路畫到白色區域。觀察筆尖夾帶的紅色逐漸退去。抬筆後再從白色處起筆，兩筆的顏色不會互相傳遞。
 3. 按 ⌘Z 復原整筆。切換筆刷或開啟另一份文件時，前一筆的顏料、取樣位置和速度會一起清除。
 
-兩支範例已隨 App 提供，也可直接下載 [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/Reeds-MyPaint.zip)。要單獨取得檔案，可下載[乾筆](../examples/myb/Reeds.myb)及其[預覽圖](../examples/myb/Reeds_prev.png)，或[濕筆](../examples/myb/ReedsWet.myb)及其[預覽圖](../examples/myb/ReedsWet_prev.png)。執行 `make package-myb` 會把這四個檔案打包為 `build/Reeds-MyPaint.zip`。
+兩支範例已隨 App 提供，也可直接下載 [Reeds-MyPaint.zip](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/Reeds-MyPaint.zip)。要單獨取得檔案，可下載[乾筆](../examples/myb/Reeds.myb)及其[預覽圖](../examples/myb/Reeds_prev.png)，或[濕筆](../examples/myb/ReedsWet.myb)及其[預覽圖](../examples/myb/ReedsWet_prev.png)。執行 `make package-myb` 會把這四個檔案打包為 `build/Reeds-MyPaint.zip`。
 
 ## 匯入自己的筆刷
 

@@ -8,7 +8,7 @@
 
 ## 在《最後一道光》裡試畫
 
-開啟 [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/beacon.ora) 或 [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.44.0/beacon.kra)。這幅 1152 × 768 的插畫有九個繪圖層。先選「燈束 · Beacon」，再開啟遮罩管理視窗。
+開啟 [beacon.ora](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/beacon.ora) 或 [beacon.kra](https://github.com/jason920612/KritaCL/releases/download/v0.45.0/beacon.kra)。這幅 1152 × 768 的插畫有九個繪圖層。先選「燈束 · Beacon」，再開啟遮罩管理視窗。
 
 1. 停用「雲影 · Cloud shadows」，觀察燈束中央。啟用後再停用「光圈 · Aperture」，比較光照範圍。這兩張遮罩可獨立修改。
 2. 選上層群組「航標 · Lantern」。停用「遠霧 · Distance haze」，觀察整組的明暗。再啟用，選「編輯灰階」，用黑色隱藏局部，用白色畫回來。按 **Esc** 回到圖層，按 **⌘Z** 復原上一筆。
