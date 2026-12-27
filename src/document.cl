@@ -42,7 +42,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,snapshot,savePanel,saveJpegPanel,releaseImage,openOraPanel,replaceDocument,store32] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,snapshot,savePanel,saveJpegPanel,releaseImage,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
@@ -55,10 +55,11 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
         [memFree,blank] memFree(blank);
         [ok] return ok ? 1 : -1;
     }
-    [kind] if (kind==5) {
+    [kind] if (kind==11) { [saveKraPanel] return saveKraPanel(); }
+    [kind] if (kind==5 || kind==10) {
         [memAlloc] var dst = memAlloc(3840000);
         [dst] if (!dst) { [] return -1; }
-        [openPanel,dst] var readResult = openPanel(dst);
+        [openPanel,dst,kind,importKraPanel] var readResult = kind==10 ? importKraPanel(dst) : openPanel(dst);
         [readResult,layerImport,dst] if (readResult==1 && !layerImport(dst)) { [] readResult = -1; }
         [memFree,dst] memFree(dst);
         [readResult] return readResult;
@@ -68,6 +69,7 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
         [saved] if (saved==1) { [paintSaved] paintSaved(); }
         [saved] return saved;
     }
+    [kind] if (kind!=3 && kind!=6) { [] return -1; }
     [snapshot,state] var picture = snapshot(state[9],1200,800);
     [picture] if (!picture) { [] return -1; }
     [kind,savePanel,picture,saveJpegPanel] var result = kind==3 ? savePanel(picture) : saveJpegPanel(picture);
@@ -80,6 +82,7 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns] {
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result] if (result) {
         [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
+            kind==11 ? "KritaCL   ·   已匯出實驗性 KRA 副本" : kind==10 ? "KritaCL   ·   已匯入 KRA 合成圖" :
             kind==9 ? "KritaCL   ·   未命名" : kind==8 ? "KritaCL   ·   ORA 已開啟" :
             kind==7 ? "KritaCL   ·   ORA 已儲存" : kind==5 ? "KritaCL   ·   已匯入目前圖層" :
             kind==3 ? "KritaCL   ·   PNG 已匯出" : "KritaCL   ·   JPEG 已匯出";

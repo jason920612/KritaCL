@@ -1,0 +1,103 @@
+// Never touch the user's general pasteboard. This module allocates an
+// isolated server-side pasteboard and releases it on every normal exit.
+unverified proc drawUI(w,h) uses [] { [] return 0; }
+unverified proc clipSample(i,x,y) uses [load32,layerPointer,rasterOffset] {
+    [load32,layerPointer,i,rasterOffset,x,y] return load32(layerPointer(i),rasterOffset(x,y));
+}
+
+unverified proc checkCopy(board) uses [clipboardOn,selection,selectBox,bucket,clipSample,layerToggleLock,layerToggle,msg1,ns,paintSaved,paintDirty,paintUndo,paintRedo] {
+    [clipboardOn,board,selection] if (!clipboardOn(board,5) || selection[3]!=1199 ||
+        selection[4]!=799 || !clipboardOn(board,6) || selection[0]) { [] return 11; }
+    // Copy a 4 x 2 rectangle with red, blue and transparent columns.
+    [selectBox] selectBox(23,34,23,35);
+    [bucket] bucket(23,34,16711680,50);
+    [selectBox] selectBox(24,34,24,35);
+    [bucket] bucket(24,34,255,100);
+    [selectBox] selectBox(23,34,26,35);
+    [paintSaved] paintSaved();
+    [clipboardOn,clipSample,paintDirty] if (clipboardOn(0,1) || clipSample(0,23,34)!=2155872256 || paintDirty()) { [] return 12; }
+    [clipboardOn,board,msg1,ns,paintDirty] if (!clipboardOn(board,0) || paintDirty() ||
+        !msg1(board,"dataForType:",ns("public.png"))) { [] return 13; }
+    // Alpha lock blocks destructive edits. Hidden pixels cannot be cut.
+    [layerToggleLock] layerToggleLock(0);
+    [clipboardOn,board] if (clipboardOn(board,1) || clipboardOn(board,3) || clipboardOn(board,4)) { [] return 14; }
+    [layerToggleLock] layerToggleLock(0);
+    [layerToggle] layerToggle(0);
+    [clipboardOn,board] if (clipboardOn(board,1) || clipboardOn(board,3)) { [] return 15; }
+    [layerToggle] layerToggle(0);
+    [clipboardOn,board,clipSample] if (!clipboardOn(board,1) || clipSample(0,23,34) || clipSample(0,24,35)) { [] return 16; }
+    [paintUndo,paintRedo,clipSample] if (!paintUndo() || clipSample(0,23,34)!=2155872256 ||
+        clipSample(0,24,35)!=4278190335 || !paintRedo()) { [] return 17; }
+    [] return 0;
+}
+
+unverified proc checkPaste(board) uses [clipboardOn,selection,clipSample,layerCount,layerActive,moveLayer,paintUndo,paintRedo,selectBox,bucket] {
+    // Floating paste restores the cut pixels at their original location,
+    // clears the mask for movement, and undoes in one transaction.
+    [clipboardOn,board,selection,layerCount,layerActive,clipSample] if (!clipboardOn(board,2) ||
+        layerCount()!=2 || layerActive()!=1 || selection[0] || clipSample(1,23,34)!=2155872256 ||
+        clipSample(1,24,34)!=4278190335 || clipSample(1,25,34)) { [] return 21; }
+    [moveLayer,clipSample] if (!moveLayer(12,7) || clipSample(1,23,34) || clipSample(1,35,41)!=2155872256) { [] return 22; }
+    [paintUndo,paintRedo,layerCount,clipSample] if (!paintUndo() || !paintUndo() || layerCount()!=1 ||
+        !paintRedo() || layerCount()!=2 || clipSample(1,23,34)!=2155872256 || !paintUndo()) { [] return 23; }
+    [clipboardOn,board,clipSample] if (!clipboardOn(board,3) || clipSample(0,23,34)!=2155872256) { [] return 24; }
+    // A smaller selection clips the source horizontally, without altering
+    // the pixels just outside the target. Empty source pixels do not erase.
+    [selectBox] selectBox(70,80,73,81);
+    [bucket] bucket(70,80,65280,100);
+    [selectBox] selectBox(71,80,72,81);
+    [clipboardOn,board,clipSample] if (!clipboardOn(board,3) || clipSample(0,70,80)!=4278255360 ||
+        clipSample(0,71,80)!=4278190335 || clipSample(0,72,80)!=4278255360 ||
+        clipSample(0,73,80)!=4278255360) { [] return 25; }
+    [clipboardOn,board,clipSample,paintUndo] if (!clipboardOn(board,4) || clipSample(0,71,80) ||
+        !paintUndo() || clipSample(0,71,80)!=4278190335) { [] return 26; }
+    [] return 0;
+}
+
+unverified proc checkExternal(board) uses [msg,msg1,msg2,ns,classOf,clipboardOn,clipSample,clipEncode,clipLocal,layerCount,layerAdd,selection] {
+    // A fresh write changes the board's generation and bypasses the local
+    // cache. Decode like an external app, retaining premultiplied alpha.
+    [msg1,board,ns] var png = msg1(board,"dataForType:",ns("public.png"));
+    [msg,board] msg(board,"clearContents");
+    [msg2,board,png,ns] if (!msg2(board,"setData:forType:",png,ns("public.png"))) { [] return 31; }
+    [clipboardOn,board,clipSample,selection] if (!clipboardOn(board,2) || selection[0] ||
+        clipSample(1,598,399)!=2155872256 || clipSample(1,599,400)!=4278190335 ||
+        clipSample(1,600,400) || clipSample(1,23,34)) { [] return 32; }
+    [clipEncode,clipLocal] var tiff = clipEncode(clipLocal[0],4,2,0);
+    [msg,board] msg(board,"clearContents");
+    [msg2,board,tiff,ns] if (!tiff || !msg2(board,"setData:forType:",tiff,ns("public.tiff"))) { [] return 33; }
+    [clipboardOn,board,clipSample] if (!clipboardOn(board,2) || clipSample(2,598,399)!=2155872256 ||
+        clipSample(2,599,400)!=4278190335 || clipSample(2,600,400)) { [] return 34; }
+    // A truncated representation is a no-op; never resurrect the stale
+    // internal copy after an unrelated change to the pasteboard.
+    [msg2,classOf,msg,png] var broken = msg2(classOf("NSData"),"dataWithBytes:length:",msg(png,"bytes"),8);
+    [msg,board] msg(board,"clearContents");
+    [msg2,board,broken,ns] msg2(board,"setData:forType:",broken,ns("public.png"));
+    [clipboardOn,board,layerCount] if (clipboardOn(board,2) || clipboardOn(board,3) || layerCount()!=3) { [] return 35; }
+    [msg,board] msg(board,"clearContents");
+    [msg2,board,png,ns] msg2(board,"setData:forType:",png,ns("public.png"));
+    [layerAdd,clipboardOn,board,layerCount] if (!layerAdd() || clipboardOn(board,2) || layerCount()!=4) { [] return 36; }
+    [] return 0;
+}
+
+unverified proc main() uses [cocoaInit,msg,classOf,graphicsInit,paintInit,checkCopy,checkPaste,checkExternal,memFree,clipLocal,put,num] {
+    [cocoaInit] if (!cocoaInit()) { [] return 1; }
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
+    [msg,classOf] var board = msg(classOf("NSPasteboard"),"pasteboardWithUniqueName");
+    [board] if (!board) { [] return 3; }
+    [checkCopy,board] var failed = checkCopy(board);
+    [failed] if (!failed) { [checkPaste,board] failed = checkPaste(board); }
+    [failed] if (!failed) { [checkExternal,board] failed = checkExternal(board); }
+    [msg,board] msg(board,"releaseGlobally");
+    [clipLocal] if (clipLocal[0]) { [memFree,clipLocal] memFree(clipLocal[0]); }
+    [msg,pool] msg(pool,"drain");
+    [failed] if (failed) {
+        [put] put("clipboard test failed ");
+        [num,failed] num(failed);
+        [put] put("\n");
+        [failed] return failed;
+    }
+    [put] put("isolated clipboard tests passed\n");
+    [] return 0;
+}

@@ -1,7 +1,7 @@
 // Shared view state. [0..4] brush radius, RGB, opacity, tool, zoom percent.
 // [5..9] canvas rectangle in window points (top left origin), image pointer.
 // [10..14] drag (1 stroke, 2 pan, 3 slider, 4 palette, 5 guide), pan anchor x/y,
-// previous tool + 1 during Space, canvas-only.
+// previous tool + 1 during Space, canvas-only. [15] closed shape fill.
 // Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close, 5 import, 6 JPEG, 7 ORA.
 buffer state[64];
 
@@ -33,6 +33,7 @@ unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop] {
     [state,canvas] state[9] = canvas;
     [state] state[13] = 0;
     [state] state[14] = 0;
+    [state] state[15] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
 
@@ -205,6 +206,12 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [state,controlAction,co
         [state,k] state[3] = k==3 ? 4 : k==5 ? 5 : 6;
         [] return 1;
     }
+    [k] if (k==37 || k==32 || k==31) {
+        [state] state[13] = 0;
+        [state,k] state[3] = k==37 ? 7 : k==32 ? 8 : 9;
+        [] return 1;
+    }
+    [k] if (k==16) { [state] state[15] = !state[15]; [] return 1; }
     [k,state] if (k==48 || (k==53 && state[14])) { [togglePanels,w,h] return togglePanels(w,h); }
     [k] if (k==9) { [toggleSmooth] toggleSmooth(); [] return 1; }
     [k] if (k==7) { [uiSwapColors] return uiSwapColors(); }

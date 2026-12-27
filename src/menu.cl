@@ -37,18 +37,30 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [item,file] item(file,"新增畫布","n",1048576,9);
     [item,file] item(file,"開啟 OpenRaster…","o",1179648,8);
     [item,file] item(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);
+    [item,file] item(file,"匯入 KRA 合成圖至目前圖層…","",0,110);
     [item,file] item(file,"儲存分層檔案…","s",1048576,7);
     [item,file] item(file,"匯出 PNG…","s",1572864,3);
     [item,file] item(file,"匯出 JPEG…","s",1179648,6);
+    [item,file] item(file,"匯出 KRA 副本（實驗）…","",0,111);
     [item,file] item(file,"關閉","w",1048576,4);
     [menuGroup,bar] var edit = menuGroup(bar,"編輯");
     [item,edit] item(edit,"復原","z",1048576,12);
     [item,edit] item(edit,"重做","z",1179648,13);
+    [item,edit] item(edit,"剪下","x",1048576,121);
+    [item,edit] item(edit,"拷貝","c",1048576,120);
+    [item,edit] item(edit,"貼為新圖層","v",1048576,122);
+    [item,edit] item(edit,"貼到目前圖層","v",1179648,123);
     [item,edit] item(edit,"清除選取範圍或目前圖層","",0,14);
     [item,edit] item(edit,"全選","a",1048576,81);
     [item,edit] item(edit,"取消選取","d",1048576,82);
     [item,edit] item(edit,"水平翻轉","",0,83);
     [item,edit] item(edit,"垂直翻轉","",0,84);
+    [item,edit] item(edit,"順時針旋轉 90°","",0,85);
+    [item,edit] item(edit,"逆時針旋轉 90°","",0,86);
+    [item,edit] item(edit,"向左移動  ←","",0,87);
+    [item,edit] item(edit,"向右移動  →","",0,88);
+    [item,edit] item(edit,"向下移動  ↓","",0,89);
+    [item,edit] item(edit,"向上移動  ↑","",0,90);
     [menuGroup,bar] var view = menuGroup(bar,"檢視");
     [item,view] item(view,"符合視窗","0",0,17);
     [item,view] item(view,"放大","+",0,18);
@@ -62,7 +74,19 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [item,tools] item(tools,"填色","f",0,23);
     [item,tools] item(tools,"線性漸層","g",0,25);
     [item,tools] item(tools,"矩形選取","r",0,35);
+    [item,tools] item(tools,"直線","l",0,57);
+    [item,tools] item(tools,"矩形","u",0,52);
+    [item,tools] item(tools,"橢圓","o",0,51);
+    [item,tools] item(tools,"切換實心或外框","y",0,36);
     [item,tools] item(tools,"筆跡平滑","v",0,29);
+    [menuGroup,bar] var filters = menuGroup(bar,"濾鏡");
+    [item,filters] item(filters,"反相","",0,100);
+    [item,filters] item(filters,"灰階","",0,101);
+    [item,filters] item(filters,"復古棕褐色","",0,102);
+    [item,filters] item(filters,"提高亮度","",0,103);
+    [item,filters] item(filters,"降低亮度","",0,104);
+    [item,filters] item(filters,"高斯模糊","",0,105);
+    [item,filters] item(filters,"銳化","",0,106);
     [msg1,host,bar] msg1(host[0],"setMainMenu:",bar);
     [msg,bar] msg(bar,"release");
     [] return 1;
@@ -75,8 +99,30 @@ unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
     [darwinIntrinsics] darwinIntrinsics[4] = 0;
     [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer] {
+unverified proc nudge(direction,step) uses [moveLayer,state,paintUp] {
+    [paintUp] paintUp();
+    [state] state[10] = 0;
+    [moveLayer,direction,step] return moveLayer(direction==0 ? -step : direction==1 ? step : 0,
+        direction==2 ? step : direction==3 ? -step : 0);
+}
+unverified proc boardEvent(id) uses [paintUp,state,clipboardAction,dismissPickers] {
+    [paintUp] paintUp();
+    [dismissPickers] dismissPickers();
+    [state] state[10] = 0;
+    [clipboardAction,id] clipboardAction(id);
+    [] return 1;
+}
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent] {
     [takeAction] var tag = takeAction();
+    [tag] if (tag>=120 && tag<=123) { [boardEvent,tag] return boardEvent(tag-120); }
+    [tag] if (tag==110 || tag==111) { [tag] return tag-100; }
+    [tag] if (tag>=81 && tag<=106) {
+        [paintUp] paintUp();
+        [state] state[10] = 0;
+    }
+    [tag] if (tag>=100 && tag<=106) { [filterLayer,tag] return filterLayer(tag-100); }
+    [tag] if (tag>=87 && tag<=90) { [nudge,tag] return nudge(tag-87,1); }
+    [tag] if (tag==85 || tag==86) { [rotateLayer,tag] return rotateLayer(tag==85); }
     [tag] if (tag==81 || tag==82) { [keyEvent,tag,w,h] return keyEvent(tag==81 ? 0 : 2,1048576,w,h); }
     [tag] if (tag==83 || tag==84) { [flipLayer,tag] return flipLayer(tag-83); }
     [tag] if (tag>=20) { [keyEvent,tag,w,h] return keyEvent(tag-20,0,w,h); }

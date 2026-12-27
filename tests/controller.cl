@@ -1,6 +1,21 @@
 // Headless input replay. Only the system drawing operations are replaced.
 // Check color wheel pixels at the red ring, white vertex and black vertex.
 buffer wheelOK[1];
+buffer preview[4];
+unverified proc beginOverlayClip(ax,ay,aw,ah) uses [preview] {
+    [preview] preview[0] = preview[0]+1;
+    [] return 0;
+}
+unverified proc endOverlayClip() uses [preview] {
+    [preview] preview[0] = preview[0]-1;
+    [] return 0;
+}
+unverified proc shapePreview(kind,x1,y1,x2,y2,radius,rgb,opacity) uses [preview] {
+    [preview,kind] preview[1] = kind;
+    [preview,radius] preview[2] = radius;
+    [preview,x1,y1,x2,y2] preview[3] = x1<x2 && y1<y2 && preview[0]==1;
+    [] return 0;
+}
 unverified proc rect(ax,ay,aw,ah,color) uses [] { [] return 0; }
 unverified proc line(ax,ay,bx,by,size,color) uses [] { [] return 0; }
 unverified proc disk(ax,ay,rad,color) uses [] { [] return 0; }
@@ -62,12 +77,12 @@ unverified proc testCanvas(canvas) uses [state,pointerEvent,scrollZoom,load32,ra
     [load32,canvas,rasterOffset] if (load32(canvas,rasterOffset(800,400))!=4294901760) { [] return 34; }
     [keyEvent,load32,canvas,rasterOffset] if (keyEvent(6,1048576,900,580)!=1 ||
         load32(canvas,rasterOffset(600,400))!=4294967295 || keyEvent(6,1179648,900,580)!=1) { [] return 35; }
-    [pointerEvent,state] if (!pointerEvent(1,26,182,900,580) || state[3]!=2 ||
+    [pointerEvent,state] if (!pointerEvent(1,26,157,900,580) || state[3]!=2 ||
         !pointerEvent(1,352,305,900,580) || state[3]!=0 || state[1]!=16711680) { [] return 36; }
-    [pointerEvent,state] if (!pointerEvent(1,26,230,900,580) || state[3]!=3 ||
+    [pointerEvent,state] if (!pointerEvent(1,26,195,900,580) || state[3]!=3 ||
         pointerEvent(1,352,305,900,580) || !pointerEvent(2,382,315,900,580) ||
         state[5]!=94 || state[6]!=123) { [] return 37; }
-    [pointerEvent,state] if (!pointerEvent(1,26,435,900,580) || state[5]!=64 || state[6]!=113) { [] return 38; }
+    [pointerEvent,state] if (!pointerEvent(1,26,468,900,580) || state[5]!=64 || state[6]!=113) { [] return 38; }
     [pointerEvent] if (pointerEvent(1,826,410,900,580)!=2 || pointerEvent(1,26,28,900,580)!=1 ||
         pointerEvent(1,67,28,900,580)!=1) { [] return 39; }
     [] return 0;
@@ -98,7 +113,7 @@ unverified proc testLayerControls() uses [pointerEvent,layerCount,layerActive,la
 unverified proc testPanels() uses [keyEvent,state,pointerEvent,scrollZoom,smoothing] {
     [smoothing] var before = smoothing();
     [keyEvent,pointerEvent,smoothing,before] if (!keyEvent(9,0,900,580) || smoothing()==before ||
-        !pointerEvent(1,26,497,900,580) || smoothing()!=before) { [] return 50; }
+        !pointerEvent(1,26,523,900,580) || smoothing()!=before) { [] return 50; }
     [keyEvent,state] if (!keyEvent(48,0,900,580) || !state[14] ||
         state[4]!=69 || state[5]!=36 || state[6]!=14) { [] return 51; }
     // The old save button area belongs to the canvas now.
@@ -128,7 +143,7 @@ unverified proc testPalette() uses [pointerEvent,popupOpen,state,drawPopup,keyEv
 }
 
 unverified proc testTools(canvas) uses [state,pointerEvent,keyEvent,selection,toolOverlayOpen,drawToolOverlay,load32,rasterOffset] {
-    [pointerEvent,state] if (!pointerEvent(1,26,374,900,580) || state[3]!=6) { [] return 71; }
+    [pointerEvent,state] if (!pointerEvent(1,26,309,900,580) || state[3]!=6) { [] return 71; }
     [pointerEvent,toolOverlayOpen] if (!pointerEvent(1,400,329,900,580) ||
         !pointerEvent(6,352,305,900,580) || !toolOverlayOpen()) { [] return 72; }
     [drawToolOverlay] drawToolOverlay(900,580);
@@ -167,7 +182,47 @@ unverified proc testBlending() uses [pointerEvent,layerLock,layerMode,drawUI,key
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending] {
+unverified proc testShapes(canvas) uses [state,pointerEvent,keyEvent,load32,rasterOffset,toolOverlayOpen,drawToolOverlay,preview,shapeDraw,selectBox,deselect,drawUI] {
+    [rasterOffset] var center = rasterOffset(650,425);
+    [rasterOffset] var corner = rasterOffset(600,400);
+    [rasterOffset] var edge = rasterOffset(650,400);
+    [keyEvent,state,pointerEvent,toolOverlayOpen] if (!keyEvent(37,0,900,580) || state[3]!=7 ||
+        !pointerEvent(1,352,305,900,580) || !pointerEvent(6,400,329,900,580) || !toolOverlayOpen()) { [] return 91; }
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [preview,load32,canvas,center,pointerEvent,toolOverlayOpen] if (preview[0] || preview[1]!=7 || !preview[3] ||
+        load32(canvas,center)!=4294967295 || !pointerEvent(2,400,329,900,580) || toolOverlayOpen() ||
+        load32(canvas,center)!=4294901760) { [] return 92; }
+    [keyEvent,load32,canvas,center,state,pointerEvent] if (!keyEvent(6,1048576,900,580) ||
+        load32(canvas,center)!=4294967295 || !keyEvent(32,0,900,580) || state[3]!=8 ||
+        !pointerEvent(1,400,329,900,580) || !pointerEvent(6,352,305,900,580)) { [] return 93; }
+    [drawUI] drawUI(900,580);
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [preview,pointerEvent,load32,canvas,center,edge,corner] if (preview[1]!=8 || !preview[2] || !preview[3] ||
+        !pointerEvent(2,352,305,900,580) || load32(canvas,center)!=4294967295 ||
+        load32(canvas,edge)!=4294901760 || load32(canvas,corner)!=4294901760) { [] return 94; }
+    [keyEvent,pointerEvent,state] if (!keyEvent(6,1048576,900,580) || !pointerEvent(1,204,28,900,580) ||
+        !state[15] || !keyEvent(31,0,900,580) || state[3]!=9 ||
+        !pointerEvent(1,352,305,900,580) || !pointerEvent(6,400,329,900,580)) { [] return 95; }
+    [drawUI] drawUI(900,580);
+    [drawToolOverlay] drawToolOverlay(900,580);
+    [preview,pointerEvent,load32,canvas,center,corner] if (preview[1]!=9 || preview[2] || !preview[3] ||
+        !pointerEvent(2,400,329,900,580) || load32(canvas,center)!=4294901760 ||
+        load32(canvas,corner)!=4294967295) { [] return 96; }
+    [keyEvent,state,pointerEvent,load32,canvas,edge,center] if (!keyEvent(6,1048576,900,580) ||
+        !keyEvent(16,0,900,580) || state[15] || !pointerEvent(1,352,305,900,580) ||
+        !pointerEvent(2,400,329,900,580) || load32(canvas,center)!=4294967295 ||
+        load32(canvas,edge)!=4294901760) { [] return 97; }
+    [keyEvent,selectBox,shapeDraw,load32,canvas,center,corner] if (!keyEvent(6,1048576,900,580) ||
+        !selectBox(650,425,650,425) || !shapeDraw(8,600,400,700,450,0,16711680,50) ||
+        load32(canvas,center)!=4294934399 || load32(canvas,corner)!=4294967295) { [] return 98; }
+    [deselect] deselect();
+    [keyEvent,pointerEvent,state] if (!keyEvent(6,1048576,900,580) ||
+        !pointerEvent(1,26,347,900,580) || state[3]!=7 || !pointerEvent(1,26,385,900,580) ||
+        state[3]!=8 || !pointerEvent(1,26,423,900,580) || state[3]!=9 || !keyEvent(11,0,900,580)) { [] return 99; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 2; }
@@ -177,6 +232,7 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [failed] if (!failed) { [testDock] failed = testDock(); }
     [failed] if (!failed) { [testCanvas,canvas] failed = testCanvas(canvas); }
     [failed] if (!failed) { [testTools,canvas] failed = testTools(canvas); }
+    [failed] if (!failed) { [testShapes,canvas] failed = testShapes(canvas); }
     [failed] if (!failed) { [testLayerControls] failed = testLayerControls(); }
     [failed] if (!failed) { [testBlending] failed = testBlending(); }
     [failed] if (!failed) { [testPanels] failed = testPanels(); }

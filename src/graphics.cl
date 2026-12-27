@@ -1,7 +1,7 @@
 // Unflipped device context. The public draw functions take top-left
 // logical points. Custom controls are painted into a cached interface
 // layer. The canvas is transformed, clipped and composited on Metal.
-buffer gfx[20];
+buffer gfx[25];
 buffer surface[6];
 
 unverified proc graphicsInit() uses [gfx,abiCall,symbol,load64] {
@@ -23,6 +23,13 @@ unverified proc graphicsInit() uses [gfx,abiCall,symbol,load64] {
     [gfx,symbol] gfx[15] = symbol("CGContextSetLineCap");
     [gfx,load64,symbol] gfx[16] = load64(symbol("NSFontAttributeName"));
     [gfx,load64,symbol] gfx[17] = load64(symbol("NSForegroundColorAttributeName"));
+    [gfx,symbol] gfx[18] = symbol("CGContextSaveGState");
+    [gfx,symbol] gfx[19] = symbol("CGContextClipToRect");
+    [gfx,symbol] gfx[20] = symbol("CGContextRestoreGState");
+    [gfx,symbol] gfx[21] = symbol("CGContextSetAlpha");
+    [gfx,symbol] gfx[22] = symbol("CGContextAddRect");
+    [gfx,symbol] gfx[23] = symbol("CGContextAddEllipseInRect");
+    [gfx,symbol] gfx[24] = symbol("CGContextEOFillPath");
     [gfx] return gfx[0]!=0;
 }
 unverified proc newBitmap(p,w,h) uses [abiCall,gfx] {
@@ -62,6 +69,40 @@ unverified proc line(x,y,xx,yy,width,rgb) uses [cg,rgba,vec,surface,abiCall,gfx]
     [cg,vec,x,y,surface] cg(10,vec(x,surface[1]-y,0,0));
     [cg,vec,xx,yy,surface] cg(11,vec(xx,surface[1]-yy,0,0));
     [abiCall,gfx,surface] return abiCall(gfx[12],surface[0],0,0,0,0,0,0);
+}
+
+// Nested clips let the renderer constrain all guides to the viewport, then
+// shape previews to the canvas or selection. Native origin is bottom left.
+unverified proc beginOverlayClip(x,y,w,h) uses [abiCall,gfx,surface,cg,vec] {
+    [abiCall,gfx,surface] abiCall(gfx[18],surface[0],0,0,0,0,0,0);
+    [cg,vec,x,y,w,h] return cg(19,vec(x,y,w,h));
+}
+unverified proc endOverlayClip() uses [abiCall,gfx,surface] {
+    [abiCall,gfx,surface] return abiCall(gfx[20],surface[0],0,0,0,0,0,0);
+}
+
+// Coordinates and radius in 1/256 logical points, relative to the top left.
+// The even-odd fill matches the document renderer's outer/inner ellipses.
+unverified proc shapePreview(kind,x1,y1,x2,y2,radius,rgb,opacity) uses [cg,rgba,qvec,surface,gfx,abiCall] {
+    [cg,qvec,opacity] cg(21,qvec((opacity*256+50)/100,0,0,0));
+    [surface] var height = surface[1]*256;
+    [kind] if (kind==7) {
+        [cg,rgba,rgb] cg(8,rgba(rgb));
+        [cg,qvec,radius] cg(9,qvec(radius*2,0,0,0));
+        [cg,qvec,x1,height,y1] cg(10,qvec(x1,height-y1,0,0));
+        [cg,qvec,x2,height,y2] cg(11,qvec(x2,height-y2,0,0));
+        [abiCall,gfx,surface] return abiCall(gfx[12],surface[0],0,0,0,0,0,0);
+    }
+    [kind] var path = kind==8 ? 22 : 23;
+    [x1,x2] var w = x2-x1;
+    [y1,y2] var h = y2-y1;
+    [height,y2] var bottom = height-y2;
+    [cg,rgba,rgb] cg(5,rgba(rgb));
+    [cg,path,qvec,x1,bottom,radius,w,h] cg(path,qvec(x1-radius,bottom-radius,w+2*radius,h+2*radius));
+    [radius,w,h] if (radius && w>2*radius && h>2*radius) {
+        [cg,path,qvec,x1,bottom,radius,w,h] cg(path,qvec(x1+radius,bottom+radius,w-2*radius,h-2*radius));
+    }
+    [abiCall,gfx,surface] return abiCall(gfx[24],surface[0],0,0,0,0,0,0);
 }
 unverified proc label(x,y,size,rgb,text) uses [msg,msgV,msg2,ns,classOf,vec,rgba,surface,gfx] {
     [msg,classOf] var attrs = msg(classOf("NSMutableDictionary"),"dictionary");

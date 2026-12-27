@@ -23,10 +23,13 @@ run: app
 check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \
-	for name in native callback paint controller import ora; do \
+	$(CL) check src/filter_math.cl --strict; \
+	for name in native callback paint controller filter import clipboard ora kra document; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
+	    if test "$$name" = kra; then entry=testKra; fi; \
+	    if test "$$name" = document; then entry=testDocument; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \

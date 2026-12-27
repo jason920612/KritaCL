@@ -219,6 +219,31 @@ unverified proc uiToolIcon(x,y,kind,c) uses [line,disk,rect] {
         [rect,x,y,c] rect(x+9,y-6,2,5,c);
         [rect,x,y,c] return rect(x+9,y+1,2,5,c);
     }
+    [kind] if (kind==7) {
+        [line,x,y,c] line(x-9,y+9,x+9,y-9,2,c);
+        [disk,x,y,c] disk(x-9,y+9,2,c);
+        [disk,x,y,c] return disk(x+9,y-9,2,c);
+    }
+    [kind] if (kind==8) {
+        [rect,x,y,c] rect(x-11,y-9,22,2,c);
+        [rect,x,y,c] rect(x-11,y+7,22,2,c);
+        [rect,x,y,c] rect(x-11,y-7,2,14,c);
+        [rect,x,y,c] return rect(x+9,y-7,2,14,c);
+    }
+    [kind] if (kind==9) {
+        [] var i = -1;
+        [i] while (i<=1) {
+            [] var j = -1;
+            [j] while (j<=1) {
+                [line,x,y,i,j,c] line(x,y+j*9,x+i*5,y+j*8,2,c);
+                [line,x,y,i,j,c] line(x+i*5,y+j*8,x+i*9,y+j*5,2,c);
+                [line,x,y,i,j,c] line(x+i*9,y+j*5,x+i*11,y,2,c);
+                [j] j = j+2;
+            }
+            [i] i = i+2;
+        }
+        [] return 0;
+    }
     // Hand silhouette for the pan tool.
     [line,x,y,c] line(x-6,y+2,x-6,y-7,2,c);
     [line,x,y,c] line(x-6,y-7,x-3,y-7,2,c);
@@ -266,14 +291,19 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [state] var kind = state[3];
     [uiToolIcon,kind] uiToolIcon(126,28,kind,14935786);
     [label,kind] label(150,18,15,16053750,kind==0 ? "圓筆" : kind==1 ? "橡皮擦" :
-        kind==2 ? "滴管" : kind==3 ? "平移" : kind==4 ? "填色" : kind==5 ? "線性漸層" : "矩形選取");
+        kind==2 ? "滴管" : kind==3 ? "平移" : kind==4 ? "填色" : kind==5 ? "線性漸層" :
+        kind==6 ? "矩形選取" : kind==7 ? "直線" : kind==8 ? "矩形" : "橢圓");
+    [kind] if (kind>=8) {
+        [uiRound,state] uiRound(185,14,38,28,state[15] ? 2513283 : 3750462);
+        [label,state] label(191,19,13,16053750,state[15] ? "實心" : "外框");
+    }
     [uiRound,uiBackdrop] uiRound(243,22,24,22,16777215-uiBackdrop[0]);
     [uiRound] uiRound(230,11,26,25,1710877);
     [uiRound,state] uiRound(231,12,24,23,state[1]);
     [rect] rect(284,12,1,32,4671823);
     [uiTrack,w] var sw = uiTrack(w);
-    [kind] if (kind<=1) {
-        [label] label(300,18,14,14935786,"大小");
+    [kind,state] if (kind<=1 || kind==7 || (kind>=8 && !state[15])) {
+        [label,kind] label(300,18,14,14935786,kind>=7 ? "線寬" : "大小");
         [uiSlider,sw,state] uiSlider(348,sw,(state[0]-1)*100/99);
         [label,sw,uiValue,state] label(363+sw,18,14,16053750,uiValue(state[0]*2," px"));
     } else {
@@ -281,9 +311,10 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
             kind==3 ? "拖曳平移    滾輪縮放    0 符合視窗" :
             kind==4 ? "填滿相連的同色區域" :
             kind==5 ? "前景色 → 背景色    X 交換" :
+            kind>=8 ? "Y   切換外框與實心" :
             "拖曳選取    ⌘A 全選    ⌘D 取消選取    Delete 清除");
     }
-    [kind] if (kind<=1 || kind==4 || kind==5) {
+    [kind] if (kind<=1 || kind==4 || kind==5 || kind>=7) {
         [label,sw] label(430+sw,18,14,14935786,"不透明度");
         [uiSlider,sw,state] uiSlider(506+sw,sw,state[2]);
         [label,sw,uiValue,state] label(522+2*sw,18,14,16053750,uiValue(state[2],"%"));
@@ -325,36 +356,42 @@ unverified proc uiStroke(cx,cy,idx) uses [uiRadius,line] {
     [line,cx,cy,thick,c] return line(cx+10,cy-5,cx+14,cy-3,thick,c);
 }
 
-unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,label] {
+unverified proc uiPitch(h) uses [uiClamp] {
+    [uiClamp,h] return uiClamp((h-198)/10,38,48);
+}
+
+unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,label,uiPitch] {
     [rect,h] rect(0,56,52,h-82,2434600);
     [rect,h] rect(51,56,1,h-82,4671823);
     [] var idx = 0;
-    [idx] while (idx<7) {
-        [idx] var cy = 86+idx*48;
+    [uiPitch,h] var pitch = uiPitch(h);
+    [idx] while (idx<10) {
+        [idx,pitch] var cy = 62+idx*pitch+pitch/2;
         [state,idx] if (state[3]==idx) {
-            [uiRound,cy] uiRound(5,cy-21,41,42,3704520);
+            [uiRound,cy,pitch] uiRound(5,cy-pitch/2+3,41,pitch-6,3704520);
         }
         [uiToolIcon,cy,idx,state] uiToolIcon(26,cy,idx,state[3]==idx ? 16777215 : 14935786);
         [idx] idx = idx+1;
     }
-    [rect] rect(10,406,32,1,4671823);
+    [pitch] var fy0 = 88+10*pitch;
+    [rect,fy0] rect(10,fy0-24,32,1,4671823);
     // Fit canvas icon.
     [] var k = 0;
     [k] while (k<4) {
         [k] var fx = k%2 ? 1 : -1;
         [k] var fy = k/2 ? 1 : -1;
-        [line,fx,fy] line(26+fx*10,435+fy*9,26+fx*10,435+fy*3,2,14935786);
-        [line,fx,fy] line(26+fx*10,435+fy*9,26+fx*4,435+fy*9,2,14935786);
+        [line,fx,fy,fy0] line(26+fx*10,fy0+fy*9,26+fx*10,fy0+fy*3,2,14935786);
+        [line,fx,fy,fy0] line(26+fx*10,fy0+fy*9,26+fx*4,fy0+fy*9,2,14935786);
         [k] k = k+1;
     }
-    [rect] rect(10,462,32,1,4671823);
-    [smoothing] if (smoothing()) { [uiRound] uiRound(5,473,41,50,3704520); }
-    [line] line(14,494,17,489,2,14935786);
-    [line] line(17,489,21,487,2,14935786);
-    [line] line(21,487,30,491,2,14935786);
-    [line] line(30,491,34,489,2,14935786);
-    [line] line(34,489,38,483,2,14935786);
-    [label] label(14,500,12,16053750,"平滑");
+    [rect,fy0] rect(10,fy0+24,32,1,4671823);
+    [smoothing] if (smoothing()) { [uiRound,fy0] uiRound(5,fy0+30,41,50,3704520); }
+    [line,fy0] line(14,fy0+51,17,fy0+46,2,14935786);
+    [line,fy0] line(17,fy0+46,21,fy0+44,2,14935786);
+    [line,fy0] line(21,fy0+44,30,fy0+48,2,14935786);
+    [line,fy0] line(30,fy0+48,34,fy0+46,2,14935786);
+    [line,fy0] line(34,fy0+46,38,fy0+40,2,14935786);
+    [label,fy0] label(14,fy0+57,12,16053750,"平滑");
     [] return 0;
 }
 
@@ -570,7 +607,7 @@ unverified proc uiDrag(x,y,w,h) uses [uiPicker,uiTrack,state,uiClamp,uiAngle,uiG
     }
     [state,uiTint,uiSpectrum,uiPicker,white,black] state[1] = uiTint(uiSpectrum(uiPicker[1]),white,255-white-black);
     [uiPicker,state] uiPicker[3] = state[1]+1;
-    [state] if (state[3]!=4 && state[3]!=5) { [state] state[3] = 0; }
+    [state] if (state[3]<4 || state[3]==6) { [state] state[3] = 0; }
     [] return 1;
 }
 
@@ -621,7 +658,7 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
 
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
 // 9 drag, 10 import image, 11 export JPEG, 12 save layered document.
-unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,uiRadius,uiOpacity,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit] {
+unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,uiRadius,uiOpacity,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
     [y] if (y<56) {
@@ -629,10 +666,15 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
         [x] if (x>=6 && x<47) { [] return 2; }
         [x] if (x>=47 && x<88) { [] return 3; }
         [x,w] if (x>=w-119 && x<w-15) { [] return 12; }
+        [x,state] if (x>=185 && x<223 && state[3]>=8) {
+            [state] state[15] = !state[15];
+            [] return 1;
+        }
         [x] if (x>=230 && x<267) { [uiSwapColors] return uiSwapColors(); }
         [uiTrack,w] var sw = uiTrack(w);
-        [state,x,sw] if (state[3]<=1 && x>=339 && x<=357+sw) { [uiPicker] uiPicker[4] = 1; }
-        [state,x,sw] if ((state[3]<=1 || state[3]==4 || state[3]==5) &&
+        [state,x,sw] if ((state[3]<=1 || state[3]==7 || (state[3]>=8 && !state[15])) &&
+            x>=339 && x<=357+sw) { [uiPicker] uiPicker[4] = 1; }
+        [state,x,sw] if ((state[3]<=1 || state[3]==4 || state[3]==5 || state[3]>=7) &&
             x>=497+sw && x<=515+2*sw) { [uiPicker] uiPicker[4] = 2; }
         [uiPicker] if (!uiPicker[4]) { [] return 1; }
         [uiDrag,x,y,w,h] uiDrag(x,y,w,h);
@@ -645,9 +687,11 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
         [x,w] return x<w-219 ? 1 : x<w-138 ? 7 : x<w-92 ? 6 : x>=w-44 ? 8 : 1;
     }
     [x] if (x<52) {
-        [y] if (y>=62 && y<398) { [state,y] state[3] = (y-62)/48; }
-        [y] if (y>=473 && y<523) { [toggleSmooth] toggleSmooth(); }
-        [y] return y>=414 && y<=456 ? 7 : 1;
+        [uiPitch,h] var pitch = uiPitch(h);
+        [pitch] var fy0 = 88+10*pitch;
+        [y,pitch] if (y>=62 && y<62+10*pitch) { [state,y,pitch] state[3] = (y-62)/pitch; }
+        [y,fy0] if (y>=fy0+30 && y<fy0+80) { [toggleSmooth] toggleSmooth(); }
+        [y,fy0] return y>=fy0-21 && y<=fy0+21 ? 7 : 1;
     }
     [x,w] var sx = x-w+248;
     [sx] if (sx<0) { [] return 0; }
@@ -664,7 +708,7 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
     [uiChipY,h] var chipY = uiChipY(h);
     [y,chipY,sx] if (y>=chipY-3 && y<chipY+25 && sx>=12 && sx<236) {
         [state,uiSwatch,sx] state[1] = uiSwatch((sx-12)/28);
-        [state] if (state[3]!=4 && state[3]!=5) { [state] state[3] = 0; }
+        [state] if (state[3]<4 || state[3]==6) { [state] state[3] = 0; }
         [] return 1;
     }
     [uiPresetY,h] var brushY = uiPresetY(h)-2;
@@ -742,7 +786,7 @@ unverified proc popupEvent(kind,x,y,w,h) uses [quickPalette,uiClamp,uiRadialHit,
             [state,uiRadius,pick] state[0] = uiRadius(pick-9);
             [state,uiOpacity,pick] state[2] = uiOpacity(pick-9);
         }
-        [state,pick] if (pick>8 || (state[3]!=4 && state[3]!=5)) { [state] state[3] = 0; }
+        [state,pick] if (pick>8 || (state[3]<4 || state[3]==6)) { [state] state[3] = 0; }
     }
     [dismissPickers] return dismissPickers();
 }

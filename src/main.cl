@@ -6,12 +6,19 @@ unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,fileCommand] {
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen] {
+unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen,nudge,boardEvent] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
             [msg,event] var key = msg(event,"keyCode");
             [msg,event] var mods = msg(event,"modifierFlags");
+            [mods,key] if (mods/1048576%2 && (key==7 || key==8 || key==9)) {
+                [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
+                [boardEvent,key,mods] return boardEvent(key==8 ? 0 : key==7 ? 1 : 2+mods/131072%2);
+            }
+            [key,mods] if (key>=123 && key<=126 && !(mods/1048576%2)) {
+                [nudge,key,mods] return nudge(key-123,mods/131072%2 ? 10 : 1);
+            }
             [mods,key] if (mods/1048576%2 && key==45) { [] return 9; }
             [mods,key] if (mods/1048576%2 && mods/131072%2 && key==31) { [] return 8; }
             [msg,event,key] if (msg(event,"isARepeat") && (key==48 || key==14 || key==9 || key==7)) { [] return 0; }
@@ -55,8 +62,9 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
         [action] if (action==3 || action>=5) {
-            [action,allowClose] if (action<8 || allowClose()) {
-                [fileCommand,action] if (fileCommand(action) && action>=8) { [controlResize,w,h] controlResize(w,h); }
+            [action] var replace = action==8 || action==9;
+            [replace,allowClose] if (!replace || allowClose()) {
+                [fileCommand,action,replace] if (fileCommand(action) && replace) { [controlResize,w,h] controlResize(w,h); }
             }
             [] action = 1;
         }

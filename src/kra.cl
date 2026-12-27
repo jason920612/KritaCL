@@ -1,0 +1,205 @@
+// A KRA import deliberately reads only the full-resolution merged image.
+// Never treat preview.png as an editable document or as full-size pixels.
+unverified proc importKra(dst,url) uses [unpackRasterZip,readLocalFile,msg1,ns,msg,completeRaster,load32,abiCall,symbol,rasterThumbnail,fitRaster,releaseImage] {
+    [dst] if (!dst) { [] return 0; }
+    [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),1);
+    [members] if (!members) { [] return 0; }
+    [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
+    [msg1,mime,ns,members] if ((!msg1(mime,"isEqualToData:",msg1(ns("application/x-krita"),"dataUsingEncoding:",4)) &&
+        !msg1(mime,"isEqualToData:",msg1(ns("application/x-kra"),"dataUsingEncoding:",4))) ||
+        !msg1(members,"objectForKey:",ns("maindoc.xml"))) { [] return 0; }
+    [msg1,members,ns] var png = msg1(members,"objectForKey:",ns("mergedimage.png"));
+    [png,msg,completeRaster,load32] if (!png || !completeRaster(png,msg(png,"length")) ||
+        load32(msg(png,"bytes"),0)!=1196314761) { [] return 0; }
+    [abiCall,symbol,png] var source = abiCall(symbol("CGImageSourceCreateWithData"),png,0,0,0,0,0,0);
+    [source] if (!source) { [] return 0; }
+    [rasterThumbnail,source] var image = rasterThumbnail(source);
+    [abiCall,symbol,source] abiCall(symbol("CFRelease"),source,0,0,0,0,0,0);
+    [image] if (!image) { [] return 0; }
+    [fitRaster,dst,image] var ok = fitRaster(dst,image);
+    [releaseImage,image] releaseImage(image);
+    [ok] return ok;
+}
+
+unverified proc kraMode(mode) uses [] {
+    [mode] return mode==0 ? "normal" : mode==1 ? "multiply" : mode==2 ? "screen" :
+        mode==3 ? "overlay" : mode==4 ? "darken" : "lighten";
+}
+
+// The ZIP mimetype is application/x-krita. The IMAGE element has a
+// different, historic MIME value. Syntax 2 requires a DOC doctype.
+unverified proc kraXML(count) uses [capture,put,num,finish,layerId,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,ns,msg1] {
+    [capture] capture();
+    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE DOC>\n");
+    [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' editor='KritaCL' syntaxVersion='2.0'>\n");
+    [put] put("<IMAGE width='1200' height='800' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='72' y-res='72'>\n<layers>\n");
+    [count] var i = count;
+    [i] while (i>0) {
+        [i] i = i-1;
+        [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' x='0' y='0' locked='0' channelflags='1111' name='圖層 ");
+        [num,layerId,i] num(layerId(i));
+        [put] put("' filename='layer");
+        [num,i] num(i+1);
+        [put] put("' compositeop='");
+        [put,kraMode,layerMode,i] put(kraMode(layerMode(i)));
+        [put] put("' channellockflags='");
+        [put,layerLock,i] put(layerLock(i) ? "1110" : "1111");
+        [put] put("' opacity='");
+        [num,layerOpacity,i] num((layerOpacity(i)*255+50)/100);
+        [put] put("' visible='");
+        [num,layerVisible,i] num(layerVisible(i));
+        [put,layerActive,i] put(layerActive()==i ? "' selected='true'/>\n" : "'/>\n");
+    }
+    [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='1' locked='0' compositeop='normal'/>\n");
+    [put] put("</layers>\n</IMAGE>\n</DOC>\n");
+    [msg1,ns,finish] return msg1(ns(finish()),"dataUsingEncoding:",4);
+}
+
+unverified proc kraMember(i,suffix) uses [capture,put,num,finish] {
+    [capture] capture();
+    [put] put("KritaCL/layers/");
+    [i] if (i<0) { [put] put("paper"); }
+    else {
+        [put] put("layer");
+        [num,i] num(i+1);
+    }
+    [put,suffix] put(suffix);
+    [finish] return finish();
+}
+
+// Convert premultiplied BGRA8 to Krita's unassociated BGRA8, rounding
+// to nearest. Input channels have already been clamped to alpha by paint.
+unverified proc kraStraight(pixel) uses [] {
+    [pixel] var a = pixel/16777216;
+    [a] if (!a) { [] return 0; }
+    [a] if (a==255) { [pixel] return pixel; }
+    [pixel,a] var b = (pixel%256*255+a/2)/a;
+    [pixel,a] var g = (pixel/256%256*255+a/2)/a;
+    [pixel,a] var r = (pixel/65536%256*255+a/2)/a;
+    [a,r,g,b] return a*16777216+r*65536+g*256+b;
+}
+
+// Tile version 2 permits either compressed planar samples or raw
+// interleaved samples. Use the 0 flag and 64x64x4 raw bytes. Coordinates
+// refer to pixels. Omit empty tiles and pad edge tiles with transparency.
+unverified proc kraTile(data,pixels,x,y,clearFn) uses [abiCall,load32,kraStraight,store32] {
+    [abiCall,clearFn,data] abiCall(clearFn,data,0,16385,0,0,0,0);
+    [] var row = 0;
+    [] var used = 0;
+    [row,y] while (row<64 && y+row<800) {
+        [row,y,x] var src = 4*((y+row)*1200+x);
+        [row] var dst = 1+row*256;
+        [] var col = 0;
+        [col,x] while (col<64 && x+col<1200) {
+            [pixels,load32,src,col] var color = pixels ? load32(pixels,src+4*col) : 4294967295;
+            [color] if (color) {
+                [store32,data,dst,col,kraStraight,color] store32(data,dst+4*col,kraStraight(color));
+                [] used = 1;
+            }
+            [col] col = col+1;
+        }
+        [row] row = row+1;
+    }
+    [used] return used;
+}
+
+unverified proc kraPlanes(pixels) uses [msg,msg1,classOf,symbol,kraTile,capture,put,num,finish,ns] {
+    [msg,classOf] var content = msg(classOf("NSMutableData"),"data");
+    [msg1,classOf] var tile = msg1(classOf("NSMutableData"),"dataWithLength:",16385);
+    [msg,tile] var bytes = msg(tile,"mutableBytes");
+    [content,bytes] if (!content || !bytes) { [] return 0; }
+    [symbol] var clearFn = symbol("memset");
+    [] var i = 0;
+    [] var used = 0;
+    [i] while (i<247) {
+        [i] var x = i%19*64;
+        [i] var y = i/19*64;
+        [kraTile,bytes,pixels,x,y,clearFn] if (kraTile(bytes,pixels,x,y,clearFn)) {
+            [capture] capture();
+            [num,x] num(x);
+            [put] put(",");
+            [num,y] num(y);
+            [put] put(",LZF,16385\n");
+            [msg1,content,ns,finish] msg1(content,"appendData:",msg1(ns(finish()),"dataUsingEncoding:",4));
+            [msg1,content,tile] msg1(content,"appendData:",tile);
+            [used] used = used+1;
+        }
+        [i] i = i+1;
+    }
+    [capture] capture();
+    [put] put("VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA ");
+    [num,used] num(used);
+    [put] put("\n");
+    [msg1,ns,finish] var header = msg1(ns(finish()),"dataUsingEncoding:",4);
+    [msg1,classOf,header] var data = msg1(classOf("NSMutableData"),"dataWithData:",header);
+    [msg1,data,content] msg1(data,"appendData:",content);
+    [data] return data;
+}
+
+unverified proc kraWriteLayers(outData,directory,count,icc) uses [classOf,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
+    [msg1,classOf] var clearPixel = msg1(classOf("NSMutableData"),"dataWithLength:",4);
+    [count] var i = count-1;
+    [i] while (i>= -1) {
+        [i,layerPointer] var ptr = i<0 ? 0 : layerPointer(i);
+        [i,ptr] if (i>=0 && !ptr) { [] return 0; }
+        [zipEntry,outData,directory,kraMember,i,kraPlanes,ptr,clearPixel,icc] if (
+            !zipEntry(outData,directory,kraMember(i,""),kraPlanes(ptr)) ||
+            !zipEntry(outData,directory,kraMember(i,".defaultpixel"),clearPixel) ||
+            !zipEntry(outData,directory,kraMember(i,".icc"),icc)) { [] return 0; }
+        [i] i = i-1;
+    }
+    [] return 1;
+}
+
+// Experimental copy only. The user's primary editable format remains ORA.
+unverified proc saveKRA(url) uses [layerCount,state,msg,msg1,msg2,classOf,ns,zipEntry,kraXML,snapshot,oraRender,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish] {
+    [layerCount] var count = layerCount();
+    [url,msg,state,count] if (!url || !msg(url,"isFileURL") || !state[9] || count<1 || count>4) { [] return 0; }
+    [msg,classOf] var outData = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
+    [msg1,ns] var mime = msg1(ns("application/x-krita"),"dataUsingEncoding:",4);
+    [zipEntry,outData,directory,mime,kraXML,count] if (!zipEntry(outData,directory,"mimetype",mime) ||
+        !zipEntry(outData,directory,"maindoc.xml",kraXML(count))) { [] return 0; }
+    [snapshot,state] var merged = snapshot(state[9],1200,800);
+    [merged] if (!merged) { [] return 0; }
+    [oraRender,merged] var preview = oraRender(merged,240,160);
+    [zipEntry,outData,directory,oraPNG,merged,preview] if (!zipEntry(outData,directory,"mergedimage.png",oraPNG(merged)) ||
+        !zipEntry(outData,directory,"preview.png",preview)) { [] return 0; }
+    [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
+    [icc] if (!icc) { [] return 0; }
+    [zipEntry,outData,directory,icc,kraWriteLayers,count] var ok = zipEntry(outData,directory,"KritaCL/annotations/icc",icc) &&
+        kraWriteLayers(outData,directory,count,icc);
+    [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);
+    [ok,zipFinish,outData,directory,count] if (!ok || !zipFinish(outData,directory,5+3*(count+1))) { [] return 0; }
+    [msg2,outData,url] return msg2(outData,"writeToURL:atomically:",url,1) ? 1 : 0;
+}
+
+unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra] {
+    [msg,classOf,dst] var panel = dst ? msg(classOf("NSOpenPanel"),"openPanel") : msg(classOf("NSSavePanel"),"savePanel");
+    [panel] if (!panel) { [] return -1; }
+    [dst] if (dst) {
+        [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
+        [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
+        [msg1,panel,ns] msg1(panel,"setMessage:",ns("僅匯入 KRA 內的合成圖，原始圖層不會載入。圖片將等比例置中於白色畫布。"));
+    } else {
+        [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名副本.kra"));
+        [msg1,panel,ns] msg1(panel,"setMessage:",ns("實驗性 KRA 副本。請另存 ORA 以便在 KritaCL 繼續編輯圖層。"));
+        [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出副本"));
+        [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
+        [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
+    }
+    [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
+    [type] if (type) {
+        [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));
+    } else {
+        [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("kra")));
+    }
+    [msg,panel] var response = msg(panel,"runModal");
+    [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
+    [msg,panel] var url = msg(panel,"URL");
+    [dst,importKra,url,saveKRA] var ok = dst ? importKra(dst,url) : saveKRA(url);
+    [ok] return ok ? 1 : -1;
+}
+
+unverified proc importKraPanel(dst) uses [kraPanel] { [dst,kraPanel] return dst ? kraPanel(dst) : -1; }
+unverified proc saveKraPanel() uses [kraPanel] { [kraPanel] return kraPanel(0); }

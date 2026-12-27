@@ -4,7 +4,7 @@ buffer oraLibrary[1];
 
 // Bound the number and sizes of the central records themselves before
 // asking a seekable ZIP reader to allocate an index for them.
-unverified proc oraCentral(p,start,end,count) uses [load32] {
+unverified proc oraCentral(p,start,end,count,kra) uses [load32] {
     [start,end] if (start<54 || start>end) { [] return 0; }
     [start] var i = start;
     [] var total = 0;
@@ -14,33 +14,33 @@ unverified proc oraCentral(p,start,end,count) uses [load32] {
         [settings] if (settings%2 || (settings/65536!=0 && settings/65536!=8)) { [] return 0; }
         [p,i,load32] var size = load32(p,i+24);
         [p,i,load32] var localOffset = load32(p,i+42);
-        [size,localOffset,start,load32,p] if (size>8388608 || localOffset+30>start ||
+        [size,kra,localOffset,start,load32,p] if ((!kra && size>8388608) || localOffset+30>start ||
             load32(p,localOffset)!=67324752) { [] return 0; }
         [total,size] total = total+size;
         [p,i,load32] var lengths = load32(p,i+28);
-        [total,lengths] if (total>67108864 || lengths%65536<1 || lengths%65536>255) { [] return 0; }
+        [total,lengths,kra] if ((!kra && total>67108864) || lengths%65536<1 || lengths%65536>255) { [] return 0; }
         [i,lengths,p,load32] i = i+46+lengths%65536+lengths/65536+load32(p,i+32)%65536;
         [count] count = count-1;
     }
     [i,end] return i==end;
 }
 
-unverified proc oraZipLayout(data) uses [msg,load32,oraCentral] {
+unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [msg,data] var n = msg(data,"length");
     [n] if (n<76 || n>67108864) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
-    // Require STORE for mimetype. Find EOCD in a bounded tail, accounting
+    // Require STORE for ORA mimetype. Find EOCD in a bounded tail, accounting
     // for an optional archive comment. Reject multi-disk archives and ZIP64.
-    [p,load32] if (!p || load32(p,0)!=67324752 || load32(p,8)%65536) { [] return 0; }
+    [p,load32,kra] if (!p || load32(p,0)!=67324752 || (!kra && load32(p,8)%65536)) { [] return 0; }
     [n] var i = n-22;
     [i,n,load32,p] while (i>=54 && n-i<=65557 && load32(p,i)!=101010256) { [i] i = i-1; }
     [i,n,p,load32] if (i<54 || n-i>65557 || load32(p,i+4) || load32(p,i+18)/65536!=n-i-22) { [] return 0; }
     [load32,p,i] var count = load32(p,i+8)%65536;
-    [count,p,load32,i,oraCentral] return count>=3 && count<=32 && load32(p,i+8)==count*65537 &&
-        load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count) ? count : 0;
+    [count,p,load32,i,oraCentral,kra] return count>=3 && count<=(kra ? 1024 : 32) && load32(p,i+8)==count*65537 &&
+        load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra) ? count : 0;
 }
 
-unverified proc oraZipMember(reader,entry,members,total) uses [abiCall,symbol,msg1,classOf,msg,ns,msg2] {
+unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbol,msg1,classOf,msg,ns,msg2] {
     [abiCall,symbol,entry] if (abiCall(symbol("archive_entry_is_encrypted"),entry,0,0,0,0,0,0)) { [] return -1; }
     [abiCall,symbol,entry] var kind = abiCall(symbol("archive_entry_filetype"),entry,0,0,0,0,0,0);
     [kind] if (kind==16384) { [total] return total; }
@@ -51,8 +51,17 @@ unverified proc oraZipMember(reader,entry,members,total) uses [abiCall,symbol,ms
     [key,msg,msg1,ns,members] if (!key || !msg(key,"length") || msg(key,"length")>255 ||
         msg1(key,"hasPrefix:",ns("/")) || msg1(key,"containsString:",ns("..")) ||
         msg1(key,"containsString:",ns("\\")) || msg1(members,"objectForKey:",key)) { [] return -1; }
+    // KRA merged-image import skips the (potentially huge) layer payloads.
+    // The seekable ZIP reader can advance without inflating skipped entries.
+    [kra,msg1,key,ns] if (kra && !msg1(key,"isEqualToString:",ns("mimetype")) &&
+        !msg1(key,"isEqualToString:",ns("mergedimage.png")) &&
+        !msg1(key,"isEqualToString:",ns("maindoc.xml"))) { [total] return total; }
     [abiCall,symbol,entry] var bytes = abiCall(symbol("archive_entry_size"),entry,0,0,0,0,0,0);
-    [bytes,total] if (bytes<1 || bytes>8388608 || total+bytes>67108864) { [] return -1; }
+    // Older Krita writers can store an uncompressed PNG inside a deflated
+    // ZIP member. Allow a bounded larger payload only for this one image.
+    [kra,msg1,key,ns] var merged = kra && msg1(key,"isEqualToString:",ns("mergedimage.png"));
+    [bytes,total,merged,kra] if (bytes<1 || bytes>(merged ? 100663296 : 8388608) ||
+        total+bytes>(kra ? 109051904 : 67108864)) { [] return -1; }
     // Read one byte beyond the reported length to detect size mismatches
     // and give libarchive the chance to report a failed CRC.
     [msg1,classOf,bytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",bytes+1);
@@ -63,7 +72,7 @@ unverified proc oraZipMember(reader,entry,members,total) uses [abiCall,symbol,ms
     [total,bytes] return total+bytes;
 }
 
-unverified proc oraReadMembers(reader,data,count,cell) uses [abiCall,symbol,msg,msg1,ns,classOf,oraZipMember,load64] {
+unverified proc oraReadMembers(reader,data,count,cell,kra) uses [abiCall,symbol,msg,msg1,ns,classOf,oraZipMember,load64] {
     [abiCall,symbol,reader] if (abiCall(symbol("archive_read_support_format_zip_seekable"),reader,0,0,0,0,0,0)) { [] return 0; }
     [abiCall,symbol,reader,msg,data] if (abiCall(symbol("archive_read_open_memory"),reader,msg(data,"bytes"),msg(data,"length"),0,0,0,0)) { [] return 0; }
     [msg,classOf] var members = msg(classOf("NSMutableDictionary"),"dictionary");
@@ -71,9 +80,9 @@ unverified proc oraReadMembers(reader,data,count,cell) uses [abiCall,symbol,msg,
     [] var i = 0;
     [i,count] while (i<count) {
         [abiCall,symbol,reader,cell] if (abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)) { [] return 0; }
-        [oraZipMember,reader,load64,cell,members,total] total = oraZipMember(reader,load64(cell),members,total);
+        [oraZipMember,reader,load64,cell,members,total,kra] total = oraZipMember(reader,load64(cell),members,total,kra);
         [total] if (total<0) { [] return 0; }
-        [i] if (!i) {
+        [i,kra] if (!i && !kra) {
             [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
             [msg1,mime,ns] if (!msg1(mime,"isEqualToData:",msg1(ns("image/openraster"),"dataUsingEncoding:",4))) { [] return 0; }
         }
@@ -82,8 +91,8 @@ unverified proc oraReadMembers(reader,data,count,cell) uses [abiCall,symbol,msg,
     [abiCall,symbol,reader,cell,members] return abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)==1 ? members : 0;
 }
 
-unverified proc oraUnpack(data) uses [oraZipLayout,oraLibrary,library,abiCall,symbol,memAlloc,memFree,oraReadMembers] {
-    [oraZipLayout,data] var count = oraZipLayout(data);
+unverified proc unpackRasterZip(data,kra) uses [oraZipLayout,oraLibrary,library,abiCall,symbol,memAlloc,memFree,oraReadMembers] {
+    [oraZipLayout,data,kra] var count = oraZipLayout(data,kra);
     [count] if (!count) { [] return 0; }
     [oraLibrary] if (!oraLibrary[0]) {
         [oraLibrary,library] oraLibrary[0] = library("/usr/lib/libarchive.2.dylib");
@@ -92,10 +101,14 @@ unverified proc oraUnpack(data) uses [oraZipLayout,oraLibrary,library,abiCall,sy
     [memAlloc] var cell = memAlloc(8);
     [cell] if (!cell) { [] return 0; }
     [abiCall,symbol] var reader = abiCall(symbol("archive_read_new"),0,0,0,0,0,0,0);
-    [reader,oraReadMembers,data,count,cell] var members = reader ? oraReadMembers(reader,data,count,cell) : 0;
+    [reader,oraReadMembers,data,count,cell,kra] var members = reader ? oraReadMembers(reader,data,count,cell,kra) : 0;
     [reader] if (reader) { [abiCall,symbol,reader] abiCall(symbol("archive_read_free"),reader,0,0,0,0,0,0); }
     [memFree,cell] memFree(cell);
     [members] return members;
+}
+
+unverified proc oraUnpack(data) uses [unpackRasterZip] {
+    [unpackRasterZip,data] return unpackRasterZip(data,0);
 }
 
 unverified proc oraAttr(node,key,fallback) uses [msg,msg1,ns] {

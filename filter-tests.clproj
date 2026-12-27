@@ -1,0 +1,2 @@
+project ["src/native.cl","src/paint_math.cl","src/paint.cl","src/layers.cl","src/tools.cl",
+    "src/filter_math.cl","src/filters.cl","tests/filters.cl"];
