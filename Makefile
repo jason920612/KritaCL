@@ -24,7 +24,7 @@ check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector document; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text document; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -39,3 +39,17 @@ check: build/clself
 
 smoke: app
 	$(BIN) --smoke
+
+.PHONY: example package
+example: build/clself
+	@set -eu; \
+	$(CL) build example.clproj example --allow-procedures -o build/example-$$$$; \
+	mv build/example-$$$$ build/example; \
+	build/example
+
+package: app
+	@set -eu; \
+	codesign --verify --strict $(APP); \
+	ditto -c -k --keepParent --sequesterRsrc $(APP) build/KritaCL-arm64.zip; \
+	unzip -tq build/KritaCL-arm64.zip; \
+	shasum -a 256 build/KritaCL-arm64.zip

@@ -184,6 +184,13 @@ unverified proc uiRound(x,y,w,h,c) uses [rect,disk] {
 }
 
 unverified proc uiToolIcon(x,y,kind,c) uses [line,disk,rect] {
+    [kind] if (kind==11) {
+        [rect,x,y,c] rect(x-10,y-10,20,2,c);
+        [rect,x,y,c] rect(x-10,y-9,2,5,c);
+        [rect,x,y,c] rect(x+8,y-9,2,5,c);
+        [rect,x,y,c] rect(x-2,y-9,4,19,c);
+        [rect,x,y,c] return rect(x-6,y+8,12,2,c);
+    }
     [kind] if (kind==10) {
         [line,x,y,c] line(x-8,y-11,x+11,y+1,2,c);
         [line,x,y,c] line(x+11,y+1,x+3,y+2,2,c);
@@ -311,7 +318,7 @@ unverified proc uiSlider(x,width,pct) uses [rect,disk] {
     [disk,tip] return disk(tip,28,7,16053750);
 }
 
-unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind] {
+unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount] {
     [rect,w] rect(0,0,w,56,2434600);
     [rect,w] rect(0,55,w,1,4671823);
     [uiHistoryIcon] uiHistoryIcon(26,28,1,14935786);
@@ -321,7 +328,8 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [uiToolIcon,state] uiToolIcon(126,28,state[3],state[19] ? 7715308 : 14935786);
     [label,kind,uiNibName] label(150,18,15,16053750,kind==0 ? uiNibName() : kind==1 ? "橡皮擦" :
         kind==2 ? "滴管" : kind==3 ? "平移" : kind==4 ? "填色" : kind==5 ? "線性漸層" :
-        kind==6 ? "矩形選取" : kind==7 ? "直線" : kind==8 ? "矩形" : kind==9 ? "橢圓" : "編輯物件");
+        kind==6 ? "矩形選取" : kind==7 ? "直線" : kind==8 ? "矩形" : kind==9 ? "橢圓" :
+        kind==11 ? "文字" : "編輯物件");
     [kind] if (kind==8 || kind==9) {
         [uiRound,state] uiRound(185,14,38,28,state[15] ? 2513283 : 3750462);
         [label,state] label(191,19,13,16053750,state[15] ? "實心" : "外框");
@@ -336,15 +344,17 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
         [uiSlider,sw,state] uiSlider(348,sw,(state[0]-1)*100/99);
         [label,sw,uiValue,state] label(363+sw,18,14,16053750,uiValue(state[0]*2," px"));
     } else {
-        [label,kind] label(306,18,14,14935786,kind==2 ? "點選畫布取樣合成顏色" :
+        [label,kind,layerCount,state] label(306,18,14,14935786,kind==2 ? "點選畫布取樣合成顏色" :
             kind==3 ? "拖曳平移    滾輪縮放    0 符合視窗" :
             kind==4 ? "填滿相連的同色區域" :
             kind==5 ? "前景色 → 背景色    X 交換" :
             kind==10 ? "點選向量物件，拖曳控制點調整形狀" :
+            kind==11 ? (layerCount()>=12 ? "圖層已滿，請先合併或刪除" :
+                !state[2] ? "請提高文字不透明度" : "點選畫布以新增文字圖層") :
             kind>=8 ? "Y   切換外框與實心" :
             "拖曳選取    ⌘A 全選    ⌘D 取消選取    Delete 清除");
     }
-    [kind] if (kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9)) {
+    [kind] if (kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind==11) {
         [label,sw] label(430+sw,18,14,14935786,"不透明度");
         [uiSlider,sw,state] uiSlider(506+sw,sw,state[2]);
         [label,sw,uiValue,state] label(522+2*sw,18,14,16053750,uiValue(state[2],"%"));
@@ -459,7 +469,7 @@ unverified proc uiStroke(cx,cy,idx) uses [uiNib,uiStrokeLine,brushFalloff,rect] 
 }
 
 unverified proc uiPitch(h) uses [uiClamp] {
-    [uiClamp,h] return uiClamp((h-198)/10,38,48);
+    [uiClamp,h] return uiClamp((h-198)/11,34,48);
 }
 
 unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,label,uiPitch] {
@@ -467,15 +477,16 @@ unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,lab
     [rect,h] rect(51,56,1,h-82,4671823);
     [] var idx = 0;
     [uiPitch,h] var pitch = uiPitch(h);
-    [idx] while (idx<10) {
+    [idx] while (idx<11) {
         [idx,pitch] var cy = 62+idx*pitch+pitch/2;
-        [state,idx] if (state[3]==idx) {
+        [idx] var tool = idx==10 ? 11 : idx;
+        [state,tool] if (state[3]==tool) {
             [uiRound,cy,pitch] uiRound(5,cy-pitch/2+3,41,pitch-6,3704520);
         }
-        [uiToolIcon,cy,idx,state] uiToolIcon(26,cy,idx,state[3]==idx ? 16777215 : 14935786);
+        [uiToolIcon,cy,tool,state] uiToolIcon(26,cy,tool,state[3]==tool ? 16777215 : 14935786);
         [idx] idx = idx+1;
     }
-    [pitch] var fy0 = 88+10*pitch;
+    [pitch] var fy0 = 88+11*pitch;
     [rect,fy0] rect(10,fy0-24,32,1,4671823);
     // Fit canvas icon.
     [] var k = 0;
@@ -781,7 +792,7 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
 
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
 // 9 drag, 10 import image, 11 export JPEG, 12 save active document.
-unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit] {
+unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
     [y] if (y<56) {
@@ -798,7 +809,7 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
         [uiTrack,w] var sw = uiTrack(w);
         [state,kind,x,sw] if ((kind<=1 || kind==7 || ((kind==8 || kind==9) && !state[15])) &&
             x>=339 && x<=357+sw) { [uiPicker] uiPicker[4] = 1; }
-        [kind,x,sw] if ((kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9)) &&
+        [kind,x,sw] if ((kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind==11) &&
             x>=497+sw && x<=515+2*sw) { [uiPicker] uiPicker[4] = 2; }
         [uiPicker] if (!uiPicker[4]) { [] return 1; }
         [uiDrag,x,y,w,h] uiDrag(x,y,w,h);
@@ -814,8 +825,9 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
     }
     [x] if (x<52) {
         [uiPitch,h] var pitch = uiPitch(h);
-        [pitch] var fy0 = 88+10*pitch;
+        [pitch] var fy0 = 88+11*pitch;
         [y,pitch] if (y>=62 && y<62+10*pitch) { [state,y,pitch] state[3] = (y-62)/pitch; }
+        [y,pitch] if (y>=62+10*pitch && y<62+11*pitch) { [activateTextTool] return activateTextTool(); }
         [y,fy0] if (y>=fy0+30 && y<fy0+80) { [toggleSmooth] toggleSmooth(); }
         [y,fy0] return y>=fy0-21 && y<=fy0+21 ? 7 : 1;
     }

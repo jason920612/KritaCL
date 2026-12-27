@@ -36,7 +36,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuGroup,bar] var file = menuGroup(bar,"檔案");
     [menuItem,file] menuItem(file,"新增畫布","n",1048576,9);
     [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
-    [menuItem,file] menuItem(file,"開啟 KritaCL 分層 KRA…","",0,112);
+    [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
     [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);
     [menuItem,file] menuItem(file,"匯入 KRA 合成圖至目前圖層…","",0,110);
     [menuItem,file] menuItem(file,"儲存目前的 ORA 或 SVG…","s",1048576,116);
@@ -88,6 +88,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,tools] menuItem(tools,"填色","f",0,23);
     [menuItem,tools] menuItem(tools,"線性漸層","g",0,25);
     [menuItem,tools] menuItem(tools,"矩形選取","r",0,35);
+    [menuItem,tools] menuItem(tools,"文字","z",0,26);
     [menuItem,tools] menuItem(tools,"直線","l",0,57);
     [menuItem,tools] menuItem(tools,"矩形","u",0,52);
     [menuItem,tools] menuItem(tools,"橢圓","o",0,51);

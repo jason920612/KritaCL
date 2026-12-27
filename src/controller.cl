@@ -137,7 +137,16 @@ unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearS
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,vectorWriteStyle] {
+unverified proc activateTextTool() uses [state,paintUp,leaveVectorMode] {
+    [paintUp] paintUp();
+    [leaveVectorMode] leaveVectorMode();
+    [state] state[10] = 0;
+    [state] state[13] = 0;
+    [state] state[3] = 11;
+    [] return 1;
+}
+
+unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,vectorWriteStyle,textPanel] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -154,6 +163,10 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     }
     [state,x] var col = (x-state[5])*100/state[4];
     [state,y] var row = (y-state[6])*100/state[4];
+    [state] if (state[3]==11) {
+        // A modal text insertion owns only this press, never a paint drag.
+        [textPanel,col,row,state] return textPanel(col,row,state[1],state[2])==1;
+    }
     [state] if (state[3]==10) { [vectorPress,col,row] return vectorPress(col,row); }
     [state] if (state[3]>=4) { [beginTool,col,row] return beginTool(col,row); }
     [state] if (state[3]==2) {
@@ -214,7 +227,7 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPane
     [changed] return changed;
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -267,6 +280,7 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction
         [controlAction,k,w,h] return controlAction(k==29 || k==82 ? 7 : k==24 || k==69 ? 8 : 6,w,h);
     }
     [command] if (command) { [] return 0; }
+    [k] if (k==6) { [activateTextTool] return activateTextTool(); }
     [k] if (k==51 || k==117) {
         [state] state[10] = 0;
         [clearSelected] clearSelected();

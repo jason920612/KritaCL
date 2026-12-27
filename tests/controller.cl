@@ -1,6 +1,15 @@
 // Headless input replay. Only the system drawing operations are replaced.
 // Check color wheel pixels at the red ring, white vertex and black vertex.
 buffer wheelOK[1];
+buffer textRequest[6];
+unverified proc textPanel(x,y,rgb,opacity) uses [textRequest] {
+    [textRequest] textRequest[0] = textRequest[0]+1;
+    [textRequest,x] textRequest[1] = x;
+    [textRequest,y] textRequest[2] = y;
+    [textRequest,rgb] textRequest[3] = rgb;
+    [textRequest,opacity] textRequest[4] = opacity;
+    [textRequest] return textRequest[5];
+}
 buffer preview[4];
 unverified proc beginOverlayClip(ax,ay,aw,ah) uses [preview] {
     [preview] preview[0] = preview[0]+1;
@@ -77,9 +86,9 @@ unverified proc testCanvas(canvas) uses [state,pointerEvent,scrollZoom,load32,ra
     [load32,canvas,rasterOffset] if (load32(canvas,rasterOffset(800,400))!=4294901760) { [] return 34; }
     [keyEvent,load32,canvas,rasterOffset] if (keyEvent(6,1048576,900,580)!=1 ||
         load32(canvas,rasterOffset(600,400))!=4294967295 || keyEvent(6,1179648,900,580)!=1) { [] return 35; }
-    [pointerEvent,state] if (!pointerEvent(1,26,157,900,580) || state[3]!=2 ||
+    [pointerEvent,state] if (!pointerEvent(1,26,147,900,580) || state[3]!=2 ||
         !pointerEvent(1,352,305,900,580) || state[3]!=0 || state[1]!=16711680) { [] return 36; }
-    [pointerEvent,state] if (!pointerEvent(1,26,195,900,580) || state[3]!=3 ||
+    [pointerEvent,state] if (!pointerEvent(1,26,181,900,580) || state[3]!=3 ||
         pointerEvent(1,352,305,900,580) || !pointerEvent(2,382,315,900,580) ||
         state[5]!=94 || state[6]!=123) { [] return 37; }
     [pointerEvent,state] if (!pointerEvent(1,26,468,900,580) || state[5]!=64 || state[6]!=113) { [] return 38; }
@@ -143,7 +152,7 @@ unverified proc testPalette() uses [pointerEvent,popupOpen,state,drawPopup,keyEv
 }
 
 unverified proc testTools(canvas) uses [state,pointerEvent,keyEvent,selection,toolOverlayOpen,drawToolOverlay,load32,rasterOffset] {
-    [pointerEvent,state] if (!pointerEvent(1,26,309,900,580) || state[3]!=6) { [] return 71; }
+    [pointerEvent,state] if (!pointerEvent(1,26,283,900,580) || state[3]!=6) { [] return 71; }
     [pointerEvent,toolOverlayOpen] if (!pointerEvent(1,400,329,900,580) ||
         !pointerEvent(6,352,305,900,580) || !toolOverlayOpen()) { [] return 72; }
     [drawToolOverlay] drawToolOverlay(900,580);
@@ -217,8 +226,8 @@ unverified proc testShapes(canvas) uses [state,pointerEvent,keyEvent,load32,rast
         load32(canvas,center)!=4294934399 || load32(canvas,corner)!=4294967295) { [] return 98; }
     [deselect] deselect();
     [keyEvent,pointerEvent,state] if (!keyEvent(6,1048576,900,580) ||
-        !pointerEvent(1,26,347,900,580) || state[3]!=7 || !pointerEvent(1,26,385,900,580) ||
-        state[3]!=8 || !pointerEvent(1,26,423,900,580) || state[3]!=9 || !keyEvent(11,0,900,580)) { [] return 99; }
+        !pointerEvent(1,26,317,900,580) || state[3]!=7 || !pointerEvent(1,26,351,900,580) ||
+        state[3]!=8 || !pointerEvent(1,26,385,900,580) || state[3]!=9 || !keyEvent(11,0,900,580)) { [] return 99; }
     [] return 0;
 }
 
@@ -294,7 +303,31 @@ unverified proc testBrushPixels(canvas) uses [setBrushStyle,brushStyle,paintDown
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools] {
+unverified proc testTextTool(canvas) uses [keyEvent,pointerEvent,drawUI,state,textRequest,load32,rasterOffset] {
+    [pointerEvent,state] if (!pointerEvent(1,26,419,900,580) || state[3]!=11) { [] return 151; }
+    [drawUI] drawUI(900,580);
+    [pointerEvent,textRequest,state] if (pointerEvent(1,352,305,900,580) || state[10] ||
+        pointerEvent(6,400,329,900,580) || pointerEvent(2,400,329,900,580) ||
+        pointerEvent(1,352,87,900,580) || textRequest[0]!=1) { [] return 152; }
+    [keyEvent,state] if (!keyEvent(40,0,900,580) || !state[19] ||
+        !keyEvent(6,0,900,580) || state[19] || state[3]!=11) { [] return 153; }
+    [textRequest] textRequest[5] = 1;
+    [pointerEvent,textRequest,state] if (!pointerEvent(1,659,28,900,580) ||
+        !pointerEvent(2,659,28,900,580) || state[2]!=50 ||
+        pointerEvent(1,400,329,900,580)!=1 || textRequest[0]!=2 ||
+        textRequest[1]!=700 || textRequest[2]!=450 || textRequest[3]!=state[1] ||
+        textRequest[4]!=50 || state[10]) { [] return 154; }
+    [textRequest] textRequest[5] = -1;
+    [pointerEvent,keyEvent,state] if (pointerEvent(1,352,305,900,580) ||
+        !pointerEvent(1,710,28,900,580) || !pointerEvent(2,710,28,900,580) ||
+        !keyEvent(11,0,900,580) || state[2]!=100) { [] return 155; }
+    [pointerEvent,keyEvent,load32,canvas,rasterOffset,state] if (!pointerEvent(1,352,305,900,580) ||
+        !pointerEvent(2,352,305,900,580) || !keyEvent(6,1048576,900,580) ||
+        state[3] || load32(canvas,rasterOffset(600,400))!=4294967295) { [] return 156; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 2; }
@@ -308,6 +341,7 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [failed] if (!failed) { [testBrushProfile] failed = testBrushProfile(); }
     [failed] if (!failed) { [testBrushPixels,canvas] failed = testBrushPixels(canvas); }
     [failed] if (!failed) { [testVectorTools,canvas] failed = testVectorTools(canvas); }
+    [failed] if (!failed) { [testTextTool,canvas] failed = testTextTool(canvas); }
     [failed] if (!failed) { [testLayerControls] failed = testLayerControls(); }
     [failed] if (!failed) { [testBlending] failed = testBlending(); }
     [failed] if (!failed) { [testLayerScroll] failed = testLayerScroll(); }

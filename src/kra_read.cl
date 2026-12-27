@@ -187,12 +187,18 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
     [active,replaceDocument,count,pixels,metadata] return active>=0 && replaceDocument(count,active,pixels,metadata);
 }
 
-unverified proc loadKRA(url) uses [unpackRasterZip,readLocalFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall] {
+unverified proc loadKRA(url) uses [unpackRasterZip,readLocalFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen] {
     [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),2);
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
-    [msg1,mime,ns,members] if (!msg1(mime,"isEqualToData:",msg1(ns("application/x-krita"),"dataUsingEncoding:",4)) ||
-        !msg1(members,"objectForKey:",ns("mergedimage.png")) || !msg1(members,"objectForKey:",ns("preview.png"))) { [] return 0; }
-    [kraLayers,msg1,members,ns] var stack = kraLayers(msg1(members,"objectForKey:",ns("maindoc.xml")));
+    [mime] if (!mime) { [] return 0; }
+    [msg1,mime,ns] var canonical = msg1(mime,"isEqualToData:",msg1(ns("application/x-krita"),"dataUsingEncoding:",4));
+    [canonical,msg,mime,msg1,ns] if (!canonical && msg(mime,"length") &&
+        !msg1(mime,"isEqualToData:",msg1(ns("application/x-kra"),"dataUsingEncoding:",4))) { [] return 0; }
+    [msg1,members,ns] var xml = msg1(members,"objectForKey:",ns("maindoc.xml"));
+    [kraLayers,xml] var stack = kraLayers(xml);
+    [stack] if (!stack) { [kraNativeOpen,members,xml] return kraNativeOpen(members,xml); }
+    [canonical,msg,msg1,members,ns] if (!canonical || !msg(msg1(members,"objectForKey:",ns("mergedimage.png")),"length") ||
+        !msg(msg1(members,"objectForKey:",ns("preview.png")),"length")) { [] return 0; }
     [msg,stack] var count = msg(stack,"childCount")-1;
     [count,msg,members] if (count<1 || count>12 || msg(members,"count")!=5+3*(count+1)) { [] return 0; }
     [memAlloc,count] var pixels = memAlloc(count*(3840000+16));
@@ -207,7 +213,7 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟 KritaCL 輸出的分層 KRA 副本。其他 KRA 請使用「匯入合成圖」。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("可開啟 KritaCL 副本，或最多 12 層、1200 × 800 以內的 sRGB 8 位元繪圖圖層。外部 KRA 靠左上放置，裁掉畫布外像素，重新編號並解除編輯鎖定。不支援的檔案可嘗試匯入合成圖。"));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

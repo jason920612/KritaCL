@@ -2,6 +2,10 @@
 
 KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 Krita 的繪圖工作流程。專案與 KDE / Krita 官方無隸屬關係。目前的開發版以 Apple Silicon Mac 為主。
 
+![KritaCL 工作區與九層山湖範例](docs/preview.png)
+
+這張預覽使用程式內的筆刷、形狀、漸層、圖層引擎和實際介面繪製。執行 `make example` 可在 `build/landscape.ora` 取得九層可編輯的範例，介面預覽會另存為 `build/preview.png`。
+
 ## 建置
 
 需有 Apple Silicon Mac、macOS 13 以上與 Command Line Tools。已在 macOS 27.2 實測。從儲存庫根目錄執行下列指令。
@@ -10,10 +14,11 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 make
 make check
 make smoke
+make package
 make run
 ```
 
-首次建置會從 [Codelang](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34) 下載固定版本的編譯器原始碼及 1.245.1 Mac 種子，逐一比對摘要，套用本專案的 Darwin 擴充並檢查兩代自舉結果。若現有 Codelang 工作區有指定提交及對應的 `build/clself`，可以執行 `make CL_ROOT=../cl` 離線建置，過程只會讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。
+首次建置會從 [Codelang](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34) 下載固定版本的編譯器原始碼及 1.245.1 Mac 種子，逐一比對摘要，套用本專案的 Darwin 擴充並檢查兩代自舉結果。若現有 Codelang 工作區有指定提交及對應的 `build/clself`，可以執行 `make CL_ROOT=../cl` 離線建置，過程只會讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip` 並驗證壓縮檔。
 
 ## 操作
 
@@ -30,6 +35,7 @@ make run
 - 可使用下一層的 Alpha 作為遮罩，來源移動順序或隱藏時仍有效。遮罩使用來源像素的透明度，忽略來源圖層的不透明度設定。刪除來源會解除依賴，復原可恢復連結。
 - 在畫布按右鍵呼叫環形調色盤。R 拖出矩形選取，⌘A 全選，⌘D 取消選取，Delete 清除。F 填滿連通的同色區域，G 拖曳前景到背景的漸層。編輯選單可水平或垂直翻轉。
 - L 畫直線，U 畫矩形，O 畫橢圓，Y 在實心與外框之間切換。拖曳時可預覽。
+- 按 Z 或點左側 T 圖示，再點畫布輸入文字。支援多行文字與系統字型，字級 8 至 256 像素。確認後新增點陣圖層，可整層復原。
 - ⌘C 拷貝，⌘X 剪下，⌘V 貼為新圖層，⇧⌘V 貼至目前圖層。系統剪貼簿可傳出 PNG，接收 PNG 與 TIFF。
 - 方向鍵移動 1 像素，加按 Shift 移動 10 像素。編輯選單可旋轉 90°。旋轉與移動會裁切至選取範圍或畫布，鎖定 Alpha 後停用。
 - 濾鏡選單提供反相、灰階、復古棕褐色、提高或降低亮度、3 × 3 高斯模糊及銳化，可套用到選取範圍。
@@ -45,7 +51,9 @@ make run
 
 OpenRaster 支援 1200 × 800 的平面圖層堆疊，圖層須在畫布內，混合模式可用正常、色彩增值、濾色、覆蓋、變暗與變亮。透明度以整數百分比保存。重開檔案時會重新編號。Alpha 鎖定、白紙、群組與遮罩為 KritaCL 擴充，其他編輯器可能忽略這些標記而顯示未遮罩的像素。讀取限制為 ZIP32 的 STORE 或 DEFLATE，最多 32 項、每項 8 MiB、總計 64 MiB，UTF-8 的 stack.xml 上限 32 KiB。
 
-可重開 KritaCL 輸出的分層 KRA 副本，支援本程式的未壓縮圖塊格式。其他 KRA 可將合成圖匯入目前圖層，需有完整的 mergedimage.png。可另行匯出實驗性 KRA 分層副本。已測試封裝、XML、像素及部分 Krita 範本的匯入，尚未完成原版 Krita 往返驗證。請另存 ORA 保留可編輯圖層。
+可重開 KritaCL 輸出的分層 KRA 副本。也可嘗試開啟原版 Krita 中符合限制的 sRGB、RGBA8 平面繪圖圖層文件，包含 LZF 圖塊。原始畫布不得超過 1200 × 800，較小的文件會靠左上對齊。匯入後圖層會重新編號，編輯鎖定與畫布外像素不保留。已用兩份 Krita 隨附範本測試分層匯入。
+
+其他 KRA 可透過「匯入 KRA 合成圖」載入，需有完整的 mergedimage.png。KRA 匯出仍屬實驗功能，尚未完成原版 Krita 往返驗證。建議另存 ORA 保留工作檔。
 
 畫布尺寸固定，文件採用每色頻 8 位元。尚未支援任意 Krita 原生分層檔案或其他作業系統。
 

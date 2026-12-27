@@ -55,15 +55,19 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbo
         msg1(key,"containsString:",ns("\\")) || msg1(members,"objectForKey:",key)) { [] return -1; }
     // KRA merged-image import skips the (potentially huge) layer payloads.
     // The seekable ZIP reader can advance without inflating skipped entries.
-    [kra,msg1,key,ns] if (kra && !msg1(key,"isEqualToString:",ns("mimetype")) &&
+    [kra,msg1,key,ns] if (kra==1 && !msg1(key,"isEqualToString:",ns("mimetype")) &&
         !msg1(key,"isEqualToString:",ns("mergedimage.png")) &&
         !msg1(key,"isEqualToString:",ns("maindoc.xml"))) { [total] return total; }
     [abiCall,symbol,entry] var bytes = abiCall(symbol("archive_entry_size"),entry,0,0,0,0,0,0);
     // Older Krita writers can store an uncompressed PNG inside a deflated
     // ZIP member. Allow a bounded larger payload only for this one image.
-    [kra,msg1,key,ns] var merged = kra && msg1(key,"isEqualToString:",ns("mergedimage.png"));
-    [bytes,total,merged,kra] if (bytes<1 || bytes>(merged ? 100663296 : 8388608) ||
-        total+bytes>(kra ? 109051904 : 67108864)) { [] return -1; }
+    [kra,msg1,key,ns] var merged = kra==1 && msg1(key,"isEqualToString:",ns("mergedimage.png"));
+    // Some shipped Krita templates have an empty MIME or preview entry.
+    // Only mode 2 can verify them independently using the native DOC.
+    [kra,msg1,key,ns] var optional = kra==2 && (msg1(key,"isEqualToString:",ns("mimetype")) ||
+        msg1(key,"isEqualToString:",ns("preview.png")));
+    [bytes,total,merged,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>(merged ? 100663296 : 8388608) ||
+        total+bytes>(kra==1 ? 109051904 : 67108864)) { [] return -1; }
     // Read one byte beyond the reported length to detect size mismatches
     // and give libarchive the chance to report a failed CRC.
     [msg1,classOf,bytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",bytes+1);
@@ -82,7 +86,7 @@ unverified proc oraReadMembers(reader,data,count,cell,kra) uses [abiCall,symbol,
     [] var i = 0;
     [i,count] while (i<count) {
         [abiCall,symbol,reader,cell] if (abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)) { [] return 0; }
-        [oraZipMember,reader,load64,cell,members,total,kra] total = oraZipMember(reader,load64(cell),members,total,kra==1);
+        [oraZipMember,reader,load64,cell,members,total,kra] total = oraZipMember(reader,load64(cell),members,total,kra);
         [total] if (total<0) { [] return 0; }
         [i,kra] if (!i && !kra) {
             [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));

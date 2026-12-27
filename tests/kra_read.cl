@@ -16,8 +16,9 @@ unverified proc layerMode(i) uses [] { [i] return i%6; }
 unverified proc layerLock(i) uses [] { [i] return i%2; }
 unverified proc layerPointer(i) uses [devices] { [devices,i] return devices[i]; }
 
-unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup,assertNativeInstall] {
     [commits] commits[0] = commits[0]+1;
+    [count] if (count==1) { [assertNativeInstall,active,pixels,metadata] return assertNativeInstall(active,pixels,metadata); }
     [count,active] if (count!=12 || active!=7) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -85,7 +86,7 @@ unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32
     [] return 0;
 }
 
-unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put] {
+unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put,testNativeKRA] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -96,9 +97,10 @@ unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("kra"));
     [checkKraRead,url,ptr] var status = checkKraRead(url,ptr);
+    [status] if (!status) { [testNativeKRA,url] status = testNativeKRA(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
-    [status] if (!status) { [put] put("12 native KRA layers, metadata and rejection tests OK\n"); }
+    [status] if (!status) { [put] put("12 KRA layers, links, native LZF, offsets and rejection tests OK\n"); }
     [status] return status;
 }
