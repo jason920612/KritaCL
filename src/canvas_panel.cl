@@ -313,7 +313,7 @@ unverified proc putTileAmount(count) uses [num,put,tr] {
     [] return 1;
 }
 
-unverified proc memoryReport() uses [putHistoryStatus,tileCount,tileHistoryCount,canvasSavedTiles,tileTally,tileState,layerSlot,layerActive,tileProcessBytes,capture,put,num,tr,docWidth,docHeight,docTiles,putTileAmount,finish] {
+unverified proc memoryReport() uses [putSwapStatus,putHistoryStatus,tileCount,tileHistoryCount,canvasSavedTiles,tileTally,tileState,layerSlot,layerActive,tileProcessBytes,capture,put,num,tr,docWidth,docHeight,docTiles,putTileAmount,finish] {
     [tileCount] var live = tileCount();
     [tileHistoryCount,canvasSavedTiles] var saved = tileHistoryCount()+canvasSavedTiles();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -333,6 +333,8 @@ unverified proc memoryReport() uses [putHistoryStatus,tileCount,tileHistoryCount
     [putTileAmount,saved] putTileAmount(saved);
     [put,tr] put(tr("圖塊合計   ","All tiles   "));
     [putTileAmount,live,saved] putTileAmount(live+saved);
+    [put] put("\n");
+    [putSwapStatus] putSwapStatus();
     [put] put("\n");
     [putHistoryStatus] putHistoryStatus();
     [bytes] if (bytes) {

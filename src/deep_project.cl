@@ -126,10 +126,10 @@ unverified proc deepInstall() uses [deepPending,deepAttach,layerSlot] {
 
 // Opening a 16-bit PNG or TIFF creates a protected source with a clean
 // editable plane above it. A failed import leaves existing history intact.
-unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,toneRender,msg,replaceDocument,deepAttach,installLayerName,ns,deepSampleType,setPaperTransparent] {
+unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,finishStroke,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,toneRender,msg,replaceDocument,deepAttach,installLayerName,ns,deepSampleType,setPaperTransparent] {
     [deepInput,data] var raw = deepInput(data);
     [raw] if (!raw) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [setExtent,deepDimensions] var old = setExtent(deepDimensions[0],deepDimensions[1]);
     [old] if (!old) { [] return 0; }
     [deepSampleType,raw] var kind = deepSampleType(raw);
@@ -164,8 +164,8 @@ unverified proc openImageFile(url,tiff) uses [readProjectFile,readBoundedFile,de
     [loadRasterData,data] return loadRasterData(data,0);
 }
 
-unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBegin,toneRender,msg,deepSource,tileView,docTiles,editTiles,editCommit,tilePark] {
-    [paintUp] paintUp();
+unverified proc gradeSource(gain,contrast,chroma) uses [finishStroke,stackInfo,editBegin,toneRender,msg,deepSource,tileView,docTiles,editTiles,editCommit,tilePark] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [stackInfo] var p = stackInfo[1202]-1;
     [p,gain,contrast,chroma,stackInfo] if (p<0 || gain<0 || gain>400 || contrast<0 || contrast>400 ||
         chroma<0 || chroma>400 || (gain==stackInfo[1203] && contrast==stackInfo[1204] && chroma==stackInfo[1205])) { [] return 0; }
@@ -183,8 +183,8 @@ unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBe
     [tilePark,p] tilePark(p);
     [ok] return ok;
 }
-unverified proc gradePanel() uses [tr,paintUp,state,msg,msg1,classOf,ns,msgV,vec,stackInfo,uiValue,transformField,transformNumber,gradeSource] {
-    [paintUp] paintUp();
+unverified proc gradePanel() uses [tr,finishStroke,state,msg,msg1,classOf,ns,msgV,vec,stackInfo,uiValue,transformField,transformNumber,gradeSource] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("16 位元原圖調色","Adjust 16-Bit Source")));

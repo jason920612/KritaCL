@@ -1,4 +1,7 @@
 project ["src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/paint_math.cl","src/brush.cl","src/tiles.cl",
+    "src/swap_file.cl",
+    "src/swap_store.cl",
+    "src/swap.cl",
     "src/tile_gc.cl",
     "src/history.cl",
     "src/paint.cl",

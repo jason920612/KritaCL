@@ -459,14 +459,14 @@ unverified proc oraStage(root,members) uses [parseResolution,oraAttr,setResoluti
 
 // SVG staging and raster validation must agree on the new dimensions.
 // Only a complete install commits them to the live document.
-unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraNumber,oraAttr,setExtent,oraStage,restoreExtent,draftRelinquish] {
+unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraNumber,oraAttr,openExtent,oraStage,restoreExtent,draftRelinquish] {
     [oraUnpack,readProjectFile,url] var members = oraUnpack(readProjectFile(url));
     [members] if (!members) { [] return 0; }
     [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
     [root] if (!root) { [] return 0; }
     [oraNumber,oraAttr,root] var w = oraNumber(oraAttr(root,"w",""),0);
     [oraNumber,oraAttr,root] var h = oraNumber(oraAttr(root,"h",""),0);
-    [setExtent,w,h] var previous = setExtent(w,h);
+    [openExtent,w,h] var previous = openExtent(w,h);
     [previous] if (!previous) { [] return 0; }
     [oraStage,root,members] var ok = oraStage(root,members);
     [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }

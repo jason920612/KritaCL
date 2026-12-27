@@ -52,8 +52,8 @@ unverified proc ellipseSpans(left,top,right,bottom) uses [ellipseLeft,ellipseRig
     [] return 1;
 }
 
-unverified proc deselect() uses [paintUp,selection,rememberSelection] {
-    [paintUp] paintUp();
+unverified proc deselect() uses [finishStroke,selection,rememberSelection] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [selection] var changed = selection[0];
     [changed] if (!changed) { [] return 0; }
     [rememberSelection] rememberSelection();
@@ -62,11 +62,11 @@ unverified proc deselect() uses [paintUp,selection,rememberSelection] {
     [changed] return changed;
 }
 
-unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [paintUp,selection,deselect,docWidth,docHeight,ellipseSpans,rememberSelection] {
+unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [finishStroke,selection,deselect,docWidth,docHeight,ellipseSpans,rememberSelection] {
     [ellipse] if (ellipse!=0 && ellipse!=1) { [] return 0; }
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [x0,x1] var left = x0<x1 ? x0 : x1;
     [x0,x1] var right = x0>x1 ? x0 : x1;
     [y0,y1] var top = y0<y1 ? y0 : y1;
@@ -97,8 +97,8 @@ unverified proc selectEllipse(x0,y0,x1,y1) uses [selectMarquee] {
     [selectMarquee,x0,y0,x1,y1] return selectMarquee(x0,y0,x1,y1,1);
 }
 
-unverified proc editablePlane() uses [opacityEditing,folderContribution,paintUp,layerSlot,layerActive,stackInfo] {
-    [paintUp] paintUp();
+unverified proc editablePlane() uses [opacityEditing,folderContribution,finishStroke,layerSlot,layerActive,stackInfo] {
+    [finishStroke] if (!finishStroke()) { [] return -1; }
     [opacityEditing] if (opacityEditing()) { [] return -1; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,stackInfo,folderContribution] return p>=0 && !stackInfo[2492+p] && stackInfo[1202]!=p+1 && folderContribution(p,-1) ? p : -1;

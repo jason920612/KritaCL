@@ -101,9 +101,9 @@ unverified proc warpPrepareMask(p,mode,n) uses [warpJob,memAlloc,stackInfo,load3
     [] return 1;
 }
 
-unverified proc warpBegin() uses [warp,warpJob,state,paintUp,pauseFrames,dismissPickers,cursorHide,layerSlot,layerActive,opacityEditing,stackInfo,selection,folderContribution,warpBounds,revision,selectMap,docWidth,docHeight,docBytes,memAlloc,warpPrepareMask,warpCancel,warpReset,timeline,opacitySolo] {
+unverified proc warpBegin() uses [warp,warpJob,state,finishStroke,pauseFrames,dismissPickers,cursorHide,layerSlot,layerActive,opacityEditing,stackInfo,selection,folderContribution,warpBounds,revision,selectMap,docWidth,docHeight,docBytes,memAlloc,warpPrepareMask,warpCancel,warpReset,timeline,opacitySolo] {
     [warp,state] if (warp[0] || state[19] || state[10] || state[13]) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [pauseFrames] pauseFrames();
     [dismissPickers] dismissPickers();
     [cursorHide] cursorHide();
@@ -274,7 +274,8 @@ unverified proc warpIsIdentity() uses [warp] {
         warp[3]==warp[7] && warp[4]==warp[8] && !warp[9] && !warp[11] && !warp[12];
 }
 
-unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyMove,editBegin,opacityAdopt,stackInfo,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit] {
+unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyMove,editBegin,opacityAdopt,stackInfo,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [warpCurrent] if (!warpCurrent()) { [] return 0; }
     [warpIsIdentity] if (warpIsIdentity()) { [warpCancel] return warpCancel(); }
     [warpRefresh] if (!warpRefresh()) { [] return 0; }

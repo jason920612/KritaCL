@@ -4,7 +4,8 @@
 // the visible vector sheet. No history transaction or plane write occurs.
 buffer adjustCopyStack[3050];
 
-unverified proc adjustCopyArchive(kind) uses [stackInfo,state,projectPixels,vectorState,planes,adjustCopyStack,installLayerName,ns,tr,psdEncode,kraArchivePass] {
+unverified proc adjustCopyArchive(kind) uses [swapVerifyLayers,stackInfo,state,projectPixels,vectorState,planes,adjustCopyStack,installLayerName,ns,tr,psdEncode,kraArchivePass] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [kind,stackInfo,state] if ((kind!=11 && kind!=47) || !stackInfo[2540] || !state[9]) { [] return 0; }
     [state] var canvas = state[9];
     [projectPixels,canvas] var pixels = projectPixels(canvas);

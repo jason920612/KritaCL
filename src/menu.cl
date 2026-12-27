@@ -180,6 +180,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("調整畫布大小…","Resize Canvas…"),"",0,300);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("列印尺寸…","Print Size…"),"",0,308);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("記憶體用量…","Memory Usage…"),"",0,309);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("記憶體與暫存…","Memory & Scratch Disk…"),"",0,473);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("縮放影像…","Scale Image…"),"",0,301);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("裁切至選區邊界","Crop to Selection"),"",0,302);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("順時針旋轉 90°","Rotate 90° Clockwise"),"",0,303);
@@ -330,7 +331,7 @@ unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
     [darwinIntrinsics] darwinIntrinsics[4] = 0;
     [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
 }
-unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,curveDrawing,curveNudge,vectorEditing,vectorSelected,viewNudge,opacityEditing] {
+unverified proc nudge(direction,step) uses [moveLayer,state,finishStroke,curveDrawing,curveNudge,vectorEditing,vectorSelected,viewNudge,opacityEditing] {
     [state,opacityEditing] if (state[10]==7 || state[10]==8 || opacityEditing()) { [] return 0; }
     [curveDrawing] if (curveDrawing()) { [] return 0; }
     [viewNudge,direction,step] var dx = viewNudge(direction,step,0);
@@ -339,21 +340,21 @@ unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,curveDrawing
         [vectorSelected,state] if (vectorSelected()<0 || state[10]) { [] return 0; }
         [curveNudge,dx,dy] return curveNudge(dx,dy);
     }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [moveLayer,dx,dy] return moveLayer(dx,dy);
 }
-unverified proc boardEvent(id) uses [paintUp,state,clipboardAction,dismissPickers,opacityEditing] {
+unverified proc boardEvent(id) uses [finishStroke,state,clipboardAction,dismissPickers,opacityEditing] {
     [id,opacityEditing] if (id && opacityEditing()) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [dismissPickers] dismissPickers();
     [state] state[10] = 0;
     [clipboardAction,id] clipboardAction(id);
     [] return 1;
 }
-unverified proc layerCommand(id) uses [pauseFrames,paintUp,state,dismissPickers,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete,msg1,host,statusTitle] {
+unverified proc layerCommand(id) uses [pauseFrames,finishStroke,state,dismissPickers,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete,msg1,host,statusTitle] {
     [pauseFrames] pauseFrames();
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [dismissPickers] dismissPickers();
     [id,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete] var ok = id==0 ? layerAdd() :
@@ -366,8 +367,8 @@ unverified proc layerCommand(id) uses [pauseFrames,paintUp,state,dismissPickers,
     }
     [] return 1;
 }
-unverified proc brushCommand(id) uses [paintUp,state,setBrushSymmetry,setPressureCurve,setBrushSpacing,setSmoothLevel] {
-    [paintUp] paintUp();
+unverified proc brushCommand(id) uses [finishStroke,state,setBrushSymmetry,setPressureCurve,setBrushSpacing,setSmoothLevel] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [id] if (id<4) { [setBrushSymmetry,id] setBrushSymmetry(id); }
     else {
@@ -434,7 +435,8 @@ unverified proc eventAction(w,h) uses [rampEdit,fxState,warp,takeAction,state,bl
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result,wasTransforming,warp,fxState,rampEdit] return (redraw || wasTransforming!=warp[0]+fxState[0]+rampEdit[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+    [finishStroke] if (!finishStroke()) { [state] state[10] = 0; [] return 1; }
     [rampEdit] if (rampEdit[0]) {
         [rampRelease] rampRelease();
         [tag] if (tag==470) { [] return 2; }
@@ -471,6 +473,7 @@ unverified proc menuCommand(tag,w,h) uses [historyPanel,memoryPanel,printPanel,r
     [tag] if (tag==313) { [viewAnglePanel,w,h] return viewAnglePanel(w,h); }
     [tag] if (tag==472) { [historyPanel] return historyPanel(); }
     [tag] if (tag==309) { [memoryPanel] return memoryPanel(); }
+    [tag] if (tag==473) { [swapPanel] return swapPanel(); }
     [tag] if (tag==308) { [printPanel] return printPanel(); }
     [tag] if (tag>=300 && tag<=307) { [canvasCommand,tag,w,h] return canvasCommand(tag-300,w,h); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }

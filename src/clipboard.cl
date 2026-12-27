@@ -28,17 +28,18 @@ unverified proc clipEncode(raw,w,h,format) uses [snapshot,releaseImage,msg,msg1,
 
 // Read the visible 8-bit preview even when the source is protected. A cut
 // must obtain edit permission before replacing the pasteboard contents.
-unverified proc clipSource(cut) uses [editablePlane,stackInfo,paintUp,layerActive,layerSlot,layerVisible,layerOpacity] {
+unverified proc clipSource(cut) uses [editablePlane,stackInfo,finishStroke,layerActive,layerSlot,layerVisible,layerOpacity] {
     [cut] if (cut) {
         [editablePlane] var p = editablePlane();
         [p,stackInfo] return p<0 || stackInfo[3014+p] ? -1 : p;
     }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return -1; }
     [layerActive] var i = layerActive();
     [layerVisible,i,layerOpacity,layerSlot] return layerVisible(i) && layerOpacity(i) ? layerSlot(i) : -1;
 }
 
-unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionCopyRows,tileView,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
+unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,selectionCopyRows,tileView,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [board] if (!board) { [] return 0; }
     [clipSource,cut] var p = clipSource(cut);
     [p] if (p<0) { [] return 0; }
@@ -86,12 +87,12 @@ unverified proc clipOver(dst,src) uses [] {
 // Pasting into a selection centers the source there, then clips both axes.
 // A floating paste keeps its source location and drops the existing mask
 // so moveLayer can translate the new plane freely across the canvas.
-unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,selectedWrite,deselect,editCommit,docWidth,docHeight] {
+unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,selectedWrite,deselect,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [raw,w,h,left,top,width,height] if (!raw || w<1 || h<1 || w>width || h>height || left<0 || top<0 ||
         left>width-w || top>height-h) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [] var p = -1;
     [] var startX = 0;
     [] var startY = 0;
@@ -135,8 +136,11 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,s
         }
         [y] y = y+1;
     }
+    // A failed allocation or scratch write also preserves the independent
+    // selection undo/redo branch. Drop it only after the layer exists.
+    [changed,editCommit] if (!changed || !editCommit(1)) { [] return 0; }
     [floating] if (floating) { [deselect] deselect(); }
-    [changed,editCommit] return changed ? editCommit(1) : 0;
+    [] return 1;
 }
 
 // Accept a bounded, single-image TIFF from an external pasteboard as well

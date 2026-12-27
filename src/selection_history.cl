@@ -57,9 +57,9 @@ unverified proc rememberSelection() uses [selectSteps,selectCursor,selectMap,sel
     [] return 1;
 }
 
-unverified proc selectionSwap(direction) uses [selectCursor,selectSteps,selection,selectMap,ellipseSpans,maskSpans,paintUp] {
+unverified proc selectionSwap(direction) uses [selectCursor,selectSteps,selection,selectMap,ellipseSpans,maskSpans,finishStroke] {
     [direction,selectCursor] if (!selectCursor[direction]) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [selectCursor,direction] var slot = (selectCursor[0]+(direction==1 ? 11 : 0))%12;
     [] var i = 0;
     [i] while (i<6) {

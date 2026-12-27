@@ -156,12 +156,25 @@ unverified proc paintUp() uses [opacityUp,opacityState,pen,editCommit,paintSegme
     [pen,editCommit] return pen[1] ? editCommit(0) : 0;
 }
 
+// A missing mouse release must not let the next command silently run
+// against the previous revision when the implicit commit fails.
+unverified proc finishStroke() uses [pen,paintUp,tileState] {
+    [pen] if (!pen[0]) { [] return 1; }
+    [paintUp] paintUp();
+    [tileState] return !tileState[9];
+}
+
+// A pending stroke and its rollback both use the old scanline stride.
+unverified proc openExtent(w,h) uses [validExtent,finishStroke,setExtent] {
+    [validExtent,w,h,finishStroke,setExtent] return validExtent(w,h) && finishStroke() ? setExtent(w,h) : 0;
+}
+
 unverified proc paintDirty() uses [pen,revision] {
     [pen,revision] return (pen[0] && pen[1]) || revision[0]!=revision[1];
 }
 
-unverified proc paintSaved() uses [paintUp,revision] {
-    [paintUp] paintUp();
+unverified proc paintSaved() uses [finishStroke,revision] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [revision] revision[1] = revision[0];
     [] return 1;
 }
@@ -217,10 +230,11 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
     [result] return result;
 }
 
-unverified proc paintHistory(direction) uses [tileReleaseViews,swapMovedSelection,opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,tileExchange,revision,snapshotVersion,historyPlane,historySwap,historyAfterSwap,docBytes,load32,layerTile,docTiles] {
-    [paintUp] paintUp();
+unverified proc paintHistory(direction) uses [swapFetchHistory,tileReleaseViews,swapMovedSelection,opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,finishStroke,historyCursor,tileExchange,revision,snapshotVersion,historyPlane,historySwap,historyAfterSwap,docBytes,load32,layerTile,docTiles] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
     [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 99 : 0))%100;
+    [swapFetchHistory,chosen] if (!swapFetchHistory(chosen)) { [] return 0; }
     [docBytes] var outgoing = docBytes()/4+4;
     [historyPlane,chosen,canvasHistorySwap,direction] if (historyPlane[chosen]== -2 && !canvasHistorySwap(chosen,direction)) { [] return 0; }
     [tileReleaseViews] tileReleaseViews(-1);
@@ -447,12 +461,13 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
-    [paintUp] paintUp();
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,tileResident,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [opacityEditing] var masking = opacityEditing();
     [stackInfo,p,erase,folderContribution,masking] if (p<0 || !folderContribution(p,-1) || (!masking && (stackInfo[2492+p] || stackInfo[1202]==p+1 || (erase && stackInfo[3014+p])))) { [] return 0; }
+    [masking,tileResident,p,swapCheckPlane] if (!masking && !tileResident[p] && !swapCheckPlane(p,0)) { [] return 0; }
     [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }
     [masking] if (masking) {
         [opacityDown,p] if (!opacityDown(p)) { [] return 0; }

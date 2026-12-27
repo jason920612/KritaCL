@@ -515,7 +515,7 @@ unverified proc psdReadBody(p,n,channels,mergedOnly) uses [psdU32,psdReadResourc
         psdReadLayers(p+pos+6,info-2,layers,target);
 }
 
-unverified proc psdRead(data,mergedOnly) uses [psdResetICC,msg,psdKey,psdU16,psdU32,setExtent,memAlloc,copyMem,psdReadBody,memFree,restoreExtent] {
+unverified proc psdRead(data,mergedOnly) uses [psdResetICC,msg,psdKey,psdU16,psdU32,openExtent,memAlloc,copyMem,psdReadBody,memFree,restoreExtent] {
     [psdResetICC] psdResetICC();
     [msg,data] var n = msg(data,"length");
     [n] if (n<40 || n>335544320) { [] return 0; }
@@ -525,7 +525,7 @@ unverified proc psdRead(data,mergedOnly) uses [psdResetICC,msg,psdKey,psdU16,psd
         psdU16(src,22)!=8 || psdU16(src,24)!=3 || psdU32(src,26)) { [] return 0; }
     [psdU16,src] var channels = psdU16(src,12);
     [channels] if (channels!=3 && channels!=4) { [] return 0; }
-    [setExtent,psdU32,src] var previous = setExtent(psdU32(src,18),psdU32(src,14));
+    [openExtent,psdU32,src] var previous = openExtent(psdU32(src,18),psdU32(src,14));
     [previous] if (!previous) { [] return 0; }
     [memAlloc,n] var p = memAlloc(n+4);
     [p,copyMem,src,n,psdReadBody,channels,mergedOnly] var ok = p && copyMem(p,src,n) && psdReadBody(p,n,channels,mergedOnly);

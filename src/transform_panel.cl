@@ -28,8 +28,8 @@ unverified proc transformField(container,y,title,initial) uses [msg1,classOf,ns,
     [field] return field;
 }
 
-unverified proc transformPanel() uses [tr,paintUp,state,classOf,msg,msg1,msg3,msgV,ns,vec,transformField,transformNumber,affineLayer] {
-    [paintUp] paintUp();
+unverified proc transformPanel() uses [tr,finishStroke,state,classOf,msg,msg1,msg3,msgV,ns,vec,transformField,transformNumber,affineLayer] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("縮放與旋轉","Scale and Rotate")));
@@ -60,8 +60,8 @@ unverified proc transformPanel() uses [tr,paintUp,state,classOf,msg,msg1,msg3,ms
 
 // The previous extent is valid until a whole new document is installed.
 // A failure leaves both the old pixel layout and its history usable.
-unverified proc newCanvas(w,h) uses [paintUp,setExtent,fileOperation,restoreExtent] {
-    [paintUp] paintUp();
+unverified proc newCanvas(w,h) uses [finishStroke,setExtent,fileOperation,restoreExtent] {
+    [finishStroke] if (!finishStroke()) { [] return -1; }
     [setExtent,w,h] var old = setExtent(w,h);
     [old] if (!old) { [] return -1; }
     [fileOperation] var ok = fileOperation(9);

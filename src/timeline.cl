@@ -102,8 +102,8 @@ unverified proc startFrames() uses [timeline,celCount,celOrdinal,displayedFrame,
 }
 // 0 toggles the strip, 1 play/pause, 2/3 step, 4 cycles speed, 5..7
 // select a speed, 8 onion skin, 9 direction, 10..21 cel, 22 looping.
-unverified proc timelineCommand(id) uses [timeline,paintUp,state,dismissPickers,pauseFrames,celOrdinal,displayedFrame,celLayer,layerSelect,celCount,startFrames,frameRate] {
-    [paintUp] paintUp();
+unverified proc timelineCommand(id) uses [timeline,finishStroke,state,dismissPickers,pauseFrames,celOrdinal,displayedFrame,celLayer,layerSelect,celCount,startFrames,frameRate] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [dismissPickers] dismissPickers();
     [id,timeline] if (id==1 && timeline[1]) { [pauseFrames] return pauseFrames(); }
@@ -234,8 +234,8 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWid
     [line,end,y] return line(end-13,y+19,end-24,y+30,2,12041670);
 }
 
-unverified proc holdPanel() uses [paintUp,state,msg,msg1,msgV,vec,ns,classOf,transformField,transformNumber,uiValue,celHold,layerActive,changeCelHold,celOrdinal,timeline,capture,put,num,finish,frameRate,tr] {
-    [paintUp] paintUp();
+unverified proc holdPanel() uses [finishStroke,state,msg,msg1,msgV,vec,ns,classOf,transformField,transformNumber,uiValue,celHold,layerActive,changeCelHold,celOrdinal,timeline,capture,put,num,finish,frameRate,tr] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [celOrdinal,layerActive] var rank = celOrdinal(layerActive());

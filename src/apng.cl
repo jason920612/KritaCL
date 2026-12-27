@@ -91,7 +91,8 @@ unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,celLa
     [at,length,started,sequence] return at==length-12 && started ? sequence : 0;
 }
 
-unverified proc saveAPNG(url,fps) uses [msg,celCount,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish,msg2] {
+unverified proc saveAPNG(url,fps) uses [swapVerifyLayers,msg,celCount,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish,msg2] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [celCount] var count = celCount();
     [url,msg,fps,count] if (!url || !msg(url,"isFileURL") || fps<1 || fps>60 || count<1 || count>12) { [] return 0; }
     [library] if (!library("/usr/lib/libz.1.dylib")) { [] return 0; }

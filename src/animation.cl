@@ -262,7 +262,8 @@ unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,celLaye
     [] return 1;
 }
 
-unverified proc saveGIF(url,fps) uses [celCount,msg,classOf,gifTicks,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
+unverified proc saveGIF(url,fps) uses [swapVerifyLayers,celCount,msg,classOf,gifTicks,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [celCount] var count = celCount();
     [url,msg,count,gifTicks,fps] if (!url || !msg(url,"isFileURL") || !gifTicks(count-1,fps)) { [] return 0; }
     // ImageIO completes encoding in memory before the atomic file replace.

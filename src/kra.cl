@@ -259,7 +259,8 @@ unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [k
 // Experimental copy only. The user's primary editable format remains ORA.
 // Formats 0 and 1 reconstruct pre-0.24 archives in compatibility tests.
 // Format 2 always stores editable native masks and original paint.
-unverified proc kraArchivePass(format) uses [stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight,transparentPaper] {
+unverified proc kraArchivePass(format) uses [swapVerifyLayers,stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight,transparentPaper] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     // A live filter's empty plane would silently discard its effect.
     [format,stackInfo] if (format<0 || format>2 || stackInfo[2540]) { [] return 0; }
     [layerCount] var count = layerCount();

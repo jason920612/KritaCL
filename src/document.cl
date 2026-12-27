@@ -1,7 +1,7 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityCollect,folderReset,folderUIReset,load32,paintUp,resetSelection,stackInfo,tileDocument,blankPlanes,layerTile,historyCursor,revision,docTiles,layerNameClear,deepReset,forgetProjectFile,historyReset,clearCanvasHistory] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityCollect,folderReset,folderUIReset,load32,finishStroke,resetSelection,stackInfo,tileDocument,blankPlanes,layerTile,historyCursor,revision,docTiles,layerNameClear,deepReset,forgetProjectFile,historyReset,clearCanvasHistory,swapInstallDocument] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -10,12 +10,13 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
             load32(metadata,i*16+8)>11) { [] return 0; }
         [i] i = i+1;
     }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [tileDocument,count,pixels] if (!tileDocument(count,pixels)) { [] return 0; }
     [resetSelection] resetSelection();
     [forgetProjectFile] forgetProjectFile();
     [historyReset] historyReset();
     [clearCanvasHistory] clearCanvasHistory();
+    [swapInstallDocument] swapInstallDocument();
     [opacityCollect] opacityCollect(1);
     [deepReset] deepReset();
     [folderReset] folderReset();
@@ -60,8 +61,8 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel,paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,blankPlanes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
-    [paintUp] paintUp();
+unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel,finishStroke,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,blankPlanes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
     [kind,stackInfo] if (kind==11 && stackInfo[2540]) { [adjustCopyPanel] return adjustCopyPanel(11); }
     [kind] if (kind==47) { [savePSDPanel] return savePSDPanel(); }

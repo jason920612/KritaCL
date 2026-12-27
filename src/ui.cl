@@ -1218,7 +1218,7 @@ unverified proc uiDrop() uses [uiPicker,layerSetOpacity] {
     [] return 1;
 }
 
-unverified proc uiLayerHit(sx,y,h) uses [objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode] {
+unverified proc uiLayerHit(sx,y,h) uses [layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode] {
     [state] if (state[19]) { [objectHit,sx,y,h] return objectHit(sx,y,h); }
     [y,uiLayerY,h] var dy = y-uiLayerY(h);
     [dy,sx,uiLayerJump,y,h] if (dy>=60 && sx>=230 && uiLayerJump(y,h)) {
@@ -1247,9 +1247,12 @@ unverified proc uiLayerHit(sx,y,h) uses [objectHit,state,adjustKind,fxOpen,uiLay
     [row,folderList] var i = folderList[row];
     [i] if (i<0) { [folderRowHit,i,sx] return folderRowHit(-i,sx); }
     [sx] if (sx<44) { [layerToggle,i] layerToggle(i); [] return 1; }
-    [sx,adjustKind,i] if (sx<72 && adjustKind(i)) { [layerSelect,i] layerSelect(i); [fxOpen] return fxOpen(1); }
-    [sx] if (sx<72) { [layerToggleLock,i] layerToggleLock(i); [] return 1; }
+    [sx,adjustKind,i] if (sx<72 && !adjustKind(i)) { [layerToggleLock,i] layerToggleLock(i); [] return 1; }
+    // A failed scratch read leaves the previous layer active. Never
+    // direct the remaining mask, blend or filter action to that layer.
     [layerSelect,i] layerSelect(i);
+    [layerActive,i] if (layerActive()!=i) { [] return 1; }
+    [sx] if (sx<72) { [fxOpen] return fxOpen(1); }
     [opacityBadge,i] var badge = opacityBadge(i);
     [badge,sx] if (badge && sx>=185 && sx<229) {
         [leaveVectorMode] leaveVectorMode();

@@ -56,11 +56,11 @@ unverified proc tileAllocate() uses [tileState,memAlloc] {
     [memAlloc] return memAlloc(16384);
 }
 
-unverified proc tileFreePlane(dir) uses [load64,store64,memFree] {
+unverified proc tileFreePlane(dir) uses [load64,store64,swapRelease] {
     [] var i = 0;
     [i] while (i<19456) {
         [load64,dir,i] var ptr = load64(dir+i);
-        [ptr] if (ptr>0) { [memFree,ptr] memFree(ptr); }
+        [ptr] if (ptr>0) { [swapRelease,ptr] swapRelease(ptr); }
         [ptr] if (ptr) { [store64,dir,i] store64(dir+i,0); }
         [i] i = i+8;
     }
@@ -197,7 +197,7 @@ unverified proc tileSwapPlane(p,dir,w,h) uses [tileState,tileSize,tileResident,t
     [] return 1;
 }
 
-unverified proc tileSyncPin(p) uses [tileResident,tileState,tilePackPlane,planes,docWidth,docHeight,tileFreePlane,copyMem,abiCall,symbol,tileSize] {
+unverified proc tileSyncPin(p) uses [tileResident,tileState,tilePackPlane,planes,docWidth,docHeight,tileFreePlane,copyMem,abiCall,symbol,tileSize,load64,store64,swapState,swapMapped,memFree] {
     [tileResident,p] if (tileResident[p]!=2) { [] return 1; }
     [tileState] var scratch = tileState[8];
     [tilePackPlane,scratch,planes,p,docWidth,docHeight] if (!tilePackPlane(scratch,planes[p],docWidth(),docHeight())) {
@@ -205,6 +205,23 @@ unverified proc tileSyncPin(p) uses [tileResident,tileState,tilePackPlane,planes
         [] return 0;
     }
     [tileState,p] var live = tileState[0]+19456*p;
+    // Preserve the disk backing of unchanged blocks when resampling a
+    // pinned native view. A rejected canvas edit must not promote an
+    // entire plane just because a client keeps a mutable alias to it.
+    [swapState] if (swapState[0]) {
+        [] var at = 0;
+        [at] while (at<19456) {
+            [load64,live,at] var prior = load64(live+at);
+            [load64,scratch,at] var fresh = load64(scratch+at);
+            [fresh,swapMapped,swapState,prior,abiCall,tileState] if (fresh && swapMapped(swapState[0],prior) &&
+                !abiCall(tileState[6],prior,fresh,16384,0,0,0,0)) {
+                [memFree,fresh] memFree(fresh);
+                [store64,scratch,at,prior] store64(scratch+at,prior);
+                [store64,live,at] store64(live+at,0);
+            }
+            [at] at = at+8;
+        }
+    }
     [tileFreePlane,live] tileFreePlane(live);
     [copyMem,live,scratch] copyMem(live,scratch,19456);
     [abiCall,symbol,scratch] abiCall(symbol("memset"),scratch,0,19456,0,0,0,0);
@@ -226,7 +243,7 @@ unverified proc tileBegin(p) uses [tileClone,original,tileView,tileSize,docWidth
 // Prepare an entire transaction before the first ownership change.
 // An ordinary stroke visits only its dirty tiles. The longer lifetime
 // of a mutable alias requires collecting its actual pre-edit bytes.
-unverified proc tilePrepare(p) uses [docWidth,docHeight,tileState,tileSize,editTiles,tileReset,tileResident,tileGather,planes,original,load64,store64,tileFreePlane] {
+unverified proc tilePrepare(p) uses [docWidth,docHeight,tileState,tileSize,editTiles,tileReset,tileResident,tileGather,planes,original,load64,store64,tileFreePlane,swapBeforeEdit] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [tileSize,p] var old = tileSize[p];
@@ -250,10 +267,15 @@ unverified proc tilePrepare(p) uses [docWidth,docHeight,tileState,tileSize,editT
         }
         [t] t = t+1;
     }
+    [swapBeforeEdit,p] if (!swapBeforeEdit(p,0)) {
+        [tileFreePlane,incoming] tileFreePlane(incoming);
+        [tileFreePlane,prior] tileFreePlane(prior);
+        [] return 0;
+    }
     [] return 1;
 }
 
-unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tileResident,tilePriorSize,tileSize,docWidth,docHeight,memFree,store64,load64] {
+unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tileResident,tilePriorSize,tileSize,docWidth,docHeight,swapRelease,store64,load64] {
     [tileState,p] var live = tileState[0]+19456*p;
     [tileState,slot] var history = tileState[1]+65536*slot;
     [tileSaved,slot] tileSaved[slot] = 0;
@@ -267,7 +289,7 @@ unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tileResident,tilePr
         [after] if (after) {
             [load64,live,at] var before = load64(live+at);
             [tileResident,p] if (tileResident[p]==2) {
-                [memFree,before] memFree(before);
+                [swapRelease,before] swapRelease(before);
                 [load64,prior,at] before = load64(prior+at);
                 [store64,prior,at] store64(prior+at,0);
             }
@@ -282,7 +304,7 @@ unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tileResident,tilePr
 }
 
 // Exchange saved blocks in-place. Hot views only need dirty rows.
-// Neither Undo nor Redo allocates pixel blocks.
+// Disk validation and any promotion finish before this exchange.
 unverified proc tileExchange(p,slot) uses [tileSaved,tileState,tileSize,tilePriorSize,tileResident,tileHome,tileScatter,tileUnpack,store64,load64] {
     [tileState,p] var live = tileState[0]+19456*p;
     [tileState,slot] var history = tileState[1]+65536*slot;
@@ -338,7 +360,7 @@ unverified proc tileRollback(p) uses [tileClone,planes,original,tileState,editSt
 
 // Stage all incoming directories before dropping any old document data.
 // The decoder owns pixels. A zero source is reserved for New Canvas.
-unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,docWidth,docHeight,docBytes,tileState,tileSize,tileResident,tilePark,tileFreePlane,copyMem,blankPlanes,original,tileClone] {
+unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,docWidth,docHeight,docBytes,tileState,tileSize,tileResident,tilePark,tileFreePlane,copyMem,blankPlanes,original,tileClone,swapStageDocument] {
     [memAlloc] var dirs = memAlloc(12*19456);
     [dirs] if (!dirs) { [] return 0; }
     [] var p = 0;
@@ -349,6 +371,11 @@ unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,
             [] return 0;
         }
         [p] p = p+1;
+    }
+    [swapStageDocument,dirs] if (!swapStageDocument(dirs)) {
+        [p] while (p>0) { [p] p = p-1; [tileFreePlane,dirs,p] tileFreePlane(dirs+19456*p); }
+        [memFree,dirs] memFree(dirs);
+        [] return 0;
     }
     [] p = 0;
     [p] while (p<12) {

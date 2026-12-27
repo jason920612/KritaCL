@@ -1,4 +1,4 @@
-project ["src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/png.cl","src/load.cl","src/zip.cl","src/resolution.cl",
+project ["tests/flat_swap.cl","src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/png.cl","src/load.cl","src/zip.cl","src/resolution.cl",
     "src/resolution_text.cl",
     "src/ora.cl",
     "src/ora_adjust.cl",

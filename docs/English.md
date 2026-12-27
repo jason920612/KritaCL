@@ -23,6 +23,14 @@ Press **⌘Z** to undo and **⇧⌘Z** to redo. A new edit after undo replaces t
 
 **A change that cannot fit on its own clears the paint history and cannot be undone.** Save a copy before a major resize or merge. If a redo alone would exceed the budget after an undo, the app drops that redo branch and keeps the undo steps that still fit. The title bar reports either case. The limits persist across documents. Reopening a file starts a fresh history.
 
+## Use a scratch disk
+
+Choose **Image → Memory & Scratch Disk…**. Try **128 MiB** for tile RAM and **1024 MiB** for scratch space. Use **System Temp** or choose a writable folder on a local drive. Click **Apply**. The app can move older undo records and less active layer tiles to disk. Check **Image → Memory Usage** for the current split and transfer counts.
+
+Tile RAM accepts 1–4096 MiB and defaults to 256 MiB. The disk limit accepts 0–16384 MiB and defaults to **0**, which turns swapping off. With swapping enabled, the RAM target applies to stored paint tiles. Composites, native working surfaces, masks, decoding and the interface use additional memory. The undo budget in the Edit menu still counts data moved to disk.
+
+If a write fails or space runs out, increase the limit or change folders and retry the cancelled operation. Keep the drive connected. Changing folders may need space for both copies during transfer. Disabling swap reads the remaining tiles into memory. Scratch files are private and temporary. Save your work separately.
+
 ## Check paint and undo memory
 
 Open **Image → Memory Usage** to see how many tiles the active layer uses, how much paint data the layers and history hold, and the app’s total physical footprint. An empty A4 layer starts at 0 of 2,145 tiles. Paint a line and press **⌘Z**. Its tiles now belong to the redo history.
@@ -130,7 +138,7 @@ KritaCL writes a separate recovery copy about once a minute when you have unsave
 
 Documents support 12 layers shared between paint and filters, plus 12 groups. Each side can be up to 4,096 pixels, with a total limit of 9,437,184 pixels. Both 3,072 × 3,072 and 4,096 × 2,304 fit.
 
-Run `make bench-history` to measure 100 strokes, undo and redo on A4. Run `make bench` for the full set of memory and brush timings. With the v0.30.0 commit available locally, `make bench-compare` alternates three runs of each engine and `make compare-tiles` compares the complete pixel output at 27 checkpoints.
+Run `make bench-swap` to compare 73 states at three RAM budgets. `make bench-swap-a4` adds a layered A4 workload. Run `make bench-history` to measure 100 strokes, undo and redo on A4. Run `make bench` for the full set of memory and brush timings. With the v0.30.0 commit available locally, `make bench-compare` alternates three runs of each engine and `make compare-tiles` compares the complete pixel output at 27 checkpoints.
 
 With Apple’s Command Line Tools installed, run these commands from the repository root.
 
@@ -140,4 +148,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.370](https://github.com/jason920612/codelang/tree/a5d62c5a52dea2216c427742db45f45a58836f35). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.373](https://github.com/jason920612/codelang/tree/11b5e5c36d609f7fdddd286a1598bc71080e88c0). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

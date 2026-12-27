@@ -304,7 +304,7 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
     [kraCommitMasks,stack,count,active,pixels,records,members,base] return kraCommitMasks(stack,count,active<0 ? count-1 : active,pixels,records,1,members,base);
 }
 
-unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes,parseResolution,setResolution] {
+unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,openExtent,restoreExtent,docBytes,parseResolution,setResolution] {
     [kraNativeXML,xml] var image = kraNativeXML(xml);
     [image] if (!image) { [] return 0; }
     [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
@@ -315,7 +315,7 @@ unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNu
     [kraFlatStack,kraNativeLayers,image] var stack = kraFlatStack(kraNativeLayers(image),0);
     [msg,stack] var count = msg(stack,"childCount");
     [count] if (count<1 || count>12) { [] return 0; }
-    [setExtent,w,h] var previous = setExtent(w,h);
+    [openExtent,w,h] var previous = openExtent(w,h);
     [previous] if (!previous) { [] return 0; }
     [memAlloc,count,docBytes] var pixels = memAlloc(count*(docBytes()+16)+16384+129*129*4);
     [pixels,kraNativeInstall,members,image,stack,count] var ok = pixels && kraNativeInstall(members,image,stack,count,pixels);

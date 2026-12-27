@@ -31,9 +31,9 @@ unverified proc setPaperTransparent(flag) uses [stackInfo,paper,pen,docTiles,lay
     [] return 1;
 }
 
-unverified proc togglePaper() uses [paper,paintUp,editBegin,markStack,stackInfo,editCommit] {
+unverified proc togglePaper() uses [paper,finishStroke,editBegin,markStack,stackInfo,editCommit] {
     [paper] if (!paper[0]) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [editBegin] editBegin(-1);
     [stackInfo] stackInfo[1206] = !stackInfo[1206];
     [markStack] markStack();
@@ -66,7 +66,7 @@ unverified proc layerNameClear(slot) uses [stackInfo] {
 
 // Input and output use a zero-padded 100-byte staging buffer so even
 // the last four-byte access remains in bounds. Imports bypass history.
-unverified proc setLayerNameBytes(slot,raw,count,record) uses [stackInfo,load32,paintUp,editBegin,editCommit,layerNameClear] {
+unverified proc setLayerNameBytes(slot,raw,count,record) uses [stackInfo,load32,finishStroke,editBegin,editCommit,layerNameClear] {
     [slot,raw,count] if (slot<0 || slot>=12 || count<0 || count>96 || (!raw && count)) { [] return 0; }
     [slot] var base = 38+slot*97;
     [] var i = 0;
@@ -75,7 +75,7 @@ unverified proc setLayerNameBytes(slot,raw,count,record) uses [stackInfo,load32,
         [i,count] if (i==count) { [record] return !record; }
     }
     [record] if (record) {
-        [paintUp] paintUp();
+        [finishStroke] if (!finishStroke()) { [] return 0; }
         [editBegin] editBegin(-1);
     }
     [layerNameClear,slot] layerNameClear(slot);
@@ -165,9 +165,10 @@ unverified proc layerLock(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
     [p,stackInfo] return p<0 ? 0 : stackInfo[3014+p];
 }
-unverified proc layerSelect(i) uses [opacityExit,paintUp,layerSlot,stackInfo] {
-    [paintUp] paintUp();
+unverified proc layerSelect(i) uses [opacityExit,finishStroke,layerSlot,stackInfo,swapFetch,tileState] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,i,stackInfo] if (layerSlot(i)<0 || stackInfo[1]==i) { [] return 0; }
+    [swapFetch,tileState,layerSlot,i] if (!swapFetch(tileState[0]+19456*layerSlot(i),2432)) { [] return 0; }
     [opacityExit] opacityExit();
     [stackInfo,i] stackInfo[1] = i;
     [] return 1;
@@ -404,8 +405,8 @@ unverified proc markLayer(p) uses [editTiles,stackInfo,docTiles] {
     [] return 0;
 }
 
-unverified proc layerToggle(i) uses [paintUp,layerSlot,editBegin,markLayer,stackInfo,commitVisibility] {
-    [paintUp] paintUp();
+unverified proc layerToggle(i) uses [finishStroke,layerSlot,editBegin,markLayer,stackInfo,commitVisibility] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,i] var p = layerSlot(i);
     [p] if (p<0) { [] return 0; }
     [editBegin] editBegin(-1);
@@ -414,8 +415,8 @@ unverified proc layerToggle(i) uses [paintUp,layerSlot,editBegin,markLayer,stack
     [commitVisibility,p] return commitVisibility(p);
 }
 
-unverified proc layerSetOpacity(percent) uses [paintUp,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
-    [paintUp] paintUp();
+unverified proc layerSetOpacity(percent) uses [finishStroke,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,percent,stackInfo] if (p<0 || percent<0 || percent>100 || percent==stackInfo[26+p]) { [] return 0; }
     [editBegin] editBegin(-1);
@@ -424,8 +425,8 @@ unverified proc layerSetOpacity(percent) uses [paintUp,layerSlot,layerActive,edi
     [editCommit] return editCommit(1);
 }
 
-unverified proc layerSetMode(mode) uses [paintUp,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
-    [paintUp] paintUp();
+unverified proc layerSetMode(mode) uses [finishStroke,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,mode,stackInfo] if (p<0 || mode<0 || mode>11 || mode==stackInfo[3002+p]) { [] return 0; }
     [editBegin] editBegin(-1);
@@ -434,8 +435,8 @@ unverified proc layerSetMode(mode) uses [paintUp,layerSlot,layerActive,editBegin
     [editCommit] return editCommit(1);
 }
 
-unverified proc layerToggleLock(i) uses [paintUp,layerSlot,editBegin,stackInfo,editCommit] {
-    [paintUp] paintUp();
+unverified proc layerToggleLock(i) uses [finishStroke,layerSlot,editBegin,stackInfo,editCommit] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,i] var p = layerSlot(i);
     [p,stackInfo] if (p<0 || stackInfo[2492+p] || stackInfo[1202]==p+1) { [] return 0; }
     [editBegin] editBegin(-1);
@@ -443,8 +444,8 @@ unverified proc layerToggleLock(i) uses [paintUp,layerSlot,editBegin,stackInfo,e
     [editCommit] return editCommit(0);
 }
 
-unverified proc layerShift(delta) uses [folderShift,paintUp,layerActive,layerSlot,stackInfo,editBegin,markLayer,editCommit] {
-    [paintUp] paintUp();
+unverified proc layerShift(delta) uses [folderShift,finishStroke,layerActive,layerSlot,stackInfo,editBegin,markLayer,editCommit] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [stackInfo] if (stackInfo[1219]) { [folderShift,delta] return folderShift(0,delta); }
     [delta] if (delta!=1 && delta!= -1) { [] return 0; }
     [layerActive] var from = layerActive();
@@ -462,8 +463,8 @@ unverified proc layerShift(delta) uses [folderShift,paintUp,layerActive,layerSlo
 // Hidden slots can still contain archived pixels after a stack merge.
 // Save the slot before recycling it so a single-plane snapshot is enough
 // for insert, duplicate, paste, merge or flatten, even after undo.
-unverified proc layerInsert() uses [adjustSet,paintUp,stackInfo,editBegin,clearPlane,layerNameClear] {
-    [paintUp] paintUp();
+unverified proc layerInsert() uses [adjustSet,finishStroke,stackInfo,editBegin,clearPlane,layerNameClear] {
+    [finishStroke] if (!finishStroke()) { [] return -1; }
     [stackInfo] var n = stackInfo[0];
     [n] if (n<1 || n>=12) { [] return -1; }
     [stackInfo,n] var p = stackInfo[2+n];
@@ -509,8 +510,8 @@ unverified proc clearPlane(p) uses [markLayer,tileClone,tileReset,planes,blankPl
     [] return 0;
 }
 
-unverified proc layerDelete() uses [folderPrune,paintUp,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit,detachSource] {
-    [paintUp] paintUp();
+unverified proc layerDelete() uses [folderPrune,finishStroke,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit,detachSource] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [stackInfo] var n = stackInfo[0];
     [n] if (n<=1) { [] return 0; }
     [layerActive] var i = layerActive();
@@ -534,9 +535,9 @@ unverified proc layerDelete() uses [folderPrune,paintUp,stackInfo,layerActive,la
     [editCommit] return editCommit(1);
 }
 
-unverified proc paintClear() uses [opacityEditing,paintUp,layerSlot,layerActive,tileView,load32,editBegin,clearPlane,editCommit,stackInfo,docBytes] {
+unverified proc paintClear() uses [opacityEditing,finishStroke,layerSlot,layerActive,tileView,load32,editBegin,clearPlane,editCommit,stackInfo,docBytes] {
     [opacityEditing] if (opacityEditing()) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,stackInfo] if (p<0 || stackInfo[2492+p] || stackInfo[1202]==p+1 || stackInfo[3014+p]) { [] return 0; }
     [tileView,p] var dst = tileView(p);
@@ -550,9 +551,9 @@ unverified proc paintClear() uses [opacityEditing,paintUp,layerSlot,layerActive,
 
 // Import accepts a full-size opaque image from the raster decoder.
 // Its pointer must refer to a separate live allocation for the entire call.
-unverified proc layerImport(ptr) uses [opacityEditing,paintUp,layerSlot,layerActive,planes,copyMem,editBegin,stackInfo,editTiles,editCommit,docBytes,docTiles] {
+unverified proc layerImport(ptr) uses [opacityEditing,finishStroke,layerSlot,layerActive,planes,copyMem,editBegin,stackInfo,editTiles,editCommit,docBytes,docTiles] {
     [opacityEditing] if (opacityEditing()) { [] return 0; }
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,ptr,planes,stackInfo] if (p<0 || !ptr || ptr==planes[p] || stackInfo[2492+p] || stackInfo[1202]==p+1 || stackInfo[3014+p]) { [] return 0; }
     [editBegin,p] editBegin(p);
@@ -568,7 +569,8 @@ unverified proc layerImport(ptr) uses [opacityEditing,paintUp,layerSlot,layerAct
 
 // These commands keep inactive slot data untouched until a later insert
 // explicitly snapshots and clears it. No additional history plane needed.
-unverified proc layerDuplicate() uses [adjustSet,layerSlot,layerActive,layerInsert,tileClone,tileView,planes,stackInfo,editTiles,editCommit,docTiles,copyLayerName] {
+unverified proc layerDuplicate() uses [swapVerifyLayers,adjustSet,layerSlot,layerActive,layerInsert,tileClone,tileView,planes,stackInfo,editTiles,editCommit,docTiles,copyLayerName] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [layerSlot,layerActive] var src = layerSlot(layerActive());
     [src] if (src<0) { [] return 0; }
     [layerInsert] var p = layerInsert();
@@ -620,8 +622,9 @@ unverified proc flattenedTag(ptr,tile) uses [docWidth,docHeight,docColumns,tileE
     [tag] return tag;
 }
 
-unverified proc layerFlatten() uses [folderReset,paintUp,stackInfo,editBegin,copyMem,planes,paper,editTiles,editCommit,docBytes,docTiles,flattenedTag] {
-    [paintUp] paintUp();
+unverified proc layerFlatten() uses [swapVerifyLayers,folderReset,finishStroke,stackInfo,editBegin,copyMem,planes,paper,editTiles,editCommit,docBytes,docTiles,flattenedTag] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [stackInfo] var p = stackInfo[2];
     [editBegin,p] editBegin(p);
     [copyMem,planes,p,paper,docBytes] copyMem(planes[p],paper[0],docBytes());
@@ -659,8 +662,9 @@ unverified proc mergeSample(lower,upper,opacityL,opacityU) uses [] {
         (lower%256*l+upper%256*u+1275000)/2550000;
 }
 
-unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,tileView,editBegin,load32,store32,mergeSample,editTiles,editCommit,hasDependents,docBytes,docTiles] {
-    [paintUp] paintUp();
+unverified proc layerMergeDown() uses [swapVerifyLayers,finishStroke,layerActive,layerSlot,stackInfo,tileView,editBegin,load32,store32,mergeSample,editTiles,editCommit,hasDependents,docBytes,docTiles] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerActive] var at = layerActive();
     [layerSlot,at] var p = layerSlot(at-1);
     [layerSlot,at] var q = layerSlot(at);
@@ -753,8 +757,8 @@ unverified proc detachSource(p) uses [stackInfo,markStack] {
     }
     [] return 1;
 }
-unverified proc bindMask(index) uses [paintUp,layerSlot,layerActive,stackInfo,markLayer,editBegin,editCommit] {
-    [paintUp] paintUp();
+unverified proc bindMask(index) uses [finishStroke,layerSlot,layerActive,stackInfo,markLayer,editBegin,editCommit] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [layerSlot,index] var src = layerSlot(index);
     [p,src,index,stackInfo] if (p<0 || src==p || (src>=0 && stackInfo[2492+src]) || (src<0 && index!= -1) || stackInfo[3026+p]==src+1) { [] return 0; }
@@ -767,16 +771,16 @@ unverified proc layerGroup(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
     [p,stackInfo] return p<0 ? 0 : stackInfo[3038+p];
 }
-unverified proc assignGroup(id) uses [layerSlot,layerActive,stackInfo,paintUp,editBegin,editCommit] {
-    [paintUp] paintUp();
+unverified proc assignGroup(id) uses [layerSlot,layerActive,stackInfo,finishStroke,editBegin,editCommit] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,id,stackInfo] if (p<0 || id<0 || id>3 || stackInfo[3038+p]==id) { [] return 0; }
     [editBegin] editBegin(-1);
     [stackInfo,p,id] stackInfo[3038+p] = id;
     [editCommit] return editCommit(0);
 }
-unverified proc toggleGroup() uses [paintUp,layerGroup,layerActive,layerVisible,editBegin,stackInfo,markStack,editCommit] {
-    [paintUp] paintUp();
+unverified proc toggleGroup() uses [finishStroke,layerGroup,layerActive,layerVisible,editBegin,stackInfo,markStack,editCommit] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerGroup,layerActive] var id = layerGroup(layerActive());
     [id] if (!id) { [] return 0; }
     [layerVisible,layerActive] var show = !layerVisible(layerActive());

@@ -276,7 +276,7 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
     [active,kraCommitMasks,stack,count,pixels,metadata,hidden,members] return active>=0 && kraCommitMasks(stack,count,active,pixels,metadata,hidden,members,0);
 }
 
-unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes,kraPaperDevice,parseResolution,setResolution] {
+unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,openExtent,restoreExtent,docBytes,kraPaperDevice,parseResolution,setResolution] {
     [unpackRasterZip,readProjectFile,url] var members = unpackRasterZip(readProjectFile(url),2);
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [mime] if (!mime) { [] return 0; }
@@ -299,7 +299,7 @@ unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,r
     [parseResolution,oraAttr,image] var xr = parseResolution(oraAttr(image,"x-res","72"));
     [parseResolution,oraAttr,image] var yr = parseResolution(oraAttr(image,"y-res","72"));
     [xr,yr] if (!xr || !yr) { [] return 0; }
-    [setExtent,w,h] var previous = setExtent(w,h);
+    [openExtent,w,h] var previous = openExtent(w,h);
     [previous] if (!previous) { [] return 0; }
     [docBytes,count] var bytes = docBytes()*count;
     [memAlloc,bytes,count] var pixels = memAlloc(bytes+count*16);

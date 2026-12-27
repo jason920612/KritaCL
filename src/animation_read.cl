@@ -238,7 +238,7 @@ unverified proc decodeIncoming(source,index,dst,w,h) uses [abiCall,symbol,newBit
     [ctx,abiCall,symbol,source,index] return ctx && !abiCall(symbol("CGImageSourceGetStatusAtIndex"),source,index,0,0,0,0,0);
 }
 
-unverified proc stageIncoming(source,count,w,h,raw,rate) uses [decodeIncoming,store32,paintUp,setExtent,replaceDocument,restoreExtent,hasTransparency,setPaperTransparent,installCelHold,incomingHold,timeline] {
+unverified proc stageIncoming(source,count,w,h,raw,rate) uses [decodeIncoming,store32,finishStroke,setExtent,replaceDocument,restoreExtent,hasTransparency,setPaperTransparent,installCelHold,incomingHold,timeline] {
     [w,h] var stride = w*h*4;
     [raw,count] var pixels = raw+count*16;
     [] var i = 0;
@@ -250,7 +250,7 @@ unverified proc stageIncoming(source,count,w,h,raw,rate) uses [decodeIncoming,st
     }
     // Do not resize, interrupt a paint gesture or invalidate history
     // until the entire sequence has decoded successfully.
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [setExtent,w,h] var old = setExtent(w,h);
     [old] if (!old) { [] return 0; }
     [replaceDocument,count,pixels,raw] if (!replaceDocument(count,0,pixels,raw)) {

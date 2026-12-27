@@ -51,8 +51,8 @@ unverified proc hasTransparency(pixels) uses [docBytes,load32] {
 unverified proc loadImageDocument(url,asLayer) uses [loadRasterData,readLocalFile] {
     [loadRasterData,readLocalFile,url,asLayer] return loadRasterData(readLocalFile(url),asLayer);
 }
-unverified proc loadRasterData(contents,asLayer) uses [paintUp,readImage,abiCall,symbol,setExtent,restoreExtent,memAlloc,memFree,docBytes,placeRaster,releaseImage,insertRaster,replaceDocument,store32,hasTransparency,setPaperTransparent] {
-    [paintUp] paintUp();
+unverified proc loadRasterData(contents,asLayer) uses [finishStroke,readImage,abiCall,symbol,setExtent,restoreExtent,memAlloc,memFree,docBytes,placeRaster,releaseImage,insertRaster,replaceDocument,store32,hasTransparency,setPaperTransparent] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [readImage,contents,asLayer] var image = readImage(contents,asLayer);
     [image] if (!image) { [] return 0; }
     [] var old = 0;
@@ -112,7 +112,7 @@ unverified proc addRasterPanel() uses [chooseDocument,loadImageDocument] {
 
 // SVG has its own canvas when opened via Finder or Open. The vector menu
 // can instead import a same-size sheet into the current paint document.
-unverified proc openVectorDocument(url) uses [svgLimit,readBoundedFile,msg,msg1,msg2,classOf,ns,setExtent,restoreExtent,svgStage,fileOperation,svgInstall,setPaperTransparent] {
+unverified proc openVectorDocument(url) uses [svgLimit,readBoundedFile,msg,msg1,msg2,classOf,ns,openExtent,restoreExtent,svgStage,fileOperation,svgInstall,setPaperTransparent] {
     [readBoundedFile,url,svgLimit] var data = readBoundedFile(url,svgLimit());
     [data] if (!data) { [] return 0; }
     [msg,msg2,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
@@ -123,7 +123,7 @@ unverified proc openVectorDocument(url) uses [svgLimit,readBoundedFile,msg,msg1,
     [msg,fields] if (msg(fields,"count")<11) { [] return 0; }
     [msg,msg1,fields] var w = msg(msg1(fields,"objectAtIndex:",3),"integerValue");
     [msg,msg1,fields] var h = msg(msg1(fields,"objectAtIndex:",5),"integerValue");
-    [setExtent,w,h] var old = setExtent(w,h);
+    [openExtent,w,h] var old = openExtent(w,h);
     [old] if (!old) { [] return 0; }
     [svgStage,data] var stage = svgStage(data);
     [stage,fileOperation] if (!stage || fileOperation(9)!=1) {

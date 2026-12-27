@@ -223,9 +223,9 @@ unverified proc activateTextTool() uses [state,paintUp,leaveVectorMode] {
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [curveSample,curvePress,curveGrip,curveEditPress,curveItem,bezier,state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel,viewContains,viewSample,opacityToolAllowed,opacitySolo,opacityPixels] {
+unverified proc controlPress(x,y,w,h) uses [curveSample,curvePress,curveGrip,curveEditPress,curveItem,bezier,state,finishStroke,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel,viewContains,viewSample,opacityToolAllowed,opacitySolo,opacityPixels] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
-    [paintUp] paintUp();
+    [finishStroke] if (!finishStroke()) { [] return 1; }
     [state] state[10] = 0;
     [bezier] bezier[9] = 0;
     [uiHit,x,y,w,h,state] var hit = state[14] ? 0 : uiHit(x,y,w,h);

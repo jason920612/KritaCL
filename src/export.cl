@@ -165,7 +165,8 @@ unverified proc exportTagJPEG(data,icc) uses [msg,msg1,msg2,classOf,load32,abiCa
     [output] return output;
 }
 
-unverified proc exportImage(url,kind,scale) uses [exportValid,msg,exportRender,encodeBitmap,releaseImage,abiCall,symbol,gfx,exportTagJPEG,exportTagPNG,msg2] {
+unverified proc exportImage(url,kind,scale) uses [swapVerifyLayers,exportValid,msg,exportRender,encodeBitmap,releaseImage,abiCall,symbol,gfx,exportTagJPEG,exportTagPNG,msg2] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [exportValid,kind,scale,url,msg] if (!exportValid(kind,scale) || !url || !msg(url,"isFileURL")) { [] return 0; }
     [exportRender,kind,scale] var image = exportRender(kind,scale);
     [image] if (!image) { [] return 0; }

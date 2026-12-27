@@ -215,7 +215,8 @@ unverified proc oraArchivePass(bake) uses [layerSlot,stackInfo,oraMaskCount,oraM
 }
 
 // Release any oversized first attempt before allocating the fallback.
-unverified proc oraArchive() uses [msg,classOf,oraArchivePass,zipOverBudget] {
+unverified proc oraArchive() uses [swapVerifyLayers,msg,classOf,oraArchivePass,zipOverBudget] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [zipOverBudget] zipOverBudget[0] = 0;
     [msg,oraArchivePass] var archive = msg(oraArchivePass(1),"retain");

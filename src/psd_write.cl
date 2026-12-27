@@ -268,7 +268,8 @@ unverified proc psdWriteFile(p,icc,limit,rows,n) uses [psdWriteKind,psdWritePos,
 // (< 512 bytes each including both names), and their compression words.
 // Each channel is at most as large as its raw form. The vector scratch
 // used by kraSheetPixels is consumed before projectPixels reuses it.
-unverified proc psdEncode() uses [psdCanExport,psdWriteOrder,layerCount,kraSheetMode,transparentPaper,oraMaskCount,abiCall,symbol,gfx,msg,docBytes,memAlloc,psdWriteFile,msg3,classOf,memFree] {
+unverified proc psdEncode() uses [swapVerifyLayers,psdCanExport,psdWriteOrder,layerCount,kraSheetMode,transparentPaper,oraMaskCount,abiCall,symbol,gfx,msg,docBytes,memAlloc,psdWriteFile,msg3,classOf,memFree] {
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [psdCanExport,gfx] if (!psdCanExport() || !gfx[0]) { [] return 0; }
     [psdWriteOrder] var rows = psdWriteOrder();
     [oraMaskCount,layerCount] var masks = oraMaskCount(layerCount());

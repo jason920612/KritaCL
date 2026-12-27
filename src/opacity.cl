@@ -12,8 +12,8 @@ unverified proc opacityEditing() uses [opacityState,stackInfo] {
     [stackInfo] var p = stackInfo[2+stackInfo[1]];
     [opacityState,p,stackInfo] return opacityState[0]==p+1 && stackInfo[2468+p] && !stackInfo[2480+p];
 }
-unverified proc opacityExit() uses [paintUp,opacityState] {
-    [paintUp] paintUp();
+unverified proc opacityExit() uses [finishStroke,opacityState] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [opacityState] var changed = opacityState[0]!=0;
     [opacityState] opacityState[0] = 0;
     [opacityState] opacityState[5] = 0;
@@ -168,8 +168,8 @@ unverified proc opacityBuild(id,old) uses [docWidth,docHeight,memAlloc,abiCall,s
     [ptr] return ptr;
 }
 
-unverified proc opacityCommand(id) uses [opacityEditing,opacityExpand,paintUp,layerSlot,layerActive,stackInfo,selection,opacityState,editBegin,editCommit,markLayer,opacityBake,memAlloc,docBytes,copyMem,applyMask,opacityBuild,opacityAdopt,memFree,abiCall,symbol] {
-    [paintUp] paintUp();
+unverified proc opacityCommand(id) uses [opacityEditing,opacityExpand,finishStroke,layerSlot,layerActive,stackInfo,selection,opacityState,editBegin,editCommit,markLayer,opacityBake,memAlloc,docBytes,copyMem,applyMask,opacityBuild,opacityAdopt,memFree,abiCall,symbol] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [id,p] if (id<0 || id>12 || p<0) { [] return 0; }
     [stackInfo,p] var old = stackInfo[2468+p];

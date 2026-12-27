@@ -131,10 +131,12 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,tileView,tilePark,docTi
     [] return 1;
 }
 
-unverified proc canvasChange(nw,nh,op,param) uses [docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,paintUp,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
+unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tileState,canvasSwapDir,docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,finishStroke,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
     [canvasBook,canvasValid,nw,nh,op,param] if (canvasBook[100] || !canvasValid(nw,nh,op,param)) { [] return 0; }
-    [paintUp] paintUp();
-    [canvasStage,nw,nh,op,param] if (!canvasStage(nw,nh,op,param)) {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
+    [swapFetch,tileState] if (!swapFetch(tileState[0],29184)) { [] return 0; }
+    [canvasStage,nw,nh,op,param,swapBeforeEdit,canvasSwapDir] if (!canvasStage(nw,nh,op,param) ||
+        !swapBeforeEdit(-2,canvasSwapDir(100))) {
         [freeCanvasSlot] freeCanvasSlot(100);
         [] return 0;
     }
@@ -176,8 +178,8 @@ unverified proc canvasTransform(op) uses [canvasChange,docWidth,docHeight] {
         canvasChange(docWidth(),docHeight(),op,0);
 }
 
-unverified proc canvasCommand(id,w,h) uses [paintUp,dismissPickers,state,cursorHide,canvasPanel,cropCanvas,canvasTransform,selection,msg1,host,vectorEditing,vectorReadStyle,controlResize,docWidth,docHeight,statusTitle] {
-    [paintUp] paintUp();
+unverified proc canvasCommand(id,w,h) uses [finishStroke,dismissPickers,state,cursorHide,canvasPanel,cropCanvas,canvasTransform,selection,msg1,host,vectorEditing,vectorReadStyle,controlResize,docWidth,docHeight,statusTitle] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [dismissPickers] dismissPickers();
     [state] state[10] = 0;
     [cursorHide] cursorHide();

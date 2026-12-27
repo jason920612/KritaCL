@@ -76,14 +76,37 @@ $(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist 
 run: app
 	open $(APP)
 
-.PHONY: bench bench-history
+.PHONY: bench bench-history bench-swap bench-swap-a4
+# Optional full A4 replay. Record one CRC per plane and one for the
+# composite at each step instead of writing 10 GB of uncompressed traces.
+bench-swap-a4: build/clself
+	@set -eu; \
+	dir=$$(mktemp -d "$$PWD/build/swap-a4.XXXXXXXX"); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	$(CL) build swap-bench.clproj runSwapA4 --allow-procedures -o "$$dir/run"; \
+	for mode in reference medium low; do \
+	    "$$dir/run" --$$mode >"$$dir/$$mode.log" || { tail -4 "$$dir/$$mode.log"; exit 1; }; \
+	    grep '^A4CRC ' "$$dir/$$mode.log" >"$$dir/$$mode.crc"; \
+	    test "$$(wc -l <"$$dir/$$mode.crc")" -eq 72; \
+	    cmp "$$dir/reference.crc" "$$dir/$$mode.crc"; \
+	    tail -3 "$$dir/$$mode.log"; \
+	done; \
+	echo "A4 checksums match at all 72 checkpoints"
+
+bench-swap: build/clself
+	@set -eu; \
+	dir=$$(mktemp -d "$$PWD/build/swap-bench.XXXXXXXX"); \
+	trap 'rm -f "$$dir/trace.bin" "$$dir/run"; rmdir "$$dir"' EXIT; \
+	$(CL) build swap-bench.clproj runSwapBench --allow-procedures -o "$$dir/run"; \
+	(cd "$$dir" && ./run --reference && ./run --medium && ./run --low)
+
 bench-history: build/clself
 	@set -eu; \
 	$(CL) build benchmark.clproj runHistoryBench --allow-procedures -o build/bench-history-$$$$; \
 	mv build/bench-history-$$$$ build/bench-history; \
 	build/bench-history
 
-bench: build/clself bench-history
+bench: build/clself bench-history bench-swap
 	@set -eu; \
 	$(CL) build benchmark.clproj runBench --allow-procedures -o build/bench-$$$$; \
 	mv build/bench-$$$$ build/bench; \
@@ -136,7 +159,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -163,6 +186,7 @@ check: build/clself
 	    if test "$$name" = a4; then entry=testA4; fi; \
 	    if test "$$name" = tiles; then entry=testTiles; fi; \
 	    if test "$$name" = history; then entry=testHistory; fi; \
+	    if test "$$name" = swap; then entry=testSwap; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \

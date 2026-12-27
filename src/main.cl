@@ -3,8 +3,8 @@ unverified proc allowVectorReplace() uses [vectorDirty,closePrompt,fileCommand] 
     [closePrompt] var choice = closePrompt(1);
     [choice,fileCommand] return choice==1 || choice==2 && fileCommand(14);
 }
-unverified proc allowClose() uses [paintUp,projectDirty,closePrompt,fileCommand] {
-    [paintUp] paintUp();
+unverified proc allowClose() uses [finishStroke,projectDirty,closePrompt,fileCommand] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [projectDirty] if (!projectDirty()) { [] return 1; }
     [closePrompt] var choice = closePrompt(0);
     [choice,fileCommand] return choice==1 || choice==2 && fileCommand(7);
@@ -318,7 +318,7 @@ unverified proc switchLanguage(tag,defaults) uses [uiLanguage,english,installMen
     [] return 1;
 }
 
-unverified proc runWindow(smoke) uses [readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+unverified proc runWindow(smoke) uses [readSwapSettings,swapTakeError,reportSwapError,readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -326,8 +326,11 @@ unverified proc runWindow(smoke) uses [readHistorySettings,historyWarning,tileSt
     [canvas] if (!canvas) { [] return 3; }
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
     [installCursorTracking,host] installCursorTracking(host[2]);
+    [] var startupScratch = 0;
     [smoke] if (!smoke) {
         [readHistorySettings,msg,classOf] readHistorySettings(msg(classOf("NSUserDefaults"),"standardUserDefaults"));
+        [readSwapSettings,msg,classOf] readSwapSettings(msg(classOf("NSUserDefaults"),"standardUserDefaults"));
+        [swapTakeError] startupScratch = swapTakeError();
         [loadBrushProfile] loadBrushProfile();
         [controlResize,w,h] controlResize(w,h);
     }
@@ -338,6 +341,7 @@ unverified proc runWindow(smoke) uses [readHistorySettings,historyWarning,tileSt
         [acceptFile,queuedURL,w,h] var loaded = acceptFile(queuedURL(),w,h);
         [smoke,loaded] if (smoke && loaded!=1) { [] return 5; }
     }
+    [reportSwapError,startupScratch] reportSwapError(startupScratch);
     [smoke] if (smoke==6) {
         [english,openExample,w,h,layerName,folderName,folderOf,oraIs,projectDirty,opacityEditing,layerActive] if (!english() ||
             !openExample(19,w,h) || !oraIs(layerName(0),"Dusk") || !oraIs(folderName(folderOf(2)),"Peaks") || projectDirty() ||
@@ -491,6 +495,7 @@ unverified proc runWindow(smoke) uses [readHistorySettings,historyWarning,tileSt
                 "KritaCL   ·   Insufficient tile memory. This change was rolled back."));
             [] action = 1;
         }
+        [reportSwapError] if (reportSwapError(0)) { [] action = 1; }
         [action,done] if (action && !done) {
             [action] if (action==1) { [refreshBrushMenu] refreshBrushMenu(); }
             [present,w,h,scale,action] if (!present(w,h,scale,action==1)) {
@@ -503,7 +508,7 @@ unverified proc runWindow(smoke) uses [readHistorySettings,historyWarning,tileSt
     [smoke] if (!smoke) { [saveBrushProfile] saveBrushProfile(); [draftEnd] draftEnd(); }
     [] return 0;
 }
-unverified proc main() uses [readLanguage,cocoaInit,msg,classOf,createWindow,graphicsInit,runWindow,host,nargs,arg,warn,msg1,msg2,ns,pendingURLs] {
+unverified proc main() uses [swapShutdown,readLanguage,cocoaInit,msg,classOf,createWindow,graphicsInit,runWindow,host,nargs,arg,warn,msg1,msg2,ns,pendingURLs] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [nargs,arg] var smoke = nargs()>1 && (arg(1)=="--smoke" || arg(1)=="--smoke-open");
@@ -529,6 +534,7 @@ unverified proc main() uses [readLanguage,cocoaInit,msg,classOf,createWindow,gra
         [pendingURLs] if (pendingURLs()!=1) { [] return 5; }
     }
     [runWindow,smoke] var status = runWindow(smoke);
+    [swapShutdown] swapShutdown();
     [host,msg] msg(host[1],"close");
     [msg,pool] msg(pool,"drain");
     [status] return status;

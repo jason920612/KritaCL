@@ -13,6 +13,10 @@
 // At byte 208896 start 12 directories of 2432 tile pointers each.
 buffer canvasBook[102]; // slots 0..99, staged entry 100, total canvas bytes 101
 
+unverified proc canvasSwapDir(slot) uses [canvasBook] {
+    [canvasBook,slot] return canvasBook[slot] ? canvasBook[slot]+208896 : 0;
+}
+
 unverified proc canvasDirectory(row,p) uses [] {
     [row,p] return row+208896+p*19456;
 }
@@ -265,8 +269,8 @@ unverified proc canvasHistorySwap(slot,direction) uses [canvasPathReserve,canvas
 
 // Called before the ordinary mode-specific Cmd-Z dispatch. Keep vector
 // edits in their own coordinate space, including while the strip is open.
-unverified proc canvasHistoryAction(action,w,h) uses [historyCursor,historyPlane,vectorState,vectorHistoryCommand,paintHistory,controlResize,paintUp,vectorEditing,vectorReadStyle,canvasBook,canvasBarrierMatches] {
-    [paintUp] paintUp();
+unverified proc canvasHistoryAction(action,w,h) uses [historyCursor,historyPlane,vectorState,vectorHistoryCommand,paintHistory,controlResize,finishStroke,vectorEditing,vectorReadStyle,canvasBook,canvasBarrierMatches] {
+    [finishStroke] if (!finishStroke()) { [] return 1; }
     [action] var dir = action-1;
     [historyCursor,dir] if (!historyCursor[dir]) { [] return 0; }
     [historyCursor,dir] var slot = (historyCursor[0]+(dir==1 ? 99 : 0))%100;
