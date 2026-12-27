@@ -14,15 +14,43 @@ unverified proc restoreBrushProfile(defaults,saved) uses [decodeBrushProfile,tip
     }
     [decodeBrushProfile,saved] return decodeBrushProfile(saved);
 }
-unverified proc loadBrushProfile() uses [msg,msg1,classOf,ns,restoreBrushProfile] {
-    [msg,classOf] var defaults = msg(classOf("NSUserDefaults"),"standardUserDefaults");
-    [restoreBrushProfile,defaults,msg1,ns] return restoreBrushProfile(defaults,
-        msg1(defaults,"integerForKey:",ns("KritaCL.Brush.v1")));
+
+// Save the extra engine controls separately. Old profiles keep working,
+// and a malformed extension cannot partially apply its fields.
+unverified proc engineProfile() uses [sprayFlow,smudgeLoad,pencilGrain,pressureCurve,smoothLevel,brushSpacing,brushSymmetry] {
+    [sprayFlow,smudgeLoad,pencilGrain] var packed = ((17*128+sprayFlow())*128+smudgeLoad())*128+pencilGrain();
+    [packed,pressureCurve,smoothLevel,brushSpacing,brushSymmetry] return (((packed*4+pressureCurve())*4+
+        smoothLevel())*512+brushSpacing())*4+brushSymmetry();
 }
-unverified proc saveBrushProfile() uses [msg,msg2,classOf,ns,encodeBrushProfile,tipReady,tipStore] {
-    [msg,classOf] var defaults = msg(classOf("NSUserDefaults"),"standardUserDefaults");
+unverified proc restoreEngineProfile(value) uses [applyEngineSettings,setBrushSymmetry,setBrushSpacing,setSmoothLevel,setPressureCurve] {
+    [value] if (value<=0) { [] return 0; }
+    [value] var spacing = value/4%512;
+    [value] var smooth = value/2048%4;
+    [value] var curve = value/8192%4;
+    [value] var packed = value/32768;
+    [packed,spacing,smooth,curve] if (packed/2097152!=17 || spacing>300 || smooth>2 || curve>2) { [] return 0; }
+    [applyEngineSettings,packed] if (!applyEngineSettings(packed/16384%128,packed/128%128,packed%128)) { [] return 0; }
+    [setBrushSymmetry,value] setBrushSymmetry(value%4);
+    [setBrushSpacing,spacing] setBrushSpacing(spacing);
+    [setSmoothLevel,smooth] setSmoothLevel(smooth);
+    [setPressureCurve,curve] return setPressureCurve(curve);
+}
+unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreBrushProfile,restoreEngineProfile] {
+    [restoreBrushProfile,defaults,msg1,ns] if (!restoreBrushProfile(defaults,
+        msg1(defaults,"integerForKey:",ns("KritaCL.Brush.v1")))) { [] return 0; }
+    [restoreEngineProfile,msg1,defaults,ns] restoreEngineProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Engines.v1")));
+    [] return 1;
+}
+unverified proc storeBrushSettings(defaults) uses [msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore] {
     [defaults] if (!defaults) { [] return 0; }
     [tipReady,tipStore,defaults] if (tipReady() && !tipStore(defaults)) { [] return 0; }
+    [msg2,defaults,engineProfile,ns] msg2(defaults,"setInteger:forKey:",engineProfile(),ns("KritaCL.Engines.v1"));
     [msg2,defaults,encodeBrushProfile,ns] msg2(defaults,"setInteger:forKey:",encodeBrushProfile(),ns("KritaCL.Brush.v1"));
     [] return 1;
+}
+unverified proc loadBrushProfile() uses [msg,classOf,readBrushSettings] {
+    [readBrushSettings,msg,classOf] return readBrushSettings(msg(classOf("NSUserDefaults"),"standardUserDefaults"));
+}
+unverified proc saveBrushProfile() uses [msg,classOf,storeBrushSettings] {
+    [storeBrushSettings,msg,classOf] return storeBrushSettings(msg(classOf("NSUserDefaults"),"standardUserDefaults"));
 }

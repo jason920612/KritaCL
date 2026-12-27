@@ -26,8 +26,10 @@ buffer historyTiles[13824];
 // Pen state = down, changed, last X/Y, radius, premultiplied ink, opacity,
 // epoch, effective radius, last unfiltered X/Y, nib style, symmetry,
 // pressure curve, dab step, distance since last dab, smoothing level.
-// All mirrored paths share the strongest coverage in a single stroke.
-buffer pen[17];
+// [17,18] pressure endpoints, [19] paper grain, [20] implicit spacing,
+// [21] current stamp pressure, [22,23] last stamped point. Brush
+// parameters stay fixed until pen-up.
+buffer pen[24];
 buffer coverageStamp[1]; // persistent 64-bit epoch and strength per pixel
 // Store inverse pressure so the zero-initialized default is a full mouse
 // stroke. Smoothing is opt-in and is applied before rasterization.
@@ -139,12 +141,16 @@ unverified proc editCommit(redraw) uses [canvasCommitHook,historyCursor,historyP
     [] return 1;
 }
 
-unverified proc paintUp() uses [pen,editCommit,paintSegment] {
+unverified proc paintUp() uses [pen,editCommit,paintSegment,engineDab] {
     [pen] if (!pen[0]) { [] return 0; }
     // The filtered stroke may trail the last pointer sample. Flush that
     // short tail before committing, including on an interrupted drag.
     [pen] if (pen[2]!=pen[9] || pen[3]!=pen[10]) {
         [pen,paintSegment] paintSegment(pen[2],pen[3],pen[9],pen[10],pen[8],pen[8]);
+    }
+    // With automatic spacing, even a short pull reaches the pointer.
+    [pen] if (pen[20] && pen[15] && (pen[22]!=pen[9] || pen[23]!=pen[10])) {
+        [engineDab,pen] engineDab(pen[9],pen[10],pen[8],pen[18]);
     }
     [pen] pen[0] = 0;
     [pen,editCommit] return pen[1] ? editCommit(0) : 0;
@@ -265,16 +271,23 @@ unverified proc brushMix(base,ink,alpha) uses [brushChannel] {
 // Reflect the coverage itself. This mirrors the tilted nib and even the
 // individual chalk grains. Check the selection after reflection so a
 // gesture outside it can still paint a reflected copy inside it.
-unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,selectionContains,coverageStamp,rasterOffset,load64,store64,load32,original,brushMix,store32,brushTile,editTiles,stackInfo,layerPixel] {
+unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,selectionContains,coverageStamp,rasterOffset,load64,store64,load32,original,brushMix,wetWrite] {
     [selection,selectionContains,x,y] if (selection[0] && !selectionContains(x,y)) { [] return 0; }
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [coverageStamp,pos] var stamp = coverageStamp[0]+2*pos;
-    [load64,stamp,epoch,alpha] if (load64(stamp)>=epoch+alpha) { [] return 0; }
-    [store64,stamp,epoch,alpha] store64(stamp,epoch+alpha);
+    [load64,stamp,epoch,alpha] if (load64(stamp)>=(epoch+alpha)*65536) { [] return 0; }
+    [store64,stamp,epoch,alpha] store64(stamp,(epoch+alpha)*65536);
     [load32,original,pos] var before = load32(original[0],pos);
     // Alpha lock paints toward ink premultiplied by the old pixel alpha.
     [locked,brushMix,ink,before] var target = locked ? brushMix(0,ink,before/16777216) : ink;
     [brushMix,before,target,alpha] var color = brushMix(before,target,alpha);
+    [wetWrite,p,dst,x,y,color] return wetWrite(p,dst,x,y,color);
+}
+
+// Final premultiplied write shared by dry and wet engines. The caller
+// handles selection, alpha lock and coverage before updating history.
+unverified proc wetWrite(p,dst,x,y,color) uses [rasterOffset,load32,store32,brushTile,editTiles,stackInfo,layerPixel] {
+    [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [load32,dst,pos,color] if (load32(dst,pos)==color) { [] return 0; }
     [store32,dst,pos,color] store32(dst,pos,color);
     [brushTile,x,y] var tile = brushTile(x,y);
@@ -287,7 +300,7 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,sel
 // Rasterize the exact swept circle (capsule) between successive samples.
 // Its continuous footprint cannot leave gaps even on sparse input. Compute
 // squared distance to the segment in quarter-pixel-squared units.
-unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight,prepareTip,tipStamp] {
+unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,pencilAlpha,brushCoverage,planes,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight,prepareTip,tipStamp] {
     [editPlane] var p = editPlane[0];
     [planes,p] var dst = planes[p];
     [stackInfo,p] var locked = stackInfo[3014+p];
@@ -357,6 +370,11 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes
                 [style] if (style==2 || style==3) {
                     [brushFalloff,style,size,dist,x,y,epoch,alpha] alpha = brushFalloff(style,size,dist,x,y,epoch/256,alpha);
                 }
+                [style] if (style==7) {
+                    [pen,norm,dot] var pressure = pen[14] ? pen[21] : !norm || dot>=norm ? pen[18] :
+                        dot<=0 ? pen[17] : (pen[17]*(norm-dot)+pen[18]*dot+norm/2)/norm;
+                    [pencilAlpha,size,dist,x,y,epoch,alpha,pressure,pen] alpha = pencilAlpha(size,dist,x,y,epoch/256,alpha,pressure,pen[19]);
+                }
                 [alpha] if (alpha) {
                     [paintPixel,p,dst,ink,locked,epoch,alpha,x,y] if (paintPixel(p,dst,ink,locked,epoch,alpha,x,y)) { [] changed = 1; }
                     [mirror,paintPixel,p,dst,ink,locked,epoch,alpha,x,y,lastX] if (mirror%2 &&
@@ -375,10 +393,20 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes
     [changed] return changed;
 }
 
+unverified proc engineDab(x,y,radius,pressure) uses [pen,sprayDab,smudgeDab] {
+    [pen,pressure] pen[21] = pressure;
+    [pen,x] pen[22] = x;
+    [pen,y] pen[23] = y;
+    [pen,sprayDab,smudgeDab,x,y,radius,pressure] var changed = pen[11]==5 ?
+        sprayDab(x,y,radius,pressure) : smudgeDab(x,y,radius);
+    [changed] if (changed) { [pen] pen[1] = 1; }
+    [changed] return changed;
+}
+
 // Spacing zero preserves the continuous swept footprint. For separated
 // dabs carry fractional arc length through corners and pointer events.
 // Base diameter fixes the step while tablet pressure changes each radius.
-unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,brushLength,brushSample] {
+unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineDab,brushLength,brushSample] {
     [pen] var step = pen[14];
     [step] if (!step) { [paintFootprint,x0,y0,x1,y1,r0,r1] return paintFootprint(x0,y0,x1,y1,r0,r1); }
     [brushLength,x0,y0,x1,y1] var length = brushLength(x1-x0,y1-y0);
@@ -389,14 +417,19 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,brushLe
         [brushSample,x0,x1,at,length] var x = brushSample(x0,x1,at,length);
         [brushSample,y0,y1,at,length] var y = brushSample(y0,y1,at,length);
         [brushSample,r0,r1,at,length] var r = brushSample(r0,r1,at,length);
-        [paintFootprint,x,y,r] if (paintFootprint(x,y,x,y,r,r)) { [] changed = 1; }
+        [pen,brushSample,at,length] pen[21] = brushSample(pen[17],pen[18],at,length);
+        [pen] if (pen[11]==5 || pen[11]==6) {
+            [engineDab,x,y,r,pen] if (engineDab(x,y,r,pen[21])) { [] changed = 1; }
+        } else {
+            [paintFootprint,x,y,r] if (paintFootprint(x,y,x,y,r,r)) { [] changed = 1; }
+        }
         [at,step] at = at+step;
     }
     [pen,length,step] pen[15] = (pen[15]+length)%step;
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain] {
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -420,11 +453,26 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,
     // A continuous freehand setting stamps the imported image every
     // quarter diameter. Explicit spacing overrides this default.
     [pen] if (pen[11]==4 && !pen[14]) { [pen,radius] pen[14] = radius*128; }
+    [pen] pen[20] = (pen[11]==5 || pen[11]==6) && !pen[14];
+    [pen] if (pen[20]) { [pen,radius] pen[14] = (radius*256+2)/5; }
     [pen] if (pen[14] && pen[14]<256) { [pen] pen[14] = 256; }
     [pen] pen[15] = 0;
     [pen,freehand,penSettings] pen[16] = freehand ? penSettings[1] : 0;
-    [pen,freehand,tabletRadius,radius,penSettings,brushResponse] pen[8] = freehand ?
-        tabletRadius(radius,brushResponse(256-penSettings[0],pen[13])) : radius;
+    [pen,freehand,penSettings,brushResponse] pen[17] = freehand ? brushResponse(256-penSettings[0],pen[13]) : 256;
+    [pen] pen[18] = pen[17];
+    [pen] pen[21] = pen[17];
+    [pen] pen[22] = pen[2];
+    [pen] pen[23] = pen[3];
+    [pen,pencilGrain] pen[19] = pencilGrain();
+    [pen,tabletRadius,radius] pen[8] = tabletRadius(radius,pen[17]);
+    [pen] if (pen[11]==6) {
+        [pen,smudgeBegin] pen[1] = smudgeBegin(pen[2],pen[3],pen[8]);
+        [pen] return pen[1];
+    }
+    [pen] if (pen[11]==5) {
+        [sprayBegin] sprayBegin();
+        [engineDab,pen] return engineDab(pen[2],pen[3],pen[8],pen[17]);
+    }
     [paintFootprint,pen] return paintFootprint(pen[2],pen[3],pen[2],pen[3],pen[8],pen[8]);
 }
 
@@ -445,11 +493,13 @@ unverified proc paintMove(x,y) uses [pen,brushCoord,paintSegment,brushSmooth,tab
         [pen,brushSmooth,xx] xx = brushSmooth(pen[2],xx);
         [pen,brushSmooth,yy] yy = brushSmooth(pen[3],yy);
     }
-    [tabletRadius,pen,penSettings,brushResponse] var radius = tabletRadius(pen[4],brushResponse(256-penSettings[0],pen[13]));
-    [pen,xx,yy,radius] if (pen[2]==xx && pen[3]==yy && pen[8]==radius) { [] return 0; }
+    [pen,penSettings,brushResponse] pen[18] = brushResponse(256-penSettings[0],pen[13]);
+    [tabletRadius,pen] var radius = tabletRadius(pen[4],pen[18]);
+    [pen,xx,yy,radius] if (pen[2]==xx && pen[3]==yy && pen[8]==radius && pen[17]==pen[18]) { [] return 0; }
     [paintSegment,pen,xx,yy,radius] var changed = paintSegment(pen[2],pen[3],xx,yy,pen[8],radius);
     [pen,xx] pen[2] = xx;
     [pen,yy] pen[3] = yy;
     [pen,radius] pen[8] = radius;
+    [pen] pen[17] = pen[18];
     [changed] return changed;
 }

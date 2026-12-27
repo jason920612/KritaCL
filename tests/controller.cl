@@ -526,3 +526,5 @@ unverified proc testEllipseGuide() uses [keyEvent,ellipseTool,beginTool,moveTool
         ellipseTool() || !keyEvent(11,0,900,580)) { [] return 184; }
     [] return 0;
 }
+
+unverified proc enginePanel() uses [] { [] return 1; }

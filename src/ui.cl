@@ -135,7 +135,7 @@ unverified proc uiWheel(cx,cy) uses [uiSyncHue,uiRasterWheel,uiBlit,uiPicker,sta
     [uiDot,cx,cy,c,white,black] return uiDot(cx+(black-white)*60/255,cy-69+(black+white)*104/255,c);
 }
 
-// Ink, round, airbrush and chalk, with two sizes and densities per nib.
+// Ink, round, soft round and chalk, with two sizes and densities per nib.
 unverified proc uiRadius(idx) uses [] {
     [idx] return idx==0 ? 2 : idx==1 ? 6 : idx==2 ? 16 : idx==3 ? 9 :
         idx==4 ? 10 : idx==5 ? 22 : idx==6 ? 36 : 23;
@@ -152,15 +152,19 @@ unverified proc choosePreset(idx) uses [setBrushStyle,uiNib,state,uiRadius,uiOpa
     [state,uiRadius,idx] state[0] = uiRadius(idx);
     [state,uiOpacity,idx] state[2] = uiOpacity(idx);
     [state] state[3] = 0;
+    [state] state[26] = 0;
     [] return 1;
 }
 unverified proc uiPresetActive(idx) uses [brushStyle,uiNib,state,uiRadius,uiOpacity] {
     [brushStyle,uiNib,idx,state,uiRadius,uiOpacity] return brushStyle()==uiNib(idx) &&
         state[0]==uiRadius(idx) && state[2]==uiOpacity(idx);
 }
-unverified proc uiNibName() uses [brushStyle] {
-    [brushStyle] var style = brushStyle();
-    [style] return style==0 ? "圓筆" : style==1 ? "書法筆" : style==2 ? "噴槍" : style==3 ? "粉筆" : "自訂筆尖";
+unverified proc uiBrushName(style) uses [] {
+    [style] return style==0 ? "圓筆" : style==1 ? "書法筆" : style==2 ? "柔邊筆" :
+        style==3 ? "粉筆" : style==4 ? "自訂筆尖" : style==5 ? "噴槍" : style==6 ? "混色筆" : "鉛筆";
+}
+unverified proc uiNibName() uses [uiBrushName,brushStyle] {
+    [uiBrushName,brushStyle] return uiBrushName(brushStyle());
 }
 unverified proc uiSwatch(idx) uses [] {
     [idx] return idx==0 ? 16777215 : idx==1 ? 16700276 : idx==2 ? 16755332 :
@@ -406,12 +410,19 @@ unverified proc uiGap(h) uses [uiClamp] {
     [uiClamp,h] return uiClamp((h-680)/8,0,20);
 }
 
-// Windows under 650 pt high trade two captions for a fourth visible layer.
+// At the minimum height the color chips and layer dock stay fixed.
+// Shorter brush rows leave space for both bank tabs and the saved tip.
 unverified proc uiChipY(h) uses [uiGap] {
     [h,uiGap] return h<650 ? 290 : 315+uiGap(h)*2;
 }
 unverified proc uiPresetY(h) uses [uiGap] {
-    [h,uiGap] return h<650 ? 324 : 389+uiGap(h)*3;
+    [h,uiGap] return h<650 ? 338 : 389+uiGap(h)*3;
+}
+unverified proc uiPresetPitch(h) uses [uiGap] {
+    [h,uiGap] return h<650 ? 28 : 36+uiGap(h)/2;
+}
+unverified proc uiBrushHeaderY(h) uses [uiPresetY] {
+    [h,uiPresetY] return h<650 ? 317 : uiPresetY(h)-33;
 }
 unverified proc uiLayerY(h) uses [uiGap] {
     [h,uiGap] return h<650 ? 395 : 469+uiGap(h)*5;
@@ -676,23 +687,126 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
 }
 
 // The compact preview uses the same area sampling as the canvas.
-unverified proc uiSavedTip(x,y) uses [prepareTip,tipStamp,brushStyle,uiRound,label,rect] {
-    [prepareTip] if (!prepareTip(8)) { [] return 0; }
-    [uiRound,x,y,brushStyle] uiRound(x,y,94,27,brushStyle()==4 ? 7715308 : 4671823);
-    [uiRound,x,y] uiRound(x+1,y+1,92,25,2303531);
-    [label,x,y] label(x+31,y+5,13,16053750,"自訂筆尖");
+unverified proc uiSavedTip(x,y,height) uses [prepareTip,tipStamp,state,brushStyle,uiRound,label,rect] {
+    [height] var radius = height==19 ? 6 : 8;
+    [prepareTip,radius] if (!prepareTip(radius)) { [] return 0; }
+    [radius] var side = 2*radius+1;
+    [uiRound,x,y,height,state,brushStyle] uiRound(x,y,94,height,!state[3] && brushStyle()==4 ? 7715308 : 4671823);
+    [uiRound,x,y,height] uiRound(x+1,y+1,92,height-2,2303531);
+    [label,x,y,height] label(x+31,y+(height-17)/2,13,16053750,"自訂筆尖");
     [] var i = 0;
-    [i] while (i<289) {
+    [i,side] while (i<side*side) {
         [tipStamp,i] var alpha = tipStamp[i];
         [alpha] if (alpha) {
-            [rect,x,y,i,alpha] rect(x+7+i%17,y+5+i/17,1,1,(35+alpha*220/255)*65793);
+            [rect,x,y,i,alpha,side,height] rect(x+(31-side)/2+i%side,y+(height-side)/2+i/side,1,1,(35+alpha*220/255)*65793);
         }
         [i] i = i+1;
     }
     [] return 1;
 }
 
-unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatch,uiRound,uiStroke,uiPresetActive,uiChipY,uiPresetY,uiLayers,uiSavedTip] {
+unverified proc uiBrushHeader(x,h) uses [uiBrushHeaderY,state,rect,uiRound,label,uiSavedTip,disk] {
+    [uiBrushHeaderY,h] var y = uiBrushHeaderY(h);
+    [h] var height = h<650 ? 19 : 27;
+    [state] var engines = state[26];
+    [h] if (h>=650) { [rect,x,y] rect(x,y-4,248,1,4671823); }
+    [uiRound,x,y,height] uiRound(x+14,y,118,height,1710877);
+    [uiRound,x,engines,y,height] uiRound(x+15+58*engines,y+1,58,height-2,2513283);
+    [label,x,y,height,engines] label(x+20,y+(height-16)/2,12,engines ? 12041670 : 16777215,"基本筆刷");
+    [label,x,y,height,engines] label(x+78,y+(height-16)/2,12,engines ? 16777215 : 12041670,"進階筆刷");
+    [engines,uiSavedTip,x,y,height] if (!engines && uiSavedTip(x+138,y,height)) { [] return 1; }
+    [uiRound,x,y,height] uiRound(x+138,y,94,height,3750462);
+    [y,height] var cy = y+height/2;
+    [rect,x,cy] rect(x+147,cy-3,13,1,14935786);
+    [rect,x,cy] rect(x+147,cy+3,13,1,14935786);
+    [disk,x,cy] disk(x+151,cy-3,2,14935786);
+    [disk,x,cy] disk(x+156,cy+3,2,14935786);
+    [label,x,y,height] return label(x+166,y+(height-16)/2,12,14935786,"筆刷設定…");
+}
+
+// Deterministic miniatures sample a tapered S-curve. Vary their texture
+// with the current engine controls without modifying a live brush stroke.
+unverified proc uiEngineStroke(cx,cy,style,amount) uses [rect,uiClamp] {
+    [] var x = -22;
+    [x] while (x<=22) {
+        [x] var bend = x*(x*x-440)/900;
+        [x] var pressure = 484-x*x;
+        [style,pressure] var r = style==5 ? 4+pressure/210 : style==6 ? 2+pressure/165 : 1+pressure/310;
+        [r] var y = -r;
+        [y,r] while (y<=r) {
+            [x,y] var seed = (x+33)*97+(y+6)*359;
+            [seed] var grain = (seed*seed/41+seed*19)%251;
+            [] var color = 0;
+            [style] if (style==5) {
+                [r,y] var weight = 244-(y*y*190)/(r*r);
+                [grain,weight,amount] if (grain<weight*(100+amount)/200) {
+                    [grain,weight] var light = 42+weight*(125+grain%91)/256;
+                    [light] color = light*65793;
+                }
+            } else {
+                [style] if (style==6) {
+                    // A warm stroke picking up cool color at its leading edge.
+                    [uiClamp,x,amount,y,grain] var mix = uiClamp(50+x*(180-amount)/50+y*5+grain%11-5,0,100);
+                    [y,r,grain] var shadow = y*y*27/(r*r)+grain%12;
+                    [mix,shadow] color = (255-mix*15/10-shadow)*65536+
+                        (158+mix/2-shadow)*256+105+mix*15/10-shadow;
+                } else {
+                    [grain,amount,y,r] if (grain>amount*y*y*2/(r*r)) {
+                        [grain,amount,y,r] var shade = 240-grain*amount/260-y*y*82/(r*r);
+                        [shade] color = shade*65793;
+                    }
+                }
+            }
+            [color] if (color) { [rect,cx,x,cy,bend,y,color] rect(cx+x,cy+bend+y,1,1,color); }
+            [y] y = y+1;
+        }
+        [x] x = x+1;
+    }
+    [] return 1;
+}
+
+unverified proc uiEngineCards(x,y,height) uses [state,brushStyle,sprayFlow,smudgeLoad,pencilGrain,uiRound,uiEngineStroke,label,uiBrushName,uiValue] {
+    [] var style = 5;
+    [style] while (style<=7) {
+        [x,style] var bx = x+14+75*(style-5);
+        [state,brushStyle,style] var chosen = state[3]==0 && brushStyle()==style;
+        [style,sprayFlow,smudgeLoad,pencilGrain] var value = style==5 ? sprayFlow() : style==6 ? smudgeLoad() : pencilGrain();
+        [uiRound,bx,y,height,chosen] uiRound(bx,y,68,height,chosen ? 7715308 : 4671823);
+        [uiRound,bx,y,height,chosen] uiRound(bx+1,y+1,66,height-2,chosen ? 2773364 : 2303531);
+        [height] var short = height<60;
+        [uiEngineStroke,bx,y,height,style,value,short] uiEngineStroke(bx+34,y+(short ? 11 : (height-34)/2),style,value);
+        [label,bx,y,height,short,style,uiBrushName] label(bx+(style==6 ? 15 : 21),y+height-(short ? 32 : 37),
+            13,16053750,uiBrushName(style));
+        [short] var size = short ? 10 : 11;
+        [height,y,short] var ty = y+height-(short ? 17 : 19);
+        [bx,value,short] var tx = bx+(value<10 ? 13 : value<100 ? 10 : 7)+(short ? 1 : -1);
+        [label,tx,ty,size,style,chosen] label(tx,ty,size,chosen ? 13951487 : 12041670,style==5 ? "流量" : style==6 ? "帶色" : "顆粒");
+        [label,tx,ty,size,chosen,value,uiValue] label(tx+2*size+4,ty,size,chosen ? 13951487 : 12041670,uiValue(value,"%"));
+        [style] style = style+1;
+    }
+    [] return 1;
+}
+
+unverified proc uiBrushDock(x,h) uses [uiBrushHeader,uiPresetY,uiPresetPitch,state,uiEngineCards,uiPresetActive,uiRound,uiStroke] {
+    [uiBrushHeader,x,h] uiBrushHeader(x,h);
+    [uiPresetY,h] var y = uiPresetY(h);
+    [uiPresetPitch,h] var pitch = uiPresetPitch(h);
+    [pitch,h] var height = pitch-(h<650 ? 4 : 5);
+    [state] if (state[26]) { [uiEngineCards,x,y,height,pitch] return uiEngineCards(x,y,height+pitch); }
+    [] var idx = 0;
+    [idx] while (idx<8) {
+        [x,idx] var bx = x+14+idx%4*56;
+        [y,idx,pitch] var by = y+idx/4*pitch;
+        [state,uiPresetActive,idx] var chosen = state[3]==0 && uiPresetActive(idx);
+        [uiRound,bx,by,chosen,height] uiRound(bx,by,50,height,chosen ? 7715308 : 4671823);
+        [uiRound,bx,by,chosen,height] uiRound(bx+1,by+1,48,height-2,chosen ? 2773364 : 2303531);
+        [uiStroke,bx,by,idx,height] uiStroke(bx+25,by+height/2,idx);
+        [idx] idx = idx+1;
+    }
+    [] return 1;
+}
+
+unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatch,uiRound,uiChipY,uiLayers,uiBrushDock] {
     [w] var x = w-248;
     [uiGap,h] var gap = uiGap(h);
     [rect,x,h] rect(x,56,248,h-82,2829359);
@@ -720,23 +834,7 @@ unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatc
         [uiRound,sx,sy,chip] uiRound(sx,sy,22,22,chip);
         [idx] idx = idx+1;
     }
-    [gap,h] var brushY = h<650 ? 318 : 352+gap*3;
-    [rect,x,brushY] rect(x,brushY,248,1,4671823);
-    [h] if (h>=650) {
-        [label,x,brushY] label(x+16,brushY+9,15,16053750,"筆刷預設");
-        [uiSavedTip,x,brushY] uiSavedTip(x+138,brushY+4);
-    }
-    [] idx = 0;
-    [idx] while (idx<8) {
-        [x,idx] var bx = x+14+idx%4*56;
-        [uiPresetY,h,idx,gap] var by = uiPresetY(h)+idx/4*(36+gap/2);
-        [state,uiPresetActive,idx] var chosen = state[3]==0 && uiPresetActive(idx);
-        [uiRound,bx,by,chosen,gap] uiRound(bx,by,50,31+gap/2,chosen ? 7715308 : 4671823);
-        [uiRound,bx,by,chosen,gap] uiRound(bx+1,by+1,48,29+gap/2,chosen ? 2773364 : 2303531);
-        [uiStroke,bx,by,idx,gap] uiStroke(bx+25,by+15+gap/4,idx);
-        [idx] idx = idx+1;
-    }
-
+    [uiBrushDock,x,h] uiBrushDock(x,h);
     [uiLayers,x,h] return uiLayers(x,h);
 }
 
@@ -907,10 +1005,34 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
     [] return 1;
 }
 
+unverified proc uiBrushHit(sx,y,h) uses [uiBrushHeaderY,state,useSavedTip,uiPresetY,uiPresetPitch,useEnginePreset,choosePreset] {
+    [uiBrushHeaderY,h] var top = uiBrushHeaderY(h);
+    [y,top,h] if (y>=top && y<top+(h<650 ? 19 : 27)) {
+        [sx] if (sx>=14 && sx<132) {
+            [state,sx] state[26] = sx>=73;
+            [] return 1;
+        }
+        [sx] if (sx>=138 && sx<232) {
+            [state,useSavedTip] if (state[26] || !useSavedTip()) { [] return 16; }
+            [state] state[3] = 0;
+            [state] state[26] = 0;
+            [] return 1;
+        }
+    }
+    [uiPresetY,h,y] var offset = y-uiPresetY(h)+2;
+    [uiPresetPitch,h] var pitch = uiPresetPitch(h);
+    [offset,pitch,sx] if (offset<0 || offset>=2*pitch || sx<11 || sx>=235) { [] return 1; }
+    [state] if (state[26]) {
+        [useEnginePreset,sx] useEnginePreset(5+(sx-11)/75);
+        [] return 1;
+    }
+    [choosePreset,offset,pitch,sx] return choosePreset(offset/pitch*4+(sx-11)/56);
+}
+
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
 // 9 drag, 10 import image, 11 export JPEG, 12 save, 13 color, 14 mirror view,
-// 15 exact angle.
-unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,useSavedTip,togglePaper,uiSaveX] {
+// 15 exact angle, 16 brush settings.
+unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,uiBrushHit,uiSwapColors,uiLayerHit,uiChipY,uiLayerY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,togglePaper,uiSaveX] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
     [y] if (y<56) {
@@ -972,16 +1094,7 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
         [state] if (state[3]<4 || state[3]==6) { [state] state[3] = 0; }
         [] return 1;
     }
-    [uiPresetY,h] var brushY = uiPresetY(h)-2;
-    [h,sx,y,brushY,useSavedTip] if (h>=650 && sx>=138 && sx<232 &&
-        y>=brushY-31 && y<brushY-4 && useSavedTip()) {
-        [state] state[3] = 0;
-        [] return 1;
-    }
-    [y,brushY,gap,sx] if (y>=brushY && y<brushY+2*(36+gap/2) && sx>=11 && sx<235) {
-        [y,brushY,gap,sx] var idx = (y-brushY)/(36+gap/2)*4+(sx-11)/56;
-        [choosePreset,idx] return choosePreset(idx);
-    }
+    [y,uiLayerY,h] if (y<uiLayerY(h)) { [uiBrushHit,sx,y,h] return uiBrushHit(sx,y,h); }
     [uiLayerHit,sx,y,h] return uiLayerHit(sx,y,h);
 }
 

@@ -8,7 +8,7 @@ buffer tipStamp[40401]; // up to 201 x 201 coverage values
 unverified proc tipReady() uses [tipInfo] { [tipInfo] return tipInfo[0]!=0; }
 unverified proc brushStyle() uses [brushSettings] { [brushSettings] return brushSettings[0]; }
 unverified proc setBrushStyle(style) uses [brushSettings,tipReady] {
-    [style,tipReady] if (style<0 || style>4 || (style==4 && !tipReady())) { [] return 0; }
+    [style,tipReady] if (style<0 || style>7 || (style==4 && !tipReady())) { [] return 0; }
     [brushSettings,style] brushSettings[0] = style;
     [] return 1;
 }

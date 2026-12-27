@@ -111,3 +111,16 @@ fn blendColor implements BlendColor {
         mode==3 ? (base<128 ? (2*base*ink+127)/255 : 255-(2*(255-base)*(255-ink)+127)/255) :
         mode==4 ? (ink<base ? ink : base) : (ink>base ? ink : base);
 }
+
+// One airbrush pulse fills part of the outstanding coverage (in Q16).
+// Per-stroke alpha ranges from 0 to 255. Even at maximum pressure and
+// flow, the pulse can only move the pixel toward its opacity limit.
+intent SprayDeposit(remaining:0..16711680,weight:0..25600) -> 0..6553600 {
+    uses [];
+    ensures result==(remaining/65536*weight+(remaining%65536*weight+32768)/65536<remaining ?
+        remaining/65536*weight+(remaining%65536*weight+32768)/65536 : remaining) && result<=remaining;
+}
+fn sprayDeposit implements SprayDeposit {
+    let dose [remaining,weight] = remaining/65536*weight+(remaining%65536*weight+32768)/65536;
+    return [dose,remaining] = dose<remaining ? dose : remaining;
+}

@@ -1,4 +1,8 @@
 project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/paint_math.cl","src/brush.cl","src/paint.cl",
+    "src/smudge.cl",
+    "src/spray.cl",
+    "src/engine_settings.cl",
+    "src/pencil.cl",
     "tests/plane_history.cl",
     "src/layers.cl","src/tools.cl","src/filter_math.cl","src/filters.cl","src/png.cl","src/load.cl",
     "src/clipboard.cl","tests/clipboard.cl"];

@@ -131,8 +131,25 @@ unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVector
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [ok] return ok ? 1 : -1;
 }
-unverified proc idleUntil() uses [msgV,classOf,qvec,nextWake,timeline,pendingURLs] {
+// A timeout can arrive after AppKit has consumed the release elsewhere.
+// End the stroke once and stop the timer when pointer capture is gone.
+unverified proc advanceSpray(now,captured) uses [sprayActive,state,paintUp,sprayTick] {
+    [sprayActive] if (!sprayActive()) { [] return 0; }
+    [captured,state] if (!captured || state[10]!=1) {
+        [paintUp] paintUp();
+        [state] if (state[10]==1) { [state] state[10] = 0; }
+        [] return 1;
+    }
+    [sprayTick,now] return sprayTick(now)*2;
+}
+unverified proc idleUntil() uses [sprayActive,sprayState,clockNow,msgV,classOf,qvec,nextWake,timeline,pendingURLs] {
     [pendingURLs] if (pendingURLs()) { [] return 0; }
+    [sprayActive] if (sprayActive()) {
+        [sprayState,clockNow] var delay = sprayState[1]-clockNow();
+        [delay] if (delay<=0) { [] return 0; }
+        [msgV,classOf,qvec,delay] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,
+            qvec((delay*256+999999999)/1000000000,0,0,0));
+    }
     [timeline] if (timeline[1]) { [nextWake] return nextWake(0); }
     // A Finder Apple Event can run the delegate without returning NSEvent.
     [msgV,classOf,qvec] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,qvec(64,0,0,0));
@@ -141,7 +158,7 @@ unverified proc exampleURL(animated) uses [msg,msg2,classOf,ns] {
     [msg,msg2,classOf,ns,animated] return msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
         ns(animated ? "motion" : "sample"),ns(animated ? "png" : "ora"));
 }
-unverified proc runWindow(smoke) uses [cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
+unverified proc runWindow(smoke) uses [sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -222,6 +239,12 @@ unverified proc runWindow(smoke) uses [cancelTurn,cancelSizeGesture,host,dimensi
             [controlResize,w,h] action = controlResize(w,h);
         }
         [wasPlaying,timeline,action] if (wasPlaying && !timeline[1] && action<=2) { [] action = 1; }
+        [sprayActive,done] if (!done && sprayActive()) {
+            [msg,host,event,classOf] var captured = msg(host[1],"isKeyWindow") &&
+                (event || msg(classOf("NSEvent"),"pressedMouseButtons")%2);
+            [advanceSpray,clockNow,captured] var pulse = advanceSpray(clockNow(),captured);
+            [pulse,action] if (pulse==1 || (pulse && !action)) { [pulse] action = pulse; }
+        }
         [smoke,done] if (!smoke && !done) { [draftTick,clockNow] draftTick(clockNow()); }
         [msg1,host,projectDirty] msg1(host[1],"setDocumentEdited:",projectDirty());
         [timeline] if (timeline[1]) {

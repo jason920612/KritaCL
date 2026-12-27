@@ -9,6 +9,7 @@
 // [21] signed clockwise view angle. [22..24] size drag anchor and starting
 // radius. [25] Shift held when Space was pressed. Drag 7 adjusts diameter,
 // drag 8 rotates the view. These gestures never touch the document.
+// [26] preset page (0 basic, 1 advanced).
 // Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close,
 // 5 import, 6 JPEG, 7 ORA, 14 SVG.
 buffer state[64];
@@ -31,7 +32,7 @@ unverified proc canvasColumn(x) uses [state,viewColumn] {
     [state,viewColumn,x] return viewColumn((x-state[5])*100/state[4]);
 }
 
-// Positive marker, two style bits, smoothing, seven bits each for radius
+// Positive marker plus twice the style, smoothing, seven bits each for radius
 // and opacity, then a 24-bit foreground color. Reject stale or corrupt
 // values before touching any setting.
 unverified proc encodeBrushProfile() uses [brushStyle,smoothing,state] {
@@ -44,8 +45,9 @@ unverified proc decodeBrushProfile(saved) uses [state,setBrushStyle,smoothing,to
     [settings] var header = settings/16384;
     [settings] var opacity = settings%128;
     [settings] var radius = settings/128%128;
-    [header,opacity,radius] if (header<8 || header>15 || opacity>100 || radius<1 || radius>100) { [] return 0; }
+    [header,opacity,radius] if (header<8 || header>23 || header==16 || header==17 || opacity>100 || radius<1 || radius>100) { [] return 0; }
     [setBrushStyle,header] setBrushStyle((header-8)/2);
+    [state,header] state[26] = header>=18;
     [smoothing,header] if (smoothing()!=header%2) { [toggleSmooth] toggleSmooth(); }
     [state,radius] state[0] = radius;
     [state,saved] state[1] = saved%16777216;
@@ -80,7 +82,7 @@ unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers
     [] return 1;
 }
 
-unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop,turnOrigin] {
+unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop,turnOrigin,brushStyle] {
     [uiBackdrop] uiBackdrop[0] = 0;
     [state] state[0] = 6;
     [state] state[1] = 1777707;
@@ -94,6 +96,7 @@ unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop,tur
     [state] state[20] = 0;
     [state] state[21] = 0;
     [state] state[25] = 0;
+    [state,brushStyle] state[26] = brushStyle()>=5;
     [turnOrigin] turnOrigin[11] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
@@ -158,7 +161,7 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOp
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView] {
+unverified proc controlAction(action,w,h) uses [enginePanel,viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView] {
     [action,canvasHistoryAction,w,h] if ((action==2 || action==3) && canvasHistoryAction(action,w,h)) { [] return 1; }
     [state,action] if (state[19] && (action==2 || action==3)) {
         [vectorHistoryCommand,action] return vectorHistoryCommand(action==3);
@@ -175,6 +178,7 @@ unverified proc controlAction(action,w,h) uses [viewAnglePanel,canvasHistoryActi
     [action] if (action==12) { [state] return state[19] ? 14 : 7; }
     [action] if (action==13) { [colorDialog] return colorDialog(); }
     [action] if (action==14) { [toggleMirrorView] return toggleMirrorView(); }
+    [action] if (action==16) { [enginePanel] return enginePanel(); }
     [action] if (action==15) { [viewAnglePanel,w,h] return viewAnglePanel(w,h); }
     [action] if (action==10 || action==11) { [action] return action-5; }
     [] return 1;
