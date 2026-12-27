@@ -1,11 +1,13 @@
 // Continuous deposits use the same 64-bit coverage buffer as dry brushes.
 // The low 16 bits retain subpixel contributions between timer pulses.
 // [0] frozen flow, [1] next monotonic deadline in nanoseconds.
-buffer sprayState[2];
+// [2] whether this stroke began with the physical left button down.
+buffer sprayState[3];
 
 unverified proc sprayBegin() uses [sprayState,sprayFlow] {
     [sprayState,sprayFlow] sprayState[0] = sprayFlow();
     [sprayState] sprayState[1] = 0;
+    [sprayState] sprayState[2] = 0;
     [] return 1;
 }
 unverified proc sprayActive() uses [pen] { [pen] return pen[0] && pen[11]==5; }

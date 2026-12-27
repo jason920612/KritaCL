@@ -26,12 +26,17 @@ unverified proc checkSprayPrecision() uses [sprayDeposit,createCanvas,setSmudgeL
     [] return 0;
 }
 
-unverified proc checkSprayTime() uses [createCanvas,useEnginePreset,setSprayFlow,paintDown,sprayAt,sprayTick,sprayActive,paintDirty,paintUp,paintUndo,paintRedo,historyCursor,setPenPressure,paintMove,advanceSpray,state,paintInit,controlInit] {
+unverified proc checkSprayTime() uses [sprayCapture,createCanvas,useEnginePreset,setSprayFlow,paintDown,sprayAt,sprayTick,sprayActive,paintDirty,paintUp,paintUndo,paintRedo,historyCursor,setPenPressure,paintMove,advanceSpray,state,paintInit,controlInit] {
     [createCanvas,useEnginePreset,setSprayFlow] if (createCanvas(97,81,1)!=1 || !useEnginePreset(5) ||
         setSprayFlow(0) || setSprayFlow(101) || !setSprayFlow(35)) { [] return 600; }
     [paintDown,sprayActive,paintDirty,sprayAt] if (!paintDown(48,40,12,16711680,60,0) ||
         !sprayActive() || !paintDirty() || sprayAt(48,40)!=21 || sprayAt(61,40) ||
         sprayAt(54,40)>=21 || sprayAt(54,40)<9) { [] return 601; }
+    // With a hardware down, a timeout can detect a missed release.
+    // AppKit-only input must continue through a timeout with no mask.
+    [sprayCapture] if (!sprayCapture(1,1,1) || !sprayCapture(1,0,1) || sprayCapture(1,0,0) ||
+        !sprayCapture(1,1,0) || !sprayCapture(1,0,0) || !sprayCapture(1,6,0) ||
+        sprayCapture(0,0,0) || sprayCapture(1,5,0) || sprayCapture(1,2,0)) { [] return 634; }
     // Changing the preference applies to the next stroke. The center
     // keeps its old dose, even after the first scheduled tick.
     [setSprayFlow,sprayTick,sprayAt] if (!setSprayFlow(100) || sprayTick(0) || sprayTick(33333332) ||

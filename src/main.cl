@@ -131,6 +131,16 @@ unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVector
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [ok] return ok ? 1 : -1;
 }
+// Some pointing devices and accessibility tools deliver a valid AppKit
+// down / drag / up stream without setting the global hardware mouse bit.
+// Only use that bit as a missed-release fallback if it was set on press.
+unverified proc sprayCapture(keyWindow,kind,buttons) uses [sprayState] {
+    [kind] if (kind==1) { [sprayState,buttons] sprayState[2] = buttons%2; }
+    [keyWindow] if (!keyWindow) { [] return 0; }
+    [kind,buttons] if (kind==2 || (kind==5 && !(buttons%2))) { [] return 0; }
+    [kind,sprayState,buttons] return kind || !sprayState[2] || buttons%2;
+}
+
 // A timeout can arrive after AppKit has consumed the release elsewhere.
 // End the stroke once and stop the timer when pointer capture is gone.
 unverified proc advanceSpray(now,captured) uses [sprayActive,state,paintUp,sprayTick] {
@@ -158,7 +168,7 @@ unverified proc exampleURL(animated) uses [msg,msg2,classOf,ns] {
     [msg,msg2,classOf,ns,animated] return msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
         ns(animated ? "motion" : "sample"),ns(animated ? "png" : "ora"));
 }
-unverified proc runWindow(smoke) uses [sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
+unverified proc runWindow(smoke) uses [sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -240,8 +250,8 @@ unverified proc runWindow(smoke) uses [sprayActive,advanceSpray,cancelTurn,cance
         }
         [wasPlaying,timeline,action] if (wasPlaying && !timeline[1] && action<=2) { [] action = 1; }
         [sprayActive,done] if (!done && sprayActive()) {
-            [msg,host,event,classOf] var captured = msg(host[1],"isKeyWindow") &&
-                (event || msg(classOf("NSEvent"),"pressedMouseButtons")%2);
+            [sprayCapture,msg,host,event,classOf] var captured = sprayCapture(msg(host[1],"isKeyWindow"),
+                event ? msg(event,"type") : 0,msg(classOf("NSEvent"),"pressedMouseButtons"));
             [advanceSpray,clockNow,captured] var pulse = advanceSpray(clockNow(),captured);
             [pulse,action] if (pulse==1 || (pulse && !action)) { [pulse] action = pulse; }
         }
