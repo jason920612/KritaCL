@@ -153,10 +153,10 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [fxExample,cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt,twilightCopy,englishPreview,warpExample] {
+unverified proc example() uses [craneExample,fxExample,cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt,twilightCopy,englishPreview,warpExample] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [nargs,arg] var resource = nargs()==2 && (arg(1)=="--resource" || arg(1)=="--halo" || arg(1)=="--mask" || (arg(1)=="--mask-kra" || arg(1)=="--mask-psd"));
+    [nargs,arg] var resource = nargs()==2 && (arg(1)=="--resource" || arg(1)=="--crane" || arg(1)=="--halo" || arg(1)=="--mask" || (arg(1)=="--mask-kra" || arg(1)=="--mask-psd"));
     [resource] if (!resource) { [msg,classOf] msg(classOf("NSApplication"),"sharedApplication"); }
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
@@ -164,6 +164,11 @@ unverified proc example() uses [fxExample,cocoaInit,msg,msg1,classOf,graphicsIni
         [haloArt,resource] var made = haloArt(resource);
         [msg,pool] msg(pool,"drain");
         [made] return made ? 0 : 7;
+    }
+    [nargs,arg] if (nargs()==2 && (arg(1)=="--crane" || arg(1)=="--crane-preview")) {
+        [craneExample,resource] var bird = craneExample(resource);
+        [msg,pool] msg(pool,"drain");
+        [bird] return bird ? 0 : 13;
     }
     [nargs,arg] if (nargs()==2 && arg(1)=="--filters") {
         [fxExample] var adjusted = fxExample();

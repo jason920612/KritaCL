@@ -3,13 +3,14 @@
 buffer vectorSurface[1];
 
 // Core Graphics clips intersecting paths to the destination bitmap.
-unverified proc vectorDraw(ctx,i,x0,y0,x1,y1) uses [vectorGet,abiVec,abiCall,gfx,qvec,vec,rgba,docHeight,vectorOutside] {
+unverified proc vectorDraw(ctx,i,x0,y0,x1,y1) uses [pathDraw,vectorGet,abiVec,abiCall,gfx,qvec,vec,rgba,docHeight,vectorOutside] {
     [docHeight] var last = docHeight()-1;
     [vectorGet,i] var kind = vectorGet(i,0);
     [vectorGet,i] var radius = vectorGet(i,5);
     [vectorOutside,x0,y0,x1,y1,radius] if (vectorOutside(x0,y0,x1,y1,radius+1)) { [] return 0; }
     [vectorGet,i] var rgb = vectorGet(i,6);
     [vectorGet,i] var opacity = vectorGet(i,7);
+    [kind] if (kind>=20) { [pathDraw,ctx,i,kind,radius,rgb,opacity] return pathDraw(ctx,i,kind,radius,rgb,opacity); }
     [abiVec,gfx,ctx,qvec,opacity] abiVec(gfx[21],ctx,0,0,0,0,0,qvec((opacity*256+50)/100,0,0,0));
     [abiVec,gfx,ctx,rgba,rgb] abiVec(gfx[5],ctx,0,0,0,0,0,rgba(rgb));
     [radius] if (radius) {
@@ -54,18 +55,21 @@ unverified proc vectorToContext(ctx,overrideIndex,x0,y0,x1,y1) uses [vectorCount
     [] return 1;
 }
 
-unverified proc vectorRender(base,overrideIndex,x0,y0,x1,y1) uses [vectorCount,vectorSurface,memAlloc,copyMem,newBitmap,abiCall,gfx,vectorToContext,docBytes,docWidth,docHeight] {
-    [vectorCount] var n = vectorCount();
-    [base,n] if (!base || !n) { [base] return base; }
+unverified proc vectorBitmap(base) uses [vectorSurface,memAlloc,copyMem,newBitmap,docBytes,docWidth,docHeight] {
     [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc] vectorSurface[0] = memAlloc(16777216); }
     [vectorSurface] var dst = vectorSurface[0];
     [dst,base] if (!dst || base==dst) { [] return 0; }
     [copyMem,dst,base,docBytes] copyMem(dst,base,docBytes());
-    [newBitmap,dst,docWidth,docHeight] var ctx = newBitmap(dst,docWidth(),docHeight());
+    [newBitmap,dst,docWidth,docHeight] return newBitmap(dst,docWidth(),docHeight());
+}
+
+unverified proc vectorRender(base,overrideIndex,x0,y0,x1,y1) uses [vectorCount,vectorSurface,vectorBitmap,abiCall,gfx,vectorToContext] {
+    [base,vectorCount] if (!base || !vectorCount()) { [base] return base; }
+    [vectorBitmap,base] var ctx = vectorBitmap(base);
     [ctx] if (!ctx) { [] return 0; }
     [vectorToContext,ctx,overrideIndex,x0,y0,x1,y1] vectorToContext(ctx,overrideIndex,x0,y0,x1,y1);
     [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
-    [dst] return dst;
+    [vectorSurface] return vectorSurface[0];
 }
 
 unverified proc vectorPixels(base) uses [vectorRender] {

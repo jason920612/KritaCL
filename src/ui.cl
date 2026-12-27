@@ -188,7 +188,8 @@ unverified proc uiRound(x,y,w,h,c) uses [rect,disk] {
     [disk,x,y,w,h,c] return disk(x+w-3,y+h-3,3,c);
 }
 
-unverified proc uiToolIcon(x,y,kind,c) uses [line,disk,rect,ellipseTool,marquee] {
+unverified proc uiToolIcon(x,y,kind,c) uses [line,disk,rect,ellipseTool,marquee,curveIcon] {
+    [kind] if (kind==12) { [curveIcon,x,y,c] return curveIcon(x,y,c); }
     [kind] if (kind==11) {
         [rect,x,y,c] rect(x-10,y-10,20,2,c);
         [rect,x,y,c] rect(x-10,y-9,2,5,c);
@@ -409,12 +410,12 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [label,kind,uiNibName,tr,english] label(150,kind<=1 || kind==6 ? 8 : 18,english() && (kind==6 || kind==8 || kind==9) ? 12 : 15,16053750,kind==0 ? uiNibName() : kind==1 ? tr("橡皮擦","Eraser") :
         kind==2 ? tr("滴管","Picker") : kind==3 ? tr("平移","Pan") : kind==4 ? tr("填色","Fill") : kind==5 ? tr("線性漸層","Gradient") :
         kind==6 ? tr("選取","Select") : kind==7 ? tr("直線","Line") : kind==8 ? tr("矩形","Rect") : kind==9 ? tr("橢圓","Oval") :
-        kind==11 ? tr("文字","Text") : tr("編輯物件","Edit Object"));
+        kind==11 ? tr("文字","Text") : kind>=12 ? tr("曲線","Path") : tr("編輯物件","Edit Object"));
     [kind] if (kind<=1) {
         [opacityEditing] if (opacityEditing()) { [label,tr] label(150,30,11,8372203,tr("編輯遮罩","Editing mask")); }
         else { [label,tr] label(150,30,11,12041670,tr("⇧ 拖曳調筆徑","⇧ Drag to size")); }
     }
-    [kind] if (kind==8 || kind==9) {
+    [kind] if (kind==8 || kind==9 || kind==12 || kind==21) {
         [uiRound,state] uiRound(185,14,38,28,state[15] ? 2513283 : 3750462);
         [label,state,tr,english] label(english() ? (state[15] ? 196 : 192) : 191,19,13,16053750,state[15] ? tr("實心","Fill") : tr("外框","Line"));
     }
@@ -425,13 +426,13 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
         [rect] rect(284,12,1,32,4671823);
     }
     [uiTrack,w] var sw = uiTrack(w);
-    [kind,state] if (kind<=1 || kind==7 || ((kind==8 || kind==9) && !state[15])) {
+    [kind,state] if (kind<=1 || kind==7 || kind==12 || kind==20 || ((kind==8 || kind==9 || kind==21) && !state[15])) {
         [label,kind,tr] label(300,18,14,14935786,kind>=7 ? tr("線寬","Width") : tr("大小","Size"));
         [uiSlider,sw,state] uiSlider(348,sw,(state[0]-1)*100/99);
         [label,sw,uiValue,uiDiameter] label(363+sw,18,14,16053750,uiValue(uiDiameter()," px"));
     }
     [kind] if (kind==6) { [selectionToolbar,w] selectionToolbar(w); }
-    [kind,state] if ((kind>=2 && kind<=5) || ((kind==8 || kind==9) && state[15]) || kind>=10) {
+    [kind,state] if ((kind>=2 && kind<=5) || ((kind==8 || kind==9 || kind==21) && state[15]) || kind==10 || kind==11) {
         [label,kind,layerCount,state,tr,english] label(306,kind==3 ? 8 : 18,english() && kind==5 ? 12 : 14,14935786,kind==2 ? tr("點選畫布取樣合成顏色","Click to sample the composite") :
             kind==3 ? tr("拖曳平移    滾輪縮放    0 符合視窗","Drag to pan    Scroll to zoom    0 Fit to window") :
             kind==4 ? tr("填滿相連的同色區域","Fill adjacent matching pixels") :
@@ -444,7 +445,7 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
             [label,tr] label(306,29,12,12041670,tr("⇧ + 空白鍵拖曳旋轉    4 / 6 每次旋轉 15°    5 歸零","⇧ Space drag to rotate    4 / 6 Rotate 15°    5 Reset"));
         }
     }
-    [kind] if (kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind==11) {
+    [kind] if (kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind>=11) {
         [label,sw,tr] label(430+sw,18,14,14935786,tr("不透明度","Opacity"));
         [uiSlider,sw,state] uiSlider(506+sw,sw,state[2]);
         [label,sw,uiValue,state] label(518+2*sw,18,14,16053750,uiValue(state[2],"%"));
@@ -573,8 +574,8 @@ unverified proc uiStroke(cx,cy,idx) uses [uiNib,uiStrokeLine,brushFalloff,rect] 
     [] return 0;
 }
 
-unverified proc uiPitch(h) uses [uiClamp] {
-    [uiClamp,h] return uiClamp((h-198)/11,34,48);
+unverified proc uiPitch(h) uses [uiClamp,state] {
+    [uiClamp,h,state] return uiClamp((h-198)/(11+state[19]),state[19] ? 31 : 34,48);
 }
 
 unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,label,uiPitch,opacityToolAllowed,tr,english] {
@@ -582,9 +583,9 @@ unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,lab
     [rect,h] rect(51,56,1,h-82,4671823);
     [] var idx = 0;
     [uiPitch,h] var pitch = uiPitch(h);
-    [idx] while (idx<11) {
+    [idx,state] while (idx<11+state[19]) {
         [idx,pitch] var cy = 62+idx*pitch+pitch/2;
-        [idx] var tool = idx==10 ? 11 : idx;
+        [idx] var tool = idx>=10 ? idx+1 : idx;
         [state,tool] if (state[3]==tool) {
             [uiRound,cy,pitch] uiRound(5,cy-pitch/2+3,41,pitch-6,3704520);
         }
@@ -592,7 +593,7 @@ unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,lab
             !opacityToolAllowed(tool) ? 6448746 : state[3]==tool ? 16777215 : 14935786);
         [idx] idx = idx+1;
     }
-    [pitch] var fy0 = 88+11*pitch;
+    [pitch,state] var fy0 = 88+(11+state[19])*pitch;
     [rect,fy0] rect(10,fy0-24,32,1,4671823);
     // Fit canvas icon.
     [] var k = 0;
@@ -717,7 +718,8 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,opacityEditing,drawOpacityBadge,english,tr] {
+unverified proc uiLayers(x,h) uses [objectPanel,adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,opacityEditing,drawOpacityBadge,english,tr] {
+    [state] if (state[19]) { [objectPanel,x,h] return objectPanel(x,h); }
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
     [layerCount] var total = layerCount();
@@ -978,7 +980,8 @@ unverified proc uiEngineCards(x,y,height) uses [state,brushStyle,sprayFlow,smudg
     [] return 1;
 }
 
-unverified proc uiBrushDock(x,h) uses [uiBrushHeader,uiPresetY,uiPresetPitch,state,uiEngineCards,uiPresetActive,uiRound,uiStroke] {
+unverified proc uiBrushDock(x,h) uses [curvePanel,curveActive,uiBrushHeader,uiPresetY,uiPresetPitch,state,uiEngineCards,uiPresetActive,uiRound,uiStroke] {
+    [curveActive] if (curveActive()) { [curvePanel,x,h] return curvePanel(x,h); }
     [uiBrushHeader,x,h] uiBrushHeader(x,h);
     [uiPresetY,h] var y = uiPresetY(h);
     [uiPresetPitch,h] var pitch = uiPresetPitch(h);
@@ -1164,8 +1167,9 @@ unverified proc drawUI(w,h) uses [rect,uiToolbar,uiRail,uiDock,uiStatus,state] {
     [uiStatus,w,h] return uiStatus(w,h);
 }
 
-unverified proc uiDrag(x,y,w,h) uses [dockX,dockY,uiPicker,uiTrack,state,uiClamp,uiAngle,uiGap,uiSpectrum,uiTint,uiMinimum,uiLayerJump,marquee,toleranceWidth] {
+unverified proc uiDrag(x,y,w,h) uses [objectScrollTo,dockX,dockY,uiPicker,uiTrack,state,uiClamp,uiAngle,uiGap,uiSpectrum,uiTint,uiMinimum,uiLayerJump,marquee,toleranceWidth] {
     [uiPicker] var mode = uiPicker[4];
+    [mode] if (mode==8) { [objectScrollTo,y,h] return objectScrollTo(y,h); }
     [mode] if (mode==7) {
         [toleranceWidth,w] var track = toleranceWidth(w);
         [marquee,uiClamp,x,track] marquee[2] = 1+uiClamp(((x-649)*255+track/2)/track,0,255);
@@ -1213,7 +1217,8 @@ unverified proc uiDrop() uses [uiPicker,layerSetOpacity] {
     [] return 1;
 }
 
-unverified proc uiLayerHit(sx,y,h) uses [adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode] {
+unverified proc uiLayerHit(sx,y,h) uses [objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode] {
+    [state] if (state[19]) { [objectHit,sx,y,h] return objectHit(sx,y,h); }
     [y,uiLayerY,h] var dy = y-uiLayerY(h);
     [dy,sx,uiLayerJump,y,h] if (dy>=60 && sx>=230 && uiLayerJump(y,h)) {
         [uiPicker] uiPicker[4] = 6;
@@ -1266,8 +1271,9 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,dockX,uiBlendBase,layerSetM
     [] return 1;
 }
 
-unverified proc uiBrushHit(sx,y,h) uses [uiBrushHeaderY,state,useSavedTip,uiPresetY,uiPresetPitch,useEnginePreset,choosePreset] {
+unverified proc uiBrushHit(sx,y,h) uses [curveActive,curvePanelHit,uiBrushHeaderY,state,useSavedTip,uiPresetY,uiPresetPitch,useEnginePreset,choosePreset] {
     [uiBrushHeaderY,h] var top = uiBrushHeaderY(h);
+    [curveActive] if (curveActive()) { [curvePanelHit,sx,y,top,h] return curvePanelHit(sx,y-top,h); }
     [y,top,h] if (y>=top && y<top+(h<650 ? 19 : 27)) {
         [sx] if (sx>=20 && sx<134) {
             [state,sx] state[26] = sx<58 ? 0 : sx<95 ? 1 : 2;
@@ -1293,7 +1299,7 @@ unverified proc uiBrushHit(sx,y,h) uses [uiBrushHeaderY,state,useSavedTip,uiPres
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
 // 9 drag, 10 import image, 11 export JPEG, 12 save, 13 color, 14 mirror view,
 // 15 exact angle, 16 brush settings.
-unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,uiBrushHit,uiSwapColors,uiLayerHit,uiChipY,dockAt,dockX,dockY,dockLeft,dockRight,dockFolded,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,togglePaper,uiSaveX,marquee,toleranceWidth,opacityStatusHit,opacityEditing,opacityToolAllowed] {
+unverified proc uiHit(x,y,w,h) uses [curveStart,uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,uiBrushHit,uiSwapColors,uiLayerHit,uiChipY,dockAt,dockX,dockY,dockLeft,dockRight,dockFolded,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,togglePaper,uiSaveX,marquee,toleranceWidth,opacityStatusHit,opacityEditing,opacityToolAllowed] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
     [y] if (y<56) {
@@ -1314,15 +1320,15 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
             }
             [] return 1;
         }
-        [x,kind] if (x>=185 && x<223 && (kind==8 || kind==9)) {
+        [x,kind] if (x>=185 && x<223 && (kind==8 || kind==9 || kind==12 || kind==21)) {
             [state] state[15] = !state[15];
             [] return 1;
         }
         [x] if (x>=230 && x<267) { [uiSwapColors] return uiSwapColors(); }
         [uiTrack,w] var sw = uiTrack(w);
-        [state,kind,x,sw] if ((kind<=1 || kind==7 || ((kind==8 || kind==9) && !state[15])) &&
+        [state,kind,x,sw] if ((kind<=1 || kind==7 || kind==12 || kind==20 || ((kind==8 || kind==9 || kind==21) && !state[15])) &&
             x>=339 && x<=357+sw) { [uiPicker] uiPicker[4] = 1; }
-        [kind,x,sw] if ((kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind==11) &&
+        [kind,x,sw] if ((kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind>=11) &&
             x>=497+sw && x<=515+2*sw) { [uiPicker] uiPicker[4] = 2; }
         [uiPicker] if (!uiPicker[4]) { [] return 1; }
         [uiDrag,x,y,w,h] uiDrag(x,y,w,h);
@@ -1341,10 +1347,11 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
     }
     [x] if (x<52) {
         [uiPitch,h] var pitch = uiPitch(h);
-        [pitch] var fy0 = 88+11*pitch;
+        [pitch,state] var fy0 = 88+(11+state[19])*pitch;
         [y,pitch,opacityToolAllowed] if (y>=62 && y<62+11*pitch && !opacityToolAllowed((y-62)/pitch)) { [] return 1; }
         [y,pitch] if (y>=62 && y<62+10*pitch) { [state,y,pitch] state[3] = (y-62)/pitch; }
         [y,pitch] if (y>=62+10*pitch && y<62+11*pitch) { [activateTextTool] return activateTextTool(); }
+        [state,y,pitch] if (state[19] && y>=62+11*pitch && y<62+12*pitch) { [curveStart] return curveStart(0); }
         [y,fy0] if (y>=fy0+30 && y<fy0+80) { [toggleSmooth] toggleSmooth(); }
         [y,fy0] return y>=fy0-21 && y<=fy0+21 ? 7 : 1;
     }

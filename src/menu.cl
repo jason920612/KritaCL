@@ -119,6 +119,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("開啟範例「山湖暮色」","Open Example “Mountain Lake at Dusk”"),"",0,189);
     [menuItem,file,tr] menuItem(file,tr("開啟羽化範例「星環夜色」","Open Feathering Example “Night Halo”"),"",0,198);
     [menuItem,file,tr] menuItem(file,tr("開啟遮罩範例「星海破曉」","Open Mask Example “Starlit Dawn”"),"",0,199);
+    [menuItem,file,tr] menuItem(file,tr("開啟貝茲曲線範例「雲間鶴影」","Open Bézier Example “Crane at Dawn”"),"",0,466);
     [menuItem,file,tr] menuItem(file,tr("開啟濾鏡圖層範例「暮色雙調」","Open Filter Example “Two-Tone Dusk”"),"",0,442);
     [menuItem,file,tr] menuItem(file,tr("開啟自由變形範例「衛星移位」","Open Free Transform Example “Moving Moons”"),"",0,421);
     [menuItem,file,tr] menuItem(file,tr("開啟動畫範例「錦鯉躍水」","Open Animation Example “Leaping Koi”"),"",0,193);
@@ -276,6 +277,22 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuGroup,bar,tr] var vectors = menuGroup(bar,tr("向量","Vector"));
     [menuItem,vectors,tr] menuItem(vectors,tr("切換向量繪製","Toggle Vector Drawing"),"k",0,60);
     [menuItem,vectors,tr] menuItem(vectors,tr("選取與編輯物件","Select and Edit Objects"),"m",0,66);
+    [menuItem,vectors,tr] menuItem(vectors,tr("貝茲鋼筆","Bézier Pen"),"j",0,450);
+    [menuItem,vectors,tr] menuItem(vectors,tr("完成路徑","Finish Path"),"",0,451);
+    [menuItem,vectors,tr] menuItem(vectors,tr("閉合或開啟路徑","Close or Open Path"),"",0,452);
+    [menuItem,vectors,tr] menuItem(vectors,tr("從末端接續路徑","Extend from Last Node"),"",0,453);
+    [menuItem,vectors,tr] menuItem(vectors,tr("插入節點","Insert Node"),"",0,454);
+    [menuItem,vectors,tr] menuItem(vectors,tr("平滑節點","Smooth Node"),"",0,455);
+    [menuItem,vectors,tr] menuItem(vectors,tr("轉為尖角","Make Corner"),"",0,456);
+    [menuItem,vectors,tr] menuItem(vectors,tr("刪除節點","Remove Node"),"",0,457);
+    [menuItem,vectors,tr] menuItem(vectors,tr("上一個節點","Previous Node"),"",0,458);
+    [menuItem,vectors,tr] menuItem(vectors,tr("下一個節點","Next Node"),"",0,459);
+    [menuItem,vectors,tr] menuItem(vectors,tr("複製物件","Duplicate Object"),"",0,460);
+    [menuItem,vectors,tr] menuItem(vectors,tr("上移一層","Raise Object"),"",0,461);
+    [menuItem,vectors,tr] menuItem(vectors,tr("下移一層","Lower Object"),"",0,462);
+    [menuItem,vectors,tr] menuItem(vectors,tr("移到最上方","Bring to Front"),"",0,464);
+    [menuItem,vectors,tr] menuItem(vectors,tr("移到最下方","Send to Back"),"",0,465);
+    [menuItem,vectors,tr] menuItem(vectors,tr("刪除物件","Delete Object"),"",0,463);
     [menuItem,vectors,tr] menuItem(vectors,tr("開啟 KritaCL 向量 SVG…","Open KritaCL Vector SVG…"),"",0,115);
     [menuItem,vectors,tr] menuItem(vectors,tr("儲存向量 SVG…","Save Vector SVG…"),"",0,114);
     [menuItem,vectors,tr] menuItem(vectors,tr("轉為新點陣圖層並保留向量原稿","Rasterize to New Layer and Keep Vectors"),"",0,160);
@@ -308,13 +325,14 @@ unverified proc takeAction() uses [darwinIntrinsics,menuTarget,msg] {
     [darwinIntrinsics] darwinIntrinsics[4] = 0;
     [method,menuTarget,msg,sender] return method==menuTarget[1] ? msg(sender,"tag") : 4;
 }
-unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,vectorEditing,vectorSelected,vectorMove,viewNudge,opacityEditing] {
+unverified proc nudge(direction,step) uses [moveLayer,state,paintUp,curveDrawing,curveNudge,vectorEditing,vectorSelected,viewNudge,opacityEditing] {
     [state,opacityEditing] if (state[10]==7 || state[10]==8 || opacityEditing()) { [] return 0; }
+    [curveDrawing] if (curveDrawing()) { [] return 0; }
     [viewNudge,direction,step] var dx = viewNudge(direction,step,0);
     [viewNudge,direction,step] var dy = viewNudge(direction,step,1);
     [vectorEditing] if (vectorEditing()) {
         [vectorSelected,state] if (vectorSelected()<0 || state[10]) { [] return 0; }
-        [vectorMove,dx,dy] return vectorMove(dx,dy);
+        [curveNudge,dx,dy] return curveNudge(dx,dy);
     }
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -411,7 +429,7 @@ unverified proc eventAction(w,h) uses [fxState,warp,takeAction,state,blendPopup,
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result,wasTransforming,warp,fxState] return (redraw || wasTransforming!=warp[0]+fxState[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [fxState] if (fxState[0]) {
         [tag] if (tag==12) { [fxCancel] return fxCancel(); }
         [tag] if (tag==440 || tag==441) { [] return 2; }
@@ -446,8 +464,11 @@ unverified proc menuCommand(tag,w,h) uses [fxOpen,fxState,fxResolve,fxCancel,war
     [tag] if (tag==196 || tag==197) { [cycleBlend,tag] return cycleBlend(tag==196 ? -1 : 1); }
     [tag] if (tag==195) { [toggleMirrorView] return toggleMirrorView(); }
     [tag] if (tag>=430 && tag<=432) { [tag] return tag-385; }
+    [tag] if (tag>=460 && tag<=465) { [objectAction,tag] return objectAction(tag-460); }
+    [tag] if (tag>=450 && tag<=459) { [curveAction,tag] return curveAction(tag-450); }
     [tag] if (tag==440 || tag==441) { [fxOpen,tag] return fxOpen(tag==441); }
     [tag] if (tag==442) { [] return 48; }
+    [tag] if (tag==466) { [] return 49; }
     [tag] if (tag==421) { [] return 44; }
     [tag] if (tag==199) { [] return 43; }
     [tag] if (tag==198) { [] return 42; }

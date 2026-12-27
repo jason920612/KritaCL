@@ -66,7 +66,7 @@ unverified proc canvasMaskInstall(row) uses [load64,store64,opacityAdopt,stackIn
     [] return 1;
 }
 
-unverified proc canvasStage(nw,nh,op,param) uses [opacityState,canvasMaskStage,docBytes,layerCount,memAlloc,canvasBook,store64,deepSource,stackInfo,layerSlot,layerMask,canvasDeep,canvasPlane,layerPointer,docWidth,docHeight] {
+unverified proc canvasStage(nw,nh,op,param) uses [canvasPathReserve,opacityState,canvasMaskStage,docBytes,layerCount,memAlloc,canvasBook,store64,deepSource,stackInfo,layerSlot,layerMask,canvasDeep,canvasPlane,layerPointer,docWidth,docHeight] {
     [opacityState] if (opacityState[4]>156) { [] return 0; }
     [docBytes] var stride = docBytes();
     [nw,nh,stride] if (nw*nh*4>stride) { [nw,nh] stride = nw*nh*4; }
@@ -97,7 +97,7 @@ unverified proc canvasStage(nw,nh,op,param) uses [opacityState,canvasMaskStage,d
         }
         [i] i = i+1;
     }
-    [found,stackInfo] return found==stackInfo[1202];
+    [found,stackInfo,canvasPathReserve,row] return found==stackInfo[1202] && canvasPathReserve(row,1);
 }
 
 unverified proc canvasRetag() uses [layerCount,layerSlot,layerPointer,docTiles,stackInfo,flattenedTag] {

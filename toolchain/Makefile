@@ -2,14 +2,14 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.368
-CL_REV := 5a454f540ba27b0389baa5bbfd836bcf3b48ef37
-CL_SOURCE_SHA := 3e66f72e92bf6499dd8a08e1032fe68b68122ef2fa162bfff4c64f271e0d44b5
+CL_VERSION := 1.369
+CL_REV := 6bdb153a52c4667d52d568bd64bf91ccb897a8de
+CL_SOURCE_SHA := cb4a82626c3bb26748de226e535e3a885cd1fd0631cca0e9daa1f18524a7aa54
 CL_STOCK_SHA := 95a1d4ce96fbadfd937a94e4909924f5b80cb8f72f0faab8de1372dc65454c0d
-CL_DESKTOP_SHA := 2fc1836d6e75fd17df75ef48f0bdace3fdbd83c1795e4a611ff40bc4e01be676
+CL_DESKTOP_SHA := b45caa01608ea65cbb1135f31c090ea6e778bc33d46822c3ac16337a6b80ad61
 
 # The published Apple Silicon seed exhausts its expression table while
-# compiling v1.368 directly. Bootstrap the last pinned Mac compiler first.
+# compiling v1.369 directly. Bootstrap the last pinned Mac compiler first.
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_RELEASE := codelang-1.245.1-macos-arm64
@@ -29,7 +29,7 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 CL_UPSTREAM_CONTRACTS_SHA := 031c5199590887b05266738afcd282872beba04e23c77e13b4e39a267d3780ba
 CL_CONTRACTS_SHA := dd8b85b7cbfcd0d7b6179f269ef4e8b17fe3e3c742b29abee97368c84f8902de
 CL_EFFECTS_SHA := 0075517d062d36b8feb3d1b80bb4d5383b1d4b47f82afefe40e6b9a0a3fb02fe
-CL_LIMITS_SHA := d66c12eefa0ca1d68ab3f934743a5bfd5fe5b4a168eeab15d18d16704414dec3
+CL_LIMITS_SHA := 144261be04b444bf81c7bb12d3ae33925d7dc781fcafad78947df12300a23c35
 
 build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/abi.cl toolchain/capacity.cl
 	@set -eu; \

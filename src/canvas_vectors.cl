@@ -8,7 +8,7 @@ unverified proc vectorFloor(n,d) uses [] {
 unverified proc vectorScaledPoint(a,b,first,kind,oldSize,newSize) uses [vectorFloor] {
     // A path endpoint is a pixel center. Rectangles and ellipses instead
     // span the outer edges of their two inclusive endpoint pixels.
-    [kind] if (kind==7) { [vectorFloor,a,newSize,oldSize] return vectorFloor((2*a+1)*newSize,2*oldSize); }
+    [kind] if (kind==7 || kind>=20) { [vectorFloor,a,newSize,oldSize] return vectorFloor((2*a+1)*newSize,2*oldSize); }
     [a,b] var lo = a<b ? a : b;
     [a,b] var hi = a>b ? a : b;
     [lo,oldSize,newSize,vectorFloor] var left = vectorFloor(2*lo*newSize+oldSize,2*oldSize);
@@ -20,7 +20,34 @@ unverified proc vectorScaledPoint(a,b,first,kind,oldSize,newSize) uses [vectorFl
     [a,b,first,left,right] return a<b || (a==b && first) ? left : right;
 }
 
-unverified proc canvasVectorPass(nw,nh,op,param,write) uses [vectorObjects,vectorCount,docWidth,docHeight,vectorScaledPoint,vectorBounded] {
+// Translations, axis scaling and quarter turns map the two hull
+// corners to extrema of the transformed control polygon. Preflight
+// validates those extrema before any object or control point is written.
+unverified proc canvasPathMap(i,nw,nh,op,param) uses [pathData,pathCount,pathX,pathY,pathPoint,vectorFloor,docWidth,docHeight] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [i] var at = i*193;
+    [pathCount,i,at] var end = at+pathCount(i)*3;
+    [at,end] while (at<end) {
+        [at] at = at+1;
+        [pathX,pathData,at] var x = pathX(pathData[at]);
+        [pathY,pathData,at] var y = pathY(pathData[at]);
+        [op] if (!op) {
+            [x,param] x = x+param/16384-8192;
+            [y,param] y = y+param%16384-8192;
+        }
+        [op] if (op==1 || op==2) {
+            [x,vectorFloor,w,nw] x = vectorFloor((2*x+1)*nw,2*w);
+            [y,vectorFloor,h,nh] y = vectorFloor((2*y+1)*nh,2*h);
+        }
+        [op] if (op==4 || op==5 || op==6) { [w,x] x = w-1-x; }
+        [op] if (op==3 || op==5 || op==7) { [h,y] y = h-1-y; }
+        [pathData,at,op,pathPoint,x,y] pathData[at] = op==3 || op==4 ? pathPoint(y,x) : pathPoint(x,y);
+    }
+    [] return 1;
+}
+
+unverified proc canvasVectorPass(nw,nh,op,param,write) uses [pathValid,canvasPathMap,vectorObjects,vectorCount,docWidth,docHeight,vectorScaledPoint,vectorBounded] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [vectorCount] var n = vectorCount()*8;
@@ -71,8 +98,24 @@ unverified proc canvasVectorPass(nw,nh,op,param,write) uses [vectorObjects,vecto
             [y1] x1 = y1;
             [temp] y1 = temp;
         }
-        [vectorBounded,kind,x0,y0,x1,y1,radius,vectorObjects,k] if (!vectorBounded(kind,x0,y0,x1,y1,radius,
-            vectorObjects[k+6],vectorObjects[k+7])) { [] return 0; }
+        [kind] if (kind>=20) {
+            [x0,x1] if (x0>x1) {
+                [x0] var swapX = x0;
+                [x1] x0 = x1;
+                [swapX] x1 = swapX;
+            }
+            [y0,y1] if (y0>y1) {
+                [y0] var swapY = y0;
+                [y1] y0 = y1;
+                [swapY] y1 = swapY;
+            }
+            [pathValid,kind,x0,y0,x1,y1,radius,vectorObjects,k] if (!pathValid(kind,x0,y0,x1,y1,radius,
+                vectorObjects[k+6],vectorObjects[k+7])) { [] return 0; }
+            [write] if (write) { [canvasPathMap,k,nw,nh,op,param] canvasPathMap(k/8,nw,nh,op,param); }
+        } else {
+            [vectorBounded,kind,x0,y0,x1,y1,radius,vectorObjects,k] if (!vectorBounded(kind,x0,y0,x1,y1,radius,
+                vectorObjects[k+6],vectorObjects[k+7])) { [] return 0; }
+        }
         [write] if (write) {
             [vectorObjects,k,x0] vectorObjects[k+1] = x0;
             [vectorObjects,k,y0] vectorObjects[k+2] = y0;

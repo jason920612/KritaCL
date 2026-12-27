@@ -1,7 +1,7 @@
 // Unflipped device context. The public draw functions take top-left
 // logical points. Custom controls are painted into a cached interface
 // layer. The canvas is transformed, clipped and composited on Metal.
-buffer gfx[25];
+buffer gfx[29];
 buffer surface[6];
 
 unverified proc graphicsInit() uses [gfx,abiCall,symbol,load64] {
@@ -30,6 +30,10 @@ unverified proc graphicsInit() uses [gfx,abiCall,symbol,load64] {
     [gfx,symbol] gfx[22] = symbol("CGContextAddRect");
     [gfx,symbol] gfx[23] = symbol("CGContextAddEllipseInRect");
     [gfx,symbol] gfx[24] = symbol("CGContextEOFillPath");
+    [gfx,symbol] gfx[25] = symbol("CGContextAddCurveToPoint");
+    [gfx,symbol] gfx[26] = symbol("CGContextClosePath");
+    [gfx,symbol] gfx[27] = symbol("CGContextFillPath");
+    [gfx,symbol] gfx[28] = symbol("CGContextSetLineJoin");
     [gfx] return gfx[0]!=0;
 }
 unverified proc newBitmap(p,w,h) uses [abiCall,gfx] {

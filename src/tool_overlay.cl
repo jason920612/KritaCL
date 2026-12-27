@@ -11,8 +11,8 @@ unverified proc cancelSelectionGesture() uses [gesture,state,lassoSize] {
     [] return 1;
 }
 
-unverified proc toolOverlayOpen() uses [selection,state,vectorEditing,vectorSelected] {
-    [selection,state,vectorEditing,vectorSelected] return state[10]==5 ||
+unverified proc toolOverlayOpen() uses [curveDrawing,selection,state,vectorEditing,vectorSelected] {
+    [curveDrawing,selection,state,vectorEditing,vectorSelected] return curveDrawing() || state[10]==5 ||
         (state[19] ? vectorEditing() && vectorSelected()>=0 : selection[0]);
 }
 

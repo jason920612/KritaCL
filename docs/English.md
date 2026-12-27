@@ -6,6 +6,19 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Shape a Bézier path
+
+Choose **File → Open Bézier Example “Crane at Dawn”**. Drag the blue square on the wing, then move one of its round handles to change the curve. You can also open the release attachment `crane.svg`. Its 94 editable objects include the birds, feathers and waves.
+
+1. Press **J** for the Bézier Pen. Click to make a corner or drag to pull out two handles. Move the pointer to preview the next segment. Press **Return** to finish an open path or click the first node to close it. **Y** toggles a closed shape between fill and outline.
+2. Press **M** to edit. Click a node and use the arrow keys to nudge it. **Option-drag** a node to pull out both handles. Drag a handle on its own, or hold **Shift** to mirror it on the other side. Use **Smooth**, **Corner**, **Insert** or **Remove** in the Bézier Path panel. **Extend** continues an open path from its last node.
+3. Drag a segment to move the whole shape. In the **Objects** list you can pick an obscured object, duplicate it in place, raise or lower it, or delete it. The **Vector** menu can also send it to the back or bring it to the front.
+4. **Esc** cancels a drag. The first anchor is a temporary guide. Once a segment is drawn, each release adds an undo step. **Delete** removes a selected node when the path has more than two. **Shift + Delete** removes the object.
+
+A path holds up to 64 nodes. The sheet holds 128 objects and 24 vector undo steps. Controls lie on integer pixels, so splitting a segment rounds the new points. Each closed shape has a fill or an outline. Duplicate it and press **Y** if you want both.
+
+**⌘S saves only SVG in vector mode.** Use **⌥⇧⌘S** to save the whole project as ORA. ORA and recovery copies preserve editable curves. SVG uses standard cubic paths with additional editing data. KritaCL can reopen its own unmodified SVG files up to 1 MiB. Other apps may rewrite that data or render edges differently. PSD and KRA copies rasterize vectors.
+
 ## Try a live filter layer
 
 1. Choose **File → Open Filter Example “Two-Tone Dusk”**. Drag the divider across the sky to compare the original with Duotone. Pick shadow and highlight colors or enter hex values. Reduce opacity to bring back the original colors. In taller windows the luminance chart uses samples from the preview.
@@ -91,4 +104,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.368](https://github.com/jason920612/codelang/tree/5a454f540ba27b0389baa5bbfd836bcf3b48ef37). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.369](https://github.com/jason920612/codelang/tree/6bdb153a52c4667d52d568bd64bf91ccb897a8de). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

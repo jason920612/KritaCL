@@ -16,10 +16,13 @@ build/KritaCL.icns: build/clself icon.clproj examples/icon.cl src/native.cl src/
 	build/icon; \
 	iconutil -c icns build/KritaCL.iconset -o $@
 
-build/example: build/clself example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/landscape.cl examples/halo.cl examples/twilight.cl
+build/example: build/clself example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/landscape.cl examples/halo.cl examples/twilight.cl examples/crane.cl
 	@set -eu; \
 	$(CL) build example.clproj example --allow-procedures -o build/example-$$$$; \
 	mv build/example-$$$$ $@
+
+build/crane.svg: build/example
+	build/example --crane
 
 build/sample.ora: build/example
 	build/example --resource
@@ -54,10 +57,10 @@ build/effects.png: build/clself effect-example.clproj $(wildcard src/*.cl) brush
 	mv build/effects-$$$$ build/effects; \
 	build/effects
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/motion.png build/KritaCL.icns
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/motion.png build/KritaCL.icns
 	@set -eu; \
 	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
-	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/motion.png $(APP)/Contents/Resources/; \
+	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/motion.png $(APP)/Contents/Resources/; \
 	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
 	mv build/KritaCL.$$$$ $@; \
 	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
@@ -79,7 +82,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -101,6 +104,7 @@ check: build/clself
 	    if test "$$name" = warp; then entry=testWarp; fi; \
 	    if test "$$name" = psd; then entry=testPSD; fi; \
 	    if test "$$name" = adjust; then entry=testAdjust; fi; \
+	    if test "$$name" = path; then entry=testPath; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -116,6 +120,8 @@ smoke: app example
 	$(BIN) --smoke-mask
 	$(BIN) --smoke-transform
 	$(BIN) --smoke-filters
+	$(BIN) --smoke-curves
+	$(BIN) --smoke-open build/crane.svg
 	$(BIN) --smoke-english -KritaCL.InterfaceLanguage en
 	@set -eu; \
 	$(CL) build language-tests.clproj smokeLanguage --allow-procedures -o build/smoke-language-$$$$; \
@@ -131,22 +137,27 @@ smoke: app example
 	build/smoke-canvas
 
 .PHONY: example package
-example: build/example build/halo.ora build/twilight.ora build/twilight.kra build/twilight.psd build/motion.png build/brushes.png build/effects.png
+example: build/example build/crane.svg build/halo.ora build/twilight.ora build/twilight.kra build/twilight.psd build/motion.png build/brushes.png build/effects.png
 	build/example
 	build/example --halo-preview
 	build/example --mask-preview
 	build/example --english
 	build/example --transform
 	build/example --filters
+	build/example --crane-preview
 
 package: app
 	@set -eu; \
 	codesign --verify --strict $(APP); \
 	stage=$$(mktemp -d "$$PWD/build/package.XXXXXXXX"); \
 	trap 'rm -rf "$$stage"' EXIT; \
-	ditto -c -k --keepParent --norsrc --noextattr $(APP) "$$stage/KritaCL-arm64.zip"; \
+	ditto --norsrc --noextattr $(APP) "$$stage/KritaCL.app"; \
+	( cd "$$stage" && export TZ=UTC LC_ALL=C && \
+	    find KritaCL.app -exec touch -t 202001010000.00 {} + && \
+	    find KritaCL.app -print | sort | zip -X -q KritaCL-arm64.zip -@ ); \
 	ditto -x -k "$$stage/KritaCL-arm64.zip" "$$stage/extracted"; \
 	codesign --verify --strict "$$stage/extracted/KritaCL.app"; \
+	diff -rq $(APP) "$$stage/extracted/KritaCL.app"; \
 	mv "$$stage/KritaCL-arm64.zip" build/KritaCL-arm64.zip; \
 	unzip -tq build/KritaCL-arm64.zip; \
 	shasum -a 256 build/KritaCL-arm64.zip
@@ -155,7 +166,7 @@ package: app
 # disposable home. Use only local fixtures produced by this checkout.
 KRITA_BIN ?= /Applications/Krita.app/Contents/MacOS/krita
 .PHONY: interop
-interop: build/clself build/sample.ora build/halo.ora build/twilight.kra build/twilight.psd
+interop: build/clself build/crane.svg build/sample.ora build/halo.ora build/twilight.kra build/twilight.psd
 	@set -eu; \
 	test -x "$(KRITA_BIN)" || { echo 'Set KRITA_BIN to an installed Krita executable.'; exit 1; }; \
 	stage=$$(mktemp -d "$$PWD/build/interop.XXXXXXXX"); \
@@ -170,6 +181,8 @@ interop: build/clself build/sample.ora build/halo.ora build/twilight.kra build/t
 	        { tail -20 "$$stage/export.log"; return 1; }; \
 	}; \
 	"$(KRITA_BIN)" --version 2>&1 | tail -1; \
+	krita_export "$$PWD/build/crane.svg" "$$stage/crane.png"; \
+	"$$stage/check" compare-svg "$$PWD/build/crane.svg" "$$stage/crane.png"; \
 	original="$$PWD/build/sample.ora"; \
 	krita_export "$$original" "$$stage/ora.png"; \
 	"$$stage/check" compare "$$original" "$$stage/ora.png"; \

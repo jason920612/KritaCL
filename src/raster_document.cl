@@ -112,12 +112,13 @@ unverified proc addRasterPanel() uses [chooseDocument,loadImageDocument] {
 
 // SVG has its own canvas when opened via Finder or Open. The vector menu
 // can instead import a same-size sheet into the current paint document.
-unverified proc openVectorDocument(url) uses [readBoundedFile,msg,msg1,msg2,classOf,ns,setExtent,restoreExtent,svgStage,fileOperation,svgInstall,setPaperTransparent] {
-    [readBoundedFile,url] var data = readBoundedFile(url,49152);
+unverified proc openVectorDocument(url) uses [svgLimit,readBoundedFile,msg,msg1,msg2,classOf,ns,setExtent,restoreExtent,svgStage,fileOperation,svgInstall,setPaperTransparent] {
+    [readBoundedFile,url,svgLimit] var data = readBoundedFile(url,svgLimit());
     [data] if (!data) { [] return 0; }
     [msg,msg2,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
     [text] if (!text) { [] return 0; }
-    [msg1,text,ns] var fields = msg1(text,"componentsSeparatedByString:",ns("'"));
+    [msg,text,msg1] var header = msg(text,"length")>256 ? msg1(text,"substringToIndex:",256) : text;
+    [msg1,header,ns] var fields = msg1(header,"componentsSeparatedByString:",ns("'"));
     [msg,text] msg(text,"release");
     [msg,fields] if (msg(fields,"count")<11) { [] return 0; }
     [msg,msg1,fields] var w = msg(msg1(fields,"objectAtIndex:",3),"integerValue");

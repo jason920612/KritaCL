@@ -7,6 +7,7 @@ unverified proc abiPressure(fnPtr,a,b) uses [] { [] return 0; }
 unverified proc abiOpenPtr() uses [] { [] return 0; }
 unverified proc abiSymPtr() uses [] { [] return 0; }
 unverified proc abiCall(fnPtr,a,b,c,d,e,f,g) uses [] { [] return 0; }
+unverified proc abiCurve(fnPtr,ctx,cx1,cy1,cx2,cy2,x,y) uses [] { [] return 0; }
 unverified proc abiVec(fnPtr,a,b,c,d,e,f,vector) uses [] { [] return 0; }
 unverified proc abiD0(fnPtr,a,b) uses [] { [] return 0; }
 unverified proc abiD1(fnPtr,a,b) uses [] { [] return 0; }

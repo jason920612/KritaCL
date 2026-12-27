@@ -154,13 +154,16 @@ unverified proc verifyNativePlanes(url,psd) uses [loadPSD,stackInfo,layerSlot,ms
     [] return 1;
 }
 
-unverified proc compareNativeImage(url) uses [docWidth,docHeight,msg,msg1,classOf,docBytes,copyMem,state,loadImageDocument,load32,num,put] {
+unverified proc compareNativeImage(url,curves) uses [vectorRender,docWidth,docHeight,msg,msg1,classOf,docBytes,copyMem,state,loadImageDocument,load32,num,put] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [msg,msg1,classOf,docBytes] var ptr = msg(msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()),"mutableBytes");
     [ptr] if (!ptr) { [] return 0; }
-    [copyMem,ptr,state,docBytes] copyMem(ptr,state[9],docBytes());
+    [curves,vectorRender,state] var source = curves ? vectorRender(state[9],-1,0,0,0,0) : state[9];
+    [source] if (!source) { [] return 0; }
+    [copyMem,ptr,source,docBytes] copyMem(ptr,source,docBytes());
     [loadImageDocument,url,docWidth,w,docHeight,h] if (!loadImageDocument(url,0) || docWidth()!=w || docHeight()!=h) { [] return 0; }
+    [] var error = 0;
     [] var changed = 0;
     [] var peak = 0;
     [] var pos = 0;
@@ -173,6 +176,7 @@ unverified proc compareNativeImage(url) uses [docWidth,docHeight,msg,msg1,classO
             [chan] while (chan<4) {
                 [a,b] var delta = a%256-b%256;
                 [delta] if (delta<0) { [delta] delta = -delta; }
+                [error,delta] error = error+delta;
                 [peak,delta] if (delta>peak) { [delta] peak = delta; }
                 [a] a = a/256;
                 [b] b = b/256;
@@ -185,14 +189,28 @@ unverified proc compareNativeImage(url) uses [docWidth,docHeight,msg,msg1,classO
     [put] put(" pixels differ, max 8-bit channel error ");
     [num,peak] num(peak);
     [put] put("\n");
+    [curves] if (curves) {
+        // Quartz and Krita sample antialiased edges differently. Compare
+        // the entire print, including the subpixel lines over the waves.
+        [put] put("SVG mean absolute error per 8-bit channel (thousandths) ");
+        [num,error,w,h] num((error*1000+2*w*h)/(4*w*h));
+        [put] put("\n");
+        [changed,error,w,h] return changed<w*h/10 && error<w*h*4;
+    }
     [peak] return peak<=1;
 }
 
-unverified proc checkNativeKrita() uses [savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks] {
+unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks] {
     [nargs,cocoaInit] if (nargs()!=4 || !cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
+    [arg] if (arg(1)=="compare-svg") {
+        [openVectorDocument,interopPath,vectorCount,compareNativeImage] var good = openVectorDocument(interopPath(2)) &&
+            vectorCount()==94 && compareNativeImage(interopPath(3),1);
+        [msg,pool] msg(pool,"drain");
+        [good] return good ? 0 : 5;
+    }
     [arg] var masked = arg(2)=="masks";
     [arg,loadORA,interopPath,blendFixture,masked,interopMaskFixture,checkInteropMasks] if (!(masked ?
         interopMaskFixture() && checkInteropMasks(0,1) : arg(2)=="blend" ? blendFixture() :
@@ -203,7 +221,7 @@ unverified proc checkNativeKrita() uses [savePSD,nargs,cocoaInit,msg,classOf,gra
         arg(1)=="read-psd" ? verifyNativePlanes(url,1) :
         arg(1)=="write" ? saveKRA(url) :
         arg(1)=="read" ? (masked ? verifyNativeMasks(url) : verifyNativePlanes(url,0)) :
-        arg(1)=="compare" && compareNativeImage(url);
+        arg(1)=="compare" && compareNativeImage(url,0);
     [msg,pool] msg(pool,"drain");
     [ok] return ok ? 0 : 4;
 }

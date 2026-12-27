@@ -10,6 +10,7 @@
 // radius. [25] Shift held when Space was pressed. Drag 7 adjusts diameter,
 // drag 8 rotates the view. These gestures never touch the document.
 // [26] preset page (0 basic, 1 advanced, 2 effects).
+// Drag 10 lays out a Bézier tangent, drag 11 edits an existing path.
 // Drag 9 repositions a panel. It never sends pointer samples to paint.
 // Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close,
 // 5 import, 6 JPEG, 7 ORA, 14 SVG.
@@ -75,11 +76,12 @@ unverified proc setCanvasZoom(percent) uses [state,docWidth,docHeight] {
     [state,docHeight,percent] state[8] = (docHeight()*percent+99)/100;
     [] return 1;
 }
-unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers,setCanvasZoom,dockPivot] {
+unverified proc controlResize(w,h) uses [bezier,state,fitPercent,paintUp,dismissPickers,setCanvasZoom,dockPivot] {
     [dismissPickers] dismissPickers();
     [paintUp] paintUp();
     [state] state[10] = 0;
     [state] state[17] = 0;
+    [bezier] bezier[9] = 0;
     // Always allow a pasteboard margin of at least twelve points.
     [state] var border = 1-state[14];
     [setCanvasZoom,fitPercent,w,h,border] setCanvasZoom(fitPercent(w,h,border));
@@ -88,7 +90,8 @@ unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers
     [] return 1;
 }
 
-unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop,turnOrigin,brushStyle] {
+unverified proc controlInit(canvas,w,h) uses [curveReset,state,controlResize,uiBackdrop,turnOrigin,brushStyle] {
+    [curveReset] curveReset();
     [uiBackdrop] uiBackdrop[0] = 0;
     [state] state[0] = 6;
     [state] state[1] = 1777707;
@@ -145,7 +148,8 @@ unverified proc togglePanels(w,h) uses [state,reframeView,dockLeft,dockRight] {
     [reframeView,w,h,state,dockLeft,dockRight] return reframeView(w,h,state[14],dockLeft(),dockRight());
 }
 
-unverified proc zoomAround(w,h,requested,cx,cy) uses [uiClamp,state,positionCanvas,setCanvasZoom,dockPivot] {
+unverified proc zoomAround(w,h,requested,cx,cy) uses [bezier,uiClamp,state,positionCanvas,setCanvasZoom,dockPivot] {
+    [bezier] bezier[9] = 0;
     [uiClamp,requested] var zoom = uiClamp(requested,5,800);
     [state] var previous = state[4];
     [zoom,previous] if (zoom==previous) { [] return 0; }
@@ -167,11 +171,12 @@ unverified proc controlZoom(w,h,requested) uses [zoomAround,state,dockPivot] {
 
 // Wheel zoom is relative to the pixel under the cursor. Ignore momentum
 // while the brush owns a stroke, or the controls own a slider.
-unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOpen,blendPopup,uiLayerY,uiScrollLayers,dockAt,dockFolded,dockLeft,dockRight] {
+unverified proc scrollZoom(delta,x,y,w,h) uses [objectScroll,state,uiClamp,zoomAround,popupOpen,blendPopup,uiLayerY,uiScrollLayers,dockAt,dockFolded,dockLeft,dockRight] {
     [popupOpen,blendPopup] if (popupOpen() || blendPopup[0]) { [] return 0; }
     [state,delta] if (!delta || state[10]) { [] return 0; }
     [state,x,w,y,uiLayerY,h,dockAt,dockFolded] if (!state[14] && dockAt(x,y,w,h)==2 &&
-        !dockFolded(2) && y>=uiLayerY(h)+60) {
+        !dockFolded(2) && y>=uiLayerY(h)+(state[19] ? 32 : 60)) {
+        [state] if (state[19]) { [objectScroll,delta,h] return objectScroll(delta,h); }
         [uiScrollLayers,delta,h] return uiScrollLayers(delta,h);
     }
     [state,x,y,w,h,dockLeft,dockRight] if (!state[14] && (x<dockLeft() || x>=w-dockRight() || y<56 || y>=h-26)) {
@@ -183,7 +188,10 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOp
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [enginePanel,viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView,opacityEditing,opacityUI] {
+unverified proc controlAction(action,w,h) uses [curveDrawing,bezier,enginePanel,viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView,opacityEditing,opacityUI] {
+    [action,curveDrawing,bezier] if ((action==2 || action==3) && curveDrawing() && bezier[0]) {
+        [action,vectorHistoryCommand] return action==2 ? vectorHistoryCommand(0) : 1;
+    }
     [action,canvasHistoryAction,w,h] if ((action==2 || action==3) && canvasHistoryAction(action,w,h)) { [] return 1; }
     [state,action] if (state[19] && (action==2 || action==3)) {
         [vectorHistoryCommand,action] return vectorHistoryCommand(action==3);
@@ -215,10 +223,11 @@ unverified proc activateTextTool() uses [state,paintUp,leaveVectorMode] {
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel,viewContains,viewSample,opacityToolAllowed,opacitySolo,opacityPixels] {
+unverified proc controlPress(x,y,w,h) uses [curveSample,curvePress,curveGrip,curveEditPress,curveItem,bezier,state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel,viewContains,viewSample,opacityToolAllowed,opacitySolo,opacityPixels] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
     [paintUp] paintUp();
     [state] state[10] = 0;
+    [bezier] bezier[9] = 0;
     [uiHit,x,y,w,h,state] var hit = state[14] ? 0 : uiHit(x,y,w,h);
     [hit] if (hit) { [controlAction,hit,w,h] return controlAction(hit,w,h); }
     [opacityToolAllowed,state] if (!opacityToolAllowed(state[3])) { [] return 0; }
@@ -228,11 +237,19 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
         [state,y] state[12] = y-state[6];
         [] return 0;
     }
-    [viewContains,x,y] if (!viewContains(x,y)) {
-        [] return 0;
-    }
     [viewSample,x,y] var col = viewSample(x,y,0);
     [viewSample,x,y] var row = viewSample(x,y,1);
+    [viewContains,x,y] if (!viewContains(x,y)) {
+        [curveItem] var item = curveItem();
+        [state,item] if (state[3]==10 && item>=0) {
+            [curveSample,x,y] col = curveSample(x,y,0);
+            [curveSample,x,y] row = curveSample(x,y,1);
+            [curveGrip,item,col,row] var grip = curveGrip(item,col,row);
+            [grip] if (grip) { [curveEditPress,item,grip,col,row] return curveEditPress(item,grip,col,row); }
+        }
+        [] return 0;
+    }
+    [state] if (state[3]==12) { [curvePress,col,row] return curvePress(col,row); }
     [state] if (state[3]==11) {
         // A modal text insertion owns only this press, never a paint drag.
         [textPanel,col,row,state] return textPanel(col,row,state[1],state[2])==1;
@@ -274,7 +291,7 @@ unverified proc pointerEvent(kind,x,y,w,h) uses [state,uiPicker,pointerInput,rem
     [result] return result;
 }
 
-unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange,viewSample,dockLeft,dockRight,opacityEditing] {
+unverified proc pointerInput(kind,x,y,w,h) uses [curveSample,curveEditDrag,curveDrawDrag,controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange,viewSample,dockLeft,dockRight,opacityEditing] {
     [kind,popupOpen] if (kind==3 || popupOpen()) {
         [popupEvent,kind,x,y,w,h] var result = popupEvent(kind,x,y,w,h);
         [popupOpen] if (!popupOpen()) { [vectorPanelChange] vectorPanelChange(); }
@@ -292,14 +309,16 @@ unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,pa
     [drag] if (drag==2) {
         [positionCanvas,w,h,state,x,y] return positionCanvas(w,h,x-state[11],y-state[12]);
     }
-    [drag] if (drag!=1 && drag!=5 && drag!=6) { [] return 0; }
+    [drag] if (drag!=1 && drag!=5 && drag!=6 && drag!=10 && drag!=11) { [] return 0; }
     // Capture remains with the brush through mouse-up. Crossing the toolbar
     // must not activate its controls, nor paint underneath a hidden panel.
     [state] var border = 1-state[14];
     [uiClamp,x,w,border,dockLeft,dockRight] var px = uiClamp(x,dockLeft()*border,w-1-dockRight()*border);
     [uiClamp,y,h,border] var py = uiClamp(y,56*border,h-1-26*border);
-    [viewSample,px,py] var col = viewSample(px,py,0);
-    [viewSample,px,py] var row = viewSample(px,py,1);
+    [viewSample,curveSample,drag,px,py] var col = drag>=10 ? curveSample(px,py,0) : viewSample(px,py,0);
+    [viewSample,curveSample,drag,px,py] var row = drag>=10 ? curveSample(px,py,1) : viewSample(px,py,1);
+    [drag] if (drag==10) { [curveDrawDrag,col,row,kind] return curveDrawDrag(col,row,kind==2); }
+    [drag] if (drag==11) { [curveEditDrag,col,row,kind] return curveEditDrag(col,row,kind==2); }
     [drag] if (drag==5) { [moveTool,col,row,kind] return moveTool(col,row,kind==2); }
     [drag] if (drag==6) { [vectorDrag,col,row,kind] return vectorDrag(col,row,kind==2); }
     [paintMove,col,row] var changed = paintMove(col,row);
@@ -337,11 +356,12 @@ unverified proc cycleBlend(delta) uses [state,dismissPickers,layerSetMode,layerM
     [layerSetMode,layerMode,layerActive,delta] return layerSetMode((layerMode(layerActive())+(delta<0 ? 11 : 1))%12);
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSizeGesture,cancelSelectionGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend,selectOpaque,selectInvert,opacityUI,opacityEditing] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [curveAction,curveStopDrag,curveDrawing,curveFinish,curveNode,curveActive,bezier,cancelTurn,cancelSizeGesture,cancelSelectionGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend,selectOpaque,selectInvert,opacityUI,opacityEditing] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
     [keyCode] var k = keyCode;
+    [bezier] bezier[9] = 0;
     [k,cancelTurn,cancelSizeGesture,cancelSelectionGesture] if (k==53 && (cancelTurn() || cancelSizeGesture() || cancelSelectionGesture())) { [] return 1; }
     [state,command] if ((state[10]==7 || state[10]==8) && !command) { [] return 0; }
     [modifierFlags,k] if (!(modifierFlags/131072%16) && (k==21 || k==22 || k==23 || k==86 || k==87 || k==88)) {
@@ -363,7 +383,16 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [cancelTurn,cancelSi
         // tools and vector editing must never write through to the layer.
         [k] if (k==3 || k==5 || k==6 || k==16 || k==31 || k==32 || k==37 || k==40 || k==46) { [] return 0; }
     }
+    [k,command,state,curveStopDrag] if (!command && k==53 && (state[10]==10 || state[10]==11) && curveStopDrag()) { [] return 1; }
     [k,state] if (k==53 && state[14]) { [togglePanels,w,h] return togglePanels(w,h); }
+    [command,k] if (!command && k==38) { [curveAction] return curveAction(0); }
+    [command,curveDrawing,k] if (!command && curveDrawing() && (k==36 || k==76 || k==53 || k==46)) {
+        [curveFinish] return curveFinish();
+    }
+    [command,k,curveActive] if (!command && curveActive() && (k==51 || k==117)) {
+        [curveDrawing,bezier] if (curveDrawing() && bezier[0]) { [curveAction] return curveAction(0); }
+        [shift,curveNode] if (!shift && curveNode()>=0) { [curveAction] curveAction(7); [] return 1; }
+    }
     [command,k] if (!command && k==40) { [vectorToggleMode] return vectorToggleMode(); }
     [command,k] if (!command && k==46) { [enterVectorEdit] return enterVectorEdit(); }
     [state] if (state[19]) {

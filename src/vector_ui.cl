@@ -5,8 +5,9 @@ buffer vDrag[8]; // x0 y0 x1 y1, press x/y, handle, object index
 unverified proc vectorMode() uses [state] { [state] return state[19]; }
 unverified proc vectorEditing() uses [state] { [state] return state[19] && state[3]==10; }
 
-unverified proc vectorComposite(base) uses [state,vDrag,vectorSelected,vectorPixels,vectorPreview] {
+unverified proc vectorComposite(base) uses [curvePending,curveComposite,state,vDrag,vectorSelected,vectorPixels,vectorPreview] {
     [state] if (!state[19]) { [base] return base; }
+    [curvePending] if (curvePending()) { [curveComposite,base] return curveComposite(base); }
     [state,vDrag,vectorSelected] if (state[10]==6 && vDrag[7]==vectorSelected()) {
         [vectorPreview,base,vDrag] return vectorPreview(base,vDrag[0],vDrag[1],vDrag[2],vDrag[3]);
     }
@@ -32,27 +33,33 @@ unverified proc vectorReadStyle() uses [vectorSelected,vectorGet,state] {
     [] return 1;
 }
 
-unverified proc vectorWriteStyle() uses [vectorEditing,vectorSelected,vectorGet,state,vectorStyle] {
+unverified proc vectorWriteStyle() uses [curveFocus,curveNode,vectorEditing,vectorSelected,vectorGet,state,vectorStyle] {
     [vectorEditing] if (!vectorEditing()) { [] return 0; }
     [vectorSelected] var item = vectorSelected();
     [item] if (item<0) { [] return 0; }
-    [vectorGet,item,state] var radius = vectorGet(item,0)==7 || !state[15] ? state[0] : 0;
+    [vectorGet,item] var lineOnly = vectorGet(item,0)==7 || vectorGet(item,0)==20;
+    [lineOnly,state] var radius = lineOnly || !state[15] ? state[0] : 0;
     [radius,vectorGet,item] if (radius==100 && vectorGet(item,5)>100) { [vectorGet,item] radius = vectorGet(item,5); }
     [vectorGet,item,radius,state] if (vectorGet(item,5)==radius && vectorGet(item,6)==state[1] &&
         vectorGet(item,7)==state[2]) { [] return 0; }
-    [vectorStyle,radius,state] return vectorStyle(radius,state[1],state[2]);
+    [curveNode] var node = curveNode();
+    [vectorStyle,radius,state] var changed = vectorStyle(radius,state[1],state[2]);
+    [node,changed] if (changed && node>=0) { [curveFocus,node] curveFocus(node); }
+    [changed] return changed;
 }
 
-unverified proc leaveVectorMode() uses [state] {
+unverified proc leaveVectorMode() uses [curveReset,state] {
+    [curveReset] curveReset();
     [state] if (!state[19]) { [] return 0; }
     [state] state[19] = 0;
     [state] state[10] = 0;
     [state] state[13] = 0;
-    [state] if (state[3]==10) { [state] state[3] = 0; }
+    [state] if (state[3]==10 || state[3]==12) { [state] state[3] = 0; }
     [] return 1;
 }
 
-unverified proc enterVectorEdit() uses [paintUp,state,vectorSelected,vectorCount,vectorSelect,vectorReadStyle] {
+unverified proc enterVectorEdit() uses [curveReset,paintUp,state,vectorSelected,vectorCount,vectorSelect,vectorReadStyle] {
+    [curveReset] curveReset();
     [paintUp] paintUp();
     [state] state[19] = 1;
     [state] state[10] = 0;
@@ -77,9 +84,17 @@ unverified proc vectorToggleMode() uses [state,leaveVectorMode,paintUp] {
     [] return 1;
 }
 
-unverified proc vectorHistoryCommand(redo) uses [state,vectorUndo,vectorRedo,vectorEditing,vectorReadStyle] {
+unverified proc vectorHistoryCommand(redo) uses [bezier,curveDrawing,curveFocus,curveReset,pathCount,vectorGet,vectorSelected,state,vectorUndo,vectorRedo,vectorEditing,vectorReadStyle] {
     [state] state[10] = 0;
+    [curveDrawing] var drawing = curveDrawing();
+    [drawing,redo,bezier] if (drawing && !redo && bezier[0]) { [curveReset] return curveReset(); }
+    [curveReset] curveReset();
     [redo] if (redo) { [vectorRedo] vectorRedo(); } else { [vectorUndo] vectorUndo(); }
+    [drawing,vectorGet,vectorSelected] if (drawing && vectorGet(vectorSelected(),0)==20) {
+        [bezier] bezier[4] = 1;
+        [curveFocus,pathCount,vectorSelected] curveFocus(pathCount(vectorSelected())-1);
+        [vectorReadStyle] vectorReadStyle();
+    }
     [vectorEditing] if (vectorEditing()) { [vectorReadStyle] vectorReadStyle(); }
     [] return 1;
 }
@@ -124,9 +139,14 @@ unverified proc vectorHandle(x,y,item) uses [vectorGet,state,docWidth,docHeight]
         y>=(y0+y1)/2-tol && y<=(y0+y1)/2+tol ? 0 : -1;
 }
 
-unverified proc vectorPress(x,y) uses [state,vectorSelected,vectorHandle,vectorHit,vectorSelect,vectorReadStyle,vectorGet,vDrag] {
+unverified proc vectorPress(x,y) uses [pathCount,curveGrip,curveEditPress,state,vectorSelected,vectorHandle,vectorHit,vectorSelect,vectorReadStyle,vectorGet,vDrag] {
     [vectorSelected] var item = vectorSelected();
-    [vectorHandle,x,y,item] var handle = vectorHandle(x,y,item);
+    [pathCount,item] var path = pathCount(item);
+    [path] if (path) {
+        [curveGrip,item,x,y] var k = curveGrip(item,x,y);
+        [k] if (k) { [curveEditPress,item,k,x,y] return curveEditPress(item,k,x,y); }
+    }
+    [path,vectorHandle,x,y,item] var handle = path ? -1 : vectorHandle(x,y,item);
     [handle] if (handle<0) {
         [vectorHit,x,y] item = vectorHit(x,y);
         [vectorSelect,item] vectorSelect(item);
@@ -134,6 +154,7 @@ unverified proc vectorPress(x,y) uses [state,vectorSelected,vectorHandle,vectorH
         [vectorReadStyle] vectorReadStyle();
         [] handle = 0;
     }
+    [pathCount,item] if (pathCount(item)) { [curveEditPress,item,x,y] return curveEditPress(item,0,x,y); }
     [vDrag,vectorGet,item] vDrag[0] = vectorGet(item,1);
     [vDrag,vectorGet,item] vDrag[1] = vectorGet(item,2);
     [vDrag,vectorGet,item] vDrag[2] = vectorGet(item,3);
@@ -189,7 +210,8 @@ unverified proc vectorAnchor(x,y) uses [rect,docWidth,docHeight,state,viewColumn
     [rect,x,y] return rect(x-3,y-3,6,6,2915255);
 }
 
-unverified proc drawVectorHandles(w,h) uses [vectorEditing,vectorSelected,vectorGet,state,vDrag,uiSelection,vectorAnchor,disk,line,viewColumn,docWidth,docHeight,beginOverlayClip,endOverlayClip] {
+unverified proc drawVectorHandles(w,h) uses [curveActive,curveOverlay,vectorEditing,vectorSelected,vectorGet,state,vDrag,uiSelection,vectorAnchor,disk,line,viewColumn,docWidth,docHeight,beginOverlayClip,endOverlayClip] {
+    [curveActive] if (curveActive()) { [curveOverlay] return curveOverlay(); }
     [vectorEditing] if (!vectorEditing()) { [] return 0; }
     [vectorSelected] var item = vectorSelected();
     [item] if (item<0) { [] return 0; }

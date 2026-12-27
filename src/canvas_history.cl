@@ -1,13 +1,15 @@
 // Extra history for changes affecting the complete canvas. The ordinary
 // paint ring stores the corresponding stack metadata and revision. Each
 // entry owns one alternate plane per active physical slot. Its stride is
-// the larger of the two extents, so undo and redo need no new allocation.
+// the larger of the two extents, so undo and redo need no new pixel planes.
+// A later path edit may require a reserved geometry bank on first swap.
 //
 // Header (byte offsets) 0 width, 8 height, 16 stride, 24 retained source,
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
 // 205544 expected import generation, 205552 owned selection coverage map.
 // Bytes 205560..205655 own new transparency maps until commit.
+// 205656 holds an optional backup of path geometry and its undo ring.
 // Pixel planes begin at byte 208896.
 buffer canvasBook[14]; // entries 0..11, staged entry 12, charged bytes 13
 
@@ -18,6 +20,7 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMov
     [slot] if (slot<12) { [canvasBook,load64,row] canvasBook[13] = canvasBook[13]-load64(row+32); }
     [msg,load64,row] msg(load64(row+24),"release");
     [memFree,load64,row] memFree(load64(row+205552));
+    [memFree,load64,row] memFree(load64(row+205656));
     [slot] if (slot==12) {
         [] var i = 0;
         [i] while (i<12) {
@@ -39,10 +42,84 @@ unverified proc clearCanvasHistory() uses [freeCanvasSlot] {
     [] return 1;
 }
 
+// Consider reachable records only. A removed path may still appear on
+// either side of the vector history cursor, including after vector undo.
+unverified proc canvasHasPaths() uses [vectorState,vectorHistory,pathCount] {
+    [] var i = 0;
+    [i,vectorState] while (i<vectorState[0]) {
+        [pathCount,i] if (pathCount(i)) { [] return 1; }
+        [i] i = i+1;
+    }
+    [vectorState] var first = vectorState[5]+24-vectorState[6];
+    [vectorState] var end = vectorState[5]+24+vectorState[7];
+    [first,end] while (first<end) {
+        [first] var base = first%24*1027;
+        [] i = 0;
+        [i,vectorHistory,base] while (i<vectorHistory[base]) {
+            [vectorHistory,base,i] if (vectorHistory[base+3+8*i]>=20) { [] return 1; }
+            [i] i = i+1;
+        }
+        [first] first = first+1;
+    }
+    [] return 0;
+}
+
+// A path can be added *after* a canvas change and then undone. Leave
+// headroom for its redo geometry at every such boundary. Unused backups
+// cost no allocation. One count and three 30-bit positions per node
+// fit in 25 x 128 x 193 x 4 = 2470400 bytes per canvas transaction.
+unverified proc canvasPathSlack() uses [canvasBook,load64] {
+    [] var total = 0;
+    [] var i = 0;
+    [i] while (i<=12) {
+        [canvasBook,i,load64] if (canvasBook[i] && !load64(canvasBook[i]+205656)) {
+            [total] total = total+2470400;
+        }
+        [i] i = i+1;
+    }
+    [total] return total;
+}
+unverified proc canvasPathReserve(row,staging) uses [canvasBook,load64,store64,canvasHasPaths,memAlloc] {
+    [load64,row,canvasHasPaths] if (load64(row+205656) || !canvasHasPaths()) { [] return 1; }
+    [memAlloc] var bytes = memAlloc(2470400);
+    [bytes] if (!bytes) { [] return 0; }
+    [store64,row,bytes] store64(row+205656,bytes);
+    [store64,row,load64] store64(row+32,load64(row+32)+2470400);
+    [staging] if (!staging) { [canvasBook] canvasBook[13] = canvasBook[13]+2470400; }
+    [] return 1;
+}
+
+// Swap the current sheet followed by its 24 undo states. Skip unused
+// tails of every path. Neither a read-only preflight nor restoring
+// an old canvas touches the independent, uncommitted pen draft.
+unverified proc canvasPathSwap(row,exchange) uses [pathData,pathHistory,load64,load32,store32] {
+    [load64,row] var ptr = load64(row+205656);
+    [ptr] if (!ptr) { [] return 0; }
+    [] var k = 0;
+    [k] while (k<617600) {
+        [k,pathData,pathHistory] var current = k<24704 ? pathData[k] : pathHistory[k-24704];
+        [load32,ptr,k] var prior = load32(ptr,k*4);
+        [current,prior] var n = current>prior ? current : prior;
+        [] var p = 0;
+        [p,n] while (n && p<=n*3) {
+            [k,p] var at = k+p;
+            [load32,ptr,at] var old = load32(ptr,at*4);
+            [store32,ptr,at,pathData,pathHistory] store32(ptr,at*4,at<24704 ? pathData[at] : pathHistory[at-24704]);
+            [exchange] if (exchange) {
+                [at] if (at<24704) { [pathData,at,old] pathData[at] = old; }
+                else { [pathHistory,at,old] pathHistory[at-24704] = old; }
+            }
+            [p] p = p+1;
+        }
+        [k] k = k+193;
+    }
+    [] return 1;
+}
+
 // Discard abandoned redo entries on any new paint edit. Enforce the
 // 480 MiB extra-history budget by retiring a contiguous oldest prefix.
 // Never leave an older command reachable across a missing extent change.
-unverified proc canvasCommitHook(next) uses [historyCursor,freeCanvasSlot,canvasBook,load64] {
+unverified proc canvasCommitHook(next) uses [canvasPathSlack,historyCursor,freeCanvasSlot,canvasBook,load64] {
     [] var i = 0;
     [i,historyCursor] while (i<historyCursor[2]) {
         [freeCanvasSlot,next,i] freeCanvasSlot((next+i)%12);
@@ -52,7 +129,7 @@ unverified proc canvasCommitHook(next) uses [historyCursor,freeCanvasSlot,canvas
     [canvasBook] var row = canvasBook[12];
     [row] if (!row) { [] return 0; }
     [canvasBook,load64,row] var needed = canvasBook[13]+load64(row+32);
-    [needed,historyCursor] while (needed>503316480 && historyCursor[1]) {
+    [needed,historyCursor,canvasPathSlack] while (needed+canvasPathSlack()>503316480 && historyCursor[1]) {
         [freeCanvasSlot,next,historyCursor] freeCanvasSlot((next+12-historyCursor[1])%12);
         [historyCursor] historyCursor[1] = historyCursor[1]-1;
         [canvasBook,load64,row] needed = canvasBook[13]+load64(row+32);
@@ -66,7 +143,8 @@ unverified proc canvasCommitHook(next) uses [historyCursor,freeCanvasSlot,canvas
 // Save or exchange the sheet and its dimension-specific undo records.
 // Saved version and monotonically increasing serial belong to the open
 // project and must not move backwards across a canvas edit.
-unverified proc canvasSheet(row,exchange) uses [vectorState,vectorObjects,vectorHistory,selection,projectBaseline,store64,load64,ellipseSpans,selectMap,maskSpans] {
+unverified proc canvasSheet(row,exchange) uses [canvasPathSwap,vectorState,vectorObjects,vectorHistory,selection,projectBaseline,store64,load64,ellipseSpans,selectMap,maskSpans] {
+    [canvasPathSwap,row,exchange] canvasPathSwap(row,exchange);
     [] var i = 0;
     [i] while (i<8) {
         [row,i] var cell = row+40+8*i;
@@ -153,10 +231,11 @@ unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,do
     [setExtent,nw,nh] return setExtent(nw,nh);
 }
 
-unverified proc canvasHistorySwap(slot,direction) uses [canvasBook,canvasBarrierMatches,canvasSwapPlanes,canvasSheet,canvasBarrier,clearSelectionSteps] {
+unverified proc canvasHistorySwap(slot,direction) uses [canvasPathReserve,canvasBook,canvasBarrierMatches,canvasSwapPlanes,canvasSheet,canvasBarrier,clearSelectionSteps] {
     [canvasBook,slot] var row = canvasBook[slot];
     // Never redo over a divergent vector branch.
     [row,direction,canvasBarrierMatches] if (!row || (direction==2 && !canvasBarrierMatches(row))) { [] return 0; }
+    [canvasPathReserve,row] if (!canvasPathReserve(row,0)) { [] return 0; }
     [clearSelectionSteps] clearSelectionSteps();
     [canvasSwapPlanes,row] canvasSwapPlanes(row);
     [canvasSheet,row] canvasSheet(row,1);

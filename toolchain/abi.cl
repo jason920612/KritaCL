@@ -49,6 +49,13 @@ unverified proc desktopABI(name,n) uses [mStream] {
         [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 a20f40f9 a31340f9 a41740f9 a51b40f9 a61f40f9 00023fd6;");
         [] return 1;
     }
+    [name,n] if (name=="abiCurve" && n==8) {
+        // CGContextAddCurveToPoint(ctx, cx1, cy1, cx2, cy2, x, y).
+        // Load ctx into x0 and the six Q8 coordinates into x9..x14.
+        // scvtf d0..d5,x9..x14,#8 passes six independent CGFloat values.
+        [mStream] mStream("hex b00340f9 a00740f9 a90b40f9 aa0f40f9 ab1340f9 ac1740f9 ad1b40f9 ae1f40f9 20e1429e 41e1429e 62e1429e 83e1429e a4e1429e c5e1429e 00023fd6;");
+        [] return 1;
+    }
     [name,n] if (name=="abiVec" && n==8) {
         // Load x0..x5, then two pairs of Q8 coordinates from [x6].
         // scvtf d0..d3,x9..x12,#8 provides CGFloat arguments or CGRect.

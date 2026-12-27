@@ -12,7 +12,7 @@ unverified proc allowClose() uses [paintUp,projectDirty,closePrompt,fileCommand]
 
 // Once a drag has begun it owns the pointer through release, even if the
 // modifier keys change. Never pass a size/angle adjustment to the brush.
-unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [fxState,fxPointer,warp,warpPointer,dockGesture,turnGesture,sizeGesture,pointerEvent,setPenPressure] {
+unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [bezier,fxState,fxPointer,warp,warpPointer,dockGesture,turnGesture,sizeGesture,pointerEvent,setPenPressure] {
     [fxState] if (fxState[0]) { [fxPointer,kind,x,y,w,h] return fxPointer(kind,x,y,w,h); }
     [warp] if (warp[0]) { [warpPointer,kind,flags,x,y,w,h] return warpPointer(kind,flags,x,y,w,h); }
     [dockGesture,kind,x,y,w,h] var dock = dockGesture(kind,x,y,w,h);
@@ -20,11 +20,12 @@ unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [fxState,fxPo
     [turnGesture,kind,flags,x,y,w,h] if (turnGesture(kind,flags,x,y,w,h)) { [] return 1; }
     [sizeGesture,kind,flags,x,y,w,h] if (sizeGesture(kind,flags,x,y,w,h)) { [] return 1; }
     [kind] if (kind==1 || kind==6) { [setPenPressure,pressure] setPenPressure(pressure); }
+    [bezier,flags] bezier[8] = flags;
     [pointerEvent,kind,x,y,w,h] return pointerEvent(kind,x,y,w,h);
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [fxState,fxResolve,fxKey,fxPointer,warp,warpJob,warpKey,warpPointer,menuCommand,cancelDock,cancelSelectionGesture,workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
+unverified proc dispatchInput(event,w,h) uses [curveHover,hoverPoint,bezier,fxState,fxResolve,fxKey,fxPointer,warp,warpJob,warpKey,warpPointer,menuCommand,cancelDock,cancelSelectionGesture,workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
@@ -81,7 +82,7 @@ unverified proc dispatchInput(event,w,h) uses [fxState,fxResolve,fxKey,fxPointer
             [msg,event,key] if (msg(event,"isARepeat") && (key==0 || key==13 || key==34 || key==48 || key==14 || key==9 || key==7 || key==40 || key==16 || key==46)) { [] return 0; }
             [keyEvent,key,mods,w,h] return keyEvent(key,mods,w,h);
         }
-        [kind] if (kind==9) { [cursorHide] return cursorHide(); }
+        [kind] if (kind==9) { [bezier] bezier[9] = 0; [cursorHide] return cursorHide(); }
         [kind,warp,msg,event] if (kind==11 && warp[0] && msg(event,"keyCode")==49) { [warpJob] warpJob[24] = 0; [] return 0; }
         [kind] if (kind==11) { [keyReleased,msg,event] return keyReleased(msg(event,"keyCode")); }
         [kind] if (kind>=1 && kind<=7 || kind==22) {
@@ -110,7 +111,10 @@ unverified proc dispatchInput(event,w,h) uses [fxState,fxResolve,fxKey,fxPointer
                 [cancelTurn] cancelTurn();
             }
             [cursorMove,x,y,w,h] var hover = cursorMove(x,y,w,h);
-            [kind,popupOpen] if (kind==5 && !popupOpen()) { [hover] return hover; }
+            [kind,popupOpen] if (kind==5 && !popupOpen()) {
+                [curveHover,hoverPoint] var proof = curveHover(hoverPoint[0] ? hoverPoint[3] : -1,hoverPoint[4]);
+                [proof,hover] return proof ? proof : hover;
+            }
             [kind,popupOpen,stripClick,x,y,w,h] if (kind==1 && !popupOpen() && stripClick(x,y,w,h)) { [] return 1; }
             [kind] if (kind==1 || kind==3) { [pauseFrames] pauseFrames(); }
             [kind] if (kind==22) {
@@ -242,10 +246,14 @@ unverified proc nameBundledLayers(action) uses [english,layerCount,installLayerN
     [] return 1;
 }
 
-unverified proc openExample(action,w,h) uses [fxBegin,fxChoose,resetSelection,layerSelect,selectBox,clearSelectionSteps,warpBegin,nameBundledLayers,statusTitle,msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI] {
+unverified proc openExample(action,w,h) uses [curveFocus,fxBegin,fxChoose,resetSelection,layerSelect,selectBox,clearSelectionSteps,warpBegin,nameBundledLayers,statusTitle,msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI] {
     [msg,msg2,classOf,ns,action] var url = msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
-        ns(action==39 ? "motion" : (action==42 || action==44) ? "halo" : action==43 || action==48 ? "twilight" : "sample"),ns(action==39 ? "png" : "ora"));
+        ns(action==49 ? "crane" : action==39 ? "motion" : (action==42 || action==44) ? "halo" : action==43 || action==48 ? "twilight" : "sample"),ns(action==49 ? "svg" : action==39 ? "png" : "ora"));
     [acceptFile,url,w,h] if (acceptFile(url,w,h)!=1) { [] return 0; }
+    [action] if (action==49) {
+        [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   雲間鶴影（貝茲曲線範例）","KritaCL   ·   Crane at Dawn (Bézier Example)"));
+        [curveFocus] return curveFocus(1);
+    }
     [nameBundledLayers,action] nameBundledLayers(action==44 ? 42 : action);
     [msg1,host,statusTitle,action] msg1(host[1],"setTitle:",action==39 ?
         statusTitle("KritaCL   ·   錦鯉躍水（按 P 播放）","KritaCL   ·   Leaping Koi (Press P to Play)") :
@@ -286,7 +294,7 @@ unverified proc switchLanguage(tag,defaults) uses [uiLanguage,english,installMen
     [] return 1;
 }
 
-unverified proc runWindow(smoke) uses [fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+unverified proc runWindow(smoke) uses [curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -310,6 +318,15 @@ unverified proc runWindow(smoke) uses [fxApply,fxCancel,adjustKind,fxState,fxRes
             !openExample(19,w,h) || !oraIs(layerName(0),"Dusk") || !oraIs(folderName(folderOf(2)),"Peaks") || projectDirty() ||
             !openExample(42,w,h) || !oraIs(layerName(4),"Planet") || projectDirty() ||
             !openExample(43,w,h) || !oraIs(layerName(layerActive()),"Sky") || !opacityEditing() || projectDirty()) { [] return 10; }
+    }
+    [smoke] if (smoke==9) {
+        [menuCommand,w,h] var crane = menuCommand(466,w,h);
+        [crane,openExample,w,h,curveItem,vectorCount,pathCount,curveNode,present,scale,projectDirty,menuCommand,vectorHistoryCommand] if (
+            crane!=49 || !openExample(crane,w,h) || vectorCount()!=94 || curveItem()!=93 || pathCount(93)!=4 ||
+            curveNode()!=1 || projectDirty() || !present(w,h,scale,1) || !menuCommand(454,w,h) ||
+            pathCount(93)!=5 || !projectDirty() || !present(w,h,scale,1) ||
+            !vectorHistoryCommand(0) || pathCount(93)!=4 || projectDirty() || !vectorHistoryCommand(1) ||
+            pathCount(93)!=5 || !vectorHistoryCommand(0) || !menuCommand(450,w,h) || !present(w,h,scale,1)) { [] return 13; }
     }
     [smoke] if (smoke==8) {
         [menuCommand,w,h] var sample = menuCommand(442,w,h);
@@ -364,7 +381,7 @@ unverified proc runWindow(smoke) uses [fxApply,fxCancel,adjustKind,fxState,fxRes
             [switchLanguage,action,smoke,msg,classOf] switchLanguage(action,smoke ? 0 : msg(classOf("NSUserDefaults"),"standardUserDefaults"));
             [] action = 1;
         }
-        [action] if (action==19 || action==39 || action==42 || action==43 || action==44 || action==48) {
+        [action] if (action==19 || action==39 || action==42 || action==43 || action==44 || action==48 || action==49) {
             [openExample,action,w,h] openExample(action,w,h);
             [] action = 1;
         }
@@ -395,7 +412,7 @@ unverified proc runWindow(smoke) uses [fxApply,fxCancel,adjustKind,fxState,fxRes
         }
         [msg,host] if (!msg(host[1],"isKeyWindow")) {
             [fxState] fxState[7] = 0;
-            [warpRelease,keyReleased,cancelTurn,cancelSizeGesture,cancelDock,cancelSelectionGesture] var lost = warpRelease()+keyReleased(49)+cancelTurn()+cancelSizeGesture()+cancelDock()+cancelSelectionGesture();
+            [curveStopDrag,warpRelease,keyReleased,cancelTurn,cancelSizeGesture,cancelDock,cancelSelectionGesture] var lost = curveStopDrag()+warpRelease()+keyReleased(49)+cancelTurn()+cancelSizeGesture()+cancelDock()+cancelSelectionGesture();
             [lost,action] if (lost && action<=2) { [] action = 1; }
             [cursorHide,action] if (cursorHide() && !action) { [] action = 2; }
         }
@@ -444,6 +461,7 @@ unverified proc main() uses [readLanguage,cocoaInit,msg,classOf,createWindow,gra
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-halo") { [] smoke = 4; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-mask") { [] smoke = 5; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-english") { [] smoke = 6; }
+    [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-curves") { [] smoke = 9; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-filters") { [] smoke = 8; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-transform") { [] smoke = 7; }
     [smoke] if (!smoke || smoke==6) { [readLanguage,msg,classOf] readLanguage(msg(classOf("NSUserDefaults"),"standardUserDefaults")); }

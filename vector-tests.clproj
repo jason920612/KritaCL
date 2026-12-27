@@ -18,4 +18,8 @@ project ["src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/g
     "src/selection.cl",
     "src/selection_history.cl",
     "src/selection_adjust.cl","src/png.cl","src/load.cl",
-    "src/vector.cl","src/vector_render.cl","src/svg.cl","tests/vector.cl"];
+    "src/vector.cl",
+    "src/path.cl",
+    "src/path_hit.cl","src/vector_render.cl",
+    "src/path_render.cl","src/svg.cl",
+    "src/path_svg.cl","tests/vector.cl"];

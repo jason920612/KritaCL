@@ -72,3 +72,7 @@ unverified proc testVectorTools(canvas) uses [keyEvent,keyReleased,state,pointer
     [vectorReset] vectorReset();
     [] return 0;
 }
+
+unverified proc curveTrace(closed) uses [] { [closed] return closed; }
+unverified proc pathPreview(base,i,kind,radius,rgb,opacity) uses [] { [base] return base; }
+unverified proc objectThumb(i,x,y) uses [] { [] return 1; }
