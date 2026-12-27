@@ -6,6 +6,16 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Import Krita brushes
+
+Use **Brush → Load Sample Brushes…** to try Tide Ink, Cove Weave and Cove Trail. All three are included. The two Cove brushes share a leaf tip and a woven texture. Try the same stroke with both to compare the spacing.
+
+![The same pressure sweep painted with three imported presets](kpp.png)
+
+Use **Brush → Import Krita Brushes…** for a `.kpp` preset or `.bundle` resource pack. This preview supports a subset of the pixel brush engine. For external tips or textures, include them in the same bundle. Check the results for approximations, missing resources, unsupported engines and duplicates. Import keeps existing brushes with the same name.
+
+Open **Brush → Krita Brush Library…** to preview, select or remove a brush. The library holds up to 256 brushes or 32 MiB of converted settings and masks. Keep your original presets. Run `make example-kpp` to generate samples or `make interop-kpp` to check the presets in a local Krita installation. See the [compatibility and pressure measurements](KritaBrushes.md) in Chinese.
+
 ## Save edits back to a KRA
 
 Open a **copy** of [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.36.0/twilight.kra) with **File → Open Layered KRA (Experimental)**. Paint on a layer and press **⌘S** in paint mode. KritaCL can update files written by its current KRA exporter when the original content can be reproduced and all edits can be saved. It writes a temporary file in the same folder, reads it back and checks the layers and masks before replacing the original.
@@ -168,4 +178,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.377](https://github.com/jason920612/codelang/tree/5f543028be98850cefd5223651ef70c8936362bb). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.379](https://github.com/jason920612/codelang/tree/56e5659006b5e00834e30d99f51105858bbc75e9). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

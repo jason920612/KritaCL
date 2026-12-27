@@ -38,7 +38,7 @@ unverified proc canvasColumn(x) uses [state,viewColumn] {
 // and opacity, then a 24-bit foreground color. Reject stale or corrupt
 // values before touching any setting.
 unverified proc encodeBrushProfile() uses [brushStyle,smoothing,state] {
-    [brushStyle,smoothing] var header = 8+2*brushStyle()+smoothing();
+    [brushStyle,smoothing] var header = 8+2*(brushStyle()==11 ? 0 : brushStyle())+smoothing();
     [header,state] return ((header*128+state[0])*128+state[2])*16777216+state[1];
 }
 unverified proc decodeBrushProfile(saved) uses [state,setBrushStyle,smoothing,toggleSmooth] {

@@ -1,0 +1,274 @@
+--- a/compiler/machine/storage.cl
++++ b/compiler/machine/storage.cl
+@@ -41,11 +41,14 @@
+ // A new 32-bit instruction must fit before writing its first byte.
+-// Both views use the offset within a bank. Select one bank per byte
++// All views use the offset within a bank. Select one bank per byte
+ // so that even an unaligned word can cross the boundary.
+ intent MacPut<i64>(loCell[1]:0..255,hiCell[1]:0..255,
+-                  cursorCell[2]:0..2097152,packet:256..21474836479) -> 1..83886079 {
++                  thirdCell[1]:0..255,lastCell[1]:0..255,
++                  cursorCell[2]:0..4194304,packet:256..21474836479) -> 1..83886079 {
+     uses [];
+-    requires cursorCell[0]<2097152 &&
+-        (packet<4294967296 || cursorCell[0]<=2097148);
++    requires cursorCell[0]<4194304 &&
++        (packet<4294967296 || cursorCell[0]<=4194300);
+     updates loCell[0] = cursorCell[0]<1048576 ? packet%256 : loCell[0];
+-    updates hiCell[0] = cursorCell[0]>=1048576 ? packet%256 : hiCell[0];
++    updates hiCell[0] = cursorCell[0]>=1048576 && cursorCell[0]<2097152 ? packet%256 : hiCell[0];
++    updates thirdCell[0] = cursorCell[0]>=2097152 && cursorCell[0]<3145728 ? packet%256 : thirdCell[0];
++    updates lastCell[0] = cursorCell[0]>=3145728 ? packet%256 : lastCell[0];
+     updates cursorCell[0] = cursorCell[0]+1;
+@@ -55,3 +58,5 @@
+     [loCell,packet,cursorCell] loCell[0] = cursorCell[0]<1048576 ? packet%256 : loCell[0];
+-    [hiCell,packet,cursorCell] hiCell[0] = cursorCell[0]>=1048576 ? packet%256 : hiCell[0];
++    [hiCell,packet,cursorCell] hiCell[0] = cursorCell[0]>=1048576 && cursorCell[0]<2097152 ? packet%256 : hiCell[0];
++    [thirdCell,packet,cursorCell] thirdCell[0] = cursorCell[0]>=2097152 && cursorCell[0]<3145728 ? packet%256 : thirdCell[0];
++    [lastCell,packet,cursorCell] lastCell[0] = cursorCell[0]>=3145728 ? packet%256 : lastCell[0];
+     [cursorCell] cursorCell[0] = cursorCell[0]+1;
+@@ -60,5 +65,7 @@
+
+-// One image per invocation. The two banks hold one byte per cell.
++// One image per invocation. The four banks hold one byte per cell.
+ buffer mImage[1048576];
+ buffer mImage2[1048576];
++buffer mImage3[1048576];
++buffer mImage4[1048576];
+ // Image position and relocation count.
+@@ -68,3 +75,3 @@
+ buffer mSymbols[262144];
+-buffer mRefs[524288];
++buffer mRefs[1048576];
+ buffer mZero[1];
+--- a/compiler/machine/symbols.cl
++++ b/compiler/machine/symbols.cl
+@@ -32,3 +32,3 @@
+ // while a fresh BSS ID advances the anonymous label cursor exactly once.
+-intent MacDefine<i64>(cell[1]:0..8589934591, position[2]:0..2097152, pool[1]:0..2147483647,
++intent MacDefine<i64>(cell[1]:0..8589934591, position[2]:0..4194304, pool[1]:0..2147483647,
+                       nextLabel[1]:80000..262144, label:1..262143, kind:-2147483647..-1) -> 0..262143 {
+--- a/compiler/macos/assembler.cl
++++ b/compiler/macos/assembler.cl
+@@ -1,2 +1,2 @@
+-// Bit 46 marks a second word. Preserve the original PC below the tag
++// Bit 47 marks a second word. Preserve the original PC below the tag
+ // and advance by four only for that word.
+@@ -5,12 +5,12 @@
+ // binding is unresolved and cannot reach either instruction encoder.
+-intent A64Address<i64>(position[2]:0..2097152, binding:1..8589934591, ref:137438953472..140737488355327,
+-                       text:16384..2097152, data:0..2097152) -> 0..2151677951 {
++intent A64Address<i64>(position[2]:0..4194304, binding:1..8589934591, ref:137438953472..281474976710655,
++                       text:16384..4194304, data:0..2097152) -> 0..2151677951 {
+     uses [];
+-    requires text%16384==0 && data%8==0 && text+data<=2097152 &&
+-        ref/33554432%2097152>=4096 && (ref<70368744177664 || ref%128>=17) &&
+-        ref/33554432%2097152+4*(ref/70368744177664)<=2097148 &&
+-        ref/33554432%4==0 && ref/33554432%2097152+(ref%128<16 ? 4 : 8)<=text &&
++    requires text%16384==0 && data%8==0 && text+data<=4194304 &&
++        ref/33554432%4194304>=4096 && (ref<140737488355328 || ref%128>=17) &&
++        ref/33554432%4194304+4*(ref/140737488355328)<=4194300 &&
++        ref/33554432%4==0 && ref/33554432%4194304+(ref%128<16 ? 4 : 8)<=text &&
+         (binding%4==1 ? binding%16==1 && binding/4>=4096 && binding/4<=text :
+         ref%128>=32 && (binding%4==2 ? binding/4%8==0 : binding%4==3 && binding/4<data));
+-    updates position[0] = ref/33554432%2097152+4*(ref/70368744177664);
++    updates position[0] = ref/33554432%4194304+4*(ref/140737488355328);
+     ensures result == binding/4+(binding%4==1 ? 0 : text+(binding%4==2 ? data : 0));
+@@ -18,3 +18,3 @@
+ proc a64Address implements A64Address {
+-    [position,ref] position[0] = ref/33554432%2097152+4*(ref/70368744177664);
++    [position,ref] position[0] = ref/33554432%4194304+4*(ref/140737488355328);
+     [binding,text,data] return binding/4+(binding%4==1 ? 0 : text+(binding%4==2 ? data : 0));
+@@ -22,5 +22,5 @@
+
+-// Even if every instruction needs a fixup, (2097152-4096)/4 = 523264
+-// records leave room for the two-cell view within 524288 slots. Record
+-// two repeats the first with bit 46 set. A single word leaves it clear.
++// Even if every instruction needs a fixup, (4194304-4096)/4 = 1047552
++// records leave room for the two-cell view within 1048576 slots. Record
++// two repeats the first with bit 47 set. A single word leaves it clear.
+ // A conditional branch can reach 1 MiB backwards. An unbound destination
+@@ -29,16 +29,16 @@
+ // stores the native condition plus 17. Code 16 never reaches the table.
+-intent A64Commit<i64>(position[2]:0..2097152, slotCell[2]:0..140737488355327,
++intent A64Commit<i64>(position[2]:0..4194304, slotCell[2]:0..281474976710655,
+                       label:0..262143, kind:0..126, binding:0..8589934591) -> 0..0 {
+     uses [];
+-    requires position[0]>=4096 && position[0]<=2097148 && position[0]%4==0 && position[1]*4<=position[0]-4096 && slotCell[0]==0 && slotCell[1]==0 &&
++    requires position[0]>=4096 && position[0]<=4194300 && position[0]%4==0 && position[1]*4<=position[0]-4096 && slotCell[0]==0 && slotCell[1]==0 &&
+         (kind<16 || (kind>=32 && kind%32!=31)) &&
+         (kind>=32 || binding==0 || (binding%16==1 && binding/4<=position[0])) &&
+-        (position[0]<=2097144 || (kind<16 && (kind>=14 || binding==0 || binding/4>=position[0]-1048576)));
++        (position[0]<=4194296 || (kind<16 && (kind>=14 || binding==0 || binding/4>=position[0]-1048576)));
+     updates slotCell[0] = (position[0]*262144+label)*128+kind+
+-        (kind<14 && (binding==0 ? position[0]<1048576 : binding/4<position[0]-1048576) ? 17 : 0);
+-    updates slotCell[1] = kind>=32 || (kind<14 && (binding==0 ? position[0]<1048576 : binding/4<position[0]-1048576)) ?
+-        70368744177664+(position[0]*262144+label)*128+kind+(kind<14 ? 17 : 0) : 0;
+-    updates position[1] = position[1]+(kind>=32 || (kind<14 && (binding==0 ? position[0]<1048576 : binding/4<position[0]-1048576)) ? 2 : 1);
++        (kind<14 && (binding==0 ? position[0]<3145728 : binding/4<position[0]-1048576) ? 17 : 0);
++    updates slotCell[1] = kind>=32 || (kind<14 && (binding==0 ? position[0]<3145728 : binding/4<position[0]-1048576)) ?
++        140737488355328+(position[0]*262144+label)*128+kind+(kind<14 ? 17 : 0) : 0;
++    updates position[1] = position[1]+(kind>=32 || (kind<14 && (binding==0 ? position[0]<3145728 : binding/4<position[0]-1048576)) ? 2 : 1);
+     updates position[0] = position[0]+(kind>=32 ||
+-        (kind<14 && (binding==0 ? position[0]<1048576 : binding/4<position[0]-1048576)) ? 8 : 4);
++        (kind<14 && (binding==0 ? position[0]<3145728 : binding/4<position[0]-1048576)) ? 8 : 4);
+     ensures result == 0;
+@@ -47,3 +47,3 @@
+     [position,kind,binding] var far:0..1 = kind<14 &&
+-        (binding==0 ? position[0]<1048576 : binding/4<position[0]-1048576) ? 1 : 0;
++        (binding==0 ? position[0]<3145728 : binding/4<position[0]-1048576) ? 1 : 0;
+     [kind,far] var encoded = kind+17*far;
+@@ -52,3 +52,3 @@
+     // consume a pair of words and two consecutive records.
+-    [slotCell,encoded] slotCell[1] = encoded>15 ? 70368744177664+slotCell[0] : 0;
++    [slotCell,encoded] slotCell[1] = encoded>15 ? 140737488355328+slotCell[0] : 0;
+     [position,encoded] position[1] = position[1]+(encoded>15 ? 2 : 1);
+@@ -61,6 +61,6 @@
+ // branch skips its B on the inverse condition, relative to the first PC.
+-intent A64Word<i64>(address:0..4294967295, p:4096..2097148,
++intent A64Word<i64>(address:0..4294967295, p:4096..4194300,
+                     kind:0..126, second:0..1) -> 0..4294967295 {
+     uses [];
+-    requires p%4==0 && (kind<32 ? kind<=30 && kind!=16 && address<=2097152 && address%4==0 &&
++    requires p%4==0 && (kind<32 ? kind<=30 && kind!=16 && address<=4194304 && address%4==0 &&
+         (kind>16 || second==0) && (kind>=14 || (address-p>=-1048576 && address-p<1048576)) :
+@@ -101,3 +101,3 @@
+ // Initialize the two cursors together. Both must be zero on entry.
+-intent MacInit(nextLabel[1]:0..262144, position[2]:0..2097152, platform:0..2) -> 0..0 {
++intent MacInit(nextLabel[1]:0..262144, position[2]:0..4194304, platform:0..2) -> 0..0 {
+     uses [];
+@@ -143,3 +143,3 @@
+ // Mode 127 emits a word or tagged byte. Modes 128..158 load X0..X30.
+-unverified proc mPatch(value,kind) uses [macDefine,mSymbols,mPos,mNext,mRefs,mZero,a64Commit,a64Address,mPage,mDataBytes,a64Word,a64Packet,a64Scale,mImage,mImage2,macPut] {
++unverified proc mPatch(value,kind) uses [macDefine,mSymbols,mPos,mNext,mRefs,mZero,a64Commit,a64Address,mPage,mDataBytes,a64Word,a64Packet,a64Scale,mImage,mImage2,mImage3,mImage4,macPut] {
+     [kind] if (kind<0) {
+@@ -154,3 +154,3 @@
+             a64Address(mPos,mSymbols[value/128%262144],value,mPage[0],mDataBytes[0]);
+-        [a64Word,address,mPos,value] value = a64Word(address,mPos[0],value%128,value/70368744177664);
++        [a64Word,address,mPos,value] value = a64Word(address,mPos[0],value%128,value/140737488355328);
+     }
+@@ -162,4 +162,5 @@
+         [packet] if (packet>=256) {
+-            [packet,macPut,mImage,mImage2,mPos] packet = macPut(
+-                mImage[mPos[0]%1048576,1],mImage2[mPos[0]%1048576,1],mPos,packet);
++            [packet,macPut,mImage,mImage2,mImage3,mImage4,mPos] packet = macPut(
++                mImage[mPos[0]%1048576,1],mImage2[mPos[0]%1048576,1],
++                mImage3[mPos[0]%1048576,1],mImage4[mPos[0]%1048576,1],mPos,packet);
+         }
+--- a/compiler/macos/entry.cl
++++ b/compiler/macos/entry.cl
+@@ -117,8 +117,10 @@
+ // In session mode, a successful write resumes the compiler's input loop.
+-intent ArmPublish(interactive:0..1) -> string {
++intent ArmPublish(interactive:0..1,extended:0..1) -> string {
+     uses [ArmPack];
+     ensures result ==
+-        "hex 1f0800f1;b.ls publish_done;hex 1f0048f1;b.hi bad;" +
++        "hex 1f0800f1;b.ls publish_done;hex " + (extended==1 ? "1f0050f1" : "1f0048f1") + ";b.hi bad;" +
+         (interactive==1 ? "bss published_bytes;store0 published_bytes;" : "") +
+-        "hex f40300aa;addr10@ mImage;hex eb030aaa ec0300aa 1f0044f1;b.ls publish_tail;hex 0c02a0d2 438540f8 63150038 8c0500f1 a1ffff54;addr10@ mImage2;hex 8c0244d1;label publish_tail;hex 438540f8 63150038 8c0500f1 a1ffff54;load0@ mOutput;hex 1f0000ea;b.eq publish_stdout;bl ptr;hex 214081d2 a23d80d2 b00080d2 011000d4;b.hs publish_failed;hex f50300aa;addr1@ mImage;hex e20314aa;bl sys_write;hex e00315aa d00080d2 011000d4;b.hs publish_failed;hex 000080d2;" +
++        "hex f40300aa;addr10@ mImage;hex eb030aaa ec0300aa 1f0044f1;b.ls publish_tail;hex 0c02a0d2 438540f8 63150038 8c0500f1 a1ffff54;addr10@ mImage2;hex 8c0244d1" +
++        (extended==1 ? " 1f0048f1;b.ls publish_tail;hex 0c02a0d2 438540f8 63150038 8c0500f1 a1ffff54;addr10@ mImage3;hex 8c0248d1 1f004cf1;b.ls publish_tail;hex 0c02a0d2 438540f8 63150038 8c0500f1 a1ffff54;addr10@ mImage4;hex 8c024cd1" : "") +
++        ";label publish_tail;hex 438540f8 63150038 8c0500f1 a1ffff54;load0@ mOutput;hex 1f0000ea;b.eq publish_stdout;bl ptr;hex 214081d2 a23d80d2 b00080d2 011000d4;b.hs publish_failed;hex f50300aa;addr1@ mImage;hex e20314aa;bl sys_write;hex e00315aa d00080d2 011000d4;b.hs publish_failed;hex 000080d2;" +
+         (interactive==1 ? "b publish_done;" : "b sys_exit;") +
+@@ -132,6 +134,9 @@
+         "hex 1f0000ea;b.ne proof_exit;load1@ incremental;hex 3f0001ea;b.ne proof_wait;label proof_exit;" : "";
+-    return [setup,armPack,resume,retry] =
+-        "hex 1f0800f1;b.ls publish_done;hex 1f0048f1;b.hi bad;" + setup +
++    // X20 retains the byte count. Pack another bank only when bytes remain.
++    let tail [extended,armPack] = extended==1 ?
++        " 1f0048f1;b.ls publish_tail;hex " + armPack(1) + ";addr10@ mImage3;hex 8c0248d1 1f004cf1;b.ls publish_tail;hex " + armPack(1) + ";addr10@ mImage4;hex 8c024cd1" : "";
++    return [setup,armPack,resume,retry,extended,tail] =
++        "hex 1f0800f1;b.ls publish_done;hex " + (extended==1 ? "1f0050f1" : "1f0048f1") + ";b.hi bad;" + setup +
+         // Keep X10 as the read cursor and X11 as the packed output cursor.
+-        "hex f40300aa;addr10@ mImage;hex eb030aaa ec0300aa 1f0044f1;b.ls publish_tail;hex " + armPack(1) + ";addr10@ mImage2;hex 8c0244d1;label publish_tail;hex " + armPack(0) + ";" +
++        "hex f40300aa;addr10@ mImage;hex eb030aaa ec0300aa 1f0044f1;b.ls publish_tail;hex " + armPack(1) + ";addr10@ mImage2;hex 8c0244d1" + tail + ";label publish_tail;hex " + armPack(0) + ";" +
+         // Darwin open(path, O_WRONLY | O_CREAT | O_EXCL, 0755).
+@@ -265,3 +270,13 @@
+         [mPatch,entry] mPatch(65536+entry,15);
+-        [self] if (self) { [mStream,armPublish,mode] mStream(armPublish(mode)); }
++        [self] if (self) {
++            // The original two-bank --self ABI remains valid. Accept the
++            // extension only as a complete pair of reachable full banks.
++            [bufIndex] var third = bufIndex["mImage3"];
++            [bufIndex] var fourth = bufIndex["mImage4"];
++            [third,fourth,size,listedMode] if ((third || fourth) &&
++                (size[third]!=1048576 || size[fourth]!=1048576 || !listedMode[third] || !listedMode[fourth])) {
++                [failAt] return failAt(0,"macos-arm64","invalid extended self interface");
++            }
++            [mStream,armPublish,mode,third] mStream(armPublish(mode,third ? 1 : 0));
++        }
+         [mStream,armSystemRuntime,mode] mStream(armSystemRuntime(mode));
+--- a/compiler/macos/images.cl
++++ b/compiler/macos/images.cl
+@@ -11,9 +11,9 @@
+ // The total includes the signature and every 4 KiB digest. Zero means
+-// the two image banks would overflow, even when the body alone fits.
++// the four image banks would overflow, even when the body alone fits.
+ intent MacSignatureBytes(offset:0..4194304) -> 0..32896 {
+     uses [];
+-    ensures result == (offset+128+32*(offset/4096)>2097152 ? 0 : 128+32*(offset/4096));
++    ensures result == (offset+128+32*(offset/4096)>4194304 ? 0 : 128+32*(offset/4096));
+ }
+ proc macSignatureBytes implements MacSignatureBytes {
+-    [offset] return offset+128+32*(offset/4096)>2097152 ? 0 : 128+32*(offset/4096);
++    [offset] return offset+128+32*(offset/4096)>4194304 ? 0 : 128+32*(offset/4096);
+ }
+@@ -33,3 +33,3 @@
+ // Zero rejects an empty or already linked image without changing the cursor.
+-intent MacStartLink(nextLabel[1]:-1..262144,position:0..2097152,pageCell[1]:0..2097152) -> 0..2093056 {
++intent MacStartLink(nextLabel[1]:-1..262144,position:0..4194304,pageCell[1]:0..4194304) -> 0..4190208 {
+     uses [];
+@@ -50,5 +50,5 @@
+ // their low address words vary. The section starts at 2^32 + 4096.
+-intent MacHeaderFields<i64>(fields[15]:0..4294967295, codeSize:1..2093056,
+-    text:16384..2097152, dataFile:16384..2097152, vmSize:16384..2149580800,
+-    signature:32768..2097152, sigSize:128..16512, position[2]:0..2097152) -> 0..0 {
++intent MacHeaderFields<i64>(fields[15]:0..4294967295, codeSize:1..4190208,
++    text:16384..4194304, dataFile:16384..2097152, vmSize:16384..2149580800,
++    signature:32768..4194304, sigSize:128..32896, position[2]:0..4194304) -> 0..0 {
+     uses [];
+@@ -143,4 +143,4 @@
+ // The final variable word is the executable segment's byte limit.
+-intent MacDirectory<i64>(fields[15]:0..4294967295, offset:32768..2097152,
+-                         sigSize:128..16512, text:16384..2097152) -> 0..0 {
++intent MacDirectory<i64>(fields[15]:0..4294967295, offset:32768..4194304,
++                         sigSize:128..32896, text:16384..4194304) -> 0..0 {
+     uses [];
+@@ -385,3 +385,3 @@
+ // Within a block each schedule word is ready just before its own round.
+-unverified proc macBlock(limit) uses [macState,macW,macK,macXor,macRotate,macPairs,macRound,macInitialState,macFeed,macWork,macStep,mImage,mImage2,macReadBig,macPadding,mPatch,macBig] {
++unverified proc macBlock(limit) uses [macState,macW,macK,macXor,macRotate,macPairs,macRound,macInitialState,macFeed,macWork,macStep,mImage,mImage2,mImage3,mImage4,macReadBig,macPadding,mPatch,macBig] {
+     [] var i = 0;
+@@ -401,5 +401,7 @@
+                 [i] if (i<16) {
+-                    [p,start,macW,i,macPadding,macReadBig,mImage,mImage2] macW[i] =
++                    [p,start,macW,i,macPadding,macReadBig,mImage,mImage2,mImage3,mImage4] macW[i] =
+                         p>=start+4096 ? macPadding(i) :
+-                        p<1048576 ? macReadBig(mImage[p,4]) : macReadBig(mImage2[p-1048576,4]);
++                        p<1048576 ? macReadBig(mImage[p,4]) :
++                        p<2097152 ? macReadBig(mImage2[p-1048576,4]) :
++                        p<3145728 ? macReadBig(mImage3[p-2097152,4]) : macReadBig(mImage4[p-3145728,4]);
+                     [p] p = p+4;
+@@ -468,3 +470,3 @@
+     [linkStart,desktop] var signature = linkStart+desktop*16384;
+-    [signature] if (signature>2097152) { [failAt] return failAt(0,"macos-arm64","image too large"); }
++    [signature] if (signature>4194304) { [failAt] return failAt(0,"macos-arm64","image too large"); }
+     [macSignatureBytes,signature] var sigSize = macSignatureBytes(signature);
+--- a/compiler/macos/lowering.cl
++++ b/compiler/macos/lowering.cl
+@@ -83,9 +83,9 @@
+ // The first-use branch skips ADDR, BL and STORE, five instructions.
+-// Retain the assembler's two-word forward branch below one MiB.
+-intent ArmReady(p:4096..2097152) -> string {
+-    uses [];
+-    ensures result == (p+4<1048576 ? "hex 1f0000ea 40000054 06000014;" : "hex 1f0000ea c1000054;");
++// Retain the assembler's two-word forward branch below three MiB.
++intent ArmReady(p:4096..4194304) -> string {
++    uses [];
++    ensures result == (p+4<3145728 ? "hex 1f0000ea 40000054 06000014;" : "hex 1f0000ea c1000054;");
+ }
+ fn armReady implements ArmReady {
+-    return [p] = p>=1048572 ? "hex 1f0000ea c1000054;" : "hex 1f0000ea 40000054 06000014;";
++    return [p] = p>=3145724 ? "hex 1f0000ea c1000054;" : "hex 1f0000ea 40000054 06000014;";
+ }

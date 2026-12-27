@@ -215,6 +215,9 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuGroup,bar,tr] var brushBar = menuGroup(bar,tr("筆刷","Brush"));
     [menuItem,brushBar,tr] menuItem(brushBar,tr("從 PNG 匯入筆尖…","Import Brush Tip from PNG…"),"",0,184);
     [menuItem,brushBar,tr] menuItem(brushBar,tr("使用已儲存的筆尖","Use Saved Brush Tip"),"",0,185);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("匯入 Krita 筆刷…","Import Krita Brushes…"),"",0,474);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("Krita 筆刷庫…","Krita Brush Library…"),"",0,475);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("載入範例筆刷…","Load Sample Brushes…"),"",0,476);
     [menuItem,brushBar,tr] menuItem(brushBar,tr("切換筆跡平滑","Toggle Stroke Smoothing"),"v",0,29);
     [msg1,brushBar,msg,classOf] msg1(brushBar,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
     [menuItem,brushBar,tr] menuItem(brushBar,tr("噴槍","Airbrush"),"",0,320);
@@ -436,7 +439,7 @@ unverified proc eventAction(w,h) uses [rampEdit,fxState,warp,takeAction,state,bl
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result,wasTransforming,warp,fxState,rampEdit] return (redraw || wasTransforming!=warp[0]+fxState[0]+rampEdit[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,memoryPanel,printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend,kpPanel] {
     [finishStroke] if (!finishStroke()) { [state] state[10] = 0; [] return 1; }
     [rampEdit] if (rampEdit[0]) {
         [rampRelease] rampRelease();
@@ -475,6 +478,7 @@ unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,m
     [tag] if (tag==472) { [historyPanel] return historyPanel(); }
     [tag] if (tag==309) { [memoryPanel] return memoryPanel(); }
     [tag] if (tag==473) { [swapPanel] return swapPanel(); }
+    [tag] if (tag>=474 && tag<=476) { [kpPanel,tag] return kpPanel(tag==476 ? 2 : tag==474); }
     [tag] if (tag==308) { [printPanel] return printPanel(); }
     [tag] if (tag>=300 && tag<=307) { [canvasCommand,tag,w,h] return canvasCommand(tag-300,w,h); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }

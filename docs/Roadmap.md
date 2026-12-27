@@ -1,10 +1,10 @@
 # KritaCL 開發路線圖
 
-這份整理對應 v0.36.0 和 [GitHub 議題](https://github.com/jason920612/KritaCL/issues) #1–#41。優先級沿用議題標題。下列順序依技術相依關係安排，進度以可重現的測試為準。
+這份整理對應 v0.37.0 和 [GitHub 議題](https://github.com/jason920612/KritaCL/issues) #1–#41。優先級沿用議題標題。下列順序依技術相依關係安排，進度以可重現的測試為準。
 
 ## 已能驗收的部分
 
-| 需求 | v0.36.0 可重現的結果 | 仍有的限制 |
+| 需求 | v0.37.0 可重現的結果 | 仍有的限制 |
 |---|---|---|
 | [#1 A4 插畫往返](https://github.com/jason920612/KritaCL/issues/1) | [直式與橫式 A4 測試](../tests/a4_interop.cl)經原版 Krita 重存兩次，保留 300 ppi、兩層及一張透明度遮罩。[開檔失敗測試](../tests/a4_kra.cl)保護目前作品、選區和復原紀錄。 | 僅驗收指定的 sRGB RGBA8 工作流程。 |
 | [#2 按需配置圖塊](https://github.com/jason920612/KritaCL/issues/2) | [A4 實測](Tiles.md)涵蓋空白、局部筆跡與滿版。27 個檢查點逐位元組比對舊版。中途配置失敗後可復原、重做及重試。 | 合成圖、遮罩、編輯及解碼暫存仍會使用連續緩衝區。 |
@@ -13,6 +13,7 @@
 | [#5 復原步數與預算](https://github.com/jason920612/KritaCL/issues/5) | [50 步混合編輯及 100 步循環測試](../tests/history_mixed.cl)逐步核對原圖、遮罩、選區、作用中圖層及儲存狀態。可在「編輯 → 復原紀錄…」預覽與調整兩項上限。 | 最多 100 步。選區與向量另有獨立歷史。[用量計算與限制](History.md)。 |
 | [#6 記憶體預算及磁碟交換](https://github.com/jason920612/KritaCL/issues/6) | [三種預算逐位元組比對](Swap.md)並測試磁碟額度用盡、不可寫入、短讀、損壞資料、換目錄與開檔失敗。關閉文件後釋放交換檔，能重開獨立的自動復原副本。 | 預設關閉。目標只涵蓋繪圖圖塊，工作區、遮罩、合成與解碼用量另計。 |
 | [#7 KRA 續編](https://github.com/jason920612/KritaCL/issues/7) | [雙向相容表](KRA.md)和[存回測試](../tests/save.cl)涵蓋能完整重建的自產 KRA、暫存驗證、變更偵測及另外儲存 ORA 的提示。 | 原版 Krita 建立或重存的 KRA 仍須匯出新副本。 |
+| [#8 筆刷與資源包](https://github.com/jason920612/KritaCL/issues/8) | [筆刷對照](KritaBrushes.md)涵蓋 KPP 2.2、5.0、共用筆尖與材質、筆壓、預覽、重載及錯誤保護。 | 只支援部分像素筆刷。完整筆跡、材質和其他引擎仍需核對。 |
 
 執行 `make check` 可跑畫布及檔案測試。已安裝原版 Krita 的 Mac 另執行 `make interop`。用 `make example` 建立兩層的 `build/aurora-300ppi.kra`，可自行試畫後回到 Krita 檢查遮罩。
 
@@ -32,7 +33,7 @@
 
 | 工作 | 建議順序 |
 |---|---|
-| 筆刷 | [#8 預設及資源包](https://github.com/jason920612/KritaCL/issues/8) → [#9 手寫筆動態曲線](https://github.com/jason920612/KritaCL/issues/9) → [#10 仿製與專用筆刷](https://github.com/jason920612/KritaCL/issues/10)、[#11 自然及素描筆刷](https://github.com/jason920612/KritaCL/issues/11)、[#12 MyPaint 預設](https://github.com/jason920612/KritaCL/issues/12)。以相同筆路重播比較輸出。 |
+| 筆刷 | [#8 預設及資源包](https://github.com/jason920612/KritaCL/issues/8) → [#9 手寫筆動態曲線](https://github.com/jason920612/KritaCL/issues/9) → [#10 仿製與專用筆刷](https://github.com/jason920612/KritaCL/issues/10)、[#11 自然及素描筆刷](https://github.com/jason920612/KritaCL/issues/11)、[#12 MyPaint 預設](https://github.com/jason920612/KritaCL/issues/12)。已有三支可重播的原創預設。接著驗證傾斜、旋轉、速度和筆畫方向。 |
 | 遮罩 | #4 和 #7 穩定後加入 [#13 多重、群組及選取遮罩](https://github.com/jason920612/KritaCL/issues/13)，再做 [#14 變形與濾鏡遮罩](https://github.com/jason920612/KritaCL/issues/14)、[#15 線稿上色遮罩](https://github.com/jason920612/KritaCL/issues/15) 和 [#19 進階變形](https://github.com/jason920612/KritaCL/issues/19)。 |
 | 圖層及精度 | [#16 複製連動、外部檔案及填充圖層](https://github.com/jason920612/KritaCL/issues/16) 需要新的圖層模型。[#17 混合、穿透群組及樣式](https://github.com/jason920612/KritaCL/issues/17) 要與 KRA 的合成結果比對。[#18 高色深直接繪製](https://github.com/jason920612/KritaCL/issues/18) 要同步驗證圖塊儲存和檔案往返。 |
 

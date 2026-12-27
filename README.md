@@ -8,6 +8,14 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `0d3455552ad9641c05f923944ccef6e85a42de149ed43299cd108fc8646d9edf`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
+## 匯入 Krita 筆刷
+
+選「筆刷 → 載入範例筆刷…」，先試 **Tide Ink** 的壓力變化，再比較 **Cove Weave** 和 **Cove Trail** 的織紋與間距。三支筆刷都已內附。
+
+![三支筆刷沿相同路徑試畫](docs/kpp.png)
+
+從「筆刷 → 匯入 Krita 筆刷…」開啟自己的 `.kpp` 或 `.bundle`。這版支援部分像素筆刷，同名預設會保留原筆刷。轉換後可以從「Krita 筆刷庫…」預覽、切換和移除。[支援範圍與原版測試結果](docs/KritaBrushes.md)
+
 ## 把筆跡存回 KRA
 
 先複製一份 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.36.0/twilight.kra)。透過「檔案 → 開啟分層 KRA（實驗）…」開啟副本，在繪圖層上畫一筆，按 **⌘S**。如果是 KritaCL 目前能完整還原的自產 KRA，程式會核對暫存檔，再替換原檔。重開後可繼續編輯圖層和遮罩。
@@ -146,11 +154,11 @@ make package
 make run
 ```
 
-KritaCL 使用 [Codelang 1.377](https://github.com/jason920612/codelang/tree/5f543028be98850cefd5223651ef70c8936362bb)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
+KritaCL 使用 [Codelang 1.379](https://github.com/jason920612/codelang/tree/56e5659006b5e00834e30d99f51105858bbc75e9)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
 
-首次建置時，Mac 1.245.1 種子無法直接容納新版編譯器的運算式，建置流程會先編譯一個[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)，再用它重建 1.377。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.377/bootstrap/macos-arm64.sha256)，套用 KritaCL 的 Darwin 擴充後還會比對兩代自舉結果、簽章與容量測試。
+首次建置時，Mac 1.245.1 種子無法直接容納新版編譯器的運算式，建置流程會先編譯一個[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)，再用它重建 1.379。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.379/bootstrap/macos-arm64.sha256)，套用 KritaCL 的 Darwin 擴充後還會比對兩代自舉結果、簽章與容量測試。
 
-若現有 Codelang 工作區已包含 v1.377 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
+若現有 Codelang 工作區已包含 v1.379 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
 
 ## 自由變形
 
@@ -397,7 +405,7 @@ OpenRaster 支援上述尺寸內、每色頻最多 8 位元的點陣圖層與隔
 
 ## 架構與驗證
 
-應用程式、自繪控制項和編譯器擴充皆以 Codelang 撰寫。Makefile 負責下載、編譯、簽章及測試。Mac 後端在明確選用的原始程序中產生 arm64 呼叫指令並綁定 libSystem。AppKit 管理視窗及事件，Core Graphics 繪製控制項，Core Image 透過 Metal 變換、裁切及合成畫布。像素筆刷在 CPU 運算。本專案的編譯器擴充支援每個專案最多 240 份來源檔，單檔上限 1 MiB，總量上限 2 MiB。函數與程序合計最多 2,048 個，其中受驗證函數最多 1,024 個。整個專案最多 32,767 條敘述，其中受驗證部分仍以 16,383 條為限。依賴項目連同結束標記合計最多 131,071 個，其中受驗證部分最多 65,535 個。運算式與原生映像大小另有限制。
+應用程式、自繪控制項和編譯器擴充皆以 Codelang 撰寫。Makefile 負責下載、編譯、簽章及測試。Mac 後端在明確選用的原始程序中產生 arm64 呼叫指令並綁定 libSystem。AppKit 管理視窗及事件，Core Graphics 繪製控制項，Core Image 透過 Metal 變換、裁切及合成畫布。像素筆刷在 CPU 運算。本專案的編譯器擴充支援每個專案最多 240 份來源檔，單檔上限 1 MiB，總量上限 2 MiB。函數與程序合計最多 2,048 個，其中受驗證函數最多 1,024 個。整個專案最多 32,767 條敘述，其中受驗證部分仍以 16,383 條為限。依賴項目連同結束標記合計最多 131,071 個，其中受驗證部分最多 65,535 個。運算式最多 262,143 個，其中受驗證部分最多 131,071 個。原生映像上限為 4 MiB。
 
 `make check-toolchain` 會執行由 [Codelang 測試程式](toolchain/capacity.cl) 產生的邊界案例。測試會編譯、執行恰達上限的專案，檢查最後一個程序與受驗證函數之間的呼叫，也會確認多一份檔案、多一個位元組、多一個定義、多一個依賴項目或多一條敘述時能回報錯誤。另會從原始碼與圖形表示重建同一份 32,767 條敘述的測試程式，比對兩份執行檔並檢查陣列參數讀取。首次建置在安裝編譯器前會自動執行同一套檢查。
 

@@ -4,6 +4,7 @@ project ["src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/g
     "src/swap.cl",
     "src/tile_gc.cl",
     "src/history.cl",
+    "src/kpp_dab.cl",
     "src/paint.cl",
     "src/particle.cl",
     "src/watercolor.cl",

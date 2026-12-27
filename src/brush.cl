@@ -1,5 +1,6 @@
 // Nibs share one pressure-aware swept footprint. Save the style on press so
 // changing a preset cannot change an in-progress stroke.
+buffer kpNib[64]; // Live and preview banks. Zero in slot 0 disables imported presets.
 buffer brushSettings[4]; // nib style, symmetry, pressure response, spacing
 buffer tipInfo[3]; // width, height, last rendered radius
 buffer tipIntegral[66049]; // 257 x 257 summed-area table of opacity
@@ -7,8 +8,8 @@ buffer tipRow[202];
 buffer tipStamp[40401]; // up to 201 x 201 coverage values
 unverified proc tipReady() uses [tipInfo] { [tipInfo] return tipInfo[0]!=0; }
 unverified proc brushStyle() uses [brushSettings] { [brushSettings] return brushSettings[0]; }
-unverified proc setBrushStyle(style) uses [brushSettings,tipReady] {
-    [style,tipReady] if (style<0 || style>10 || (style==4 && !tipReady())) { [] return 0; }
+unverified proc setBrushStyle(style) uses [brushSettings,tipReady,kpNib] {
+    [style,tipReady,kpNib] if (style<0 || style>11 || (style==11 && !kpNib[0]) || (style==4 && !tipReady())) { [] return 0; }
     [brushSettings,style] brushSettings[0] = style;
     [] return 1;
 }

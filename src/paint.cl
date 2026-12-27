@@ -418,11 +418,11 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,pencilAlpha,brushCov
     [changed] return changed;
 }
 
-unverified proc engineDab(x,y,radius,pressure) uses [pen,sprayDab,smudgeDab,watercolorDab,particleDab,customDab] {
+unverified proc engineDab(x,y,radius,pressure) uses [pen,sprayDab,smudgeDab,watercolorDab,particleDab,customDab,kpDab] {
     [pen,pressure] pen[21] = pressure;
     [pen,x] pen[22] = x;
     [pen,y] pen[23] = y;
-    [pen,sprayDab,smudgeDab,watercolorDab,particleDab,customDab,x,y,radius,pressure] var changed = pen[11]==5 ?
+    [pen,sprayDab,smudgeDab,watercolorDab,particleDab,customDab,x,y,radius,pressure,kpDab] var changed = pen[11]==11 ? kpDab(x,y,pressure) : pen[11]==5 ?
         sprayDab(x,y,radius,pressure) : pen[11]==6 ? smudgeDab(x,y,radius) :
         pen[11]==8 ? watercolorDab(x,y,radius,pressure) :
         pen[11]==9 ? particleDab(x,y,radius,pressure) : customDab(x,y,radius,pressure);
@@ -433,7 +433,7 @@ unverified proc engineDab(x,y,radius,pressure) uses [pen,sprayDab,smudgeDab,wate
 // Spacing zero preserves the continuous swept footprint. For separated
 // dabs carry fractional arc length through corners and pointer events.
 // Base diameter fixes the step while tablet pressure changes each radius.
-unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineDab,brushLength,brushSample] {
+unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineDab,brushLength,brushSample,kpDistance,kpDiameter,brushSpacing] {
     [pen] var step = pen[14];
     [step] if (!step) { [paintFootprint,x0,y0,x1,y1,r0,r1] return paintFootprint(x0,y0,x1,y1,r0,r1); }
     [brushLength,x0,y0,x1,y1] var length = brushLength(x1-x0,y1-y0);
@@ -456,13 +456,17 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
             [r] step = r<5 ? 256 : (r*256+2)/5;
             [pen,step] pen[14] = step;
         }
+        [pen] if (pen[11]==11) {
+            [kpDistance,kpDiameter,pen,brushSpacing] step = kpDistance(kpDiameter(0,pen[4],pen[21]),brushSpacing());
+            [pen,step] pen[14] = step;
+        }
         [at,step] at = at+step;
     }
     [pen,length,step,at] pen[15] = length+step-at;
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -490,7 +494,7 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapChec
     [pen] pen[7] = pen[7]+256;
     [pen] pen[9] = pen[2];
     [pen] pen[10] = pen[3];
-    [pen,brushStyle,erase,freehand] pen[11] = !freehand || (erase && brushStyle()!=4) ? 0 : brushStyle();
+    [pen,brushStyle,erase,freehand] pen[11] = !freehand || (erase && brushStyle()!=4 && brushStyle()!=11) ? 0 : brushStyle();
     [pen,freehand,brushSymmetry] pen[12] = freehand ? brushSymmetry() : 0;
     [pen,freehand,pressureCurve] pen[13] = freehand ? pressureCurve() : 0;
     [pen,freehand,radius,brushSpacing] pen[14] = freehand ? (radius*512*brushSpacing()+50)/100 : 0;
@@ -511,6 +515,7 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapChec
     [pen] pen[23] = pen[3];
     [pen,pencilGrain] pen[19] = pencilGrain();
     [pen,tabletRadius,radius] pen[8] = tabletRadius(radius,pen[17]);
+    [pen] if (pen[11]==11) { [pen,kpDistance,kpDiameter,radius,brushSpacing] pen[14] = kpDistance(kpDiameter(0,radius,pen[17]),brushSpacing()); }
     [pen] if (pen[11]==6) {
         [pen,smudgeBegin] pen[1] = smudgeBegin(pen[2],pen[3],pen[8]);
         [pen] return pen[1];
@@ -524,7 +529,7 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapChec
         [pen,watercolorBegin] pen[1] = watercolorBegin(pen[2],pen[3],pen[8],pen[17]);
         [pen] return pen[1];
     }
-    [pen] if (pen[11]==5 || pen[11]==10) {
+    [pen] if (pen[11]==5 || pen[11]==10 || pen[11]==11) {
         [pen] if (pen[11]==5) { [sprayBegin] sprayBegin(); }
         [engineDab,pen] return engineDab(pen[2],pen[3],pen[8],pen[17]);
     }

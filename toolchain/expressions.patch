@@ -1,0 +1,325 @@
+--- a/compiler/addresses.cl
++++ b/compiler/addresses.cl
+@@ -2,5 +2,5 @@
+ // The expression arena bounds the number of allocations in any one body.
+-intent LiteralSlot(used[1]: 0..131071) -> 0..131070 {
+-    uses [];
+-    requires used[0] < 131071;
++intent LiteralSlot(used[1]: 0..262143) -> 0..262142 {
++    uses [];
++    requires used[0] < 262143;
+     updates used[0] = used[0] + 1;
+@@ -9,3 +9,3 @@
+ proc literalSlot implements LiteralSlot {
+-    [used] var position: 0..131070 = used[0];
++    [used] var position: 0..262142 = used[0];
+     [used,position] used[0] = position + 1;
+--- a/compiler/checked.cl
++++ b/compiler/checked.cl
+@@ -297,3 +297,3 @@
+ // a negative result rejects before any writable arguments are recorded.
+-intent WriteContext(writes: 0..8, site: 0..32767, rootId: 0..131071, expr: 1..131071) -> -1..32767 {
++intent WriteContext(writes: 0..8, site: 0..32767, rootId: 0..262143, expr: 1..262143) -> -1..32767 {
+     uses [];
+--- a/compiler/emit.cl
++++ b/compiler/emit.cl
+@@ -1,3 +1,3 @@
+ // Print source (0), graph (1), a C expression (2) or an owned C string (3).
+-unverified proc showExpr(e,mode) uses [callHead,operatorText,graphTag,operatorClass,byte,outUnit,spec,extent,target,len,literalCode,literalRun,literalEnd,op,val,put,num,quote,slot,count,showExpr,child,showNumber] {
++unverified proc showExpr(e,mode) uses [callHead,operatorText,graphTag,operatorClass,byte,outUnit,spec,extent,target,len,literalCode,literalRun,literalEnd,op,val,put,num,quote,slot,count,showExpr,operandAt,showNumber] {
+     [op,e] var k = op[e];
+@@ -35,3 +35,3 @@
+             [put,mode,j] put(mode==1 ? "," : j ? ", " : "");
+-            [showExpr,child,e,j,mode] showExpr(child[e*8+j],mode==3 ? 2 : mode);
++            [showExpr,operandAt,e,j,mode] showExpr(operandAt(e*8+j),mode==3 ? 2 : mode);
+             [j] j = j+1;
+@@ -57,4 +57,4 @@
+     }
+-    [child,e] var x = child[e*8];
+-    [child,e] var y = child[e*8+1];
++    [operandAt,e] var x = operandAt(e*8);
++    [operandAt,e] var y = operandAt(e*8+1);
+     [k] if (k=="#") {
+@@ -105,3 +105,3 @@
+     }
+-    [count,e] if (count[e]==3) { [put] put(" : "); [showExpr,child,e,mode] showExpr(child[e*8+2],mode); }
++    [count,e] if (count[e]==3) { [put] put(" : "); [showExpr,operandAt,e,mode] showExpr(operandAt(e*8+2),mode); }
+     [put] return put(")");
+--- a/compiler/frames.cl
++++ b/compiler/frames.cl
+@@ -23,3 +23,3 @@
+ // a root. All other edges encode a nonzero parent and a zero-based slot.
+-intent ChildEdge(parentNode: 1..131071, position: 0..7) -> 8..1048575 {
++intent ChildEdge(parentNode: 1..262143, position: 0..7) -> 8..2097151 {
+     uses [];
+@@ -57,3 +57,3 @@
+ // share the same tables, including the full signed range of a literal.
+-intent NewExpression<i64>(total[1]: 0..131071, kindCell[1]: 0..65535,
++intent NewExpression<i64>(total[1]: 0..262143, kindCell[1]: 0..65535,
+     valueCell[1]: -9223372036854775808..9223372036854775807,
+@@ -61,5 +61,5 @@
+     tag: -65535..65535, payload: -9223372036854775808..9223372036854775807,
+-    position: 1..265048577) -> 1..131071 {
++    position: 1..265048577) -> 1..262143 {
+     uses [];
+-    requires tag != 0 && total[0] < 131071 && kindCell[0] == 0 && valueCell[0] == 0 &&
++    requires tag != 0 && total[0] < 262143 && kindCell[0] == 0 && valueCell[0] == 0 &&
+         sourceCell[0] == 0 && levelCell[0] == 0;
+@@ -84,5 +84,5 @@
+ // sign records result anywhere in the parent or the new operand.
+-intent AttachOperand(sizeCell[1]: 0..8, levelCell[1]: -64..64, edgeCell[1]: 0..131071,
+-    parentNode: 1..131071, lastNode: 1..131071, operand: 1..131071,
+-    subHeight: -64..64, offset: 8..1048575) -> 0..131071 {
++intent AttachOperand(sizeCell[1]: 0..8, levelCell[1]: -64..64, edgeCell[1]: 0..262143,
++    parentNode: 1..262143, lastNode: 1..262143, operand: 1..262143,
++    subHeight: -64..64, offset: 8..2097151) -> 0..262143 {
+     uses [];
+@@ -174,4 +174,4 @@
+ }
+-intent SaveOperand(cell[1]: 0..131071, position: 0..7,
+-                   operand: 1..131071, latest: 1..131071) -> 1..8 {
++intent SaveOperand(cell[1]: 0..262143, position: 0..7,
++                   operand: 1..262143, latest: 1..262143) -> 1..8 {
+     uses [];
+@@ -185,3 +185,3 @@
+ }
+-intent TakeOperand(cell[1]: 0..131071, parentNode: 1..131071) -> 1..131070 {
++intent TakeOperand(cell[1]: 0..262143, parentNode: 1..262143) -> 1..262142 {
+     uses [];
+@@ -192,3 +192,3 @@
+ proc takeOperand implements TakeOperand {
+-    [cell] var saved: 1..131070 = cell[0];
++    [cell] var saved: 1..262142 = cell[0];
+     [cell] cell[0] = 0;
+--- a/compiler/machine/build.cl
++++ b/compiler/machine/build.cl
+@@ -3,3 +3,3 @@
+ // dependency lists include their terminal slot. Do not expand any callee.
+-unverified proc mExemptions() uses [put,pureCount,nf,body,stTop,lhs,rhs,count,child,uses,edgeTop,quote,fnName,num] {
++unverified proc mExemptions() uses [put,pureCount,nf,body,stTop,lhs,rhs,count,operandAt,uses,edgeTop,quote,fnName,num] {
+     [put] put("{\"procedures\":{\n");
+@@ -11,3 +11,3 @@
+         [count,firstExpr] while (count[firstExpr]) {
+-            [child,firstExpr] firstExpr = child[firstExpr*8];
++            [operandAt,firstExpr] firstExpr = operandAt(firstExpr*8);
+         }
+--- a/compiler/macos/entry.cl
++++ b/compiler/macos/entry.cl
+@@ -159,9 +159,9 @@
+ // If a precondition is present, test X0 before pushing arguments.
+-// A failure terminates a command (131072) or reports a precondition
+-// fault to a raw caller (131073). Each 22-byte record then loads
++// A failure terminates a command (262144) or reports a precondition
++// fault to a raw caller (262145). Each 22-byte record then loads
+ // a frame cell into X0 and pushes one 16-byte stack slot.
+-intent ArmArguments(n:0..8,test:0..131071,mode:131072..131073,table:string) -> string {
++intent ArmArguments(n:0..8,test:0..131071,mode:262144..262145,table:string) -> string {
+     uses [];
+     requires table=="hex a00340f9 e00f1ff8;hex a00740f9 e00f1ff8;hex a00b40f9 e00f1ff8;hex a00f40f9 e00f1ff8;hex a01340f9 e00f1ff8;hex a01740f9 e00f1ff8;hex a01b40f9 e00f1ff8;hex a01f40f9 e00f1ff8;";
+-    ensures result == (test==0 ? "" : mode==131072 ? "hex 1f0000ea;b.eq bad;" : "hex 1f0000ea;b.eq fault:precondition;")+
++    ensures result == (test==0 ? "" : mode==262144 ? "hex 1f0000ea;b.eq bad;" : "hex 1f0000ea;b.eq fault:precondition;")+
+         table[0:n*22];
+@@ -169,3 +169,3 @@
+ fn armArguments implements ArmArguments {
+-    let fault [mode] = mode==131072 ? "bad" : "fault:precondition";
++    let fault [mode] = mode==262144 ? "bad" : "fault:precondition";
+     let guard [test,fault] = test==0 ? "" : "hex 1f0000ea;b.eq "+fault+";";
+@@ -297,3 +297,3 @@
+             [mStream,raw] mStream(raw ? "bl boundary;" : "bl input;");
+-            [mExpr,f,raw] mExpr(f,131072+raw);
++            [mExpr,f,raw] mExpr(f,262144+raw);
+             [mStream,armReturn,text,raw,armCommandRuntime] mStream(raw ? armReturn(2*text) : armCommandRuntime(text));
+--- a/compiler/macos/lowering.cl
++++ b/compiler/macos/lowering.cl
+@@ -147,7 +147,7 @@
+ // before evaluation of the right hand side.
+-unverified proc mExpr(f,exprId) uses [mStream,order,nodeCount,nodeExpr,armNodeStore,arity,armEpilogue,armRef,mPos,armReady,armDivisionGuard,pre,armArguments,spec,op,val,target,slot,child,count,wide,outUnit,extent,macBuiltin,mPatch,mFresh,mNext,armCallExit,armLoad,mExpr,armArithmetic,armSliceGuard,lengthName,lengthSlot,size] {
++unverified proc mExpr(f,exprId) uses [mStream,order,nodeCount,nodeExpr,armNodeStore,arity,armEpilogue,armRef,mPos,armReady,armDivisionGuard,pre,armArguments,spec,op,val,target,slot,operandAt,count,wide,outUnit,extent,macBuiltin,mPatch,mFresh,mNext,armCallExit,armLoad,mExpr,armArithmetic,armSliceGuard,lengthName,lengthSlot,size] {
+     [spec,f] var s = spec[f];
+-    // Expression rows end at 131071. The next two requests issue
++    // Expression rows end at 262143. The next two requests issue
+     // a checked call from a command entry or a raw boundary.
+-    [exprId] if (exprId>=131072) {
++    [exprId] if (exprId>=262144) {
+         [pre,s] var test = pre[s];
+@@ -189,3 +189,3 @@
+             [e,order,f,j] var rowId = e ? 0 : order[f*32+j];
+-            [mExpr,f,rowId,nodeExpr,child,e,j] mExpr(f,rowId ? nodeExpr[rowId] : child[e*8+j]);
++            [mExpr,f,rowId,nodeExpr,operandAt,e,j] mExpr(f,rowId ? nodeExpr[rowId] : operandAt(e*8+j));
+             [j] j = j+1;
+@@ -210,4 +210,4 @@
+     }
+-    [mExpr,f,child,e] mExpr(f,child[e*8]);
+-    [child,e] var y = child[e*8+1];
++    [mExpr,f,operandAt,e] mExpr(f,operandAt(e*8));
++    [operandAt,e] var y = operandAt(e*8+1);
+     [k] if (k=="at" || k=="slice") {
+@@ -244,3 +244,3 @@
+             [mPatch,other] mPatch(other,-1);
+-            [mExpr,f,child,e] mExpr(f,child[e*8+2]);
++            [mExpr,f,operandAt,e] mExpr(f,operandAt(e*8+2));
+             [mPatch,done] return mPatch(done,-1);
+@@ -277,3 +277,3 @@
+ // block cannot advance the parent's cursor. Proof statements emit no code.
+-unverified proc mBlock(f,i,n) uses [desktopABI,bufIndex,fnName,armReturn,armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,child,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
++unverified proc mBlock(f,i,n) uses [desktopABI,bufIndex,fnName,armReturn,armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,operandAt,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
+     [i] if (i<0) {
+@@ -317,3 +317,3 @@
+                 } else {
+-                    [mExpr,f,k,child,rhs,i] mExpr(f,k==5 ? child[rhs[i]*8] : rhs[i]);
++                    [mExpr,f,k,operandAt,rhs,i] mExpr(f,k==5 ? operandAt(rhs[i]*8) : rhs[i]);
+                 }
+--- a/compiler/procedures.cl
++++ b/compiler/procedures.cl
+@@ -30,3 +30,3 @@
+ // Both the C emitter and the cache key consume this same set of guards.
+-unverified proc planGuards(e,f,s) uses [parameterRow,count,child,extent,updateCount,target,op,literalOffset,loanGuard,relativeGuard,loanTerms,appendGuard,publishGuards,size,issue,loc,val,writeRoot,writeSite,guardPairs,lastGuard] {
++unverified proc planGuards(e,f,s) uses [parameterRow,count,operandAt,extent,updateCount,target,op,literalOffset,loanGuard,relativeGuard,loanTerms,appendGuard,publishGuards,size,issue,loc,val,writeRoot,writeSite,guardPairs,lastGuard] {
+     [] var mask = 0;
+@@ -36,3 +36,3 @@
+         [s,j] var q = s*8+j;
+-        [child,e,j] var b = child[e*8+j];
++        [operandAt,e,j] var b = operandAt(e*8+j);
+         [j] var i = j;
+@@ -41,3 +41,3 @@
+             [s,i] var p = s*8+i;
+-            [child,e,i] var a = child[e*8+i];
++            [operandAt,e,i] var a = operandAt(e*8+i);
+             [] var guard = 0;
+@@ -46,4 +46,4 @@
+                 [parameterRow,op,b,extent,q] var rightWidth = op[b]=="slice" ? extent[parameterRow(q)] : 0;
+-                [child,a] var x = child[a*8];
+-                [child,b] var y = child[b*8];
++                [operandAt,a] var x = operandAt(a*8);
++                [operandAt,b] var y = operandAt(b*8);
+                 [literalOffset,op,val,x] var left = literalOffset(op[x]=="num",val[x]);
+@@ -70,3 +70,3 @@
+ // may enter a numeric slot.
+-unverified proc bindBuffers(e,f,d,s) uses [parameterRow,writeContext,writeCount,writeRoot,rhs,count,extent,child,val,op,bufIndex,issue,loc,viewStarts,size,has,uses,target,mergeUse,edgeMode,updateCount,planGuards,loanTerms,loanShift,literalOffset] {
++unverified proc bindBuffers(e,f,d,s) uses [parameterRow,writeContext,writeCount,writeRoot,rhs,count,extent,operandAt,val,op,bufIndex,issue,loc,viewStarts,size,has,uses,target,mergeUse,edgeMode,updateCount,planGuards,loanTerms,loanShift,literalOffset] {
+     [] var j = 0;
+@@ -81,3 +81,3 @@
+         [width] if (width) {
+-            [child,e,j] var a = child[e*8+j];
++            [operandAt,e,j] var a = operandAt(e*8+j);
+             [val,a] var name = val[a];
+@@ -86,7 +86,7 @@
+             [b] if (!b) { [issue,loc,a,val,e] issue(loc[a],"array-boundary",val[e]); }
+-            [viewStarts,size,b,sliced,val,child,a,width] if (!viewStarts(size[b],sliced ? val[child[a*8+1]] : 0,width)) { [issue,loc,a,name] issue(loc[a],"array-length",name); }
++            [viewStarts,size,b,sliced,val,operandAt,a,width] if (!viewStarts(size[b],sliced ? val[operandAt(a*8+1)] : 0,width)) { [issue,loc,a,name] issue(loc[a],"array-length",name); }
+             [sliced,site] if (sliced && site) {
+-                [child,a] var start = child[a*8];
+-                [child,start] var lhsId = child[start*8];
+-                [child,start] var rhsId = child[start*8+1];
++                [operandAt,a] var start = operandAt(a*8);
++                [operandAt,start] var lhsId = operandAt(start*8);
++                [operandAt,start] var rhsId = operandAt(start*8+1);
+                 [loanShift,loanTerms,j,op,start,val,lhsId,rhsId,literalOffset] var shift = loanShift(
+@@ -108,3 +108,3 @@
+ }
+-unverified proc checkProcExpr(e,f,n,d,writing) uses [local,nameSlots,bindBuffers,saveOperands,advanceTemp,boundaryUse,spec,viewCells,mergeUse,edgeMode,op,val,has,loc,slot,localIndex,uses,target,bufIndex,issue,fnIndex,builtin,len,builtinNames,arity,count,checkProcExpr,child,peak,tempUse,literalSlot,literalCount] {
++unverified proc checkProcExpr(e,f,n,d,writing) uses [local,nameSlots,bindBuffers,saveOperands,advanceTemp,boundaryUse,spec,viewCells,mergeUse,edgeMode,op,val,has,loc,slot,localIndex,uses,target,bufIndex,issue,fnIndex,builtin,len,builtinNames,arity,count,checkProcExpr,operandAt,peak,tempUse,literalSlot,literalCount] {
+     [op,e] var k = op[e];
+@@ -118,3 +118,3 @@
+         [target,e] if (!target[e]) { [issue,loc,e,name] issue(loc[e],"slice-context",name); }
+-        [checkProcExpr,child,e,f,n,d] return checkProcExpr(child[e*8],f,n,d,0);
++        [checkProcExpr,operandAt,e,f,n,d] return checkProcExpr(operandAt(e*8),f,n,d,0);
+     }
+@@ -150,3 +150,3 @@
+     [j,count,e] while (j<count[e]) {
+-        [child,e,j] var argNode = child[e*8+j];
++        [operandAt,e,j] var argNode = operandAt(e*8+j);
+         [advanceTemp,held,op,target,argNode] var next = advanceTemp(held,op[argNode]=="id",target[argNode]);
+@@ -163,3 +163,3 @@
+ }
+-unverified proc checkBlock(f,i,n) uses [has,uses,count,child,pureCount,exempt,multiResult,spec,outUnit,streamTarget,local,nameSlots,varLine,writeRoot,writeGate,issue,stLine,fnName,action,lhs,op,slot,localIndex,val,loc,checkProcExpr,deps,rhs,globalName,builtin,len,builtinNames,bufIndex,fnIndex,variable,addLocal,checkBlock,yes,no,after,scratch,peak,tempUse] {
++unverified proc checkBlock(f,i,n) uses [has,uses,count,operandAt,pureCount,exempt,multiResult,spec,outUnit,streamTarget,local,nameSlots,varLine,writeRoot,writeGate,issue,stLine,fnName,action,lhs,op,slot,localIndex,val,loc,checkProcExpr,deps,rhs,globalName,builtin,len,builtinNames,bufIndex,fnIndex,variable,addLocal,checkBlock,yes,no,after,scratch,peak,tempUse] {
+     [] var exits = 0;
+@@ -185,3 +185,3 @@
+         [k] if (k=="stream") {
+-            [op,root,val,count,child] if (op[root]!="call" || val[root]!="put" || count[root]!=1 || op[child[root*8]]!="call") {
++            [op,root,val,count,operandAt] if (op[root]!="call" || val[root]!="put" || count[root]!=1 || op[operandAt(root*8)]!="call") {
+                 [issue,stLine,i] issue(stLine[i],"stream-output","expected put(call)");
+@@ -190,3 +190,3 @@
+             [has,uses,f,loc,root] has(uses[f],"put",loc[root],1,1);
+-            [child,root] root = child[root*8];
++            [operandAt,root] root = operandAt(root*8);
+             [fnIndex,val,root] var g = fnIndex[val[root]];
+--- a/compiler/project.cl
++++ b/compiler/project.cl
+@@ -40,3 +40,3 @@
+ // index, even when the first file contains only an entry point or buffers.
+-unverified proc loadProgram(root) uses [files,lex,read,readWord,manifest,fileCount,len,issue,sourcePosition,cursor,setToken,tokens,peek,error,readPure,tails,field,wire,integer,need,ns,nf,pureCount,edgeTop,resolve,verify,graphProcs,checkProcs,currentToken] {
++unverified proc loadProgram(root) uses [files,lex,read,readWord,manifest,fileCount,len,issue,sourcePosition,cursor,setToken,tokens,peek,error,readPure,tails,field,wire,integer,need,ns,nf,pureCount,edgeTop,resolve,verify,rawExpressions,graphProcs,checkProcs,currentToken] {
+     [files,root] files[0] = root;
+@@ -83,2 +83,3 @@
+     [seq] if (seq) {
++        [rawExpressions] rawExpressions[0] = 1;
+         [fileCount] var j = fileCount[0]!=0;
+--- a/compiler/symbols.cl
++++ b/compiler/symbols.cl
+@@ -326,4 +326,4 @@
+ // operands. Publish them at this level in source order.
+-intent SaveDirect(cells[3]: 0..131071, first: -131071..-1, second: 0..131071,
+-                  third: 0..131071, latest: 1..131071) -> 1..3 {
++intent SaveDirect(cells[3]: 0..262143, first: -262143..-1, second: 0..262143,
++                  third: 0..262143, latest: 1..262143) -> 1..3 {
+     uses [];
+--- a/compiler/syntax.cl
++++ b/compiler/syntax.cl
+@@ -178,13 +178,21 @@
+ buffer eTop[1];
+-buffer op[131072];
+-buffer val[131072];
+-buffer loc[131072];
+-buffer count[131072];
++buffer op[262144];
++buffer val[262144];
++buffer loc[262144];
++buffer count[262144];
++// Two banks retain the language's per-buffer limit. Checked expressions
++// finish before the high bank is enabled, so proof-only passes still
++// have direct access to their full original table of eight-wide rows.
+ buffer child[1048576];
++buffer childHigh[1048576];
++buffer rawExpressions[1];
++unverified proc operandAt(offset) uses [child,childHigh] {
++    [offset,child,childHigh] return offset<1048576 ? child[offset] : childHigh[offset-1048576];
++}
+ // Magnitude is height. Negative iff the subtree reads result.
+-buffer height[131072];
+-buffer slot[131072];
+-buffer target[131072];
+-unverified proc make(k,v,at) uses [issue,nextIndex,eTop,newExpression,markResult,op,val,loc,height] {
+-    [nextIndex,eTop] var e = nextIndex(eTop[0],131072);
++buffer height[262144];
++buffer slot[262144];
++buffer target[262144];
++unverified proc make(k,v,at) uses [issue,nextIndex,eTop,rawExpressions,newExpression,markResult,op,val,loc,height] {
++    [nextIndex,eTop,rawExpressions] var e = nextIndex(eTop[0],rawExpressions[0] ? 262144 : 131072);
+     [e] if (!e) { [issue,at] issue(at,"limit","expressions"); }
+@@ -201,3 +209,3 @@
+ // Otherwise positive forms are graph nodes, and -9 and -8 are source brackets and calls.
+-unverified proc readOperands(k,nameOrFirst,at,depth,level,form) uses [error,readWord,peek,issue,graphExpr,parseExpr,pendingSlot,saveOperand,pendingArgs,eTop,need,op,val,make,takeOperand,currentToken,readyTag,saveDirect,childEdge,attachOperand,count,height,child] {
++unverified proc readOperands(k,nameOrFirst,at,depth,level,form) uses [error,readWord,peek,issue,graphExpr,parseExpr,pendingSlot,saveOperand,pendingArgs,eTop,need,op,val,make,takeOperand,currentToken,readyTag,saveDirect,childEdge,attachOperand,count,height,child,childHigh] {
+     [] var n = 0;
+@@ -231,4 +239,10 @@
+         [childEdge,e,j] var edgeId = childEdge(e,j);
+-        [attachOperand,count,e,height,child,edgeId,eTop,a] var attached = attachOperand(
+-            count[e,1],height[e,1],child[edgeId,1],e,eTop[0],a,height[a],edgeId);
++        [] var attached = 0;
++        [edgeId] if (edgeId<1048576) {
++            [attachOperand,count,e,height,child,edgeId,eTop,a] attached = attachOperand(
++                count[e,1],height[e,1],child[edgeId,1],e,eTop[0],a,height[a],edgeId);
++        } else {
++            [attachOperand,count,e,height,childHigh,edgeId,eTop,a] attached = attachOperand(
++                count[e,1],height[e,1],childHigh[edgeId-1048576,1],e,eTop[0],a,height[a],edgeId);
++        }
+         [attached] if (!attached) {
+--- a/compiler/views.cl
++++ b/compiler/views.cl
+@@ -317,3 +317,3 @@
+ buffer loanCount[1];
+-buffer writeSite[131072];
++buffer writeSite[262144];
+ // The bound child already identifies each written array. Only the

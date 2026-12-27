@@ -2,14 +2,17 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.377
-CL_REV := 5f543028be98850cefd5223651ef70c8936362bb
-CL_SOURCE_SHA := 2b80d3908c8712d4604c3f452181c9ec2417f7f8415b0317ae0462ae2f48025a
+CL_VERSION := 1.379
+CL_REV := 56e5659006b5e00834e30d99f51105858bbc75e9
+CL_SOURCE_SHA := 5954fb311788bef3071c454fa4b1b87cb424d399958827c7f1a2d3b00fe4488e
 CL_STOCK_SHA := 95a1d4ce96fbadfd937a94e4909924f5b80cb8f72f0faab8de1372dc65454c0d
-CL_DESKTOP_SHA := b45caa01608ea65cbb1135f31c090ea6e778bc33d46822c3ac16337a6b80ad61
+# Stock still emits a two-bank publisher. The first pass builds the
+# compiler that can emit a four-bank publisher for the next two passes.
+CL_DESKTOP_SEED_SHA := a6a23941009cffbf81585ca565a76b9080d43cfeeb021e0271c74167036078c3
+CL_DESKTOP_SHA := 692d53882443eaff60cbf09336fee348a26652ee80b1ee0e6e28edf7df21dfa6
 
 # The published Apple Silicon seed exhausts its expression table while
-# compiling v1.377 directly. Bootstrap the last pinned Mac compiler first.
+# compiling v1.379 directly. Bootstrap the last pinned Mac compiler first.
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_RELEASE := codelang-1.245.1-macos-arm64
@@ -24,14 +27,16 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # Raw statements extend the table to 32767 entries. Checked statements
 # keep their 16383-row limit so array descriptors never alias parameters.
 # Dependency lists, including their terminators, share 131071 slots.
-# The checked prefix still fits in 65535 slots. Expression, token and
-# native image limits stay fixed.
+# The checked prefix still fits in 65535 slots and 131071 expressions.
+# Raw procedures may extend the expression graph to 262143 nodes.
+# Native images, including signatures, have four 1 MiB banks.
+# The token and literal data limits stay fixed.
 CL_UPSTREAM_CONTRACTS_SHA := 031c5199590887b05266738afcd282872beba04e23c77e13b4e39a267d3780ba
-CL_CONTRACTS_SHA := dd8b85b7cbfcd0d7b6179f269ef4e8b17fe3e3c742b29abee97368c84f8902de
-CL_EFFECTS_SHA := 0075517d062d36b8feb3d1b80bb4d5383b1d4b47f82afefe40e6b9a0a3fb02fe
-CL_LIMITS_SHA := 144261be04b444bf81c7bb12d3ae33925d7dc781fcafad78947df12300a23c35
+CL_CONTRACTS_SHA := 34f7ab5269948d88d398e262802d4b685403dd74e31bc12a0a0c9778e7588a0c
+CL_EFFECTS_SHA := 5dec1e8f0d42d387b019d112bc3d469dd20baedbc9f683c08baf0475bba65d87
+CL_LIMITS_SHA := a77afe46a263bbad3212f4f403b5d6e0fb15b9f3b1321695aeccba925794e90c
 
-build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/abi.cl toolchain/capacity.cl
+build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/dependencies.patch toolchain/expressions.patch toolchain/native.patch toolchain/abi.cl toolchain/capacity.cl
 	@set -eu; \
 	test "$$(uname -sm)" = 'Darwin arm64' || { echo 'Apple Silicon macOS required' >&2; exit 1; }; \
 	mkdir -p build; \
@@ -73,6 +78,8 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.pa
 	patch -s -F0 -p1 < "$$root/toolchain/desktop.patch"; \
 	patch -s -F0 -p1 < "$$root/toolchain/statements.patch"; \
 	patch -s -F0 -p1 < "$$root/toolchain/dependencies.patch"; \
+	patch -s -F0 -p1 < "$$root/toolchain/expressions.patch"; \
+	patch -s -F0 -p1 < "$$root/toolchain/native.patch"; \
 	cp "$$root/toolchain/abi.cl" compiler/macos/desktop.cl; \
 	check_sha $(CL_UPSTREAM_CONTRACTS_SHA) compiler/macos_contracts.json; \
 	./stock preview-contracts compiler/macos.clproj > compiler/macos_contracts.json; \
@@ -81,7 +88,10 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.pa
 	check_sha $(CL_EFFECTS_SHA) compiler/macos_effects.json; \
 	./stock exemptions compiler/macos.clproj > compiler/macos.clproj.limits.json; \
 	check_sha $(CL_LIMITS_SHA) compiler/macos.clproj.limits.json; \
-	./stock build compiler/macos.clproj machine --allow-procedures --self -o desktop; \
+	./stock build compiler/macos.clproj machine --allow-procedures --self -o desktop-seed; \
+	check_sha $(CL_DESKTOP_SEED_SHA) desktop-seed; \
+	codesign --verify --strict desktop-seed; \
+	./desktop-seed build compiler/macos.clproj machine --allow-procedures --self -o desktop; \
 	./desktop build compiler/macos.clproj machine --allow-procedures --self -o rebuilt; \
 	cmp desktop rebuilt; \
 	check_sha $(CL_DESKTOP_SHA) rebuilt; \
@@ -172,5 +182,39 @@ define verify_capacity
 	grep -Fqx 'VERIFIED testChecked127 implements Checked127 (1 symbolic path)' out; \
 	./capacity checked-edge-overflow > checked-edges.cl; \
 	reject checked-edges.cl 'checked-edges.cl:13364: limit' --strict; \
+	./capacity expressions > expressions.cl; \
+	"$$compiler" exemptions expressions.cl > counts; \
+	grep -Fq '"lowerBank":{"statements":5244,"expressions":131070,"dependencySlots":10489}' counts; \
+	grep -Fq '"upperBank":{"statements":5243,"expressions":131051,"dependencySlots":10487}' counts; \
+	"$$compiler" graph expressions.cl > expressions.json; \
+	"$$compiler" source expressions.cl > roundtrip.cl; \
+	"$$compiler" build expressions.cl expressionProbe --allow-procedures -o fromSource; \
+	"$$compiler" build expressions.json expressionProbe --allow-procedures -o fromGraph; \
+	"$$compiler" build roundtrip.cl expressionProbe --allow-procedures -o afterPrint; \
+	cmp fromSource fromGraph; \
+	cmp fromSource afterPrint; \
+	./fromSource; \
+	./capacity expression-overflow > expressions.cl; \
+	reject expressions.cl 'expressions.cl:10494: limit expressions'; \
+	./capacity checked-expressions > checked-expressions.cl; \
+	"$$compiler" check checked-expressions.cl --strict > out; \
+	grep -Fqx 'VERIFIED test90 implements Check90 (1 symbolic path)' out; \
+	./capacity checked-expression-overflow > checked-expressions.cl; \
+	reject checked-expressions.cl 'checked-expressions.cl:14796: limit expressions' --strict; \
+	./capacity high-views > high.cl; \
+	"$$compiler" build high.cl transferProbe --allow-procedures -o highViews; \
+	./highViews; \
+	./capacity high-alias > high.cl; \
+	reject high.cl 'high.cl:5255: update-alias send'; \
+	./capacity image > image.cl; \
+	"$$compiler" build image.cl imageProbe --allow-procedures -o image; \
+	test "$$(wc -c < image)" -eq 4194176; \
+	codesign --verify --strict image; \
+	./image; \
+	./capacity image-overflow > image.cl; \
+	if "$$compiler" build image.cl imageProbe --allow-procedures -o oversized >out 2>err; then \
+	    echo 'Expected compiler to reject an oversized image' >&2; exit 1; \
+	else status=$$?; fi; \
+	test "$$status" -eq 1 && test ! -e oversized && grep -Fqx 'macos-arm64 image too large' err || { cat err >&2; exit 1; }; \
 	echo 'Desktop capacity checks passed')
 endef

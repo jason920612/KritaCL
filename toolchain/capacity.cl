@@ -164,9 +164,100 @@ unverified proc checkedDependencies(overflow) uses [put,num] {
     [] return 0;
 }
 
-unverified proc capacity() uses [dependencyFixture,checkedDependencies,statementFixture,nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
+// Each nested call tree costs 25 nodes. Compact source keeps its printed
+// and graph forms below the same per-file byte limit. Only the entry,
+// bridge and q are reachable, so native code size stays independent.
+unverified proc expressionBank() uses [put] {
+    [] var i = 0;
+    [i] while (i<5242) {
+        [put] put("[q] q(q(q(1,2,3,4,5,6,7,8),2,3,4,5,6,7,8),2,3,4,5,6,7,8);\n");
+        [i] i = i+1;
+    }
+    [] return 0;
+}
+
+unverified proc expressionFixture(overflow,views) uses [put,expressionBank] {
+    [views] if (views) {
+        [put] put("intent Transfer(a[1]:0..7,b[1]:0..7) -> 0..7 {\n    uses [];\n    updates a[0]=b[0];\n    ensures result==b[0];\n}\n");
+        [put] put("proc send implements Transfer { [a,b] a[0]=b[0]; [b] return b[0]; }\n");
+    }
+    [put] put("unverified proc q(a,b,c,d,e,f,g,h) uses [] { [h] return h; }\n");
+    [put] put("unverified proc lowerBank() uses [q] {\n");
+    [expressionBank] expressionBank();
+    [put] put("[q] q(q(1+0,2,3,4,5,6,7,8),2,3,4,5,6,7,8); [] return 0; }\n");
+    [views] if (views) {
+        // The new bank must preserve checked array boundaries and reject
+        // overlapping updates before code generation.
+        [put] put("buffer pair[2];\nunverified proc transferProbe() uses [pair,send] {\n    [pair] pair[1]=7;\n");
+        [put,overflow] put(overflow ? "    [pair,send] send(pair[0,1],pair[0,1]);\n" : "    [pair,send] send(pair[0,1],pair[1,1]);\n");
+        [put] return put("    [pair] return pair[0]==7 ? 0 : 2;\n}\n");
+    }
+    // q + lowerBank occupy 1 + 131070 slots. The next two literals land
+    // on the old ARM entry sentinels. The last call (node 262143) reads
+    // its eighth argument from the final slot in the upper operand bank.
+    [put] put("unverified proc bridge() uses [] { [] return 2+5; }\n");
+    [put] put("unverified proc upperBank() uses [q] {\n");
+    [expressionBank] expressionBank();
+    [put] put("[] return 0; }\nbuffer ink[1];\nunverified proc expressionProbe() uses [ink,q,bridge] {\n");
+    [put] put("[ink,bridge] ink[0]=bridge();\n[ink,q] return q(");
+    [put,overflow] put(overflow ? "!0" : "1");
+    [put] return put(",2,3,4,5,6,7,ink[0]==7 ? 0 : 4); }\n");
+}
+
+// 91 four-node contracts and bodies, plus 14523 nine-node assertions.
+// Replacing the final zero with !1 adds exactly one checked expression.
+unverified proc checkedExpressions(overflow) uses [put,num] {
+    [] var i = 0;
+    [i] while (i<91) {
+        [put] put("intent Check");
+        [num,i] num(i);
+        [put] put("() -> 0..0 { uses []; ensures result==0; }\nproc test");
+        [num,i] num(i);
+        [put] put(" implements Check");
+        [num,i] num(i);
+        [put] put(" {\n");
+        [] var j = 0;
+        [j,i] while (j<(i==90 ? 123 : 160)) {
+            [put] put("[] assert 1+1+1+1==4;\n");
+            [j] j = j+1;
+        }
+        [put,overflow,i] put(overflow && i==90 ? "[] return !1; }\n" : "[] return 0; }\n");
+        [i] i = i+1;
+    }
+    [] return 0;
+}
+
+// At 14419 rows __text is exactly 0x3f3000 bytes. Including the 4 KiB
+// header, one 16 KiB data page and the signature gives 4194176 bytes.
+// One more row needs a new text page. The loop exercises both directions
+// of a long branch and the per-row buffer references require relocations
+// in all four banks.
+unverified proc imageFixture(overflow) uses [put,num] {
+    [put] put("buffer ink[1];\nunverified proc imageProbe() uses [ink] {\n[] var run=1;\n[run] while(run) {\n");
+    [] var i = 0;
+    [] var expected = 0;
+    [i,overflow] while (i<14419+overflow) {
+        [put] put("[ink] ink[0]=(ink[0]+1)%97+(ink[0]+1)%13;\n");
+        [expected] expected = (expected+1)%97+(expected+1)%13;
+        [i] i = i+1;
+    }
+    [put] put("[] run=0;\n}\n[ink] return ink[0]==");
+    [num,expected] num(expected);
+    [put] return put(" ? 0 : 2;\n}\n");
+}
+
+unverified proc capacity() uses [imageFixture,expressionFixture,checkedExpressions,dependencyFixture,checkedDependencies,statementFixture,nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
     [nargs] if (nargs()!=2) { [] return 2; }
     [arg] var key = arg(1);
+    [key] if (key=="image" || key=="image-overflow") {
+        [imageFixture,key] return imageFixture(key=="image-overflow");
+    }
+    [key] if (key=="expressions" || key=="expression-overflow" || key=="high-views" || key=="high-alias") {
+        [expressionFixture,key] return expressionFixture(key=="expression-overflow" || key=="high-alias",key=="high-views" || key=="high-alias");
+    }
+    [key] if (key=="checked-expressions" || key=="checked-expression-overflow") {
+        [checkedExpressions,key] return checkedExpressions(key=="checked-expression-overflow");
+    }
     [key] if (key=="edges" || key=="overflow-edges" || key=="missing-edge" || key=="duplicate-edge") {
         [dependencyFixture,key] return dependencyFixture(key=="overflow-edges",key=="duplicate-edge" ? 2 : key=="missing-edge");
     }
