@@ -2,10 +2,10 @@
 // [5,6] are its previous dab, [7] is the deferred write count.
 // The ordinary round tip supplies pressure, spacing and dynamic curves.
 
-unverified proc specialSet(kind,strength,azimuth,elevation) uses [finishStroke,setBrushStyle,cloneClear,special,brushStyle,art] {
+unverified proc specialSet(kind,strength,azimuth,elevation) uses [finishStroke,setBrushStyle,cloneClear,special,brushStyle,art,mybActive] {
     [kind,strength,azimuth,elevation,finishStroke] if (kind<0 || kind>5 || strength<1 || strength>100 || azimuth<0 ||
         azimuth>=360 || elevation<0 || elevation>90 || !finishStroke()) { [] return 0; }
-    [kind,setBrushStyle,brushStyle] if (kind && brushStyle()!=0 && !setBrushStyle(0)) { [] return 0; }
+    [kind,setBrushStyle,brushStyle,mybActive] if (kind && (brushStyle()!=0 || mybActive()) && !setBrushStyle(0)) { [] return 0; }
     [kind] if (kind!=1) { [cloneClear] cloneClear(); }
     [kind] if (kind) { [art] art[0] = 0; }
     [special,kind] special[0] = kind;

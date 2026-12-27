@@ -30,6 +30,26 @@ interop-kpp: build/clself
 	$(CL) build kpp-tests.clproj checkLocalKpp --allow-procedures -o "$$stage/test"; \
 	"$$stage/test" "$$stage/temporary.plist" build/kpp-results.txt "$$root"/paintoppresets/*.kpp "$$root"/bundles/*.bundle
 
+.PHONY: example-myb compare-myb
+example-myb: build/myb.png
+
+MYB_PRESETS := examples/myb/Reeds.myb examples/myb/ReedsWet.myb
+MYB_PREVIEWS := build/Reeds_prev.png build/ReedsWet_prev.png
+build/myb.png: build/clself myb-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/myb.cl $(MYB_PRESETS)
+	@set -eu; \
+	$(CL) build myb-example.clproj mybExample --allow-procedures -o build/myb-example-$$$$; \
+	mv build/myb-example-$$$$ build/myb-example; \
+	build/myb-example
+
+$(MYB_PREVIEWS): build/myb.png
+	@test -s "$@" || build/myb-example
+
+compare-myb: build/clself myb-tests.clproj $(wildcard src/*.cl tests/myb*.cl) brushes/blossom.cl $(MYB_PRESETS)
+	@set -eu; \
+	$(CL) build myb-tests.clproj measureMyb --allow-procedures -o build/myb-compare-$$$$; \
+	mv build/myb-compare-$$$$ build/myb-compare; \
+	build/myb-compare
+
 .PHONY: example-natural
 example-natural: build/natural.png
 
@@ -115,10 +135,10 @@ build/effects.png: build/clself effect-example.clproj $(wildcard src/*.cl) brush
 	mv build/effects-$$$$ build/effects; \
 	build/effects
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png build/KritaCL.icns build/Studio.bundle
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png build/KritaCL.icns build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS)
 	@set -eu; \
 	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
-	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png build/Studio.bundle $(APP)/Contents/Resources/; \
+	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS) $(APP)/Contents/Resources/; \
 	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
 	mv build/KritaCL.$$$$ $@; \
 	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
@@ -222,7 +242,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural myb; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -255,6 +275,7 @@ check: build/clself
 	    if test "$$name" = dynamics; then entry=testDynamics; fi; \
 	    if test "$$name" = special; then entry=testSpecial; fi; \
 	    if test "$$name" = natural; then entry=testNatural; fi; \
+	    if test "$$name" = myb; then entry=testMyb; fi; \
 	    if test "$$name" = layers; then entry=testManyLayers; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
@@ -276,6 +297,7 @@ smoke: app example
 	$(BIN) --smoke-open build/aurora-300ppi.kra
 	$(BIN) --smoke-kra-save
 	$(BIN) --smoke-kpp
+	$(BIN) --smoke-myb
 	$(BIN) --smoke-open build/crane.svg
 	$(BIN) --smoke-english -KritaCL.InterfaceLanguage en
 	@set -eu; \
@@ -302,7 +324,21 @@ example: build/example build/aurora.ora build/aurora-300ppi.kra build/crane.svg 
 	build/example --crane-preview
 	build/example --aurora-preview
 
-package: app
+# The standalone preset pack and the distributed app carry the same
+# Codelang-generated thumbnails. Do not include any local brush library.
+.PHONY: package-myb
+package-myb: $(MYB_PRESETS) $(MYB_PREVIEWS)
+	@set -eu; \
+	stage=$$(mktemp -d "$$PWD/build/myb-pack.XXXXXXXX"); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	cp $(MYB_PRESETS) $(MYB_PREVIEWS) "$$stage/"; \
+	( cd "$$stage" && export TZ=UTC LC_ALL=C && \
+	    chmod 644 *.myb *.png && touch -t 202001010000.00 *.myb *.png && \
+	    zip -X -q Reeds-MyPaint.zip Reeds.myb Reeds_prev.png ReedsWet.myb ReedsWet_prev.png ); \
+	unzip -tq "$$stage/Reeds-MyPaint.zip"; \
+	mv "$$stage/Reeds-MyPaint.zip" build/Reeds-MyPaint.zip
+
+package: app package-myb
 	@set -eu; \
 	codesign --verify --strict $(APP); \
 	stage=$$(mktemp -d "$$PWD/build/package.XXXXXXXX"); \

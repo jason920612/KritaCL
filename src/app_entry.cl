@@ -70,7 +70,7 @@ unverified proc smokeKraSave(w,h,scale) uses [msg,msg1,msg2,msg3,msg4,classOf,ns
     [msg2,files,dir,ok] return msg2(files,"removeItemAtURL:error:",dir,0) && ok;
 }
 
-unverified proc runWindow(smoke) uses [smokeKraSave,smokeUHD,nargs,arg,readSwapSettings,swapTakeError,reportSwapError,readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf,kpSmoke] {
+unverified proc runWindow(smoke) uses [smokeKraSave,smokeUHD,nargs,arg,readSwapSettings,swapTakeError,reportSwapError,readHistorySettings,historyWarning,tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf,kpSmoke,mybSmoke] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -78,6 +78,7 @@ unverified proc runWindow(smoke) uses [smokeKraSave,smokeUHD,nargs,arg,readSwapS
     [canvas] if (!canvas) { [] return 3; }
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
     [installCursorTracking,host] installCursorTracking(host[2]);
+    [smoke] if (smoke==13) { [mybSmoke] return mybSmoke() ? 0 : 18; }
     [smoke] if (smoke==12) { [kpSmoke] return kpSmoke() ? 0 : 17; }
     [smoke] if (smoke==11) {
         [smokeKraSave,w,h,scale] if (!smokeKraSave(w,h,scale)) {
@@ -281,6 +282,7 @@ unverified proc main() uses [swapShutdown,readLanguage,cocoaInit,msg,classOf,cre
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-english") { [] smoke = 6; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-kra-save") { [] smoke = 11; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-kpp") { [] smoke = 12; }
+    [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-myb") { [] smoke = 13; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-gradient") { [] smoke = 10; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-curves") { [] smoke = 9; }
     [nargs,arg] if (nargs()==2 && arg(1)=="--smoke-filters") { [] smoke = 8; }

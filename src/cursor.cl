@@ -119,7 +119,7 @@ unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms
     [abiCall,gfx,surface] return abiCall(gfx[20],surface[0],0,0,0,0,0,0);
 }
 
-unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,uiDocumentSize,tr,special,clonePick,specialName,artActive,artName] {
+unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,uiDocumentSize,tr,special,clonePick,specialName,artActive,artName,mybActive] {
     [h] var y = h-21;
     [rect,y] rect(8,y-3,242,23,2434600);
     [label,y] label(16,y,12,7715308,"X");
@@ -128,6 +128,7 @@ unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,ui
     [label,y,uiValue,row] label(88,y,12,16053750,uiValue(row,""));
     [rect,y] rect(126,y+1,1,14,4671823);
     [state] if (state[3]>1) { [label,y,uiDocumentSize] return label(140,y,12,12041670,uiDocumentSize()); }
+    [state,mybActive] if (!state[3] && mybActive()) { [label,y] return label(140,y,12,15846485,"MyPaint"); }
     [state,artActive] if (!state[3] && artActive()) { [label,y,artName,artActive] return label(140,y,12,15846485,artName(artActive())); }
     [state,special] if (!state[3] && special[0]) {
         [label,y,special,clonePick,tr,specialName] return label(140,y,12,15846485,special[0]==1 && !clonePick[0] ? tr("⌥ 點擊取樣","⌥ Click to pick") : specialName(special[0]));

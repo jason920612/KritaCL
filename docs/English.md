@@ -6,6 +6,16 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Paint with MyPaint presets
+
+Open **Brush → MyPaint Brushes…**. Pick **Reeds** and click **Use Brush**. Vary the pressure and speed of a looping stroke to see the width change. Try **ReedsWet** over a boundary between two colors on the same paint layer. The wet brush picks up the underlying pigment.
+
+![Dry ink at two pressures and speeds alongside a wet brush crossing several colors](myb.png)
+
+Choose **Import .myb…** for a MyPaint v3 JSON preset. Put its optional PNG next to it, for example `Ink.myb` and `Ink_prev.png`. The left thumbnail comes from the file. The right sample is rendered by KritaCL. Check the list of skipped settings before using an imported brush. Import saves the preset immediately. **Cancel** leaves the brush in the library without applying it. **Remove…** removes the library copy and keeps the source files.
+
+KritaCL uses your foreground color and supports 20 settings with pressure, fine speed and gross speed inputs. Tilt, random variation and spectral mixing remain unsupported. The [reference measurements](MyPaintReference.md) compare the two included presets with Krita 5.3.5 on a real paint layer using synthetic tablet input. Run `make compare-myb` to check KritaCL against the recorded values. Run `make package-myb` to create `build/Reeds-MyPaint.zip` with both presets and thumbnails.
+
 ## Shade with a looping stroke
 
 Choose **Brush → Natural and Geometric Brushes… → Sketch** and click **Apply**. Draw a few overlapping loops in one stroke. Fine lines connect nearby points to form shadows. Set **Link rate** to 0% to compare the outline. Try **Shape** to close and fill a silhouette when you lift the pen.

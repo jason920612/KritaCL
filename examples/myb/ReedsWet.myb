@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "comment": "KritaCL wet pigment study with the current foreground color",
+  "group": "",
+  "parent_brush_name": "ReedsWet",
+  "settings": {
+    "opaque": {"base_value": 1.0, "inputs": {}},
+    "opaque_linearize": {"base_value": 0.0, "inputs": {}},
+    "opaque_multiply": {"base_value": 0.0, "inputs": {"pressure": [[0,0],[1,1]]}},
+    "radius_logarithmic": {"base_value": 2.772589, "inputs": {"pressure": [[0,-1.386294],[1,0]], "speed1": [[0,0],[4,-0.5]]}},
+    "dabs_per_actual_radius": {"base_value": 2.0, "inputs": {}},
+    "hardness": {"base_value": 0.9, "inputs": {}},
+    "smudge": {"base_value": 0.8, "inputs": {}},
+    "smudge_length": {"base_value": 0.7, "inputs": {}},
+    "smudge_radius_log": {"base_value": -0.5, "inputs": {}}
+  }
+}

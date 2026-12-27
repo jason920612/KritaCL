@@ -1,0 +1,13 @@
+{
+  "version": 3,
+  "comment": "KritaCL synthetic pressure and speed study",
+  "group": "",
+  "parent_brush_name": "Reeds",
+  "settings": {
+    "opaque": {"base_value": 0.8, "inputs": {}},
+    "opaque_multiply": {"base_value": 0.0, "inputs": {"pressure": [[0,0],[1,1]]}},
+    "radius_logarithmic": {"base_value": 2.772589, "inputs": {"pressure": [[0,-1.386294],[1,0]], "speed1": [[0,0],[4,-0.5]]}},
+    "dabs_per_actual_radius": {"base_value": 2.0, "inputs": {}},
+    "hardness": {"base_value": 0.9, "inputs": {}}
+  }
+}
