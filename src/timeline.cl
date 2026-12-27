@@ -120,34 +120,50 @@ unverified proc timelineCommand(id) uses [timeline,paintUp,state,dismissPickers,
     [] return 1;
 }
 
-unverified proc stripX(w) uses [state] { [state,w] return state[14] ? (w-640)/2 : (w-196-(w<940 ? w-300 : 640))/2; }
+unverified proc stripX(w) uses [state,dockPivot,stripWidth] {
+    [state,w,dockPivot,stripWidth] return (dockPivot(w,1-state[14])-stripWidth(w))/2;
+}
 unverified proc stripY(h) uses [state] { [state,h] return h-(state[14] ? 51 : 77); }
-unverified proc stripWidth(w) uses [state] { [state,w] return state[14] || w>=940 ? 640 : w-300; }
-unverified proc stripClick(x,y,w,h) uses [timeline,stripX,stripY,stripWidth,layerCount,timelineCommand] {
+unverified proc stripWidth(w) uses [state,dockSpan] {
+    [state,w,dockSpan] var span = dockSpan(w,1-state[14]);
+    [span] return span<640 ? span : 640;
+}
+// With both docks visible, keep all twelve frame cards readable by
+// moving them to a second row. Text, hit boxes and pitch stay in sync.
+unverified proc stripPitch(width) uses [] {
+    [width] return (width-(width<579 ? 52 : 339))/12;
+}
+unverified proc stripClick(x,y,w,h) uses [timeline,stripX,stripY,stripTop,stripWidth,stripPitch,layerCount,timelineCommand] {
     [timeline] if (!timeline[0]) { [] return 0; }
     [x,stripX,w] x = x-stripX(w);
-    [y,stripY,h] y = y-stripY(h);
     [stripWidth,w] var width = stripWidth(w);
-    [x,y,width] if (x<0 || x>=width || y<0 || y>=51) { [] return 0; }
+    [x,y,width,stripTop,w,h,stripY] if (x<0 || x>=width || y<stripTop(w,h) || y>=stripY(h)+51) { [] return 0; }
+    [width,stripY,h,y,x] if (width<579 ? y<stripY(h)+5 : x>=151 && x<width-188) {
+        [width,stripPitch] var pitch = stripPitch(width);
+        [x,width] var offset = x-(width<579 ? 44 : 151);
+        [offset,pitch,layerCount] if (pitch>0 && offset>=0 && offset<pitch*layerCount()) {
+            [timelineCommand,offset,pitch] return timelineCommand(10+offset/pitch);
+        }
+        [] return 1;
+    }
     [x] if (x<72) { [timelineCommand] return timelineCommand(1); }
     [x] if (x<151) { [timelineCommand] return timelineCommand(4); }
     [x,width] if (x>=width-36) { [timelineCommand] return timelineCommand(0); }
     [x,width] if (x>=width-83) { [timelineCommand] return timelineCommand(22); }
     [x,width] if (x>=width-130) { [timelineCommand] return timelineCommand(9); }
     [x,width] if (x>=width-188) { [timelineCommand] return timelineCommand(8); }
-    [width] if (width<351) { [] return 1; }
-    [x,width] var i = (x-151)/((width-339)/12);
-    [layerCount,i] if (i<layerCount()) { [timelineCommand,i] return timelineCommand(10+i); }
     [] return 1;
 }
-unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripWidth,uiRound,label,uiValue,frameRate,displayedFrame,layerCount,line,rect,celHold] {
+unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWidth,stripPitch,uiRound,label,uiValue,frameRate,displayedFrame,layerCount,line,rect,celHold] {
     [stripX,w] var x = stripX(w);
     [stripY,h] var y = stripY(h);
     [stripWidth,w] var width = stripWidth(w);
-    [uiRound,x,y,width] uiRound(x,y,width,49,2434600);
+    [stripTop,w,h] var top = stripTop(w,h);
+    [top,y] var narrow = top!=y;
+    [uiRound,x,y,top,width] uiRound(x,top,width,y-top+49,2434600);
     [uiRound,x,y] uiRound(x+8,y+8,60,32,2773364);
     [label,x,y,timeline] label(x+25,y+14,14,16777215,timeline[1] ? "暫停" : "播放");
-    [width] var pitch = (width-339)/12;
+    [stripPitch,width] var pitch = stripPitch(width);
     [displayedFrame] var selected = displayedFrame();
     [] var i = 0;
     // Keep a single row for a normal sequence. Once any cel is held,
@@ -156,30 +172,31 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripWidth,uiRoun
     [i,layerCount] var durations = i<layerCount();
     [durations] if (durations) {
         [label,x,y,uiValue,frameRate] label(x+76,y+15,12,16053750,uiValue(frameRate()," fps"));
-        [rect,x,y] rect(x+116,y+10,1,28,4605773);
-        [label,x,y] label(x+123,y+8,10,14935786,"序號");
-        [label,x,y] label(x+123,y+23,10,10807039,"格數");
+        [x,narrow] var legend = x+(narrow ? 12 : 123);
+        [narrow] if (!narrow) { [rect,x,y] rect(x+116,y+10,1,28,4605773); }
+        [label,legend,top] label(legend,top+8,10,14935786,"序號");
+        [label,legend,top] label(legend,top+23,10,10807039,"格數");
     } else {
         [label,x,y,uiValue,frameRate] label(x+84,y+15,13,16053750,uiValue(frameRate()," fps"));
     }
     [pitch,durations] var card = pitch-(durations ? 2 : 3);
     [] i = 0;
     [i] while (i<12) {
-        [x,i,pitch] var pos = x+151+i*pitch;
+        [x,i,pitch,narrow] var pos = x+(narrow ? 44 : 151)+i*pitch;
         [layerCount,i] var valid = i<layerCount();
-        [uiRound,pos,y,card,selected,i,valid,durations] uiRound(pos,y+(durations ? 5 : 8),card,durations ? 38 : 32,
+        [uiRound,pos,top,card,selected,i,valid,durations] uiRound(pos,top+(durations ? 5 : 8),card,durations ? 38 : 32,
             selected==i ? 2641348 : valid ? 4605773 : 1710877);
         [valid] if (valid) {
             [pos,card] var center = pos+card/2;
-            [label,center,i,y,uiValue,durations] label(center-(i>=9 ? 7 : 3),y+(durations ? 7 : 15),12,16777215,uiValue(i+1,""));
+            [label,center,i,top,uiValue,durations] label(center-(i>=9 ? 7 : 3),top+(durations ? 7 : 15),12,16777215,uiValue(i+1,""));
             [durations] if (durations) {
                 [celHold,i] var hold = celHold(i);
-                [card,hold] var narrow = card<21 && hold>=100;
-                [label,center,y,uiValue,hold,narrow,selected,i] label(center-(hold<10 ? 3 : hold<100 ? 6 : narrow ? 8 : 9),
-                    y+23,narrow ? 9 : 10,hold>1 || selected==i ? 10807039 : 12041670,uiValue(hold,""));
+                [card,hold] var small = card<21 && hold>=100;
+                [label,center,top,uiValue,hold,small,selected,i] label(center-(hold<10 ? 3 : hold<100 ? 6 : small ? 8 : 9),
+                    top+23,small ? 9 : 10,hold>1 || selected==i ? 10807039 : 12041670,uiValue(hold,""));
             }
             [timeline,i,selected] if (timeline[6] && !timeline[1] && (i==selected-1 || i==selected+1)) {
-                [rect,pos,y,card,i,selected,durations] rect(pos+3,y+(durations ? 38 : 35),card-6,2,i<selected ? 16743792 : 6470655);
+                [rect,pos,top,card,i,selected,durations] rect(pos+3,top+(durations ? 38 : 35),card-6,2,i<selected ? 16743792 : 6470655);
             }
         }
         [i] i = i+1;

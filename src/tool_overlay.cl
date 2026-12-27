@@ -72,7 +72,7 @@ unverified proc uiDashes(x,y,length,vertical) uses [rect] {
 unverified proc uiSelection(w,h,x1,y1,x2,y2) uses [selectionGuide] {
     [selectionGuide,w,h,x1,y1,x2,y2] return selectionGuide(w,h,x1,y1,x2,y2,0);
 }
-unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClamp,beginOverlayClip,endOverlayClip,marqueeOutline,viewColumn,viewAngle] {
+unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClamp,beginOverlayClip,endOverlayClip,marqueeOutline,viewColumn,viewAngle,dockLeft,dockRight] {
     [state] var b = 1-state[14];
     [viewColumn,x1] x1 = viewColumn(x1);
     [viewColumn,x2] x2 = viewColumn(x2);
@@ -83,9 +83,9 @@ unverified proc selectionGuide(w,h,x1,y1,x2,y2,oval) uses [state,uiDashes,uiClam
     // In a rotated context the screen clip is already installed. Cropping
     // to the old screen bounds would drop visible dashes on a long edge.
     [viewAngle] var turned = viewAngle()!=0;
-    [turned,state,b] var minX = turned ? state[5] : 52*b;
+    [turned,state,b,dockLeft] var minX = turned ? state[5] : dockLeft()*b;
     [turned,state,b] var minY = turned ? state[6] : 56*b;
-    [turned,state,w,b] var maxX = turned ? state[5]+state[7]-1 : w-248*b-1;
+    [turned,state,w,b,dockRight] var maxX = turned ? state[5]+state[7]-1 : w-dockRight()*b-1;
     [turned,state,h,b] var maxY = turned ? state[6]+state[8]-1 : h-26*b-1;
     [uiClamp,x,minX,maxX] var left = uiClamp(x,minX,maxX);
     [uiClamp,y,minY,maxY] var top = uiClamp(y,minY,maxY);

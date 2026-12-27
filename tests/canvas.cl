@@ -213,7 +213,19 @@ unverified proc smokeBrushes(scale) uses [createCanvas,controlInit,paintInit,con
     [paintDirty] return !paintDirty();
 }
 
-unverified proc smokeCanvas() uses [smokeBrushes,viewAngle,keyEvent,keyReleased,workspacePointer,cursorMove,state,cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
+unverified proc smokeDock(scale) uses [workspacePointer,present,state,dockSide,timeline,paintDirty,dockY,controlResize,dockCommand] {
+    [controlResize] controlResize(960,620);
+    [workspacePointer,state,present,scale,dockSide] if (!workspacePointer(1,0,722,77,960,620,256) ||
+        state[10]!=9 || workspacePointer(6,0,86,106,960,620,256)!=2 || !present(960,620,scale,0) ||
+        workspacePointer(2,0,86,106,960,620,256)!=1 || !dockSide(0) || state[10]) { [] return 0; }
+    [timeline] timeline[0] = 1;
+    [present,scale,workspacePointer,dockY] if (!present(960,620,scale,1) || !workspacePointer(1,0,722,69,960,620,256) ||
+        !workspacePointer(2,0,722,69,960,620,256) || dockY(2,620)!=86 || !present(960,620,scale,1)) { [] return 0; }
+    [timeline] timeline[0] = 0;
+    [paintDirty,dockCommand,present,scale] return !paintDirty() && dockCommand(336,960,620) && present(960,620,scale,1);
+}
+
+unverified proc smokeCanvas() uses [smokeDock,smokeBrushes,viewAngle,keyEvent,keyReleased,workspacePointer,cursorMove,state,cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [createWindow,graphicsInit,paintInit] if (!createWindow(960,620) || !graphicsInit() || !paintInit()) { [] return 2; }
@@ -238,8 +250,9 @@ unverified proc smokeCanvas() uses [smokeBrushes,viewAngle,keyEvent,keyReleased,
         !workspacePointer(6,0,452,325,960,620,256) || state[10]!=7 || !present(960,620,scale,1) ||
         !workspacePointer(2,0,452,325,960,620,256) || !canvasMatches(1)) { [] return 8; }
     [smokeBrushes,scale] if (!smokeBrushes(scale)) { [] return 9; }
+    [smokeDock,scale] if (!smokeDock(scale)) { [] return 10; }
     [msg,host] msg(host[1],"close");
     [msg,pool] msg(pool,"drain");
-    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, six brush engines and Metal OK\n");
+    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, six brush engines, panel drag and Metal OK\n");
     [] return 0;
 }

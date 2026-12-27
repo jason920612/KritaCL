@@ -14,14 +14,20 @@ unverified proc installCursorTracking(view) uses [msgV,msg,classOf,vec,msg1] {
     [] return 1;
 }
 
-unverified proc cursorInside(x,y,w,h) uses [viewContains,state,timeline,popupOpen,blendPopup,stripX,stripY,stripWidth] {
+// Narrow timelines show their frame cards above the controls. Both
+// layouts share one bottom edge and reserve exactly the area drawn.
+unverified proc stripTop(w,h) uses [stripY,stripWidth] {
+    [stripY,h,stripWidth,w] return stripY(h)-(stripWidth(w)<579 ? 40 : 0);
+}
+
+unverified proc cursorInside(x,y,w,h) uses [viewContains,state,timeline,popupOpen,blendPopup,stripX,stripY,stripWidth,stripTop,dockLeft,dockRight] {
     [state,timeline,popupOpen,blendPopup] if (state[4]<1 || (state[14] && state[3]>1) ||
-        (state[10]>=2 && state[10]<=4) || state[10]==8 || timeline[1] || popupOpen() || blendPopup[0]) { [] return 0; }
+        (state[10]>=2 && state[10]<=4) || state[10]==8 || state[10]==9 || timeline[1] || popupOpen() || blendPopup[0]) { [] return 0; }
     [state] var border = 1-state[14];
-    [x,y,w,h,border,viewContains] if (x<52*border || x>=w-248*border || y<56*border || y>=h-26*border ||
+    [x,y,w,h,border,viewContains,dockLeft,dockRight] if (x<dockLeft()*border || x>=w-dockRight()*border || y<56*border || y>=h-26*border ||
         !viewContains(x,y)) { [] return 0; }
-    [timeline,x,y,w,h,stripX,stripY,stripWidth] if (timeline[0] && x>=stripX(w) && x<stripX(w)+stripWidth(w)
-        && y>=stripY(h) && y<stripY(h)+51) { [] return 0; }
+    [timeline,x,y,w,h,stripX,stripY,stripWidth,stripTop] if (timeline[0] && x>=stripX(w) && x<stripX(w)+stripWidth(w)
+        && y>=stripTop(w,h) && y<stripY(h)+51) { [] return 0; }
     [] return 1;
 }
 
@@ -126,7 +132,7 @@ unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,ui
     [label,y,uiValue,radius] return label(175,y,12,16053750,uiValue(radius*2," px"));
 }
 
-unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,docWidth,docHeight,viewSample,concatView] {
+unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStatus,brushStyle,brushSymmetry,beginOverlayClip,endOverlayClip,cursorFootprint,docWidth,docHeight,viewSample,concatView,dockLeft,dockSpan] {
     [cursorOpen,w,h] if (!cursorOpen(w,h)) { [] return 0; }
     [state,hoverPoint] var px = state[10]==7 ? state[22] : hoverPoint[1];
     [state,hoverPoint] var py = state[10]==7 ? state[23] : hoverPoint[2];
@@ -141,7 +147,7 @@ unverified proc drawCursor(w,h) uses [cursorOpen,state,hoverPoint,pen,cursorStat
     [state] var border = 1-state[14];
     // Keep the status line and viewport in screen space, then clip the
     // nib and every symmetry copy to the actual rotated canvas.
-    [beginOverlayClip,border,w,h] beginOverlayClip(52*border,26*border,w-300*border,h-82*border);
+    [beginOverlayClip,border,w,h,dockLeft,dockSpan] beginOverlayClip(dockLeft()*border,26*border,dockSpan(w,border),h-82*border);
     [concatView,h] concatView(h);
     [beginOverlayClip,state,h] beginOverlayClip(state[5],h-state[6]-state[8],state[7],state[8]);
     [docWidth,col] var reflectedX = docWidth()-1-col;

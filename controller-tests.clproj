@@ -1,5 +1,6 @@
 project ["src/extent.cl",
     "src/angle.cl",
+    "src/dock.cl",
     "src/view_geometry.cl",
     "src/view_navigation.cl",
     "src/brush_gesture.cl","src/native.cl","src/paint_math.cl","src/brush.cl","src/paint.cl",

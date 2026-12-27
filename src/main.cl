@@ -12,7 +12,9 @@ unverified proc allowClose() uses [paintUp,projectDirty,closePrompt,fileCommand]
 
 // Once a drag has begun it owns the pointer through release, even if the
 // modifier keys change. Never pass a size/angle adjustment to the brush.
-unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [turnGesture,sizeGesture,pointerEvent,setPenPressure] {
+unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [dockGesture,turnGesture,sizeGesture,pointerEvent,setPenPressure] {
+    [dockGesture,kind,x,y,w,h] var dock = dockGesture(kind,x,y,w,h);
+    [dock] if (dock) { [dock] return dock; }
     [turnGesture,kind,flags,x,y,w,h] if (turnGesture(kind,flags,x,y,w,h)) { [] return 1; }
     [sizeGesture,kind,flags,x,y,w,h] if (sizeGesture(kind,flags,x,y,w,h)) { [] return 1; }
     [kind] if (kind==1 || kind==6) { [setPenPressure,pressure] setPenPressure(pressure); }
@@ -20,14 +22,14 @@ unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [turnGesture,
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
+unverified proc dispatchInput(event,w,h) uses [cancelDock,workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
             [msg,event] var key = msg(event,"keyCode");
             [msg,event] var mods = msg(event,"modifierFlags");
-            [key,cancelTurn,cancelSizeGesture] if (key==53 && (cancelTurn() || cancelSizeGesture())) { [] return 1; }
-            [state,mods] if ((state[10]==7 || state[10]==8) && !(mods/1048576%2)) { [] return 0; }
+            [key,cancelDock,cancelTurn,cancelSizeGesture] if (key==53 && (cancelDock() || cancelTurn() || cancelSizeGesture())) { [] return 1; }
+            [state,mods] if ((state[10]==7 || state[10]==8 || state[10]==9) && !(mods/1048576%2)) { [] return 0; }
             [mods,key,timeline] if (!(mods/1048576%2) && (key==17 || key==35 || key==43 || key==47 || (key==53 && timeline[0]))) {
                 [key,msg,event] if ((key==17 || key==35) && msg(event,"isARepeat")) { [] return 0; }
                 [timelineCommand,key] return timelineCommand(key==35 ? 1 : key==43 ? 2 : key==47 ? 3 : 0);
@@ -168,7 +170,7 @@ unverified proc exampleURL(animated) uses [msg,msg2,classOf,ns] {
     [msg,msg2,classOf,ns,animated] return msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
         ns(animated ? "motion" : "sample"),ns(animated ? "png" : "ora"));
 }
-unverified proc runWindow(smoke) uses [sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
+unverified proc runWindow(smoke) uses [cancelDock,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -176,7 +178,10 @@ unverified proc runWindow(smoke) uses [sprayCapture,sprayActive,advanceSpray,can
     [canvas] if (!canvas) { [] return 3; }
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
     [installCursorTracking,host] installCursorTracking(host[2]);
-    [smoke] if (!smoke) { [loadBrushProfile] loadBrushProfile(); }
+    [smoke] if (!smoke) {
+        [loadBrushProfile] loadBrushProfile();
+        [controlResize,w,h] controlResize(w,h);
+    }
     [smoke,pendingURLs] if (!smoke && !pendingURLs()) {
         [offerRecovery] if (offerRecovery()) { [controlResize,w,h] controlResize(w,h); }
     }
@@ -235,7 +240,7 @@ unverified proc runWindow(smoke) uses [sprayCapture,sprayActive,advanceSpray,can
             }
         }
         [msg,host] if (!msg(host[1],"isKeyWindow")) {
-            [keyReleased,cancelTurn,cancelSizeGesture] var lost = keyReleased(49)+cancelTurn()+cancelSizeGesture();
+            [keyReleased,cancelTurn,cancelSizeGesture,cancelDock] var lost = keyReleased(49)+cancelTurn()+cancelSizeGesture()+cancelDock();
             [lost,action] if (lost && action<=2) { [] action = 1; }
             [cursorHide,action] if (cursorHide() && !action) { [] action = 2; }
         }

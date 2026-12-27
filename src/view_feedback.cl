@@ -51,17 +51,17 @@ unverified proc diameterFeedback(left,top,right,bottom) uses [uiClamp,state,uiRo
         16777215,uiValue(diameter," px"));
 }
 
-unverified proc drawViewFeedback(w,h) uses [state,timeline,stripY,beginOverlayClip,turnFeedback,diameterFeedback,endOverlayClip] {
+unverified proc drawViewFeedback(w,h) uses [state,timeline,stripTop,beginOverlayClip,turnFeedback,diameterFeedback,endOverlayClip,dockLeft,dockRight] {
     [state] if (state[10]!=7 && state[10]!=8) { [] return 0; }
     [state] var border = 1-state[14];
-    [border] var left = 52*border;
+    [border,dockLeft] var left = dockLeft()*border;
     [border] var top = 56*border;
-    [w,border] var right = w-248*border;
-    [timeline,stripY,h,border] var bottom = timeline[0] ? stripY(h) : h-26*border;
+    [w,border,dockRight] var right = w-dockRight()*border;
+    [timeline,stripTop,w,h,border] var bottom = timeline[0] ? stripTop(w,h) : h-26*border;
     [right,left,bottom,top] if (right-left<92 || bottom-top<202) { [] return 0; }
     [beginOverlayClip,left,h,bottom,right,top] beginOverlayClip(left,h-bottom,right-left,bottom-top);
     [state] if (state[10]==8) {
-        [turnFeedback,w,h,border] turnFeedback((w-196*border)/2,(h+30*border)/2);
+        [turnFeedback,left,right,h,border] turnFeedback((left+right)/2,(h+30*border)/2);
     } else {
         [diameterFeedback,left,top,right,bottom] diameterFeedback(left,top,right,bottom);
     }

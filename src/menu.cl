@@ -4,6 +4,7 @@
 buffer menuTarget[2];
 buffer brushItems[20];
 buffer paperMenu[2];
+buffer dockItems[4];
 unverified proc installAction(cls,method,signature) uses [abiCall,symbol,sel,abiActionPtr,utf] {
     [abiCall,symbol,cls,sel,method,abiActionPtr,utf,signature] return abiCall(symbol("class_addMethod"),cls,sel(method),abiActionPtr(),utf(signature),0,0,0);
 }
@@ -24,7 +25,19 @@ unverified proc menuItem(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget
     [tag] if (tag>=324 && tag<=326) { [brushItems,tag,entry] brushItems[tag-307] = entry; }
     [entry] return entry;
 }
-unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,initURLQueue,paperMenu] {
+unverified proc installDockMenu(view) uses [menuGroup,menuItem,dockItems,msg1,msg,classOf] {
+    [menuItem,view,dockItems] dockItems[3] = menuItem(view,"僅顯示畫布","",0,19);
+    [menuGroup,view] var panels = menuGroup(view,"面板");
+    [menuItem,panels,dockItems] dockItems[0] = menuItem(panels,"色彩","",0,331);
+    [menuItem,panels,dockItems] dockItems[1] = menuItem(panels,"筆刷","",0,332);
+    [menuItem,panels,dockItems] dockItems[2] = menuItem(panels,"圖層","",0,333);
+    [msg1,panels,msg,classOf] msg1(panels,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [menuItem,panels] menuItem(panels,"全部停靠左側","",0,334);
+    [menuItem,panels] menuItem(panels,"左右分欄","",0,335);
+    [menuItem,panels] menuItem(panels,"重設面板配置","",0,336);
+    [] return 1;
+}
+unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,installDockMenu,initURLQueue,paperMenu] {
     [abiCall,symbol,classOf,utf] var cls = abiCall(symbol("objc_allocateClassPair"),classOf("NSObject"),utf("KritaCLDelegate"),0,0,0,0,0);
     [cls,installAction,initURLQueue] if (!cls || !initURLQueue(cls) || !installAction(cls,"kritaCommand:","v@:@") ||
         !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@")) {
@@ -103,7 +116,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,view] menuItem(view,"符合視窗","0",0,17);
     [menuItem,view] menuItem(view,"放大","+",0,18);
     [menuItem,view] menuItem(view,"縮小","-",0,16);
-    [menuItem,view] menuItem(view,"僅顯示畫布","",0,19);
+    [installDockMenu,view] installDockMenu(view);
     [menuItem,view,paperMenu] paperMenu[1] = menuItem(view,"水平鏡像檢視","m",131072,195);
     [menuItem,view] menuItem(view,"檢視向左旋轉 15°","4",0,310);
     [menuItem,view] menuItem(view,"檢視向右旋轉 15°","6",0,311);
@@ -266,7 +279,34 @@ unverified proc brushCommand(id) uses [paintUp,state,setBrushSymmetry,setPressur
     }
     [] return 1;
 }
-unverified proc refreshBrushMenu() uses [brushStyle,brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper,mirroredView] {
+// A preset always restores all three expanded panels. While Tab is
+// active, change only the layout for the next return to the workspace.
+unverified proc dockCommand(tag,w,h) uses [state,dismissPickers,dockLeft,dockRight,dockToggle,dockReset,dockMove,dockReframe] {
+    [tag] if (tag<331 || tag>336) { [] return 0; }
+    [state] if (state[10] && state[10]!=4 && state[10]!=9) { [] return 0; }
+    [dismissPickers] dismissPickers();
+    [state] state[10] = 0;
+    [dockLeft] var oldLeft = dockLeft();
+    [dockRight] var oldRight = dockRight();
+    [tag] if (tag<=333) {
+        [dockToggle,tag] dockToggle(tag-331);
+    } else {
+        [dockReset] dockReset();
+        [tag] if (tag<336) {
+            [dockMove] dockMove(0,1,-1);
+            [dockMove] dockMove(1,1,-1);
+            [tag] if (tag==334) { [dockMove] dockMove(2,1,-1); }
+        }
+    }
+    [state] state[17] = 0;
+    [state] if (!state[14]) { [dockReframe,w,h,oldLeft,oldRight] dockReframe(w,h,oldLeft,oldRight); }
+    [] return 1;
+}
+unverified proc refreshBrushMenu() uses [brushStyle,brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1,paperMenu,transparentPaper,mirroredView,dockItems,state,dockShown] {
+    [msg1,dockItems,state] msg1(dockItems[3],"setState:",state[14]);
+    [msg1,dockItems,dockShown] msg1(dockItems[0],"setState:",dockShown(0));
+    [msg1,dockItems,dockShown] msg1(dockItems[1],"setState:",dockShown(1));
+    [msg1,dockItems,dockShown] msg1(dockItems[2],"setState:",dockShown(2));
     [msg1,paperMenu,mirroredView] msg1(paperMenu[1],"setState:",mirroredView());
     [msg1,paperMenu,transparentPaper] msg1(paperMenu[0],"setState:",transparentPaper());
     [] var i = 0;
@@ -279,11 +319,22 @@ unverified proc refreshBrushMenu() uses [brushStyle,brushItems,brushSymmetry,pre
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc eventAction(w,h) uses [takeAction,state,blendPopup,dismissPickers,menuCommand] {
     [takeAction] var tag = takeAction();
+    [tag] if (!tag) { [] return 0; }
+    // A native menu interrupts a panel drag. Erase its insertion guide
+    // even when the chosen action is a no-op (e.g. Undo on a clean page).
+    [state,blendPopup] var redraw = state[10]==9 || blendPopup[0];
+    [state] if (state[10]==9) { [state] state[10] = 0; }
+    [redraw] if (redraw) { [dismissPickers] dismissPickers(); }
+    [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
+    [redraw,result] return redraw && result<=2 ? 1 : result;
+}
+unverified proc menuCommand(tag,w,h) uses [useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
-    [tag] if (tag) { [pauseFrames] pauseFrames(); }
+    [pauseFrames] pauseFrames();
+    [tag] if (tag>=331 && tag<=336) { [dockCommand,tag,w,h] return dockCommand(tag,w,h); }
     [tag] if (tag>=320 && tag<=322) { [useEnginePreset,tag] return useEnginePreset(tag-315); }
     [tag] if (tag==323) { [advancedPanel] return advancedPanel(); }
     [tag] if (tag>=324 && tag<=326) { [useEnginePreset,tag] return useEnginePreset(tag-316); }

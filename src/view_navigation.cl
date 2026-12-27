@@ -4,12 +4,12 @@
 buffer turnDrag[6]; // initial angle, x, y, pointer x, bearing, horizontal
 buffer turnOrigin[12]; // base angle/x/y, last angle/x/y and layout signature
 
-unverified proc rotatedFit(w,h,border) uses [affineSin,viewAbs,viewAngle,docWidth,docHeight,uiClamp] {
+unverified proc rotatedFit(span,h,border) uses [affineSin,viewAbs,viewAngle,docWidth,docHeight,uiClamp] {
     [viewAbs,affineSin,viewAngle] var c = viewAbs(affineSin(viewAngle()+90));
     [viewAbs,affineSin,viewAngle] var s = viewAbs(affineSin(viewAngle()));
     [docWidth,docHeight,c,s] var width = docWidth()*c+docHeight()*s;
     [docWidth,docHeight,c,s] var height = docWidth()*s+docHeight()*c;
-    [w,border,width] var zx = (w-24-border*300)*1677721600/width;
+    [span,width] var zx = (span-24)*1677721600/width;
     [h,border,height] var zy = (h-24-border*82)*1677721600/height;
     [uiClamp,zx,zy] return uiClamp(zx<zy ? zx : zy,1,800);
 }
@@ -23,16 +23,16 @@ unverified proc viewLimit(factor,distance,reach) uses [viewAbs] {
     [reach,d] var f = reach*1048576/d;
     [factor,f] return f<factor ? f : factor;
 }
-unverified proc rotatedPan(w,h,x,y) uses [state,viewAngle,affineSin,viewAbs,viewRound,viewLimit,docWidth,docHeight] {
+unverified proc rotatedPan(w,h,x,y) uses [state,viewAngle,affineSin,viewAbs,viewRound,viewLimit,docWidth,docHeight,dockSpan,dockPivot] {
     [state] var border = 1-state[14];
     // Half lengths in 1/200 pt. Inset both rectangles by at most 16pt.
-    [w,border] var vw = (w-300*border-32)*100;
+    [w,border,dockSpan] var vw = (dockSpan(w,border)-32)*100;
     [h,border] var vh = (h-82*border-32)*100;
     [docWidth,state] var rw = docWidth()*state[4];
     [docHeight,state] var rh = docHeight()*state[4];
     [rw] var iw = rw>3200 ? rw-3200 : 0;
     [rh] var ih = rh>3200 ? rh-3200 : 0;
-    [w,border,rw] var baseX = (w-196*border)*100-rw;
+    [w,border,rw,dockPivot] var baseX = dockPivot(w,border)*100-rw;
     [h,border,rh] var baseY = (h+30*border)*100-rh;
     [x,baseX] var dx = x*200-baseX;
     [y,baseY] var dy = y*200-baseY;
@@ -52,11 +52,11 @@ unverified proc rotatedPan(w,h,x,y) uses [state,viewAngle,affineSin,viewAbs,view
 // Use the original pan for a series of turns. Never compound the
 // rounding at each keyboard step or each pointer event. Panning, a new
 // scale, different dimensions or a changed viewport start a fresh series.
-unverified proc setViewAngle(degrees,w,h) uses [state,wrappedAngle,viewAngle,turnOrigin,docWidth,docHeight,viewRound,viewAbs,positionCanvas,affineSin] {
+unverified proc setViewAngle(degrees,w,h) uses [state,wrappedAngle,viewAngle,turnOrigin,docWidth,docHeight,viewRound,viewAbs,positionCanvas,affineSin,dockPivot] {
     [wrappedAngle,degrees] var target = wrappedAngle(degrees);
     [target,viewAngle] if (target==viewAngle()) { [] return 1; }
     [state] var border = 1-state[14];
-    [w,border,docWidth,state] var ox = (w-196*border)*100-docWidth()*state[4];
+    [w,border,docWidth,state,dockPivot] var ox = dockPivot(w,border)*100-docWidth()*state[4];
     [h,border,docHeight,state] var oy = (h+30*border)*100-docHeight()*state[4];
     [state,turnOrigin,ox,oy,w,h] if (!turnOrigin[11] || turnOrigin[3]!=state[21] ||
         turnOrigin[4]!=state[5] || turnOrigin[5]!=state[6] || turnOrigin[6]!=ox ||
@@ -125,9 +125,9 @@ unverified proc cancelTurn() uses [state,turnDrag,turnOrigin] {
     [] return 1;
 }
 
-unverified proc turnGesture(kind,mods,x,y,w,h) uses [state,turnDrag,viewBearing,viewAngle,setViewAngle,popupOpen,blendPopup] {
+unverified proc turnGesture(kind,mods,x,y,w,h) uses [state,turnDrag,viewBearing,viewAngle,setViewAngle,popupOpen,blendPopup,dockPivot,dockLeft,dockRight] {
     [state] var b = 1-state[14];
-    [x,w,b] var dx = x-(w-196*b)/2;
+    [x,w,b,dockPivot] var dx = x-dockPivot(w,b)/2;
     [y,h,b] var dy = y-(h+30*b)/2;
     [state] if (state[10]==8) {
         [kind] if (kind!=6 && kind!=2) { [] return 0; }
@@ -140,7 +140,7 @@ unverified proc turnGesture(kind,mods,x,y,w,h) uses [state,turnDrag,viewBearing,
     }
     [kind,state,mods,popupOpen,blendPopup] if (kind!=1 || !state[13] || state[10] || mods/262144%8 ||
         (!state[25] && !(mods/131072%2)) || popupOpen() || blendPopup[0]) { [] return 0; }
-    [x,y,b,w,h] if (x<52*b || y<56*b || x>=w-248*b || y>=h-26*b) { [] return 0; }
+    [x,y,b,w,h,dockLeft,dockRight] if (x<dockLeft()*b || y<56*b || x>=w-dockRight()*b || y>=h-26*b) { [] return 0; }
     [turnDrag,viewAngle] turnDrag[0] = viewAngle();
     [turnDrag,state] turnDrag[1] = state[5];
     [turnDrag,state] turnDrag[2] = state[6];

@@ -10,6 +10,7 @@
 // radius. [25] Shift held when Space was pressed. Drag 7 adjusts diameter,
 // drag 8 rotates the view. These gestures never touch the document.
 // [26] preset page (0 basic, 1 advanced, 2 effects).
+// Drag 9 repositions a panel. It never sends pointer samples to paint.
 // Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close,
 // 5 import, 6 JPEG, 7 ORA, 14 SVG.
 buffer state[64];
@@ -55,11 +56,16 @@ unverified proc decodeBrushProfile(saved) uses [state,setBrushStyle,smoothing,to
     [] return 1;
 }
 
-unverified proc fitPercent(w,h,border) uses [uiClamp,docWidth,docHeight,viewAngle,rotatedFit] {
-    [viewAngle] if (viewAngle()) { [rotatedFit,w,h,border] return rotatedFit(w,h,border); }
-    [w,border,docWidth] var zx = (w-24-border*300)*100/docWidth();
+// Taking the available span explicitly lets us evaluate Fit both before
+// and after a layout change, without temporarily mutating the dock model.
+unverified proc fitSpan(span,h,border) uses [uiClamp,docWidth,docHeight,viewAngle,rotatedFit] {
+    [viewAngle] if (viewAngle()) { [rotatedFit,span,h,border] return rotatedFit(span,h,border); }
+    [span,docWidth] var zx = (span-24)*100/docWidth();
     [h,border,docHeight] var zy = (h-24-border*82)*100/docHeight();
     [uiClamp,zx,zy] return uiClamp(zx<zy ? zx : zy,1,800);
+}
+unverified proc fitPercent(w,h,border) uses [fitSpan,dockSpan] {
+    [fitSpan,dockSpan,w,h,border] return fitSpan(dockSpan(w,border),h,border);
 }
 // Round the visible box outward. The pixel conversion still uses nominal
 // zoom, so the final clickable point always maps inside the document.
@@ -69,7 +75,7 @@ unverified proc setCanvasZoom(percent) uses [state,docWidth,docHeight] {
     [state,docHeight,percent] state[8] = (docHeight()*percent+99)/100;
     [] return 1;
 }
-unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers,setCanvasZoom] {
+unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers,setCanvasZoom,dockPivot] {
     [dismissPickers] dismissPickers();
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -77,7 +83,7 @@ unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers
     // Always allow a pasteboard margin of at least twelve points.
     [state] var border = 1-state[14];
     [setCanvasZoom,fitPercent,w,h,border] setCanvasZoom(fitPercent(w,h,border));
-    [state,w,border] state[5] = (w-196*border-state[7])/2;
+    [state,dockPivot,w,border] state[5] = (dockPivot(w,border)-state[7])/2;
     [state,h,border] state[6] = (h+30*border-state[8])/2;
     [] return 1;
 }
@@ -101,58 +107,74 @@ unverified proc controlInit(canvas,w,h) uses [state,controlResize,uiBackdrop,tur
     [controlResize,w,h] return controlResize(w,h);
 }
 
-unverified proc positionCanvas(w,h,x,y) uses [uiClamp,state,rotatedPan,viewAngle] {
+unverified proc positionCanvas(w,h,x,y) uses [uiClamp,state,rotatedPan,viewAngle,dockLeft,dockRight] {
     [viewAngle] if (viewAngle()) { [rotatedPan,w,h,x,y] return rotatedPan(w,h,x,y); }
     [state] var border = 1-state[14];
     [state] var gripX = state[7]<32 ? state[7] : 32;
     [state] var gripY = state[8]<32 ? state[8] : 32;
-    [state,uiClamp,x,w,border,gripX] state[5] = uiClamp(x,gripX+52*border-state[7],w-gripX-248*border);
+    [state,uiClamp,x,w,border,gripX,dockLeft,dockRight] state[5] = uiClamp(x,gripX+dockLeft()*border-state[7],w-gripX-dockRight()*border);
     [state,uiClamp,y,h,border,gripY] state[6] = uiClamp(y,gripY+56*border-state[8],h-gripY-26*border);
     [] return 1;
 }
 
-unverified proc togglePanels(w,h) uses [state,paintUp,fitPercent,controlResize,positionCanvas] {
+// Preserve the same document point at the center while rearranging
+// panels. A centered Fit view instead follows the available space.
+unverified proc reframeView(w,h,oldBorder,oldLeft,oldRight) uses [state,paintUp,fitSpan,controlResize,positionCanvas,dockPivot,dockSpan,dismissPickers,turnOrigin] {
+    [dismissPickers] dismissPickers();
     [paintUp] paintUp();
     [state] state[10] = 0;
+    [state] state[17] = 0;
     [state] var border = 1-state[14];
-    [state,border] state[14] = border;
-    // Keep fitted documents fitted. At a manual zoom preserve the viewport centre.
-    [state,fitPercent,w,h,border] if (state[4]==fitPercent(w,h,border) &&
-        state[5]==(w-196*border-state[7])/2 && state[6]==(h+30*border-state[8])/2) {
+    [w,oldLeft,oldRight,oldBorder] var span = w-(oldLeft+oldRight)*oldBorder;
+    [w,oldLeft,oldRight,oldBorder] var pivot = w+(oldLeft-oldRight)*oldBorder;
+    [dockPivot,w,border,pivot] var dx = (dockPivot(w,border)-pivot)/2;
+    [border,oldBorder] var dy = (border-oldBorder)*15;
+    [dx,dy,dockSpan,w,border,span] if (!dx && !dy && dockSpan(w,border)==span) { [] return 1; }
+    [turnOrigin] turnOrigin[11] = 0;
+    [state,fitSpan,span,h,oldBorder,pivot] if (state[4]==fitSpan(span,h,oldBorder) &&
+        state[5]==(pivot-state[7])/2 && state[6]==(h+30*oldBorder-state[8])/2) {
         [controlResize,w,h] return controlResize(w,h);
     }
-    [border] var d = 2*border-1;
-    [positionCanvas,w,h,state,d] return positionCanvas(w,h,state[5]+98*d,state[6]-15*d);
+    [positionCanvas,w,h,state,dx,dy] return positionCanvas(w,h,state[5]+dx,state[6]+dy);
+}
+unverified proc dockReframe(w,h,oldLeft,oldRight) uses [state,reframeView] {
+    [reframeView,w,h,state,oldLeft,oldRight] return reframeView(w,h,1-state[14],oldLeft,oldRight);
+}
+unverified proc togglePanels(w,h) uses [state,reframeView,dockLeft,dockRight] {
+    [state] state[14] = 1-state[14];
+    [reframeView,w,h,state,dockLeft,dockRight] return reframeView(w,h,state[14],dockLeft(),dockRight());
 }
 
-unverified proc zoomAround(w,h,requested,cx,cy) uses [uiClamp,state,positionCanvas,setCanvasZoom] {
+unverified proc zoomAround(w,h,requested,cx,cy) uses [uiClamp,state,positionCanvas,setCanvasZoom,dockPivot] {
     [uiClamp,requested] var zoom = uiClamp(requested,5,800);
     [state] var previous = state[4];
     [zoom,previous] if (zoom==previous) { [] return 0; }
     // Anchor to the requested point, keeping a grab area visible after zoom.
     [state] var border = 1-state[14];
-    [cx,w,border,state] var centerX = cx==w/2-98*border && state[5]==(w-196*border-state[7])/2;
+    [w,border,dockPivot] var pivot = dockPivot(w,border);
+    [cx,pivot,state] var centerX = cx==pivot/2 && state[5]==(pivot-state[7])/2;
     [cy,h,border,state] var centerY = cy==h/2+15*border && state[6]==(h+30*border-state[8])/2;
     [setCanvasZoom,zoom] setCanvasZoom(zoom);
-    [positionCanvas,w,h,state,cx,cy,zoom,previous,border,centerX,centerY] return positionCanvas(w,h,
-        centerX ? (w-196*border-state[7])/2 : cx-(cx-state[5])*zoom/previous,
+    [positionCanvas,w,h,state,cx,cy,zoom,previous,border,centerX,centerY,pivot] return positionCanvas(w,h,
+        centerX ? (pivot-state[7])/2 : cx-(cx-state[5])*zoom/previous,
         centerY ? (h+30*border-state[8])/2 : cy-(cy-state[6])*zoom/previous);
 }
 
-unverified proc controlZoom(w,h,requested) uses [zoomAround,state] {
+unverified proc controlZoom(w,h,requested) uses [zoomAround,state,dockPivot] {
     [state] var border = 1-state[14];
-    [zoomAround,w,h,requested,border] return zoomAround(w,h,requested,w/2-98*border,h/2+15*border);
+    [zoomAround,w,h,requested,border,dockPivot] return zoomAround(w,h,requested,dockPivot(w,border)/2,h/2+15*border);
 }
 
 // Wheel zoom is relative to the pixel under the cursor. Ignore momentum
 // while the brush owns a stroke, or the controls own a slider.
-unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOpen,blendPopup,uiLayerY,uiScrollLayers] {
+unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOpen,blendPopup,uiLayerY,uiScrollLayers,dockAt,dockFolded,dockLeft,dockRight] {
     [popupOpen,blendPopup] if (popupOpen() || blendPopup[0]) { [] return 0; }
-    [state,delta,x,w,y,uiLayerY,h] if (!state[14] && !state[10] && delta && x>=w-248 && x<w &&
-        y>=uiLayerY(h)+60 && y<h-26) {
+    [state,delta] if (!delta || state[10]) { [] return 0; }
+    [state,x,w,y,uiLayerY,h,dockAt,dockFolded] if (!state[14] && dockAt(x,y,w,h)==2 &&
+        !dockFolded(2) && y>=uiLayerY(h)+60) {
         [uiScrollLayers,delta,h] return uiScrollLayers(delta,h);
     }
-    [state,x,y,w,h,delta] if (!delta || state[10] || (!state[14] && (x<52 || x>=w-248 || y<56 || y>=h-26))) {
+    [state,x,y,w,h,dockLeft,dockRight] if (!state[14] && (x<dockLeft() || x>=w-dockRight() || y<56 || y>=h-26)) {
         [] return 0;
     }
     [state] var z = state[4];
@@ -250,7 +272,7 @@ unverified proc pointerEvent(kind,x,y,w,h) uses [state,uiPicker,pointerInput,rem
     [result] return result;
 }
 
-unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange,viewSample] {
+unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange,viewSample,dockLeft,dockRight] {
     [kind,popupOpen] if (kind==3 || popupOpen()) {
         [popupEvent,kind,x,y,w,h] var result = popupEvent(kind,x,y,w,h);
         [popupOpen] if (!popupOpen()) { [vectorPanelChange] vectorPanelChange(); }
@@ -272,7 +294,7 @@ unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,pa
     // Capture remains with the brush through mouse-up. Crossing the toolbar
     // must not activate its controls, nor paint underneath a hidden panel.
     [state] var border = 1-state[14];
-    [uiClamp,x,w,border] var px = uiClamp(x,52*border,w-1-248*border);
+    [uiClamp,x,w,border,dockLeft,dockRight] var px = uiClamp(x,dockLeft()*border,w-1-dockRight()*border);
     [uiClamp,y,h,border] var py = uiClamp(y,56*border,h-1-26*border);
     [viewSample,px,py] var col = viewSample(px,py,0);
     [viewSample,px,py] var row = viewSample(px,py,1);

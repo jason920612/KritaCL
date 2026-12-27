@@ -153,7 +153,7 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,state,ns,saveORA,interfaceLayer,composite,msgV,vec,savePNG,releaseImage,installLayerName,nargs,arg] {
+unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [nargs,arg] var resource = nargs()==2 && arg(1)=="--resource";
@@ -174,13 +174,23 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
     [msg1,classOf,ns,resource] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(resource ? "build/sample.ora" : "build/landscape.ora"));
     [saveORA,url] if (!saveORA(url)) { [] return 3; }
     [resource] if (resource) { [msg,pool] msg(pool,"drain"); [] return 0; }
-    [interfaceLayer] if (!interfaceLayer(1180,730,1)) { [] return 3; }
+    [renderLandscapePreview] if (!renderLandscapePreview(1180,730,"build/preview.png")) { [] return 4; }
+    [dockCommand] dockCommand(335,1440,760);
+    [useEnginePreset] useEnginePreset(8);
+    [renderLandscapePreview] var ok = renderLandscapePreview(1440,760,"build/workspace.png");
+    [msg,pool] msg(pool,"drain");
+    [ok] return ok ? 0 : 5;
+}
+
+// Use the same interface and composite graph that go to the Metal drawable.
+unverified proc renderLandscapePreview(w,h,path) uses [controlResize,interfaceLayer,msg1,classOf,composite,msgV,vec,ns,savePNG,releaseImage] {
+    [controlResize,w,h] controlResize(w,h);
+    [interfaceLayer,w,h] if (!interfaceLayer(w,h,1)) { [] return 0; }
     [msg1,classOf] var ctx = msg1(classOf("CIContext"),"contextWithOptions:",0);
-    [composite] var ci = composite(1180,730,1);
-    [msgV,ctx,ci,vec] var image = msgV(ctx,"createCGImage:fromRect:",ci,0,0,0,vec(0,0,1180,730));
-    [msg1,classOf,ns] var dest = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/preview.png"));
+    [composite,w,h] var ci = composite(w,h,1);
+    [msgV,ctx,ci,vec,w,h] var image = msgV(ctx,"createCGImage:fromRect:",ci,0,0,0,vec(0,0,w,h));
+    [msg1,classOf,ns,path] var dest = msg1(classOf("NSURL"),"fileURLWithPath:",ns(path));
     [savePNG,image,dest] var ok = savePNG(image,dest);
     [releaseImage,image] releaseImage(image);
-    [msg,pool] msg(pool,"drain");
-    [ok] return ok ? 0 : 4;
+    [ok] return ok;
 }
