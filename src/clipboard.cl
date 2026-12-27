@@ -38,7 +38,7 @@ unverified proc clipSource(cut) uses [editablePlane,stackInfo,paintUp,layerActiv
     [layerVisible,i,layerOpacity,layerSlot] return layerVisible(i) && layerOpacity(i) ? layerSlot(i) : -1;
 }
 
-unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionCopyRows,planes,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
+unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionCopyRows,tileView,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
     [board] if (!board) { [] return 0; }
     [clipSource,cut] var p = clipSource(cut);
     [p] if (p<0) { [] return 0; }
@@ -51,7 +51,7 @@ unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionCopyRows
     [memAlloc,w,h] var raw = memAlloc(w*h*4);
     [raw] if (!raw) { [] return 0; }
     // Keep excluded pixels transparent in both the local copy and PNG.
-    [selectionCopyRows,raw,planes,p,left,top,w,h] selectionCopyRows(raw,planes[p],left,top,w,h);
+    [selectionCopyRows,raw,tileView,p,left,top,w,h] selectionCopyRows(raw,tileView(p),left,top,w,h);
     [clipHasPixels,raw,w,h,clipEncode] var data = clipHasPixels(raw,w*h) ? clipEncode(raw,w,h,4) : 0;
     [data] if (!data) { [memFree,raw] memFree(raw); [] return 0; }
     [msg,board] msg(board,"clearContents");

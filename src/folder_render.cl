@@ -77,16 +77,16 @@ unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep
 }
 
 // A filter has no paint tiles. It affects only the immediate parent.
-unverified proc folderAdjust(pos,i,key) uses [folderOps,planes,folderInk,adjustSample] {
+unverified proc folderAdjust(pos,i,key) uses [folderOps,tileView,folderInk,adjustSample] {
     [folderOps,i] var id = folderOps[i+1];
     [folderInk,id] if (!folderInk[id]) { [] return 0; }
     [folderOps,i] var source = folderOps[i+4];
-    [folderInk,id,adjustSample,key,pos,folderOps,i,source,planes]
-        folderInk[id] = adjustSample(-key-1,folderInk[id],pos,folderOps[i+2],source ? planes[source-1] : 0,folderOps[i+5]);
+    [folderInk,id,adjustSample,key,pos,folderOps,i,source,tileView]
+        folderInk[id] = adjustSample(-key-1,folderInk[id],pos,folderOps[i+2],source ? tileView(source-1) : 0,folderOps[i+5]);
     [] return 1;
 }
 
-unverified proc folderSample(pos,end) uses [stackInfo,folderOps,folderInk,load32,planes,transparentOver,renderCoverage,layerBlend,folderAdjust] {
+unverified proc folderSample(pos,end) uses [stackInfo,folderOps,folderInk,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust] {
     [folderInk,stackInfo] folderInk[0] = stackInfo[1206] ? 0 : 4294967295;
     [] var i = 0;
     [i,end] while (i<end) {
@@ -96,16 +96,15 @@ unverified proc folderSample(pos,end) uses [stackInfo,folderOps,folderInk,load32
         } else {
             // Each touched group is consumed once, leaving a zero accumulator
             // ready for the next pixel, even if every child was transparent.
-            [key,load32,planes,pos,folderInk] var fg = key<=12 ? load32(planes[key-1],pos) : folderInk[key-12];
+            [key,tilePixel,pos,folderInk] var fg = key<=12 ? tilePixel(key-1,pos) : folderInk[key-12];
             [key] if (key>12) { [folderInk,key] folderInk[key-12] = 0; }
             [fg] if (fg) {
                 [folderOps,i] var id = folderOps[i+1];
                 [folderOps,i] var pct = folderOps[i+2];
                 [folderOps,i] var mode = folderOps[i+3];
                 [folderOps,i] var source = folderOps[i+4];
-                [source,planes] var mask = source ? planes[source-1] : 0;
                 [folderOps,i] var map = folderOps[i+5];
-                [mask,map,renderCoverage,pos] var coverage = mask || map ? renderCoverage(mask,map,pos) : 255;
+                [source,map,tileCoverage,pos] var coverage = source || map ? tileCoverage(source,map,pos) : 255;
                 [id] if (id) {
                     [folderInk,id,transparentOver,fg,pct,coverage,mode]
                         folderInk[id] = transparentOver(folderInk[id],fg,pct*coverage,mode);

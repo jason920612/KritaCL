@@ -81,14 +81,56 @@ bench: build/clself
 	@set -eu; \
 	$(CL) build benchmark.clproj runBench --allow-procedures -o build/bench-$$$$; \
 	mv build/bench-$$$$ build/bench; \
+	build/bench --tiles; \
 	build/bench
+
+# Reuse one stroke sequence and one VM counter reader with both engines.
+# Only the baseline's test driver changes. Leave its src/ tree untouched.
+.PHONY: bench-compare compare-tiles
+DENSE_REF := 3cfe25fbc2bd5eb24eb209261387fac17684d123
+bench-compare: build/clself
+	@set -eu; \
+	ref=$(DENSE_REF); \
+	git cat-file -e "$$ref^{commit}" 2>/dev/null || { echo 'Fetch v0.30.0 first (git fetch origin tag v0.30.0)'; exit 1; }; \
+	dir=$$(mktemp -d "$$PWD/build/compare.XXXXXXXX"); \
+	git archive "$$ref" src brushes tests/plane_history.cl benchmark.clproj >"$$dir/baseline.tar"; \
+	tar -xf "$$dir/baseline.tar" -C "$$dir"; \
+	cat tests/benchmark.cl src/footprint.cl tests/bench_tiles.cl tests/bench_dense.cl >"$$dir/tests/benchmark.cl"; \
+	(cd "$$dir" && "$(CURDIR)/build/clself" build benchmark.clproj runBench --allow-procedures -o dense); \
+	$(CL) build benchmark.clproj runBench --allow-procedures -o "$$dir/sparse"; \
+	for i in 1 2 3; do \
+	    echo "v0.30.0 ($$i/3)"; "$$dir/dense" --tiles; \
+	    echo "Current ($$i/3)"; "$$dir/sparse" --tiles; \
+	done
+
+# The two source trees and all binary captures are private to this run.
+compare-tiles: build/clself
+	@set -eu; \
+	git cat-file -e "$(DENSE_REF)^{commit}" 2>/dev/null || { echo 'Fetch v0.30.0 first (git fetch origin tag v0.30.0)'; exit 1; }; \
+	dir=$$(mktemp -d "$$PWD/build/pixels.XXXXXXXX"); \
+	mkdir "$$dir/old" "$$dir/new"; \
+	git archive $(DENSE_REF) src brushes KritaCL.clproj >"$$dir/baseline.tar"; \
+	tar -xf "$$dir/baseline.tar" -C "$$dir/old"; \
+	cp -R src brushes KritaCL.clproj "$$dir/new/"; \
+	for name in old new; do \
+	    dest="$$dir/$$name"; \
+	    cp tests/tile_trace.cl tests/tile_bytes.cl "$$dest/"; \
+	    if test "$$name" = old; then cat tests/tile_legacy.cl >>"$$dest/tile_bytes.cl"; fi; \
+	    sed '$$d' "$$dest/KritaCL.clproj" >"$$dest/replay.clproj"; \
+	    echo ', "tile_trace.cl", "tile_bytes.cl" ];' >>"$$dest/replay.clproj"; \
+	    (cd "$$dest" && "$(CURDIR)/build/clself" build replay.clproj replayTiles --allow-procedures -o replay && ./replay cold); \
+	done; \
+	(cd "$$dir/new" && ./replay pinned); \
+	cmp "$$dir/old/pixels.bin" "$$dir/new/pixels.bin"; \
+	cmp "$$dir/old/pixels.bin" "$$dir/new/pinned.bin"; \
+	echo '27 checkpoints and 7,542,207 bytes match v0.30.0 for cold and pinned layers'
 
 check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -113,6 +155,7 @@ check: build/clself
 	    if test "$$name" = path; then entry=testPath; fi; \
 	    if test "$$name" = ramp; then entry=testRamp; fi; \
 	    if test "$$name" = a4; then entry=testA4; fi; \
+	    if test "$$name" = tiles; then entry=testTiles; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \

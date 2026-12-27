@@ -83,29 +83,50 @@ unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [deepPending
     [abiCall,symbol,scratch,pixels,index,docBytes] return !abiCall(symbol("memcmp"),scratch,pixels+index*docBytes(),docBytes(),0,0,0,0);
 }
 
-unverified proc deepBind(data,p,gain,contrast,chroma) uses [msg,deepSource,stackInfo,toneRender,planes,layerTile,docTiles] {
+// PNG and TIFF stage the preview before replacing the document. ORA has
+// already matched its staged preview against the original RGBA16 source.
+// Attaching the source must not rewrite or pin the installed paint plane.
+unverified proc deepAttach(data,p,gain,contrast,chroma) uses [msg,deepSource,stackInfo] {
     [deepSource,data,msg] deepSource[0] = msg(data,"retain");
     [stackInfo,p] stackInfo[1202] = p+1;
     [stackInfo,gain] stackInfo[1203] = gain;
     [stackInfo,contrast] stackInfo[1204] = contrast;
     [stackInfo,chroma] stackInfo[1205] = chroma;
-    [toneRender,msg,data,planes,p,gain,contrast,chroma] toneRender(msg(data,"bytes"),0,planes[p],gain,contrast,chroma);
+    [] return 1;
+}
+
+// Bind a raw source to an existing layer without replacing the stack.
+// The temporary directory owns the old preview after a successful swap
+// or the incomplete candidate if packing fails.
+unverified proc deepBind(data,p,gain,contrast,chroma) uses [deepSource,msg,docBytes,memAlloc,toneRender,tilePackPlane,docWidth,docHeight,tileSwapPlane,tileFreePlane,memFree,deepAttach,stackInfo,layerTile,docTiles] {
+    [p,deepSource,data,msg,docBytes] if (p<0 || p>=12 || deepSource[0] || !data ||
+        msg(data,"length")!=docBytes()*2) { [] return 0; }
+    [memAlloc,docBytes] var stage = memAlloc(19456+docBytes());
+    [stage] if (!stage) { [] return 0; }
+    [toneRender,msg,data,stage,gain,contrast,chroma] toneRender(msg(data,"bytes"),0,stage+19456,gain,contrast,chroma);
+    [tilePackPlane,stage,docWidth,docHeight] var ok = tilePackPlane(stage,stage+19456,docWidth(),docHeight());
+    [ok] if (ok) { [tileSwapPlane,p,stage,docWidth,docHeight] tileSwapPlane(p,stage,docWidth(),docHeight()); }
+    [tileFreePlane,stage] tileFreePlane(stage);
+    [memFree,stage] memFree(stage);
+    [ok] if (!ok) { [] return 0; }
+    [deepAttach,data,p,gain,contrast,chroma] deepAttach(data,p,gain,contrast,chroma);
     [] var i = 0;
     [i,docTiles] while (i<docTiles()) {
+        [stackInfo,p,i] stackInfo[3050+2432*p+i] = 1;
         [layerTile,i] layerTile(i);
         [i] i = i+1;
     }
     [] return 1;
 }
-unverified proc deepInstall() uses [deepPending,deepBind,layerSlot] {
+unverified proc deepInstall() uses [deepPending,deepAttach,layerSlot] {
     [deepPending] if (!deepPending[0]) { [] return 1; }
-    [deepBind,deepPending,layerSlot] return deepBind(deepPending[0],layerSlot(deepPending[1]-1),
+    [deepAttach,deepPending,layerSlot] return deepAttach(deepPending[0],layerSlot(deepPending[1]-1),
         deepPending[2],deepPending[3],deepPending[4]);
 }
 
 // Opening a 16-bit PNG or TIFF creates a protected source with a clean
 // editable plane above it. A failed import leaves existing history intact.
-unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,replaceDocument,deepBind,installLayerName,ns,deepSampleType,setPaperTransparent] {
+unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,toneRender,msg,replaceDocument,deepAttach,installLayerName,ns,deepSampleType,setPaperTransparent] {
     [deepInput,data] var raw = deepInput(data);
     [raw] if (!raw) { [] return 0; }
     [paintUp] paintUp();
@@ -119,12 +140,13 @@ unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,paintUp,setExte
     [store32,stage] store32(stage,4,100);
     [store32,stage] store32(stage,16,1);
     [store32,stage] store32(stage,20,100);
+    [toneRender,msg,raw,stage] toneRender(msg(raw,"bytes"),0,stage+32,100,100,100);
     [replaceDocument,stage] var ok = replaceDocument(2,1,stage+32,stage);
     [memFree,stage] memFree(stage);
     [ok] if (!ok) { [restoreExtent,old] restoreExtent(old); [] return 0; }
     [setPaperTransparent,kind] setPaperTransparent(kind==2);
     [tr,installLayerName,ns] installLayerName(0,ns(tr("原圖 16","16-bit Source")));
-    [deepBind,raw] return deepBind(raw,0,100,100,100);
+    [deepAttach,raw] return deepAttach(raw,0,100,100,100);
 }
 // Classify and decode the same immutable file contents. Return 2 for a
 // timeline, 1 for a still, or 0 without installing a document on failure.
@@ -142,7 +164,7 @@ unverified proc openImageFile(url,tiff) uses [readProjectFile,readBoundedFile,de
     [loadRasterData,data] return loadRasterData(data,0);
 }
 
-unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBegin,toneRender,msg,deepSource,planes,docTiles,editTiles,editCommit] {
+unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBegin,toneRender,msg,deepSource,tileView,docTiles,editTiles,editCommit,tilePark] {
     [paintUp] paintUp();
     [stackInfo] var p = stackInfo[1202]-1;
     [p,gain,contrast,chroma,stackInfo] if (p<0 || gain<0 || gain>400 || contrast<0 || contrast>400 ||
@@ -151,13 +173,15 @@ unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBe
     [stackInfo,gain] stackInfo[1203] = gain;
     [stackInfo,contrast] stackInfo[1204] = contrast;
     [stackInfo,chroma] stackInfo[1205] = chroma;
-    [toneRender,msg,deepSource,planes,p,gain,contrast,chroma] toneRender(msg(deepSource[0],"bytes"),0,planes[p],gain,contrast,chroma);
+    [toneRender,msg,deepSource,tileView,p,gain,contrast,chroma] toneRender(msg(deepSource[0],"bytes"),0,tileView(p),gain,contrast,chroma);
     [] var i = 0;
     [i,docTiles] while (i<docTiles()) {
         [editTiles,i] editTiles[i] = 1;
         [i] i = i+1;
     }
-    [editCommit] return editCommit(1);
+    [editCommit] var ok = editCommit(1);
+    [tilePark,p] tilePark(p);
+    [ok] return ok;
 }
 unverified proc gradePanel() uses [tr,paintUp,state,msg,msg1,classOf,ns,msgV,vec,stackInfo,uiValue,transformField,transformNumber,gradeSource] {
     [paintUp] paintUp();

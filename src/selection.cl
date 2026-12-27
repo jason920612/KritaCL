@@ -222,13 +222,13 @@ unverified proc wandRegion(ptr,src,start,seed,tolerance) uses [floodQueue,memAll
     [tail] return tail;
 }
 
-unverified proc layerSelection(x,y,tolerance,connected,op) uses [paintUp,layerPointer,layerActive,docWidth,docHeight,memAlloc,memFree,load32,wandRegion,wandMatches,maskByte,applyMask] {
+unverified proc layerSelection(x,y,tolerance,connected,op) uses [paintUp,layerRead,layerActive,docWidth,docHeight,memAlloc,memFree,load32,wandRegion,wandMatches,maskByte,applyMask] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [x,y,w,h,tolerance,op] if (x<0 || y<0 || x>=w || y>=h || tolerance< -1 || tolerance>255 ||
         op<0 || op>3) { [] return 0; }
     [paintUp] paintUp();
-    [layerPointer,layerActive] var src = layerPointer(layerActive());
+    [layerRead,layerActive] var src = layerRead(layerActive());
     [src] if (!src) { [] return 0; }
     [memAlloc,w,h] var ptr = memAlloc(w*h+4);
     [ptr] if (!ptr) { [] return 0; }

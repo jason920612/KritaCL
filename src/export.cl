@@ -29,9 +29,9 @@ unverified proc maskedImage(pixels) uses [exportSize,memAlloc,memFree,selectionC
     [result] return result;
 }
 
-unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,maskedImage,deepSnapshot,transparentPaper] {
+unverified proc exportSource(kind) uses [layerRead,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,maskedImage,deepSnapshot,transparentPaper] {
     [kind] if (kind==2 || kind==5) { [deepSnapshot,kind,transparentPaper] return deepSnapshot(kind==2 && !transparentPaper()); }
-    [kind,layerPointer,layerActive,state] var pixels = kind>=3 ? layerPointer(layerActive()) : state[9];
+    [kind,layerRead,layerActive,state] var pixels = kind>=3 ? layerRead(layerActive()) : state[9];
     [pixels] if (!pixels) { [] return 0; }
     [kind,selection] if (kind==4 && selection[5]) { [maskedImage,pixels] return maskedImage(pixels); }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());

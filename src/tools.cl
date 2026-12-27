@@ -161,7 +161,7 @@ unverified proc floodOffer(p,index,hit,color,tail) uses [load32,planes,toolWrite
     [tail] return tail+1;
 }
 
-unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionContains,load32,planes,toolColor,stackInfo,editBegin,floodOffer,floodQueue,editCommit,docWidth,docHeight,memAlloc,store32,selectedWrite] {
+unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionContains,load32,tileView,toolColor,stackInfo,editBegin,floodOffer,floodQueue,editCommit,docWidth,docHeight,memAlloc,store32,selectedWrite] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
@@ -173,7 +173,7 @@ unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionC
     [x,y,left,right,top,bottom,selectionContains] if (x<left || x>right || y<top || y>bottom ||
         !selectionContains(x,y)) { [] return 0; }
     [x,y,width] var start = width*y+x;
-    [load32,p,planes,start] var hit = load32(planes[p],4*start);
+    [load32,p,tileView,start] var hit = load32(tileView(p),4*start);
     [toolColor,hit,rgb,opacity,stackInfo,p] var color = toolColor(hit,4278190080+rgb%16777216,
         (255*opacity+50)/100,stackInfo[3014+p]);
     [color,hit] if (color==hit) { [] return 0; }
@@ -195,7 +195,7 @@ unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionC
         [] var q = 0;
         [q,tail] while (q<tail) {
             [load32,floodQueue,q] var at = load32(floodQueue[0],4*q);
-            [store32,planes,p,at,hit] store32(planes[p],4*at,hit);
+            [store32,tileView,p,at,hit] store32(tileView(p),4*at,hit);
             [selectedWrite,p,at,color] if (selectedWrite(p,at,color)) { [] changed = 1; }
             [q] q = q+1;
         }
@@ -207,7 +207,7 @@ unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionC
 // Precompute the 256 colors along the linear gradient. Projection is
 // clamped to the endpoints and rounded to the nearest ramp sample.
 buffer gradientColors[256];
-unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlane,brushCoord,gradientColors,brushMix,stackInfo,planes,selection,selectionLeft,selectionRight,editBegin,load32,toolColor,selectedWrite,editCommit,docWidth,docHeight] {
+unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlane,brushCoord,gradientColors,brushMix,stackInfo,tileView,selection,selectionLeft,selectionRight,editBegin,load32,toolColor,selectedWrite,editCommit,docWidth,docHeight] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
@@ -225,7 +225,7 @@ unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlan
         [i] i = i+1;
     }
     [stackInfo,p] var locked = stackInfo[3014+p];
-    [planes,p] var dst = planes[p];
+    [tileView,p] var dst = tileView(p);
     [opacity] var alpha = (255*opacity+50)/100;
     [selection] var y = selection[0] ? selection[2] : 0;
     [selection,height] var bottom = selection[0] ? selection[4] : height-1;

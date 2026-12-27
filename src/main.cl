@@ -318,7 +318,7 @@ unverified proc switchLanguage(tag,defaults) uses [uiLanguage,english,installMen
     [] return 1;
 }
 
-unverified proc runWindow(smoke) uses [rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+unverified proc runWindow(smoke) uses [tileState,statusTitle,rampEdit,rampKey,rampFinish,rampResolve,rampRelease,cancelRampDrag,curveNode,curveItem,pathCount,vectorCount,vectorHistoryCommand,curveStopDrag,fxApply,fxCancel,adjustKind,fxState,fxResolve,psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -473,6 +473,12 @@ unverified proc runWindow(smoke) uses [rampEdit,rampKey,rampFinish,rampResolve,r
         [timeline] if (timeline[1]) {
             [advanceFrame,clockNow] var tick = advanceFrame(clockNow());
             [tick,action] if (tick==1 || (tick && !action)) { [tick] action = tick; }
+        }
+        [tileState] if (tileState[9]) {
+            [tileState] tileState[9] = 0;
+            [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   圖塊記憶體不足，已還原本次變更",
+                "KritaCL   ·   Insufficient tile memory. This change was rolled back."));
+            [] action = 1;
         }
         [action,done] if (action && !done) {
             [action] if (action==1) { [refreshBrushMenu] refreshBrushMenu(); }

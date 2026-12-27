@@ -168,7 +168,7 @@ unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchivePass(bake) uses [layerSlot,stackInfo,oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
+unverified proc oraArchivePass(bake) uses [layerSlot,stackInfo,oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
     [layerCount] var total = layerCount();
     [state,total,layerActive] if (!state[9] ||
         total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
@@ -189,7 +189,7 @@ unverified proc oraArchivePass(bake) uses [layerSlot,stackInfo,oraMaskCount,oraM
     [zipEntry,archive,directory,preview] if (!zipEntry(archive,directory,"Thumbnails/thumbnail.png",preview)) { [] return 0; }
     [] var i = 0;
     [i,total] while (i<total) {
-        [layerPointer,i] var pixels = layerPointer(i);
+        [layerRead,i] var pixels = layerRead(i);
         [pixels] if (!pixels) { [] return 0; }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
         // An adjustment device is always blank. Its mask needs coverage

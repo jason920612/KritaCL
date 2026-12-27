@@ -15,6 +15,12 @@ KritaCL is an independent painting app written in Codelang. It runs on **Apple S
 
 The [A4 test](https://github.com/jason920612/KritaCL/issues/1) covers sRGB RGBA8, two paint layers and one raster transparency mask. In both orientations, the bottom layer occupies all 2,145 tiles. `make interop` checks two native Krita saves, crossing a tile boundary with the brush and mask, undo and redo, every byte of both layers and the mask, layer names, order and both resolution values. Tested with Krita 5.3.5.
 
+## Check paint and undo memory
+
+Open **Image → Memory Usage** to see how many tiles the active layer uses, how much paint data the layers and history hold, and the app’s total physical footprint. An empty A4 layer starts at 0 of 2,145 tiles. Paint a line and press **⌘Z**. Its tiles now belong to the redo history.
+
+Each nonempty 64 × 64 tile takes 16 KiB. The app also needs memory for masks, composites, native editing buffers and the interface. In a headless test with six blank A4 layers, median process footprint fell from 437.6 to 72.9 MiB. After a corner stroke and eight overlapping strokes it fell from 708.8 to 83.1 MiB. Starting a stroke got faster, while finishing one took longer. See the [measurements and test procedure in Chinese](Tiles.md).
+
 ## Paint the sky with a gradient
 
 ![Northern Lights with six editable stops in the Traditional Chinese interface](gradient.png)
@@ -115,6 +121,8 @@ KritaCL writes a separate recovery copy about once a minute when you have unsave
 ## Limits and building from source
 
 Documents support 12 layers shared between paint and filters, plus 12 groups. Each side can be up to 4,096 pixels, with a total limit of 9,437,184 pixels. Both 3,072 × 3,072 and 4,096 × 2,304 fit.
+
+Run `make bench` for memory and brush timings. With the v0.30.0 commit available locally, `make bench-compare` alternates three runs of each engine and `make compare-tiles` compares the complete pixel output at 27 checkpoints.
 
 With Apple’s Command Line Tools installed, run these commands from the repository root.
 

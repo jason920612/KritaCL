@@ -20,7 +20,7 @@ unverified proc layerOpacity(i) uses [] { [i] return i==11 ? 100 : i*9; }
 unverified proc layerVisible(i) uses [] { [i] return i%3!=0; }
 unverified proc layerMode(i) uses [] { [i] return i; }
 unverified proc layerLock(i) uses [] { [i] return i%2; }
-unverified proc layerPointer(i) uses [devices] { [devices,i] return devices[i]; }
+unverified proc layerRead(i) uses [devices] { [devices,i] return devices[i]; }
 
 unverified proc layerName(i) uses [ns,capture,put,num,finish,layerId] {
     [i] if (i==11) { [ns] return ns("星河 '雲' & <月> \"青\" 🌙"); }

@@ -113,17 +113,17 @@ unverified proc adjustSpan(dst,p,pct,mask,rawMask,map,size) uses [load32,store32
     [] return 1;
 }
 
-unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,planes,docBytes,deepSpan,renderMaskMap] {
+unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,tileView,docBytes,deepSpan,renderMaskMap] {
     [stackInfo,p] var key = stackInfo[3026+p];
-    [planes,key] var mask = key ? planes[key-1] : 0;
-    [deepSpan,dst,planes,p,raw,stackInfo,mask,rawMask,renderMaskMap,docBytes] return deepSpan(dst,planes[p],raw,
+    [tileView,key] var mask = key ? tileView(key-1) : 0;
+    [deepSpan,dst,tileView,p,raw,stackInfo,mask,rawMask,renderMaskMap,docBytes] return deepSpan(dst,tileView(p),raw,
         16*stackInfo[26+p]+stackInfo[3002+p],mask,rawMask,renderMaskMap(p),docBytes());
 }
 
 // Composite in runs of up to 4096 pixels. Each folder uses a 32 KiB
 // transparent scratch span regardless of document size or nesting depth.
 // A deep source may be invisible yet supply the full 16-bit mask alpha.
-unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,planes,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol] {
+unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,tileView,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol] {
     [folderPlan] var end = folderPlan(-1);
     [end] if (!end) { [] return 1; }
     [memAlloc] var scratch = memAlloc(393216);
@@ -141,7 +141,7 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,planes,do
             [folderOps,i] var cover = folderOps[i+4];
             [parent,scratch,dst,offset] var target = parent ? scratch+(parent-1)*32768 : dst+offset*2;
             [cover,source,raw,offset] var maskHi = cover && cover==source ? raw+offset*2 : 0;
-            [cover,planes,offset] var mask = cover ? planes[cover-1]+offset : 0;
+            [cover,tileView,offset] var mask = cover ? tileView(cover-1)+offset : 0;
             [folderOps,i] var map = folderOps[i+5];
             [map] if (map) { [map,offset] map = map+offset/4; }
             [key] if (key<0) {
@@ -150,7 +150,7 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,planes,do
             } else {
                 [key,source,raw,offset,scratch] var hi = key>12 ? scratch+(key-13)*32768 :
                     key==source ? raw+offset*2 : 0;
-                [hi,planes,key,offset] var lo = hi ? 0 : planes[key-1]+offset;
+                [hi,tileView,key,offset] var lo = hi ? 0 : tileView(key-1)+offset;
                 [deepSpan,target,lo,hi,folderOps,i,mask,maskHi,map,size]
                     deepSpan(target,lo,hi,16*folderOps[i+2]+folderOps[i+3],mask,maskHi,map,size);
             }

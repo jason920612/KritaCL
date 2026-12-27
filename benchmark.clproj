@@ -1,4 +1,6 @@
-project ["src/language.cl","src/extent.cl","src/native.cl","src/paint_math.cl","src/brush.cl","src/paint.cl",
+project ["src/language.cl","src/extent.cl","src/native.cl","src/paint_math.cl","src/brush.cl","src/tiles.cl",
+    "src/tile_gc.cl",
+    "src/paint.cl",
     "src/particle.cl",
     "src/watercolor.cl",
     "src/custom.cl",
@@ -17,4 +19,5 @@ project ["src/language.cl","src/extent.cl","src/native.cl","src/paint_math.cl","
     "src/adjust_render.cl","src/tools.cl",
     "src/selection.cl",
     "src/selection_history.cl",
-    "src/selection_adjust.cl","tests/benchmark.cl"];
+    "src/selection_adjust.cl","tests/benchmark.cl","src/footprint.cl",
+    "tests/bench_tiles.cl","tests/bench_sparse.cl"];

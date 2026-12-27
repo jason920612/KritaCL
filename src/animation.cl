@@ -66,7 +66,7 @@ buffer onionCache[6]; // pixels, revision, index, width, height, paper
 // An adjustment changes color only, never the silhouette used by onion skin.
 // Per step: physical filter slot, opacity, linked alpha pointer, attached mask.
 buffer celEffects[48];
-unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContains,folderOf,folderContribution,celEffects,planes,renderMaskMap] {
+unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContains,folderOf,folderContribution,celEffects,tileView,renderMaskMap] {
     [stackInfo] if (!stackInfo[2540]) { [] return 0; }
     [] var n = 0;
     [index] var i = index+1;
@@ -77,7 +77,7 @@ unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContai
             [stackInfo,p] var source = stackInfo[3026+p];
             [celEffects,n,p] celEffects[n] = p;
             [celEffects,n,stackInfo,p] celEffects[n+1] = stackInfo[26+p];
-            [celEffects,n,source,planes] celEffects[n+2] = source ? planes[source-1] : 0;
+            [celEffects,n,source,tileView] celEffects[n+2] = source ? tileView(source-1) : 0;
             [celEffects,n,renderMaskMap,p] celEffects[n+3] = renderMaskMap(p);
             [n] n = n+4;
         }
@@ -89,12 +89,12 @@ unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContai
 // Frame preview, ghosts and both animation encoders consume the same
 // premultiplied image. A temporary bitmap owns the masked copy, leaving
 // the plane and the current frame preview untouched on export.
-unverified proc celImage(index) uses [layerSlot,planes,stackInfo,renderMaskMap,celPlan,celEffects,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix] {
+unverified proc celImage(index) uses [layerSlot,tileView,stackInfo,renderMaskMap,celPlan,celEffects,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix] {
     [layerSlot,index] var p = layerSlot(index);
     [p,stackInfo] if (p<0 || stackInfo[2492+p]) { [] return 0; }
     [celPlan,index] var end = celPlan(index);
-    [planes,p] var src = planes[p];
-    [stackInfo,p,planes] var link = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
+    [tileView,p] var src = tileView(p);
+    [stackInfo,p,tileView] var link = stackInfo[3026+p] ? tileView(stackInfo[3026+p]-1) : 0;
     [renderMaskMap,p] var map = renderMaskMap(p);
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();

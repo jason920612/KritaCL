@@ -1,7 +1,7 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityCollect,folderReset,folderUIReset,load32,paintUp,resetSelection,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset,forgetProjectFile,clearCanvasHistory] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityCollect,folderReset,folderUIReset,load32,paintUp,resetSelection,stackInfo,tileDocument,blankPlanes,layerTile,historyCursor,revision,docTiles,layerNameClear,deepReset,forgetProjectFile,clearCanvasHistory] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -11,6 +11,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
         [i] i = i+1;
     }
     [paintUp] paintUp();
+    [tileDocument,count,pixels] if (!tileDocument(count,pixels)) { [] return 0; }
     [resetSelection] resetSelection();
     [forgetProjectFile] forgetProjectFile();
     [clearCanvasHistory] clearCanvasHistory();
@@ -37,14 +38,9 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
         [stackInfo,i,flags] stackInfo[3014+i] = flags%2;
         [stackInfo,i,flags] stackInfo[3026+i] = flags/8;
         [stackInfo,i,flags] stackInfo[3038+i] = flags/2%4;
-        // Inactive slots are inaccessible. layerInsert clears each slot
-        // before exposing it. Avoid faulting in eleven unused 36 MiB planes.
-        [i,count] if (i<count) {
-            [copyMem,planes,i,pixels,docBytes] copyMem(planes[i],pixels+docBytes()*i,docBytes());
-        }
         [] var t = 0;
         [t,docTiles] while (t<docTiles()) {
-            [stackInfo,i,t,count] stackInfo[3050+i*2432+t] = i<count ? 1 : 0;
+            [stackInfo,i,t,count,pixels,blankPlanes] stackInfo[3050+i*2432+t] = i<count && pixels!=blankPlanes[0] ? 1 : 0;
             [t] t = t+1;
         }
         [i] i = i+1;
@@ -63,7 +59,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel,paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
+unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel,paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,blankPlanes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind,stackInfo] if (kind==11 && stackInfo[2540]) { [adjustCopyPanel] return adjustCopyPanel(11); }
@@ -71,11 +67,11 @@ unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
     [kind] if (kind==9) {
-        [memAlloc,docBytes] var blank = memAlloc(docBytes()+16);
+        [memAlloc] var blank = memAlloc(16);
         [blank] if (!blank) { [] return -1; }
         [store32,blank] store32(blank,0,1);
         [store32,blank] store32(blank,4,100);
-        [replaceDocument,blank] var ok = replaceDocument(1,0,blank+16,blank);
+        [replaceDocument,blank,blankPlanes] var ok = replaceDocument(1,0,blankPlanes[0],blank);
         [memFree,blank] memFree(blank);
         [ok] return ok ? 1 : -1;
     }

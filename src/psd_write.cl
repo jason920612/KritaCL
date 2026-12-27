@@ -163,11 +163,11 @@ unverified proc psdWriteRecord(p,pos,row) uses [psdWriteKind,layerSlot,stackInfo
 
 // PSD stores individual channels as straight samples. The user mask has
 // its own channel ID (-2), separate from intrinsic transparency (-1).
-unverified proc psdWriteChannels(p,pos,row,limit) uses [psdWriteKind,psdWritePos,layerPointer,kraSheetPixels,layerSlot,stackInfo,docWidth,docHeight,psdEncodeChannel,psdPut16,psdPut32] {
+unverified proc psdWriteChannels(p,pos,row,limit) uses [psdWriteKind,psdWritePos,layerRead,kraSheetPixels,layerSlot,stackInfo,docWidth,docHeight,psdEncodeChannel,psdPut16,psdPut32] {
     [psdWriteKind,row] var kind = psdWriteKind[row];
     [psdWritePos,row] var entry = psdWritePos[row]+18;
     [kind] var paint = kind>=1 && kind<=12;
-    [paint,kind,layerPointer,kraSheetPixels] var pixels = paint ? layerPointer(kind-1) : kind==13 ? kraSheetPixels() : 0;
+    [paint,kind,layerRead,kraSheetPixels] var pixels = paint ? layerRead(kind-1) : kind==13 ? kraSheetPixels() : 0;
     [kind,pixels] if (kind && kind<=13 && !pixels) { [] return 0; }
     [paint,stackInfo,layerSlot,kind] var mask = paint ? stackInfo[2468+layerSlot(kind-1)] : 0;
     [kind,docWidth] var w = kind<=13 ? docWidth() : 0;

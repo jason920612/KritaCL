@@ -21,7 +21,7 @@ unverified proc layerOpacity(i) uses [] { [i] return i ? 5 : 100; }
 unverified proc layerVisible(i) uses [] { [i] return !i; }
 unverified proc layerMode(i) uses [fixtureMode] { [i,fixtureMode] return i && fixtureMode[0] ? fixtureMode[0]-1 : i; }
 unverified proc layerLock(i) uses [] { [i] return i; }
-unverified proc layerPointer(i) uses [sampleLayers] { [sampleLayers,i] return sampleLayers[i]; }
+unverified proc layerRead(i) uses [sampleLayers] { [sampleLayers,i] return sampleLayers[i]; }
 
 unverified proc layerName(i) uses [capture,put,num,layerId,ns,finish] {
     [i] if (!i) { [ns] return ns("星河 '雲' & <月> \"青\" 🌙"); }

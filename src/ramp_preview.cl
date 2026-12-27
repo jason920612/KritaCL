@@ -20,15 +20,15 @@ unverified proc rampBuffers() uses [rampBuf,docBytes,memAlloc,memFree] {
 // gradient evaluation, selection coverage, attached masks and linked alpha.
 // folderSample reads only this position. Populate it before the call,
 // then restore the original plane before returning to the event loop.
-unverified proc rampSampleSheet(p,opacity,w,h) uses [rampBuf,planes,stackInfo,folderPlan,docWidth,docHeight,load32,store32,rampInk,folderSample] {
+unverified proc rampSampleSheet(p,opacity,w,h) uses [rampBuf,tileView,planes,stackInfo,folderPlan,docWidth,docHeight,load32,store32,rampInk,folderSample] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
-    [planes,p] var src = planes[p];
+    [tileView,p] var src = tileView(p);
     [rampBuf] var temp = rampBuf[0];
     [rampBuf] var dst = rampBuf[1];
     [stackInfo,p] var lock = stackInfo[3014+p];
-    [folderPlan] var end = folderPlan(-1);
     [planes,p,temp] planes[p] = temp;
+    [folderPlan] var end = folderPlan(-1);
     [] var j = 0;
     [j,h] while (j<h) {
         [j,height,h] var y = (2*j+1)*height/(2*h);
@@ -49,8 +49,8 @@ unverified proc rampSampleSheet(p,opacity,w,h) uses [rampBuf,planes,stackInfo,fo
 
 // Animation uses the actual paused cel and onion renderer. Invalidate
 // both sides of the temporary substitution if a neighbor uses this alpha.
-unverified proc rampSampleCel(p,opacity) uses [rampBuf,planes,stackInfo,docWidth,docHeight,rampInk,store32,load32,onionCache,animationPixels,timeline,layerActive,copyMem,docBytes] {
-    [planes,p] var src = planes[p];
+unverified proc rampSampleCel(p,opacity) uses [rampBuf,tileView,planes,stackInfo,docWidth,docHeight,rampInk,store32,load32,onionCache,animationPixels,timeline,layerActive,copyMem,docBytes] {
+    [tileView,p] var src = tileView(p);
     [stackInfo,p] var lock = stackInfo[3014+p];
     [rampBuf] var temp = rampBuf[0];
     [docWidth] var width = docWidth();

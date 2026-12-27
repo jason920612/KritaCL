@@ -7,7 +7,7 @@ unverified proc oraAdjustBlank(ptr) uses [load32,abiCall,symbol,docBytes] {
     [ptr,load32,abiCall,symbol,docBytes] return ptr && !load32(ptr,0) &&
         !abiCall(symbol("memcmp"),ptr,ptr+4,docBytes()-4,0,0,0,0);
 }
-unverified proc oraAdjustRoot(total) uses [celHold,stackInfo,layerSlot,layerPointer,oraAdjustBlank,adjustValid,layerLock,layerMask,folderMask,put,num] {
+unverified proc oraAdjustRoot(total) uses [celHold,stackInfo,layerSlot,layerRead,oraAdjustBlank,adjustValid,layerLock,layerMask,folderMask,put,num] {
     [] var seen = 0;
     [] var i = 0;
     [i,total] while (i<total) {
@@ -15,9 +15,9 @@ unverified proc oraAdjustRoot(total) uses [celHold,stackInfo,layerSlot,layerPoin
         [p] if (p<0 || p>=12) { [] return 0; }
         [stackInfo,p] var kind = stackInfo[2492+p];
         [kind] if (kind) {
-            [adjustValid,kind,stackInfo,p,layerLock,i,celHold,oraAdjustBlank,layerPointer] if (
+            [adjustValid,kind,stackInfo,p,layerLock,i,celHold,oraAdjustBlank,layerRead] if (
                 !adjustValid(kind,stackInfo[2504+p],stackInfo[2516+p],stackInfo[2528+p]) ||
-                stackInfo[1202]==p+1 || layerLock(i) || celHold(i)!=1 || !oraAdjustBlank(layerPointer(i))) { [] return 0; }
+                stackInfo[1202]==p+1 || layerLock(i) || celHold(i)!=1 || !oraAdjustBlank(layerRead(i))) { [] return 0; }
             [seen] seen = seen+1;
         }
         [i] i = i+1;

@@ -31,12 +31,12 @@ unverified proc rampInk(base,x,y,opacity,locked) uses [rampPixel,toolColor,selec
 
 // Return 0 for a rejected operation, 1 for a valid no-op and 2 for a
 // changed document. No-op fills preserve the redo branch.
-unverified proc rampFill(x0,y0,x1,y1,opacity) uses [rampPrepare,editablePlane,stackInfo,planes,docWidth,docHeight,selection,selectionLeft,selectionRight,editBegin,load32,rampInk,toolWrite,editCommit] {
+unverified proc rampFill(x0,y0,x1,y1,opacity) uses [rampPrepare,editablePlane,stackInfo,tileView,docWidth,docHeight,selection,selectionLeft,selectionRight,editBegin,load32,rampInk,toolWrite,editCommit] {
     [editablePlane] var slot = editablePlane();
     [slot,opacity,rampPrepare,x0,y0,x1,y1] if (slot<0 || opacity<0 || opacity>100 ||
         !rampPrepare(x0,y0,x1,y1)) { [] return 0; }
     [opacity] if (!opacity) { [] return 1; }
-    [planes,slot] var src = planes[slot];
+    [tileView,slot] var src = tileView(slot);
     [stackInfo,slot] var lock = stackInfo[3014+slot];
     [docWidth] var w = docWidth();
     [selection] var y = selection[0] ? selection[2] : 0;
@@ -57,8 +57,8 @@ unverified proc rampFill(x0,y0,x1,y1,opacity) uses [rampPrepare,editablePlane,st
         }
         [y] y = y+1;
     }
-    [changed] if (changed) { [editCommit] editCommit(1); }
-    [changed] return 1+changed;
+    [changed] if (!changed) { [] return 1; }
+    [editCommit] return editCommit(1) ? 2 : 0;
 }
 
 unverified proc rampDragging() uses [state,gesture] {

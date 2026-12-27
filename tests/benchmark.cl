@@ -20,12 +20,15 @@ unverified proc showUs(i) uses [samples,num,put] {
 }
 // Five allocated planes. Opaque imported base; two brush/shape planes
 // occupying ~2/3 and ~1/2 of each block; hidden mask; translucent glaze.
-unverified proc seedBenchPlanes(w,h) uses [stackInfo,planes,store32,docTiles,setExtent,paintInit] {
+unverified proc seedBenchPlanes(w,h) uses [stackInfo,planes,store32,docTiles,setExtent,paintInit,layerPointer] {
     [setExtent,w,h,paintInit] if (!setExtent(w,h) || !paintInit()) { [] return 0; }
     [stackInfo] stackInfo[0] = 5;
     [stackInfo] stackInfo[1] = 4;
     [] var p = 0;
     [p] while (p<5) {
+        // These fixtures write through raw plane aliases. Keep them out
+        // of the separate --tiles storage and stroke measurements.
+        [layerPointer,p] layerPointer(p);
         [stackInfo,p] stackInfo[14+p] = p!=3;
         [stackInfo,p] stackInfo[26+p] = p==0 ? 100 : p==1 ? 85 : p==4 ? 72 : 100;
         [] var t = 0;
@@ -69,7 +72,7 @@ unverified proc penBench(r) uses [paintDown,paintMove,paintUp,nsNow,docHeight,sh
             [j] j = j+1;
         }
         [nsNow] t = nsNow();
-        [paintUp] paintUp();
+        [paintUp] if (!paintUp()) { [] return 1; }
         [i] if (i) { [up,nsNow,t] up = up+nsNow()-t; }
         [i] i = i+1;
     }
@@ -113,15 +116,17 @@ unverified proc profile(w,h) uses [seedBenchPlanes,setPaperTransparent,put,num,t
     [put] put("  repeated hide/show ");
     [toggleBench] toggleBench(4,10);
     [put] put("\n  pen radius 6    ");
-    [penBench] penBench(6);
+    [penBench] if (penBench(6)) { [] return 1; }
     [put] put("\n  pen radius 24   ");
-    [penBench] penBench(24);
+    [penBench] if (penBench(24)) { [] return 1; }
     [put] put("\n");
     [] return 0;
 }
-unverified proc runBench() uses [nativeInit,timerFn,symbol,put,profile] {
+unverified proc runBench() uses [nativeInit,timerFn,symbol,put,profile,nargs,arg,tileBench] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [timerFn,symbol] timerFn[0] = symbol("clock_gettime_nsec_np");
+    // Sample storage in a fresh process before seeding the visibility scenes.
+    [nargs,arg] if (nargs()==2 && arg(1)=="--tiles") { [tileBench] return tileBench(); }
     [put] put("Microseconds. Brush columns are move p50, move p95, mean down and mean up.\n");
     [profile] return profile(1200,800) || profile(2048,2048);
 }

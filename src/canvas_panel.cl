@@ -290,3 +290,68 @@ unverified proc printPanel() uses [paintUp,dismissPickers,state,cursorHide,msg,m
     }
     [] return 1;
 }
+
+// A canvas operation owns its own alternate directory for each layer.
+// Only include committed rows, never an in-progress transform.
+unverified proc canvasSavedTiles() uses [canvasBook,canvasDirectory,tileTally] {
+    [] var n = 0;
+    [] var i = 0;
+    [i] while (i<12) {
+        [canvasBook,i] var row = canvasBook[i];
+        [row] if (row) { [n,tileTally,canvasDirectory,row] n = n+tileTally(canvasDirectory(row,0),29184); }
+        [i] i = i+1;
+    }
+    [n] return n;
+}
+
+unverified proc putTileAmount(count) uses [num,put,tr] {
+    [num,count] num(count);
+    [put,tr,count] put(tr(" 塊",count==1 ? " tile" : " tiles"));
+    [put] put("  ·  ");
+    [num,count] num(count*16);
+    [put] put(" KiB\n");
+    [] return 1;
+}
+
+unverified proc memoryReport() uses [tileCount,tileHistoryCount,canvasSavedTiles,tileTally,tileState,layerSlot,layerActive,tileProcessBytes,capture,put,num,tr,docWidth,docHeight,docTiles,putTileAmount,finish] {
+    [tileCount] var live = tileCount();
+    [tileHistoryCount,canvasSavedTiles] var saved = tileHistoryCount()+canvasSavedTiles();
+    [layerSlot,layerActive] var p = layerSlot(layerActive());
+    [p,tileTally,tileState] var here = p<0 ? 0 : tileTally(tileState[0]+19456*p,2432);
+    [tileProcessBytes] var bytes = tileProcessBytes(1);
+    [capture] capture();
+    [num,docWidth] num(docWidth());
+    [put] put(" × ");
+    [num,docHeight] num(docHeight());
+    [put,tr] put(tr(" 像素\n目前圖層   "," px\nActive layer   "));
+    [num,here] num(here);
+    [put] put(" / ");
+    [num,docTiles] num(docTiles());
+    [put,tr] put(tr(" 塊\n\n圖層儲存   "," tiles\n\nLayer storage   "));
+    [putTileAmount,live] putTileAmount(live);
+    [put,tr] put(tr("復原與重做   ","Undo and redo   "));
+    [putTileAmount,saved] putTileAmount(saved);
+    [put,tr] put(tr("圖塊合計   ","All tiles   "));
+    [putTileAmount,live,saved] putTileAmount(live+saved);
+    [bytes] if (bytes) {
+        [put,tr] put(tr("\nKritaCL 記憶體用量   ","\nKritaCL footprint   "));
+        [num,bytes] num((bytes+524288)/1048576);
+        [put] put(" MiB\n");
+    }
+    [put,tr] put(tr("\n每塊為 64 × 64 像素。圖塊合計僅含繪圖像素，另有遮罩、合成影像、暫存區和介面等用量。",
+        "\nEach tile covers 64 × 64 pixels. Tile totals count paint pixels only. Masks, composites, working buffers and the interface use additional memory."));
+    [finish] return finish();
+}
+
+unverified proc memoryPanel() uses [paintUp,dismissPickers,state,cursorHide,msg,msg1,classOf,tr,ns,memoryReport] {
+    [paintUp] paintUp();
+    [dismissPickers] dismissPickers();
+    [state] state[10] = 0;
+    [cursorHide] cursorHide();
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("記憶體用量","Memory Usage")));
+    [msg1,alert,ns,memoryReport] msg1(alert,"setInformativeText:",ns(memoryReport()));
+    [msg1,alert,tr,ns] msg1(alert,"addButtonWithTitle:",ns(tr("好","OK")));
+    [msg,alert] msg(alert,"runModal");
+    [] return 1;
+}

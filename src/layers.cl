@@ -145,9 +145,17 @@ unverified proc layerOpacity(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
     [p,stackInfo] return p<0 ? 0 : stackInfo[26+p];
 }
-unverified proc layerPointer(i) uses [layerSlot,planes] {
+// Borrow a read-only plane until the next layer read or edit. Archive
+// writers consume layers in sequence so a twelve-layer export needs only
+// one temporary native view. A live stroke must keep its drawing surface.
+unverified proc layerRead(i) uses [layerSlot,tileView,pen,tileReleaseViews] {
     [layerSlot,i] var p = layerSlot(i);
-    [p,planes] return p<0 ? 0 : planes[p];
+    [pen] if (!pen[0]) { [tileReleaseViews,p] tileReleaseViews(p); }
+    [tileView,p] return tileView(p);
+}
+unverified proc layerPointer(i) uses [layerSlot,tilePin] {
+    [layerSlot,i] var p = layerSlot(i);
+    [p,tilePin] return p<0 ? 0 : tilePin(p);
 }
 unverified proc layerMode(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
@@ -304,18 +312,18 @@ unverified proc layerBlend(bg,fg,pct,mode,coverage) uses [layerChannel,stackInfo
 }
 
 // Called only for pixels actually touched by the brush.
-unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,renderCoverage,layerBlend,store32,paper,planes,load32,folderPixel] {
+unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,layerBlend,store32,paper,tilePixel,folderPixel,tileResident,load32,planes] {
     [stackInfo] if (stackInfo[1219] || stackInfo[2540]) { [store32,paper,pos,tile,folderPixel] return store32(paper[0],pos,folderPixel(pos,tile)); }
     [stackInfo] var rgb = stackInfo[1206] ? 0 : 4294967295;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,stackInfo] var p = stackInfo[2+i];
         [stackInfo,p,tile] if (stackInfo[14+p] && stackInfo[26+p] && stackInfo[3050+p*2432+tile]) {
-            [load32,planes,p,pos] var fg = load32(planes[p],pos);
+            [tileResident,p,load32,planes,pos,tilePixel] var fg = tileResident[p] ? load32(planes[p],pos) : tilePixel(p,pos);
             [fg] if (fg) {
-                [stackInfo,p,planes] var mask = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
+                [stackInfo,p] var mask = stackInfo[3026+p];
                 [renderMaskMap,p] var map = renderMaskMap(p);
-                [mask,map,renderCoverage,pos] var coverage = mask || map ? renderCoverage(mask,map,pos) : 255;
+                [mask,map,tileCoverage,pos] var coverage = mask || map ? tileCoverage(mask,map,pos) : 255;
                 [layerBlend,rgb,fg,stackInfo,p,coverage] rgb = layerBlend(rgb,fg,stackInfo[26+p],stackInfo[3002+p],coverage);
             }
         }
@@ -325,21 +333,25 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,renderCoverag
 }
 
 // History and layer operations redraw only marked tiles. First copy the
-// highest fully opaque source (or paper), then blend nonempty planes above.
-unverified proc layerTile(tile) uses [folderTile,stackInfo,planes,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,renderCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight] {
+// highest fully opaque source (or paper), then blend nonempty layers above.
+unverified proc layerTile(tile) uses [folderTile,stackInfo,tileResident,tileState,tileHome,planes,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight] {
     [stackInfo] if (stackInfo[1219] || stackInfo[2540]) { [folderTile,tile] return folderTile(tile); }
     [tile,docColumns] var left = tile%docColumns()*64;
     [tile,docColumns] var top = tile/docColumns()*64;
     [tileEnd,left,docWidth] var right = tileEnd(left,docWidth());
     [tileEnd,top,docHeight] var bottom = tileEnd(top,docHeight());
     [blankPlanes,stackInfo] var base = blankPlanes[1-stackInfo[1206]];
+    [] var packed = 0;
     [stackInfo] var i = stackInfo[0];
     [] var floor = 0;
     [i,floor] while (i && !floor) {
         [stackInfo,i] var slotId = stackInfo[1+i];
         [stackInfo,slotId,tile,renderMaskMap] if (stackInfo[14+slotId] && stackInfo[26+slotId]==100 && !stackInfo[3002+slotId] && !stackInfo[3026+slotId] &&
             stackInfo[3050+2432*slotId+tile]==2 && !renderMaskMap(slotId)) {
-            [planes,slotId] base = planes[slotId];
+            [tileResident,slotId,planes,tileHome] packed = !tileResident[slotId] && planes[slotId]==tileHome[slotId];
+            [packed,load64,tileState,slotId,tile,planes] base = packed ?
+                load64(tileState[0]+19456*slotId+8*tile) : planes[slotId];
+            [base] if (!base) { [blankPlanes] base = blankPlanes[0]; }
             [i] floor = i;
         }
         [i] i = i-1;
@@ -348,7 +360,7 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,planes,paper,blankPla
     [top] var y = top;
     [y,bottom] while (y<bottom) {
         [y,left,docWidth] var row = (y*docWidth()+left)*4;
-        [copyMem,dst,row,base,right,left] copyMem(dst+row,base+row,(right-left)*4);
+        [copyMem,dst,row,base,right,left,packed,y,top] copyMem(dst+row,base+(packed ? 256*(y-top) : row),(right-left)*4);
         [y] y = y+1;
     }
     [floor] i = floor;
@@ -357,17 +369,19 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,planes,paper,blankPla
         [stackInfo,p] var pct = stackInfo[26+p];
         [stackInfo,p] var mode = stackInfo[3002+p];
         [stackInfo,p,pct,tile] if (stackInfo[14+p] && pct && stackInfo[3050+2432*p+tile]) {
-            [planes,p] var src = planes[p];
-            [stackInfo,p,planes] var mask = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
+            [tileResident,p,planes,tileHome] packed = !tileResident[p] && planes[p]==tileHome[p];
+            [packed,load64,tileState,p,tile,planes] var src = packed ? load64(tileState[0]+19456*p+8*tile) : planes[p];
+            [stackInfo,p] var mask = stackInfo[3026+p];
             [renderMaskMap,p] var map = renderMaskMap(p);
             [top] y = top;
-            [y,bottom] while (y<bottom) {
+            [src,y,bottom] while (src && y<bottom) {
                 [y,left,docWidth] var offset = (y*docWidth()+left)*4;
                 [y,right,docWidth] var end = (y*docWidth()+right)*4;
+                [packed,y,top,offset] var delta = packed ? 256*(y-top)-offset : 0;
                 [offset,end] while (offset<end) {
-                    [load32,src,offset] var fg = load32(src,offset);
+                    [load32,src,offset,delta] var fg = load32(src,offset+delta);
                     [fg] if (fg) {
-                        [mask,map,renderCoverage,offset] var coverage = mask || map ? renderCoverage(mask,map,offset) : 255;
+                        [mask,map,tileCoverage,offset] var coverage = mask || map ? tileCoverage(mask,map,offset) : 255;
                         [store32,dst,offset,layerBlend,load32,fg,pct,mode,coverage]
                             store32(dst,offset,layerBlend(load32(dst,offset),fg,pct,mode,coverage));
                     }
@@ -483,9 +497,10 @@ unverified proc layerAdd() uses [layerInsert,editCommit] {
     [layerInsert,editCommit] return layerInsert()<0 ? 0 : editCommit(0);
 }
 
-unverified proc clearPlane(p) uses [markLayer,copyMem,planes,blankPlanes,stackInfo,docBytes,docTiles] {
+unverified proc clearPlane(p) uses [markLayer,tileClone,tileReset,planes,blankPlanes,stackInfo,docTiles] {
     [markLayer,p] markLayer(p);
-    [copyMem,p,planes,blankPlanes,docBytes] copyMem(planes[p],blankPlanes[0],docBytes());
+    [tileClone,p,planes,blankPlanes] tileClone(planes[p],blankPlanes[0]);
+    [tileReset] tileReset[0] = 1;
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
         [stackInfo,p,t] stackInfo[3050+p*2432+t] = 0;
@@ -519,12 +534,12 @@ unverified proc layerDelete() uses [folderPrune,paintUp,stackInfo,layerActive,la
     [editCommit] return editCommit(1);
 }
 
-unverified proc paintClear() uses [opacityEditing,paintUp,layerSlot,layerActive,planes,load32,editBegin,clearPlane,editCommit,stackInfo,docBytes] {
+unverified proc paintClear() uses [opacityEditing,paintUp,layerSlot,layerActive,tileView,load32,editBegin,clearPlane,editCommit,stackInfo,docBytes] {
     [opacityEditing] if (opacityEditing()) { [] return 0; }
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,stackInfo] if (p<0 || stackInfo[2492+p] || stackInfo[1202]==p+1 || stackInfo[3014+p]) { [] return 0; }
-    [planes,p] var dst = planes[p];
+    [tileView,p] var dst = tileView(p);
     [] var offset = 0;
     [offset,load32,dst,docBytes] while (offset<docBytes() && !load32(dst,offset)) { [offset] offset = offset+4; }
     [offset,docBytes] if (offset==docBytes()) { [] return 0; }
@@ -553,12 +568,12 @@ unverified proc layerImport(ptr) uses [opacityEditing,paintUp,layerSlot,layerAct
 
 // These commands keep inactive slot data untouched until a later insert
 // explicitly snapshots and clears it. No additional history plane needed.
-unverified proc layerDuplicate() uses [adjustSet,layerSlot,layerActive,layerInsert,copyMem,planes,stackInfo,editTiles,editCommit,docBytes,docTiles,copyLayerName] {
+unverified proc layerDuplicate() uses [adjustSet,layerSlot,layerActive,layerInsert,tileClone,tileView,planes,stackInfo,editTiles,editCommit,docTiles,copyLayerName] {
     [layerSlot,layerActive] var src = layerSlot(layerActive());
     [src] if (src<0) { [] return 0; }
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
-    [copyMem,planes,p,src,docBytes] copyMem(planes[p],planes[src],docBytes());
+    [tileClone,planes,p,src,tileView] tileClone(planes[p],tileView(src));
     [copyLayerName,src,p] copyLayerName(src,p);
     [stackInfo,src] if (stackInfo[2492+src]) {
         [adjustSet,p,stackInfo,src] adjustSet(p,stackInfo[2492+src],stackInfo[2504+src],stackInfo[2516+src],stackInfo[2528+src]);
@@ -644,7 +659,7 @@ unverified proc mergeSample(lower,upper,opacityL,opacityU) uses [] {
         (lower%256*l+upper%256*u+1275000)/2550000;
 }
 
-unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,planes,editBegin,load32,store32,mergeSample,editTiles,editCommit,hasDependents,docBytes,docTiles] {
+unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,tileView,editBegin,load32,store32,mergeSample,editTiles,editCommit,hasDependents,docBytes,docTiles] {
     [paintUp] paintUp();
     [layerActive] var at = layerActive();
     [layerSlot,at] var p = layerSlot(at-1);
@@ -655,8 +670,8 @@ unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,p
         stackInfo[3038+p]!=stackInfo[3038+q] || stackInfo[1220+p]!=stackInfo[1220+q]) { [] return 0; }
     [hasDependents,p,q] if (hasDependents(p) || hasDependents(q)) { [] return 0; }
     [editBegin,p] editBegin(p);
-    [planes,p] var dst = planes[p];
-    [planes,q] var src = planes[q];
+    [tileView,p] var dst = tileView(p);
+    [tileView,q] var src = tileView(q);
     [stackInfo,p] var opL = stackInfo[26+p];
     [stackInfo,q] var opU = stackInfo[26+q];
     [] var pos = 0;

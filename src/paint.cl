@@ -1,10 +1,8 @@
 // A stable BGRA8 composite over white or transparency, twelve paint
-// planes, twelve history slots, a working snapshot and two blank templates.
-// Plane allocations are contiguous for direct use by macOS. Repainting is
-// tracked independently in 64 x 64 tiles.
+// views over sparse tile directories, a temporary copy-on-write snapshot
+// and two blank templates. Track repainting separately in 64 x 64 tiles.
 buffer paper[1];
 buffer original[1];
-buffer snapshots[12];
 buffer historyCursor[3]; // insertion point, undo count, redo count
 buffer revision[3];      // current, saved, last assigned ID
 buffer snapshotVersion[12];
@@ -63,50 +61,44 @@ unverified proc brushTile(x,y) uses [canvasTile,docColumns] {
     [canvasTile,x,y,docColumns] return canvasTile(x,y,docColumns());
 }
 
-// Reserve 36 MiB per plane via calloc (lazy demand-zero pages).
-// Keep a fixed stride between planes so changing the document extent
-// never invalidates an outstanding pointer. Only live raster bytes need
-// copying. The immutable blank templates cover the largest allowed size.
-unverified proc paintInit() uses [memAlloc,memFree,paper,original,snapshots,coverageStamp,copyMem,planes,blankPlanes,stackInfo,abiCall,symbol,docBytes] {
+// Twelve reusable native windows, composite, working image and templates.
+// Both ordinary and whole-canvas history own sparse tile payloads.
+unverified proc paintInit() uses [memAlloc,memFree,paper,original,coverageStamp,copyMem,planes,blankPlanes,stackInfo,abiCall,symbol,docBytes,tileInit,tileHome] {
     [paper] if (paper[0]) { [paper] return paper[0]; }
-    [memAlloc] var start = memAlloc(28*37748736);
-    [start] if (!start) { [] return 0; }
-    [coverageStamp,memAlloc] coverageStamp[0] = memAlloc(75497472);
-    [coverageStamp] if (!coverageStamp[0]) { [memFree,start] memFree(start); [] return 0; }
+    [memAlloc] var stamp = memAlloc(75497472);
+    [stamp] if (!stamp) { [] return 0; }
+    [tileInit] var start = tileInit();
+    [start] if (!start) { [memFree,stamp] memFree(stamp); [] return 0; }
+    [coverageStamp,stamp] coverageStamp[0] = stamp;
     [paper,start] paper[0] = start;
     [original,start] original[0] = start+37748736;
     [] var i = 0;
     [i] while (i<12) {
-        [snapshots,i,start] snapshots[i] = start+(i+2)*37748736;
-        [i] i = i+1;
-    }
-    [] i = 0;
-    [i] while (i<12) {
-        [planes,i,start] planes[i] = start+(i+14)*37748736;
+        [planes,i,start] planes[i] = start+(i+2)*37748736;
+        [tileHome,i,planes] tileHome[i] = planes[i];
         [stackInfo,i] stackInfo[2+i] = i;
         [i] i = i+1;
     }
     [stackInfo] stackInfo[0] = 1;
     [stackInfo] stackInfo[14] = 1;
     [stackInfo] stackInfo[26] = 100;
-    [blankPlanes,start] blankPlanes[0] = start+26*37748736;
-    [blankPlanes,start] blankPlanes[1] = start+27*37748736;
+    [blankPlanes,start] blankPlanes[0] = start+14*37748736;
+    [blankPlanes,start] blankPlanes[1] = start+15*37748736;
     [abiCall,symbol,blankPlanes] abiCall(symbol("memset"),blankPlanes[1],255,37748736,0,0,0,0);
     [copyMem,blankPlanes,start,docBytes] copyMem(start,blankPlanes[1],docBytes());
     [start] return start;
 }
 
-unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyMem,original,planes,docBytes,docTiles] {
+unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,tileBegin] {
     [editPlane,p] editPlane[0] = p;
-    [p] if (p>=0) { [copyMem,original,planes,p,docBytes] copyMem(original[0],planes[p],docBytes()); }
+    [tileBegin,p] tileBegin(p);
     [] var i = 0;
     [i] while (i<32234) {
         [editStack,i,stackInfo] editStack[i] = stackInfo[i];
         [i] i = i+1;
     }
     [] i = 0;
-    [docTiles] var count = docTiles();
-    [i,count] while (i<count) {
+    [i] while (i<2432) {
         [editTiles,i] editTiles[i] = 0;
         [i] i = i+1;
     }
@@ -114,18 +106,19 @@ unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyM
 }
 
 // Nonnegative slots store one plane. -1 stores metadata, -2 the whole canvas.
-unverified proc editCommit(redraw) uses [opacityCollect,canvasCommitHook,historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,snapshots,original,revision,snapshotVersion,docTiles] {
+unverified proc editCommit(redraw) uses [tileCollectOrphans,tileReleaseViews,tileClone,original,blankPlanes,opacityCollect,canvasCommitHook,historyCursor,historyPlane,editPlane,historyStack,editStack,historyTiles,editTiles,layerTile,tilePrepare,tileRollback,tilePrune,tileCommit,revision,snapshotVersion,docTiles] {
     [historyCursor] var next = historyCursor[0];
+    [editPlane] var slot = editPlane[0];
+    [slot,tilePrepare] if (slot>=0 && !tilePrepare(slot)) { [tileRollback,slot] return tileRollback(slot); }
+    [historyCursor] var undo = historyCursor[1];
+    [historyCursor] var redo = historyCursor[2];
     [canvasCommitHook,next] canvasCommitHook(next);
+    [tilePrune,next,undo,redo] tilePrune(next,undo,redo);
     [snapshotVersion,next,revision] snapshotVersion[next] = revision[0];
     [revision] revision[2] = revision[2]+1;
     [revision] revision[0] = revision[2];
     [historyPlane,next,editPlane] historyPlane[next] = editPlane[0];
-    [editPlane] if (editPlane[0]>=0) {
-        [snapshots,next] var spare = snapshots[next];
-        [snapshots,next,original] snapshots[next] = original[0];
-        [original,spare] original[0] = spare;
-    }
+    [slot] if (slot>=0) { [tileCommit,slot,next] tileCommit(slot,next); }
     [] var i = 0;
     [i] while (i<32234) {
         [historyStack,next,i,editStack] historyStack[next*32234+i] = editStack[i];
@@ -142,6 +135,9 @@ unverified proc editCommit(redraw) uses [opacityCollect,canvasCommitHook,history
     [historyCursor] if (historyCursor[1]<12) { [historyCursor] historyCursor[1] = historyCursor[1]+1; }
     [historyCursor] historyCursor[2] = 0;
     [opacityCollect] opacityCollect(0);
+    [undo,historyCursor,redo] if (redo || undo>=historyCursor[1]) { [tileCollectOrphans] tileCollectOrphans(); }
+    [tileReleaseViews,slot,redraw] tileReleaseViews(redraw ? -1 : slot);
+    [tileClone,original,blankPlanes] tileClone(original[0],blankPlanes[0]);
     [] return 1;
 }
 
@@ -222,23 +218,18 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
     [result] return result;
 }
 
-unverified proc paintHistory(direction) uses [swapMovedSelection,opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,snapshots,copyMem,planes,original,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docBytes,docTiles] {
+unverified proc paintHistory(direction) uses [tileReleaseViews,swapMovedSelection,opacityEditing,opacityState,canvasHistorySwap,alternate,alternateMatches,swapAlternate,paintUp,historyCursor,tileExchange,revision,snapshotVersion,historyPlane,historyStack,stackInfo,historyTiles,layerTile,docTiles] {
     [paintUp] paintUp();
     [historyCursor,direction] if (!historyCursor[direction]) { [] return 0; }
     [historyCursor,direction] var chosen = (historyCursor[0]+(direction==1 ? 11 : 0))%12;
     [historyPlane,chosen,canvasHistorySwap,direction] if (historyPlane[chosen]== -2 && !canvasHistorySwap(chosen,direction)) { [] return 0; }
+    [tileReleaseViews] tileReleaseViews(-1);
     [swapMovedSelection,chosen] swapMovedSelection(chosen);
     [revision] var current = revision[0];
     [revision,snapshotVersion,chosen] revision[0] = snapshotVersion[chosen];
     [snapshotVersion,chosen,current] snapshotVersion[chosen] = current;
     [historyPlane,chosen] var p = historyPlane[chosen];
-    [p] if (p>=0) {
-        [snapshots,chosen] var destination = snapshots[chosen];
-        [copyMem,original,planes,p,docBytes] copyMem(original[0],planes[p],docBytes());
-        [copyMem,planes,p,destination,docBytes] copyMem(planes[p],destination,docBytes());
-        [snapshots,chosen,original] snapshots[chosen] = original[0];
-        [original,destination] original[0] = destination;
-    }
+    [p] if (p>=0) { [tileExchange,p,chosen] tileExchange(p,chosen); }
     [] var i = 0;
     [i] while (i<32234) {
         [stackInfo,i] var tmp = stackInfo[i];

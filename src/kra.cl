@@ -232,12 +232,12 @@ unverified proc kraPlanes(pixels) uses [kraDevice] {
     [kraDevice,pixels] return kraDevice(pixels,0);
 }
 
-unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [kraMaskWrite,oraMaskPreview,oraMaskWrite,classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes,transparentPaper] {
+unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [kraMaskWrite,oraMaskPreview,oraMaskWrite,classOf,msg,msg1,layerRead,zipEntry,kraMember,kraPlanes,transparentPaper] {
     [msg1,classOf] var clearPixel = msg1(classOf("NSMutableData"),"dataWithLength:",4);
     [count,sheet] var i = sheet ? count : count-1;
     [format,transparentPaper] var first = format==2 && transparentPaper() ? 0 : -1;
     [i,first] while (i>=first) {
-        [i,layerPointer,count,sheet] var ptr = i<0 ? 0 : i==count ? sheet : layerPointer(i);
+        [i,layerRead,count,sheet] var ptr = i<0 ? 0 : i==count ? sheet : layerRead(i);
         [i,ptr] if (i>=0 && !ptr) { [] return 0; }
         // Release per-plane staging data as soon as the archive owns it.
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");

@@ -72,6 +72,12 @@ unverified proc checkCanvasStack(url) uses [canvasFixture,canvasMatches,paintSav
     [stackInfo,maskCell] stackInfo[maskCell] = 12;
     [canvasTransform] var invalid = canvasTransform(7);
     [stackInfo,maskCell,saved] stackInfo[maskCell] = saved;
+    // Two logical layers may not take ownership of the same directory.
+    [stackInfo] var second = stackInfo[3];
+    [stackInfo] stackInfo[3] = stackInfo[2];
+    [canvasTransform] var duplicate = canvasTransform(7);
+    [stackInfo,second] stackInfo[3] = second;
+    [duplicate] if (duplicate) { [] return 322; }
     [invalid,canvasBook,projectDirty,historyCursor,head,revision,before,canvasMatches] if (invalid || canvasBook[12] || canvasBook[13] ||
         projectDirty() || historyCursor[0]!=head || revision[0]!=before || !canvasMatches(0)) { [] return 322; }
     [selectEllipse,cropCanvas,selection,projectDirty,canvasMatches] if (!selectEllipse(75,55,9,5) || !cropCanvas() ||
@@ -115,7 +121,9 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
         [canvasTransform] if (!canvasTransform(3)) { [] return 339; }
         [i] i = i+1;
     }
-    [canvasBook,historyCursor,docWidth] if (canvasBook[13]!=12*(208896+12*65*3*4+65*3+4) || historyCursor[1]!=12 || docWidth()!=3) { [] return 340; }
+    // Twelve directories, space charged for two padded tiles per layer
+    // in either orientation and one full selection coverage map.
+    [canvasBook,historyCursor,docWidth] if (canvasBook[13]!=12*(442368+12*2*16384+65*3+4) || historyCursor[1]!=12 || docWidth()!=3) { [] return 340; }
     [] i = 0;
     [i] while (i<12) {
         [paintUndo] if (!paintUndo()) { [] return 341; }
@@ -124,7 +132,7 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
     [paintUndo,layerPointer,load32,docWidth,docHeight] if (paintUndo() || docWidth()!=3 || docHeight()!=65 ||
         load32(layerPointer(11),16)!=4294901760) { [] return 342; }
     [paintRedo,paintDown,paintUp,canvasBook] if (!paintRedo() || !paintDown(4,1,1,255,100,0) ||
-        !paintUp() || canvasBook[13]!=208896+12*65*3*4+65*3+4 || paintRedo()) { [] return 343; }
+        !paintUp() || canvasBook[13]!=442368+12*2*16384+65*3+4 || paintRedo()) { [] return 343; }
     [createCanvas,canvasBook] if (createCanvas(4096,1024,1)!=1 || canvasBook[13]) { [] return 344; }
     [afterOpen] afterOpen(9,960,620);
     [paintDown,paintUp,canvasTransform,load32,layerPointer,paintUndo] if (!paintDown(4095,1023,1,255,100,0) ||
@@ -133,7 +141,42 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
     [] return 0;
 }
 
-unverified proc testCanvas() uses [checkCanvasBudget,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,msg1,msg2,ns,checkCanvasPixels,checkCanvasPanel,checkCanvasVectors,checkCanvasDeep,checkCanvasStack,checkCanvasUndo,put,num] {
+// The first transformed layer and part of the second are already owned
+// by the private row when tile allocation fails. The mask, selection,
+// redo branch and existing document must all survive that rejection.
+unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opacityCommand,opacityExit,selectBox,selectFeather,paintSaved,layerSetOpacity,paintUndo,paintRedo,layerSlot,selectMap,stackInfo,opacityState,historyCursor,revision,tileFailAfter,canvasTransform,canvasBook,docWidth,docHeight,load32,paper,tileCount,paintDirty,layerOpacity] {
+    [createCanvas,bucket,layerAdd,opacityCommand,opacityExit] if (createCanvas(65,67,1)!=1 ||
+        !bucket(0,0,16711680,100) || !layerAdd() || !bucket(0,0,255,100) ||
+        !opacityCommand(0) || !opacityExit()) { [] return 350; }
+    [selectBox,selectFeather,paintSaved,layerSetOpacity,paintUndo,tileCount] if (!selectBox(4,3,57,52) ||
+        !selectFeather(2) || !paintSaved() || !layerSetOpacity(70) || !paintUndo() || tileCount()!=8) { [] return 351; }
+    [layerSlot] var p = layerSlot(1);
+    [selectMap] var selected = selectMap[0];
+    [stackInfo,p] var mask = stackInfo[2468+p];
+    [opacityState] var retained = opacityState[4];
+    [historyCursor] var cursor = historyCursor[0];
+    [revision] var before = revision[0];
+    [tileFailAfter] tileFailAfter(5);
+    [canvasTransform] var applied = canvasTransform(3);
+    [tileFailAfter] tileFailAfter(-1);
+    [applied,canvasBook,docWidth,docHeight,historyCursor,cursor,revision,before,paintDirty] if (applied ||
+        canvasBook[12] || canvasBook[13] || docWidth()!=65 || docHeight()!=67 ||
+        historyCursor[0]!=cursor || historyCursor[2]!=1 || revision[0]!=before || paintDirty()) { [] return 352; }
+    [tileCount,load32,paper,selected,selectMap,mask,stackInfo,p,opacityState,retained] if (tileCount()!=8 ||
+        load32(paper[0],4*(65*67-1))!=4278190335 || !selected || selectMap[0]!=selected ||
+        !mask || stackInfo[2468+p]!=mask || opacityState[4]!=retained) { [] return 353; }
+    [paintRedo,layerOpacity,paintUndo,canvasTransform,docWidth,docHeight] if (!paintRedo() ||
+        layerOpacity(1)!=70 || !paintUndo() || !canvasTransform(3) || docWidth()!=67 || docHeight()!=65) { [] return 354; }
+    // A committed size change can exchange its directories even when
+    // further tile allocation would fail.
+    [tileFailAfter] tileFailAfter(0);
+    [paintUndo,stackInfo,p,mask,selectMap,selected,docWidth,paintRedo] var exchanged = paintUndo() &&
+        stackInfo[2468+p]==mask && selectMap[0]==selected && docWidth()==65 && paintRedo() && docWidth()==67;
+    [tileFailAfter] tileFailAfter(-1);
+    [exchanged] return exchanged ? 0 : 355;
+}
+
+unverified proc testCanvas() uses [checkCanvasBudget,checkCanvasTileRollback,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,msg1,msg2,ns,checkCanvasPixels,checkCanvasPanel,checkCanvasVectors,checkCanvasDeep,checkCanvasStack,checkCanvasUndo,put,num] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -149,6 +192,7 @@ unverified proc testCanvas() uses [checkCanvasBudget,cocoaInit,msg,classOf,graph
     [status] if (!status) { [checkCanvasStack,url] status = checkCanvasStack(url); }
     [status] if (!status) { [checkCanvasUndo] status = checkCanvasUndo(); }
     [status] if (!status) { [checkCanvasBudget] status = checkCanvasBudget(); }
+    [status] if (!status) { [checkCanvasTileRollback] status = checkCanvasTileRollback(); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("Canvas transforms, raw 16-bit, vectors, history and project round trip OK\n"); }
@@ -167,7 +211,7 @@ unverified proc checkCanvasBudget() uses [createCanvas,afterOpen,paintDown,paint
     [canvasBook] canvasBook[13] = 503316480;
     [paintDown,paintUp,canvasTransform,historyCursor,canvasBook] if (!paintDown(2,20,1,16711680,100,0) ||
         !paintUp() || !canvasTransform(4) || historyCursor[1]!=2 || canvasBook[1] ||
-        canvasBook[13]!=208896+31*9*4+31*9+4) { [] return 348; }
+        canvasBook[13]!=442368+16384+31*9+4) { [] return 348; }
     [paintUndo,paintRedo,docWidth,docHeight,load32,layerPointer] if (!paintUndo() || !paintUndo() || paintUndo() ||
         docWidth()!=9 || docHeight()!=31 || load32(layerPointer(0),(3*9+6)*4)!=4278190335 ||
         !paintRedo() || !paintRedo() || docWidth()!=31 || docHeight()!=9) { [] return 349; }

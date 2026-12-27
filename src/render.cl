@@ -92,8 +92,9 @@ unverified proc composite(w,h,scale) uses [rampQuick,rampDragging,warp,warpPrevi
         vec(dockLeft()*border*scale,26*border*scale,dockSpan(w,border)*scale,(h-82*border)*scale));
     [msg1,clipped,surface] return msg1(clipped,"imageByCompositingOverImage:",surface[2]);
 }
-unverified proc present(w,h,scale,refresh) uses [drawRamp,rampEdit,fxState,drawAdjust,warp,drawWarp,surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen,cursorOpen,drawCursor,concatView,drawViewFeedback,dockLeft,dockSpan,drawDockDrag] {
+unverified proc present(w,h,scale,refresh) uses [pen,tileReleaseViews,layerSlot,layerActive,drawRamp,rampEdit,fxState,drawAdjust,warp,drawWarp,surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen,cursorOpen,drawCursor,concatView,drawViewFeedback,dockLeft,dockSpan,drawDockDrag] {
     [w,h,scale,dockSpan,state] if (dockSpan(w,1-state[14])<1 || h<83 || scale<1 || scale>4 || w*h*scale*scale>67108864) { [] return 0; }
+    [pen] if (!pen[0]) { [tileReleaseViews,layerSlot,layerActive] tileReleaseViews(layerSlot(layerActive())); }
     [surface,refresh] if (refresh || !surface[2]) {
         [msgV,host,vec,w,h,scale] msgV(host[3],"setDrawableSize:",0,0,0,0,vec(w*scale,h*scale,0,0));
         [interfaceLayer,w,h,scale] if (!interfaceLayer(w,h,scale)) { [] return 0; }

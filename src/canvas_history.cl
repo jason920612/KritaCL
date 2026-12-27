@@ -1,19 +1,23 @@
 // Extra history for changes affecting the complete canvas. The ordinary
 // paint ring stores the corresponding stack metadata and revision. Each
-// entry owns one alternate plane per active physical slot. Its stride is
-// the larger of the two extents, so undo and redo need no new pixel planes.
+// entry owns one directory of alternate tiles per physical slot. Undo
+// and redo exchange ownership without copying the canvas or its padding.
 // A later path edit may require a reserved geometry bank on first swap.
 //
-// Header (byte offsets) 0 width, 8 height, 16 stride, 24 retained source,
+// Header (byte offsets) 0 width, 8 height, 16 max plane bytes, 24 retained source,
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
 // 205544 expected import generation, 205552 owned selection coverage map.
 // Bytes 205560..205655 own new transparency maps until commit.
 // 205656 holds an optional backup of path geometry and its undo ring.
-// Pixel planes begin at byte 208896.
+// At byte 208896 start 12 directories of 2432 tile pointers each.
 buffer canvasBook[14]; // entries 0..11, staged entry 12, charged bytes 13
 
-unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMovedSelection] {
+unverified proc canvasDirectory(row,p) uses [] {
+    [row,p] return row+208896+p*19456;
+}
+
+unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMovedSelection,tileFreePlane,canvasDirectory] {
     [freeMovedSelection,slot] freeMovedSelection(slot);
     [canvasBook,slot] var row = canvasBook[slot];
     [row] if (!row) { [] return 0; }
@@ -21,12 +25,13 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMov
     [msg,load64,row] msg(load64(row+24),"release");
     [memFree,load64,row] memFree(load64(row+205552));
     [memFree,load64,row] memFree(load64(row+205656));
-    [slot] if (slot==12) {
-        [] var i = 0;
-        [i] while (i<12) {
-            [memFree,load64,row,i] memFree(load64(row+205560+8*i));
-            [i] i = i+1;
-        }
+    // A failed transform may have populated only part of a directory.
+    // Every untouched pointer is zero, including those of inactive slots.
+    [] var i = 0;
+    [i] while (i<12) {
+        [tileFreePlane,canvasDirectory,row,i] tileFreePlane(canvasDirectory(row,i));
+        [slot] if (slot==12) { [memFree,load64,row,i] memFree(load64(row+205560+8*i)); }
+        [i] i = i+1;
     }
     [memFree,row] memFree(row);
     [canvasBook,slot] canvasBook[slot] = 0;
@@ -206,22 +211,17 @@ unverified proc canvasBarrierMatches(row) uses [load64,vectorState,projectBaseli
         load64(row+205544)==projectBaseline[4];
 }
 
-// The drawing plane addresses stay stable. No stack reorder occurs in a
-// canvas edit, so both sides of this swap have identical physical slots.
-unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,docBytes,layerCount,layerPointer,copyMem,original,deepSource,setExtent,alternate] {
+// No stack reorder occurs in a canvas edit. Each physical slot swaps
+// its tiles with the corresponding directory on the other side.
+unverified proc canvasSwapPlanes(row) uses [load64,store64,docWidth,docHeight,layerCount,layerSlot,tileSwapPlane,canvasDirectory,deepSource,setExtent,alternate] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [docBytes] var bytes = docBytes();
     [load64,row] var nw = load64(row);
     [load64,row] var nh = load64(row+8);
-    [load64,row] var stride = load64(row+16);
     [] var i = 0;
     [i,layerCount] while (i<layerCount()) {
-        [layerPointer,i] var ptr = layerPointer(i);
-        [row,i,stride] var other = row+208896+i*stride;
-        [copyMem,original,ptr,bytes] copyMem(original[0],ptr,bytes);
-        [copyMem,ptr,other,nw,nh] copyMem(ptr,other,nw*nh*4);
-        [copyMem,other,original,bytes] copyMem(other,original[0],bytes);
+        [layerSlot,i] var p = layerSlot(i);
+        [tileSwapPlane,p,canvasDirectory,row,nw,nh] tileSwapPlane(p,canvasDirectory(row,p),nw,nh);
         [i] i = i+1;
     }
     [load64,row] var source = load64(row+24);

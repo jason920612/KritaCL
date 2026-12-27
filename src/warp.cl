@@ -36,7 +36,7 @@ unverified proc warpReset() uses [warp] {
     [] return 1;
 }
 
-unverified proc warpBounds(p,mode) uses [selection,warp,docWidth,docHeight,planes,load32] {
+unverified proc warpBounds(p,mode) uses [selection,warp,docWidth,docHeight,tileView,load32] {
     [selection] if (selection[0]) {
         [warp,selection] warp[1] = selection[1];
         [warp,selection] warp[2] = selection[2];
@@ -53,7 +53,7 @@ unverified proc warpBounds(p,mode) uses [selection,warp,docWidth,docHeight,plane
     // Unpainted parts of an attached mask may carry editable coverage.
     // Include the complete map even where the color plane is transparent.
     [mode] if (mode) { [] return 1; }
-    [planes,p] var src = planes[p];
+    [tileView,p] var src = tileView(p);
     [w] var left = w;
     [h] var top = h;
     [] var right = -1;
@@ -161,8 +161,8 @@ unverified proc warpTileChanged(t,src,dst,compare,bytes) uses [docColumns,docWid
 // Substitute the staged pointers only for the duration of synchronous
 // composition. No callbacks, window messages or document edits run here.
 // Use the existing compositors, including linked masks, folders and cels.
-unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,planes,paper,stackInfo,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels] {
-    [planes,p] var src = planes[p];
+unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,tileView,planes,paper,stackInfo,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels] {
+    [tileView,p] var src = tileView(p);
     [paper] var canvas = paper[0];
     [stackInfo,p] var map = stackInfo[2468+p];
     [warpJob] if (warpJob[5]) { [planes,p,warpJob] planes[p] = warpJob[5]; }
@@ -222,17 +222,24 @@ unverified proc warpUnpackMask() uses [warpJob,docBytes,maskByte,load32,store32]
     [] return 1;
 }
 
-unverified proc warpRefresh() uses [stackInfo,warpCurrent,warpJob,warp,warpRaster,warpUnpackMask,planes,docTiles,symbol,warpTiles,warpTileChanged,warpCompose] {
+unverified proc warpRefresh() uses [stackInfo,warpCurrent,warpJob,warp,warpRaster,warpUnpackMask,tileView,docTiles,symbol,warpTiles,warpTileChanged,warpCompose,memAlloc,docBytes] {
     [warpCurrent] if (!warpCurrent()) { [] return 0; }
     [] var i = 0;
     [warpJob,i,warp] while (warpJob[13] && i<8 && warpJob[16+i]==warp[5+i]) { [i] i = i+1; }
     [i] if (i==8) { [] return 1; }
     [warpJob] warpJob[13] = 0;
     [warpJob] var p = warpJob[0];
-    [warpJob,warpRaster,planes,p] if (warpJob[5] && !warpRaster(planes[p],warpJob[5],warpJob[7])) { [] return 0; }
+    [warpJob,tileView,p] var src = warpJob[5] ? tileView(p) : 0;
+    [warpJob,warpRaster,src] if (src && !warpRaster(src,warpJob[5],warpJob[7])) { [] return 0; }
     [warpJob] warpJob[11] = 0;
     [warpJob] warpJob[12] = 0;
     [warpJob] if (warpJob[8]) {
+        // A failed commit releases the adopted map. Rebuild it from
+        // the original gray surface so Apply can be retried safely.
+        [warpJob] if (!warpJob[9]) {
+            [warpJob,memAlloc,docBytes] warpJob[9] = memAlloc(docBytes()/4+4);
+            [warpJob] if (!warpJob[9]) { [] return 0; }
+        }
         [warpRaster,warpJob] if (!warpRaster(warpJob[8],warpJob[10],warpJob[7])) { [] return 0; }
         [warpUnpackMask] warpUnpackMask();
     }
@@ -240,7 +247,7 @@ unverified proc warpRefresh() uses [stackInfo,warpCurrent,warpJob,warp,warpRaste
     [symbol] var compare = symbol("memcmp");
     [] i = 0;
     [i,count] while (i<count) {
-        [warpJob,warpTileChanged,i,planes,p,compare] var changed = warpJob[5] && warpTileChanged(i,planes[p],warpJob[5],compare,4);
+        [warpJob,warpTileChanged,i,src,compare] var changed = src && warpTileChanged(i,src,warpJob[5],compare,4);
         [changed] if (changed) { [warpJob] warpJob[11] = 1; }
         [warpJob,warpTileChanged,i,stackInfo,p,compare] var mask = warpJob[9] &&
             warpTileChanged(i,stackInfo[2468+p],warpJob[9],compare,1);
@@ -267,7 +274,7 @@ unverified proc warpIsIdentity() uses [warp] {
         warp[3]==warp[7] && warp[4]==warp[8] && !warp[9] && !warp[11] && !warp[12];
 }
 
-unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyCursor,editBegin,opacityAdopt,stackInfo,copyMem,planes,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit,installMovedSelection] {
+unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyCursor,editBegin,opacityAdopt,stackInfo,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit,installMovedSelection] {
     [warpCurrent] if (!warpCurrent()) { [] return 0; }
     [warpIsIdentity] if (warpIsIdentity()) { [warpCancel] return warpCancel(); }
     [warpRefresh] if (!warpRefresh()) { [] return 0; }
@@ -288,19 +295,22 @@ unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCan
         [opacityAdopt,p,warpJob,stackInfo] if (!opacityAdopt(p,warpJob[9],stackInfo[2480+p])) { [] return 0; }
         [warpJob] warpJob[9] = 0;
     }
-    [warpJob] if (warpJob[11]) {
-        [copyMem,planes,p,warpJob,docBytes] copyMem(planes[p],warpJob[5],docBytes());
-    }
+    [warpJob,tileView,p] var dst = warpJob[11] ? tileView(p) : 0;
+    [dst] if (dst) { [copyMem,dst,warpJob,docBytes] copyMem(dst,warpJob[5],docBytes()); }
     [docTiles] var count = docTiles();
     [] var i = 0;
     [i,count] while (i<count) {
         [editTiles,i,warpTiles] editTiles[i] = warpTiles[i];
-        [warpTiles,i,warpJob] if (warpTiles[i] && warpJob[11]) {
-            [stackInfo,p,i,flattenedTag,planes] stackInfo[3050+p*2432+i] = flattenedTag(planes[p],i);
+        [warpTiles,i,dst] if (warpTiles[i] && dst) {
+            [stackInfo,p,i,flattenedTag,dst] stackInfo[3050+p*2432+i] = flattenedTag(dst,i);
         }
         [i] i = i+1;
     }
-    [editCommit] editCommit(1);
+    // Selection ownership follows the successful history entry only.
+    [editCommit] if (!editCommit(1)) {
+        [warpJob] warpJob[13] = 0;
+        [] return 0;
+    }
     [ptr] if (ptr) {
         [installMovedSelection,next,ptr] installMovedSelection(next,ptr);
         [warpJob] warpJob[7] = 0;

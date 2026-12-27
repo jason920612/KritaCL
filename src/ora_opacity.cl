@@ -67,7 +67,7 @@ unverified proc oraMaskPreview(i,src,bake) uses [layerSlot,stackInfo,docBytes,ms
 // Encoding 0 keeps an unbaked paint device for very large documents.
 // Encoding 1 preserves a disabled mask. Encoding 2 stores the original
 // paint next to the weights, since the ordinary device shows the result.
-unverified proc oraMaskWrite(archive,dir,i,device,bake) uses [layerSlot,stackInfo,docWidth,docHeight,msg1,classOf,msg,store32,oraSelectionCRC,copyMem,layerPointer,zipEntry,oraMaskPath] {
+unverified proc oraMaskWrite(archive,dir,i,device,bake) uses [layerSlot,stackInfo,docWidth,docHeight,msg1,classOf,msg,store32,oraSelectionCRC,copyMem,layerRead,zipEntry,oraMaskPath] {
     [layerSlot,i] var p = layerSlot(i);
     [p] if (p<0) { [] return 0; }
     [stackInfo,p] var map = stackInfo[2468+p];
@@ -85,7 +85,7 @@ unverified proc oraMaskWrite(archive,dir,i,device,bake) uses [layerSlot,stackInf
     [store32,q,kind] store32(q,16,kind);
     [store32,q,oraSelectionCRC,msg,device] store32(q,20,oraSelectionCRC(msg(device,"bytes"),msg(device,"length")));
     [copyMem,q,map,n] copyMem(q+24,map,n);
-    [kind] if (kind==2) { [copyMem,q,n,layerPointer,i] copyMem(q+24+n,layerPointer(i),4*n); }
+    [kind] if (kind==2) { [copyMem,q,n,layerRead,i] copyMem(q+24+n,layerRead(i),4*n); }
     [store32,q,size,oraSelectionCRC] store32(q,size,oraSelectionCRC(q,size));
     [zipEntry,archive,dir,oraMaskPath,i,data] return zipEntry(archive,dir,oraMaskPath(i),data);
 }

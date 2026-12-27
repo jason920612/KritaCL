@@ -1,5 +1,5 @@
-// The active document is densely packed, with 64 x 64 dirty tiles. Bound
-// the axes independently as well as the total allocation. For legal values
+// The native composite is contiguous. Paint storage and redraw use 64 x 64
+// tiles. Bound both dimensions and total allocation. For legal values
 // ceil(w/64)*ceil(h/64) <= (w*h + 63*(w+h) + 3969)/4096 < 2432.
 buffer extent[2];
 unverified proc docWidth() uses [extent] { [extent] return extent[0] ? extent[0] : 1200; }
