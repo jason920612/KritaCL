@@ -1,4 +1,4 @@
-// OpenRaster 0.0.6, flat layers. Paths are logical indices
+// OpenRaster 0.0.6, isolated stacks. Paths are logical indices
 // (bottom first). Names belong to the XML, never to archive paths.
 unverified proc oraPath(i) uses [] {
     [i] return i==0 ? "data/layer0.png" : i==1 ? "data/layer1.png" :
@@ -24,9 +24,9 @@ unverified proc oraOperation(mode) uses [] {
 // generated names can use their own Codelang capture. Work on NSString
 // ranges between ASCII delimiters, keeping UTF-16 surrogate pairs intact.
 // Numeric escapes preserve whitespace that XML attributes normalize.
-unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,msg,capture] {
+unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,folderName,msg,capture] {
     [msg1,xml,ns,finish] msg1(xml,"appendString:",ns(finish()));
-    [layerName,index] var name = layerName(index);
+    [folderName,layerName,index] var name = index<0 ? folderName(-index) : layerName(index);
     [msg1,name] var bytes = msg1(name,"lengthOfBytesUsingEncoding:",4);
     [bytes] if (bytes<1 || bytes>96) { [] return 0; }
     [msg,name] var n = msg(name,"length");
@@ -52,7 +52,7 @@ unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,msg
 }
 
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
+unverified proc oraStack(total) uses [folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -65,8 +65,12 @@ unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layer
     [projectAttributes] projectAttributes();
     [put] put(">\n  <stack>\n");
     [total] var i = total;
+    [] var parent = 0;
     [i] while (i>0) {
         [i] i = i-1;
+        [folderOf,i] var target = folderOf(i);
+        [oraTransition,xml,parent,target] if (!oraTransition(xml,parent,target)) { [] return 0; }
+        [target] parent = target;
         [put] put("    <layer name='");
         [appendXMLName,xml,i] if (!appendXMLName(xml,i)) { [] return 0; }
         [put] put("' src='");
@@ -102,6 +106,7 @@ unverified proc oraStack(total) uses [capture,put,num,finish,appendXMLName,layer
         }
         [put] put("/>\n");
     }
+    [oraTransition,xml,parent] if (!oraTransition(xml,parent,0)) { [] return 0; }
     // Preserve the white plane even on transparent canvases. Readers
     // that ignore the extension still honor ordinary layer visibility.
     [put] put("    <layer name='白紙' src='data/paper.png' x='0' y='0' opacity='1.00' visibility='");
@@ -199,7 +204,7 @@ unverified proc saveORA(url) uses [msg,oraArchive,msg2] {
 unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish,bindSavedProject] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存完整專案。其他編輯器可能無法還原向量、群組、遮罩與「排除」混合模式。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存完整專案。其他編輯器可能無法還原向量、連動標籤、遮罩與「排除」混合模式。"));
     [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.ora"));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("儲存"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

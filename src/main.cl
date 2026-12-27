@@ -22,7 +22,7 @@ unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [dockGesture,
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [cancelDock,workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
+unverified proc dispatchInput(event,w,h) uses [menuCommand,cancelDock,workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
@@ -41,6 +41,10 @@ unverified proc dispatchInput(event,w,h) uses [cancelDock,workspacePointer,cance
             }
             [mods,key] if (key==1 && mods/1048576%2 && mods/524288%2 && mods/131072%2) {
                 [msg,event] return msg(event,"isARepeat") ? 0 : 41;
+            }
+            [mods,key] if (key==5 && mods/131072%16>=8 && mods/131072%16<=9) {
+                [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
+                [menuCommand,mods,w,h] return menuCommand(mods/131072%2 ? 345 : 340,w,h);
             }
             [mods,key] if (mods/1048576%2 && (key==38 || key==14)) {
                 [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
@@ -170,7 +174,7 @@ unverified proc exampleURL(animated) uses [msg,msg2,classOf,ns] {
     [msg,msg2,classOf,ns,animated] return msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
         ns(animated ? "motion" : "sample"),ns(animated ? "png" : "ora"));
 }
-unverified proc runWindow(smoke) uses [cancelDock,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,ns] {
+unverified proc runWindow(smoke) uses [cancelDock,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,exampleURL,layerCount,folderCount,folderParent,folderOf,ns] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -190,7 +194,8 @@ unverified proc runWindow(smoke) uses [cancelDock,sprayCapture,sprayActive,advan
         [smoke,loaded] if (smoke && loaded!=1) { [] return 5; }
     }
     [smoke] if (smoke==2) {
-        [acceptFile,exampleURL,w,h,layerCount] if (acceptFile(exampleURL(0),w,h)!=1 || layerCount()!=9) { [] return 6; }
+        [acceptFile,exampleURL,w,h,layerCount,folderCount,folderParent,folderOf] if (acceptFile(exampleURL(0),w,h)!=1 ||
+            layerCount()!=9 || folderCount()!=3 || folderParent(folderOf(2))!=folderOf(5) || !folderOf(5)) { [] return 6; }
     }
     [smoke] if (smoke==3) {
         [acceptFile,exampleURL,w,h,layerCount,timeline,projectDirty] if (acceptFile(exampleURL(1),w,h)!=1 ||

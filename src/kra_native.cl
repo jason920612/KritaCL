@@ -1,4 +1,4 @@
-// Read-only interoperability with flat Krita DOC 2.x paint layers.
+// Read-only interoperability with Krita DOC 2.x paint layers and isolated groups.
 // The Codelang decoder below is original. The wire format was checked
 // against Krita's public tile-format sources (libs/image/tiles3/swap)
 // and the KRA examples shipped with Krita. No external codec is required.
@@ -250,7 +250,7 @@ unverified proc kraNativePaint(members,base,icc,layer,dst,scratch,seen) uses [or
     [kraNativeDevice,data,dst,w,h,left,top,scratch] return kraNativeDevice(data,dst,w,h,left,top,scratch);
 }
 
-unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,installNamedStack,docBytes] {
+unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,installStackRecords,xmlFolders,docBytes] {
     [oraAttr,image] var name = oraAttr(image,"name","");
     [msg,name,msg1,ns] if (!msg(name,"length") || msg(name,"length")>128 || msg1(name,"containsString:",ns("/"))) { [] return 0; }
     [msg1,members,name,ns] var icc = msg1(members,"objectForKey:",msg1(name,"stringByAppendingString:",ns("/annotations/icc")));
@@ -272,15 +272,15 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
             !kraNativePaint(members,base,icc,layer,pixels+stride*i,scratch,seen)) { [] return 0; }
         [i] i = i+1;
     }
-    [installNamedStack,stack,count,active,pixels,records] return installNamedStack(stack,count,active<0 ? count-1 : active,pixels,records,1);
+    [installStackRecords,stack,count,active,pixels,records,xmlFolders] return installStackRecords(stack,count,active<0 ? count-1 : active,pixels,records,1,xmlFolders[0]);
 }
 
-unverified proc kraNativeOpen(members,xml) uses [kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {
+unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {
     [kraNativeXML,xml] var image = kraNativeXML(xml);
     [image] if (!image) { [] return 0; }
     [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
     [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
-    [kraNativeLayers,image] var stack = kraNativeLayers(image);
+    [kraFlatStack,kraNativeLayers,image] var stack = kraFlatStack(kraNativeLayers(image),0);
     [msg,stack] var count = msg(stack,"childCount");
     [count] if (count<1 || count>12) { [] return 0; }
     [setExtent,w,h] var previous = setExtent(w,h);

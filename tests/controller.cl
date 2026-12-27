@@ -8,6 +8,8 @@ unverified proc framePixels() uses [frameOverride,state] {
 }
 
 // Check color wheel pixels at the red ring, white vertex and black vertex.
+unverified proc folderPanel(id) uses [] { [] return 1; }
+unverified proc drawFolderName(id,x,y,width,rgb) uses [] { [] return 0; }
 unverified proc drawLayerName(i,x,y,width,rgb) uses [] { [] return 0; }
 unverified proc clipEllipse(x,y,w,h) uses [] { [] return 0; }
 unverified proc marqueeOutline(x,y,w,h) uses [] { [] return 0; }

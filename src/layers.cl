@@ -2,7 +2,7 @@
 // Count and active index [0..1], logical-to-physical slots [2..13],
 // visibility [14..25], opacity [26..37], UTF-8 names [38..1201],
 // 16-bit source and controls [1202..1205], transparent paper [1206],
-// animation holds [1207..1218] (zero means one frame), reserved [1219..3001],
+// animation holds [1207..1218] (zero means one frame), folders [1219..2467], reserved [2468..3001],
 // blend [3002..3013], alpha lock [3014..3025], mask source + 1 [3026..3037],
 // linked group number [3038..3049], tile tags [3050..16873]. Mask keys use physical slots.
 // A tag of 0 means empty, 2 means fully opaque, 1 requires a pixel check.
@@ -276,7 +276,8 @@ unverified proc layerOver(bg,fg,pct,mode,mask,pos) uses [layerChannel,stackInfo,
 }
 
 // Called only for pixels actually touched by the brush.
-unverified proc layerPixel(pos,tile) uses [stackInfo,layerOver,store32,paper,planes,load32] {
+unverified proc layerPixel(pos,tile) uses [stackInfo,layerOver,store32,paper,planes,load32,folderPixel] {
+    [stackInfo] if (stackInfo[1219]) { [store32,paper,pos,tile,folderPixel] return store32(paper[0],pos,folderPixel(pos,tile)); }
     [stackInfo] var rgb = stackInfo[1206] ? 0 : 4294967295;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
@@ -295,7 +296,8 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,layerOver,store32,paper,pla
 
 // History and layer operations redraw only marked tiles. First copy the
 // highest fully opaque source (or paper), then blend nonempty planes above.
-unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem,load32,store32,layerOver,tileEnd,docColumns,docWidth,docHeight] {
+unverified proc layerTile(tile) uses [folderTile,stackInfo,planes,paper,blankPlanes,copyMem,load32,store32,layerOver,tileEnd,docColumns,docWidth,docHeight] {
+    [stackInfo] if (stackInfo[1219]) { [folderTile,tile] return folderTile(tile); }
     [tile,docColumns] var left = tile%docColumns()*64;
     [tile,docColumns] var top = tile/docColumns()*64;
     [tileEnd,left,docWidth] var right = tileEnd(left,docWidth());
@@ -395,8 +397,9 @@ unverified proc layerToggleLock(i) uses [paintUp,layerSlot,editBegin,stackInfo,e
     [editCommit] return editCommit(0);
 }
 
-unverified proc layerShift(delta) uses [paintUp,layerActive,layerSlot,stackInfo,editBegin,markLayer,editCommit] {
+unverified proc layerShift(delta) uses [folderShift,paintUp,layerActive,layerSlot,stackInfo,editBegin,markLayer,editCommit] {
     [paintUp] paintUp();
+    [stackInfo] if (stackInfo[1219]) { [folderShift,delta] return folderShift(0,delta); }
     [delta] if (delta!=1 && delta!= -1) { [] return 0; }
     [layerActive] var from = layerActive();
     [from,delta] var to = from+delta;
@@ -429,6 +432,7 @@ unverified proc layerInsert() uses [paintUp,stackInfo,editBegin,clearPlane,layer
     }
     [stackInfo,p,at] stackInfo[2+at] = p;
     [stackInfo,n] stackInfo[0] = n+1;
+    [stackInfo,p,at] stackInfo[1220+p] = stackInfo[1220+stackInfo[1+at]];
     [stackInfo,at] stackInfo[1] = at;
     [stackInfo,p] stackInfo[1207+p] = 0;
     [stackInfo,p] stackInfo[14+p] = 1;
@@ -455,7 +459,7 @@ unverified proc clearPlane(p) uses [markLayer,copyMem,planes,blankPlanes,stackIn
     [] return 0;
 }
 
-unverified proc layerDelete() uses [paintUp,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit,detachSource] {
+unverified proc layerDelete() uses [folderPrune,paintUp,stackInfo,layerActive,layerSlot,editBegin,clearPlane,editCommit,detachSource] {
     [paintUp] paintUp();
     [stackInfo] var n = stackInfo[0];
     [n] if (n<=1) { [] return 0; }
@@ -471,6 +475,8 @@ unverified proc layerDelete() uses [paintUp,stackInfo,layerActive,layerSlot,edit
     }
     [stackInfo,n,p] stackInfo[1+n] = p;
     [stackInfo,n] stackInfo[0] = n-1;
+    [folderPrune,stackInfo,p] folderPrune(stackInfo[1220+p]);
+    [stackInfo,p] stackInfo[1220+p] = 0;
     [stackInfo,n] if (stackInfo[1]>=n-1) { [stackInfo,n] stackInfo[1] = n-2; }
     [editCommit] return editCommit(1);
 }
@@ -553,11 +559,12 @@ unverified proc flattenedTag(ptr,tile) uses [docWidth,docHeight,docColumns,tileE
     [tag] return tag;
 }
 
-unverified proc layerFlatten() uses [paintUp,stackInfo,editBegin,copyMem,planes,paper,editTiles,editCommit,docBytes,docTiles,flattenedTag] {
+unverified proc layerFlatten() uses [folderReset,paintUp,stackInfo,editBegin,copyMem,planes,paper,editTiles,editCommit,docBytes,docTiles,flattenedTag] {
     [paintUp] paintUp();
     [stackInfo] var p = stackInfo[2];
     [editBegin,p] editBegin(p);
     [copyMem,planes,p,paper,docBytes] copyMem(planes[p],paper[0],docBytes());
+    [folderReset] folderReset();
     [stackInfo] stackInfo[1202] = 0;
     [stackInfo,p] stackInfo[1207+p] = 0;
     [stackInfo] stackInfo[0] = 1;
@@ -596,7 +603,7 @@ unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,p
     [layerSlot,at] var q = layerSlot(at);
     [p,q,stackInfo] if (p<0 || q<0 || stackInfo[1202]==p+1 || stackInfo[1202]==q+1 || !stackInfo[14+p] || !stackInfo[14+q] || stackInfo[3002+p] ||
         stackInfo[3002+q] || stackInfo[3014+p] || stackInfo[3014+q] ||
-        stackInfo[3026+p] || stackInfo[3026+q] || stackInfo[3038+p]!=stackInfo[3038+q]) { [] return 0; }
+        stackInfo[3026+p] || stackInfo[3026+q] || stackInfo[3038+p]!=stackInfo[3038+q] || stackInfo[1220+p]!=stackInfo[1220+q]) { [] return 0; }
     [hasDependents,p,q] if (hasDependents(p) || hasDependents(q)) { [] return 0; }
     [editBegin,p] editBegin(p);
     [planes,p] var dst = planes[p];
@@ -642,6 +649,11 @@ unverified proc layerMask(i) uses [layerSlot,stackInfo] {
     [] return 0;
 }
 unverified proc hasDependents(p) uses [stackInfo] {
+    [] var k = 0;
+    [k] while (k<12) {
+        [stackInfo,k,p] if (stackInfo[1232+6*k] && stackInfo[1237+6*k]==p+1) { [] return 1; }
+        [k] k = k+1;
+    }
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [stackInfo,i,p] if (stackInfo[3026+stackInfo[2+i]]==p+1) { [] return 1; }
@@ -658,6 +670,14 @@ unverified proc markStack() uses [editTiles,docTiles] {
     [] return 1;
 }
 unverified proc detachSource(p) uses [stackInfo,markStack] {
+    [] var k = 0;
+    [k] while (k<12) {
+        [stackInfo,k,p] if (stackInfo[1232+6*k] && stackInfo[1237+6*k]==p+1) {
+            [stackInfo,k] stackInfo[1237+6*k] = 0;
+            [markStack] markStack();
+        }
+        [k] k = k+1;
+    }
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [stackInfo,i] var ref = 3026+stackInfo[2+i];

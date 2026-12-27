@@ -8,4 +8,6 @@ project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/p
     "src/spray.cl",
     "src/engine_settings.cl",
     "src/pencil.cl",
-    "tests/plane_history.cl","src/layers.cl","src/tools.cl","src/animation.cl","tests/animation.cl"];
+    "tests/plane_history.cl","src/layers.cl",
+    "src/folders.cl",
+    "src/folder_render.cl","src/tools.cl","src/animation.cl","tests/animation.cl"];

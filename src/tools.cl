@@ -86,10 +86,10 @@ unverified proc selectEllipse(x0,y0,x1,y1) uses [selectMarquee] {
     [selectMarquee,x0,y0,x1,y1] return selectMarquee(x0,y0,x1,y1,1);
 }
 
-unverified proc editablePlane() uses [paintUp,layerSlot,layerActive,stackInfo] {
+unverified proc editablePlane() uses [folderContribution,paintUp,layerSlot,layerActive,stackInfo] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,stackInfo] return p>=0 && stackInfo[1202]!=p+1 && stackInfo[14+p] && stackInfo[26+p] ? p : -1;
+    [p,stackInfo,folderContribution] return p>=0 && stackInfo[1202]!=p+1 && folderContribution(p,-1) ? p : -1;
 }
 
 // Each successful edit is a single transaction, recomposed only once.

@@ -18,7 +18,7 @@ unverified proc blendFixture() uses [createCanvas,bucket,shapeDraw,layerAdd,laye
     [installLayerName,ns] return installLayerName(0,ns("測試底層"));
 }
 
-unverified proc verifyNativePlanes(url) uses [layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32] {
+unverified proc verifyNativePlanes(url) uses [folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32] {
     [layerCount] var n = layerCount();
     [docBytes] var bytes = docBytes();
     [docWidth] var w = docWidth();
@@ -49,6 +49,13 @@ unverified proc verifyNativePlanes(url) uses [layerCount,msg,msg1,classOf,docByt
             [] return 0;
         }
         [i] i = i+1;
+    }
+    [n] if (n==9) {
+        [folderCount,folderOf,folderParent,folderName,oraIs] if (folderCount()!=3 || folderOf(1) || folderOf(2) ||
+            !oraIs(folderName(folderOf(3)),"群山") || folderOf(3)!=folderOf(5) ||
+            folderParent(folderOf(3))!=folderOf(6) || !oraIs(folderName(folderOf(6)),"山與湖") ||
+            !oraIs(folderName(folderOf(9)),"近景") || folderOf(7)!=folderOf(9)) { [] return 0; }
+        [put] put("Nested folder names and membership preserved\n");
     }
     [num,n] num(n);
     [put] put(" named paint layers and paper preserved\n");

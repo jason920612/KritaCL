@@ -50,13 +50,9 @@ unverified proc over16(bg,fg,ab,af,mode,alpha) uses [blendProduct] {
     [out,alpha] return out>alpha ? alpha : out;
 }
 
-unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,planes,docBytes,load32,store32,over16] {
-    [stackInfo,p] var pct = stackInfo[26+p];
-    [stackInfo,p] var mode = stackInfo[3002+p];
-    [stackInfo,p] var key = stackInfo[3026+p];
-    [planes,key] var mask = key ? planes[key-1] : 0;
-    [planes,p] var src = planes[p];
-    [docBytes] var size = docBytes();
+// Size and i use BGRA8 byte units. A raw plane or mask uses twice that
+// stride and stays in RGBA16 throughout the composite.
+unverified proc deepSpan(dst,src,raw,pct,mode,mask,rawMask,size) uses [load32,store32,over16] {
     [] var i = 0;
     [i,size] while (i<size) {
         [load32,raw,src,i] var ba = raw ? load32(raw,2*i+4) : load32(src,i);
@@ -92,7 +88,49 @@ unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,planes,docBytes,loa
     [] return 1;
 }
 
-unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,stackInfo,docBytes,toneRender,deepPlane,abiCall,symbol] {
+unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,planes,docBytes,deepSpan] {
+    [stackInfo,p] var key = stackInfo[3026+p];
+    [planes,key] var mask = key ? planes[key-1] : 0;
+    [deepSpan,dst,planes,p,raw,stackInfo,mask,rawMask,docBytes] return deepSpan(dst,planes[p],raw,
+        stackInfo[26+p],stackInfo[3002+p],mask,rawMask,docBytes());
+}
+
+// Composite in runs of up to 4096 pixels. Each folder uses a 32 KiB
+// transparent scratch span regardless of document size or nesting depth.
+// A deep source may be invisible yet supply the full 16-bit mask alpha.
+unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,planes,docBytes,deepSpan,memAlloc,memFree,abiCall,symbol] {
+    [folderPlan] var end = folderPlan(-1);
+    [end] if (!end) { [] return 1; }
+    [memAlloc] var scratch = memAlloc(393216);
+    [scratch] if (!scratch) { [] return 0; }
+    [symbol] var clear = symbol("memset");
+    [docBytes] var bytes = docBytes();
+    [] var offset = 0;
+    [offset,bytes] while (offset<bytes) {
+        [offset,bytes] var size = bytes-offset<16384 ? bytes-offset : 16384;
+        [abiCall,clear,scratch] abiCall(clear,scratch,0,393216,0,0,0,0);
+        [] var i = 0;
+        [i,end] while (i<end) {
+            [folderOps,i] var key = folderOps[i];
+            [folderOps,i] var parent = folderOps[i+1];
+            [folderOps,i] var cover = folderOps[i+4];
+            [parent,scratch,dst,offset] var target = parent ? scratch+(parent-1)*32768 : dst+offset*2;
+            [key,source,raw,offset,scratch] var hi = key>12 ? scratch+(key-13)*32768 :
+                key==source ? raw+offset*2 : 0;
+            [hi,planes,key,offset] var lo = hi ? 0 : planes[key-1]+offset;
+            [cover,source,raw,offset] var maskHi = cover && cover==source ? raw+offset*2 : 0;
+            [cover,planes,offset] var mask = cover ? planes[cover-1]+offset : 0;
+            [deepSpan,target,lo,hi,folderOps,i,mask,maskHi,size]
+                deepSpan(target,lo,hi,folderOps[i+2],folderOps[i+3],mask,maskHi,size);
+            [i] i = i+5;
+        }
+        [offset,size] offset = offset+size;
+    }
+    [memFree,scratch] memFree(scratch);
+    [] return 1;
+}
+
+unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,stackInfo,docBytes,toneRender,deepPlane,deepFolders,abiCall,symbol] {
     [stackInfo] var source = stackInfo[1202];
     [docBytes] var bytes = docBytes()*2;
     [] var tmp = 0;
@@ -108,6 +146,11 @@ unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,s
         }
     }
     [abiCall,symbol,dst,white,bytes] abiCall(symbol("memset"),dst,white ? 255 : 0,bytes,0,0,0,0);
+    [stackInfo] if (stackInfo[1219]) {
+        [deepFolders,dst,source,src] var ok = deepFolders(dst,source,src);
+        [tmp] if (tmp) { [memFree,tmp] memFree(tmp); }
+        [ok] return ok;
+    }
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,stackInfo] var p = stackInfo[2+i];

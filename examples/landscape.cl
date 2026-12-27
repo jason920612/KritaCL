@@ -153,7 +153,7 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset] {
+unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [nargs,arg] var resource = nargs()==2 && arg(1)=="--resource";
@@ -170,6 +170,14 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
     [installLayerName,ns] installLayerName(6,ns("近岸"));
     [installLayerName,ns] installLayerName(7,ns("松林"));
     [installLayerName,ns] installLayerName(8,ns("歸鳥"));
+    // The nine planes also demonstrate a nested, editable folder tree.
+    [folderInstall,ns] if (!folderInstall(1,0,100,0,1,0,ns("山與湖")) ||
+        !folderInstall(2,1,100,0,1,0,ns("群山")) ||
+        !folderInstall(3,0,100,0,1,0,ns("近景"))) { [] return 6; }
+    [folderConnect] if (!folderConnect(2,2) || !folderConnect(3,2) || !folderConnect(4,2) ||
+        !folderConnect(5,1) || !folderConnect(6,3) || !folderConnect(7,3) ||
+        !folderConnect(8,3)) { [] return 6; }
+    [setPaperTransparent] setPaperTransparent(0);
     [state] state[1] = 2637143;
     [msg1,classOf,ns,resource] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(resource ? "build/sample.ora" : "build/landscape.ora"));
     [saveORA,url] if (!saveORA(url)) { [] return 3; }

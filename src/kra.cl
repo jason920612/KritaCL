@@ -30,9 +30,41 @@ unverified proc kraMode(mode) uses [] {
         mode==9 ? "dodge" : mode==10 ? "burn" : mode==11 ? "soft_light_svg" : "";
 }
 
+// Group layers are native KRA nodes. They contain an ordered <layers>
+// element, with no raster device of their own. Leaf filenames continue
+// to use bottom-up logical indices independent of changes in depth.
+unverified proc kraTransition(xml,prev,target) uses [folderCommon,folderNext,folderParent,put,appendXMLName,folderMode,kraMode,folderOpacity,num,folderVisible,folderMask,finish] {
+    [folderCommon,prev,target] var common = folderCommon(prev,target);
+    [prev,common] while (prev!=common) {
+        [put] put("</layers></layer>\n");
+        [folderParent,prev] prev = folderParent(prev);
+    }
+    [prev,target] while (prev!=target) {
+        [prev,folderNext,target] prev = folderNext(prev,target);
+        [prev] if (!prev) { [finish] finish(); [] return 0; }
+        [put] put("<layer nodetype='grouplayer' passthrough='0' colorspacename='RGBA' x='0' y='0' locked='0' name='");
+        [appendXMLName,xml,prev] if (!appendXMLName(xml,-prev)) { [] return 0; }
+        [put] put("' filename='group");
+        [num,prev] num(prev);
+        [put] put("' compositeop='");
+        [put,folderMode,kraMode,prev] put(kraMode(folderMode(prev)));
+        [put] put("' opacity='");
+        [num,folderOpacity,prev] num((folderOpacity(prev)*255+50)/100);
+        [put] put("' visible='");
+        [num,folderVisible,prev] num(folderVisible(prev));
+        [folderMask,prev] var mask = folderMask(prev);
+        [mask] if (mask) {
+            [put] put("' kritacl:mask='");
+            [num,mask] num(mask);
+        }
+        [put] put("'>\n<layers>\n");
+    }
+    [] return 1;
+}
+
 // The ZIP mimetype is application/x-krita. The IMAGE element has a
 // different, historic MIME value. Syntax 2 requires a DOC doctype.
-unverified proc kraXML(count,sheet) uses [capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper] {
+unverified proc kraXML(count,sheet) uses [kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -53,8 +85,11 @@ unverified proc kraXML(count,sheet) uses [capture,put,num,finish,appendXMLName,l
         [put] put("' locked='0' compositeop='normal' channelflags='1111' channellockflags='1111'/>\n");
     }
     [count] var i = count;
+    [] var parent = 0;
     [i] while (i>0) {
         [i] i = i-1;
+        [kraTransition,xml,parent,folderOf,i] if (!kraTransition(xml,parent,folderOf(i))) { [] return 0; }
+        [folderOf,i] parent = folderOf(i);
         [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' x='0' y='0' locked='0' channelflags='1111' name='");
         [appendXMLName,xml,i] if (!appendXMLName(xml,i)) { [] return 0; }
         [put] put("' filename='layer");
@@ -79,6 +114,7 @@ unverified proc kraXML(count,sheet) uses [capture,put,num,finish,appendXMLName,l
         }
         [put,layerActive,i] put(layerActive()==i ? "' selected='true'/>\n" : "'/>\n");
     }
+    [kraTransition,xml,parent] if (!kraTransition(xml,parent,0)) { [] return 0; }
     [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='");
     [num,hidden] num(1-hidden);
     [put] put("' locked='0' compositeop='normal'/>\n");

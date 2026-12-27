@@ -437,12 +437,11 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [folderContribution,paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [stackInfo,p,erase] if (p<0 || stackInfo[1202]==p+1 || !stackInfo[14+p] ||
-        !stackInfo[26+p] || (erase && stackInfo[3014+p])) { [] return 0; }
+    [stackInfo,p,erase,folderContribution] if (p<0 || stackInfo[1202]==p+1 || !folderContribution(p,-1) || (erase && stackInfo[3014+p])) { [] return 0; }
     [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }
     [editBegin,p] editBegin(p);
     [pen] pen[0] = 1;

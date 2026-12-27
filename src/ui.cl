@@ -434,15 +434,16 @@ unverified proc uiLayerHeight(h) uses [uiClamp,dockHeight] {
 
 // List offsets count from the top of the drawing. Follow a newly active
 // plane, while still allowing inspection of other rows without selecting.
-unverified proc uiLayerRows(h) uses [uiClamp,dockHeight,uiLayerHeight] {
-    [uiClamp,h,dockHeight,uiLayerHeight] return uiClamp((dockHeight(2,h)-60)/uiLayerHeight(h),1,12);
+unverified proc uiLayerRows(h) uses [uiClamp,dockHeight,uiLayerHeight,folderCount] {
+    [uiClamp,h,dockHeight,uiLayerHeight,folderCount] return uiClamp((dockHeight(2,h)-60)/uiLayerHeight(h),1,folderCount() ? 24 : 12);
 }
-unverified proc uiLayerOffset(h) uses [state,layerActive,layerCount,uiLayerRows,uiClamp] {
-    [layerCount] var total = layerCount();
+unverified proc uiLayerOffset(h) uses [state,layerActive,folderRows,folderList,uiLayerRows,uiClamp] {
+    [folderRows] var total = folderRows();
     [layerActive] var active = layerActive();
     [uiLayerRows,h] var rows = uiLayerRows(h);
-    [state,active,total] if (state[17]!=active+1 || state[18]!=total) {
-        [total,active] var row = total-active-1;
+    [folderList] var row = folderList[25];
+    [state,active,total,row,folderList] if (state[17]!=active+1 || state[18]!=total || row!=folderList[26]) {
+        [folderList,row] folderList[26] = row;
         [state,row] if (state[16]>row) { [state,row] state[16] = row; }
         [state,row,rows] if (row>=state[16]+rows) { [state,row,rows] state[16] = row-rows+1; }
         [state,active] state[17] = active+1;
@@ -451,17 +452,17 @@ unverified proc uiLayerOffset(h) uses [state,layerActive,layerCount,uiLayerRows,
     [state,uiClamp,total,rows] state[16] = total<=rows ? 0 : uiClamp(state[16],0,total-rows);
     [state] return state[16];
 }
-unverified proc uiScrollLayers(delta,h) uses [uiLayerOffset,state,uiClamp,uiLayerRows,layerCount] {
+unverified proc uiScrollLayers(delta,h) uses [uiLayerOffset,state,uiClamp,uiLayerRows,folderList] {
     [uiLayerOffset,h] var current = uiLayerOffset(h);
-    [layerCount,uiLayerRows,h] var limit = layerCount()-uiLayerRows(h);
+    [folderList,uiLayerRows,h] var limit = folderList[24]-uiLayerRows(h);
     [limit] if (limit<=0) { [] return 0; }
     [state,uiClamp,current,delta,limit] state[16] = uiClamp(current+(delta>0 ? -1 : 1),0,limit);
     [state,current] return state[16]!=current;
 }
-unverified proc uiLayerJump(y,h) uses [uiLayerRows,uiLayerOffset,uiLayerHeight,uiLayerY,layerCount,state,uiClamp] {
+unverified proc uiLayerJump(y,h) uses [uiLayerRows,uiLayerOffset,uiLayerHeight,uiLayerY,folderList,state,uiClamp] {
     [uiLayerOffset,h] uiLayerOffset(h);
     [uiLayerRows,h] var rows = uiLayerRows(h);
-    [layerCount] var total = layerCount();
+    [folderList] var total = folderList[24];
     [total,rows] if (total<=rows) { [] return 0; }
     [uiLayerHeight,h,rows] var length = uiLayerHeight(h)*rows-2;
     [length,rows,total] var thumb = length*rows/total;
@@ -638,7 +639,7 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo] {
+unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent] {
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
     [layerCount] var total = layerCount();
@@ -647,6 +648,7 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
     [uiLayerControls,x,y,active,total,pct] uiLayerControls(x,y,active,total,pct);
     [uiLayerRows,h] var rows = uiLayerRows(h);
     [uiLayerOffset,h] var offset = uiLayerOffset(h);
+    [folderList] total = folderList[24];
     [total,rows] if (total>rows) {
         [pitch,rows] var length = pitch*rows-2;
         [length,rows,total] var thumb = length*rows/total;
@@ -655,32 +657,41 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
     }
     [] var i = 0;
     [i,total,rows] while (i<total && i<rows) {
-        [total,i,offset] var plane = total-1-i-offset;
-        [layerVisible,plane] var visible = layerVisible(plane);
+        [folderList,i,offset] var plane = folderList[i+offset];
         [y,i,pitch] var top = y+60+i*pitch;
-        [top,pitch] var cy = top+(pitch-2)/2;
-        [plane,active] var chosen = plane==active;
-        [uiRound,x,top,pitch,chosen,total,rows] uiRound(x+10,top,total>rows ? 219 : 228,pitch-2,chosen ? 2773364 : 2434600);
-        [uiEye,x,cy,visible] uiEye(x+29,cy,visible);
-        [uiLock,x,cy,layerLock,plane,stackInfo,layerId] uiLock(x+58,cy,layerLock(plane) || layerId(plane)==stackInfo[1202]);
-        [layerGroup,plane] var group = layerGroup(plane);
-        [layerMask,plane] var clipped = layerMask(plane);
-        [layerNameLength,layerSlot,plane] if (layerNameLength(layerSlot(plane))) {
-            [group] if (group) {
-                [label,x,cy,group] label(x+11,cy-7,10,7715308,group==1 ? "A" : group==2 ? "B" : "C");
-            }
-            [drawLayerName,plane,x,cy,visible] drawLayerName(plane,x+77,cy-9,46,visible ? 16053750 : 8883867);
+        [total,rows] var width = total>rows ? 219 : 228;
+        [plane] if (plane<0) {
+            [drawFolderRow,plane,x,top,pitch,width,i,offset,folderList]
+                drawFolderRow(-plane,x,top,pitch,width,i+offset==folderList[25]);
         } else {
-            [label,x,cy,visible,group,clipped] label(x+77,cy-9,13,visible ? 16053750 : 8883867,
-                group==1 ? "A 組" : group==2 ? "B 組" : group==3 ? "C 組" : clipped ? "遮罩" : "圖層");
-            [label,x,cy,visible,uiValue,layerId,plane] label(x+107,cy-9,13,visible ? 16053750 : 8883867,uiValue(layerId(plane),""));
+            [layerVisible,plane] var visible = layerVisible(plane);
+            [top,pitch] var cy = top+(pitch-2)/2;
+            [plane,active] var chosen = plane==active;
+            [uiRound,x,top,pitch,chosen,width] uiRound(x+10,top,width,pitch-2,chosen ? 2773364 : 2434600);
+            [uiEye,x,cy,visible] uiEye(x+29,cy,visible);
+            [uiLock,x,cy,layerLock,plane,stackInfo,layerId] uiLock(x+58,cy,layerLock(plane) || layerId(plane)==stackInfo[1202]);
+            [layerGroup,plane] var group = layerGroup(plane);
+            [layerMask,plane] var clipped = layerMask(plane);
+            [folderOf,plane] var parent = folderOf(plane);
+            [layerNameLength,layerSlot,plane,parent] if (parent || layerNameLength(layerSlot(plane))) {
+                [group] if (group) {
+                    [label,x,cy,group] label(x+11,cy-7,10,7715308,group==1 ? "A" : group==2 ? "B" : "C");
+                }
+                [parent,folderIndent,folderDepth,x,cy] var dx = parent ? folderIndent(x,cy,folderDepth(parent)) : 0;
+                [drawLayerName,plane,x,cy,visible,dx,parent] drawLayerName(plane,x+77+dx,cy-9,(parent ? 61 : 46)-dx,visible ? 16053750 : 8883867);
+            } else {
+                [label,x,cy,visible,group,clipped] label(x+77,cy-9,13,visible ? 16053750 : 8883867,
+                    group==1 ? "A 組" : group==2 ? "B 組" : group==3 ? "C 組" : clipped ? "遮罩" : "圖層");
+                [label,x,cy,visible,uiValue,layerId,plane] label(x+107,cy-9,13,visible ? 16053750 : 8883867,uiValue(layerId(plane),""));
+            }
+            [clipped] if (clipped) { [disk,x,cy] disk(x+71,cy,3,16700276); }
+            [uiRound,x,cy,chosen,parent] uiRound(x+(parent ? 141 : 126),cy-9,parent ? 42 : 57,18,chosen ? 2513283 : 3750462);
+            [label,x,cy,uiBlendName,layerMode,plane,parent] label(x+(parent ? 144 : 133),cy-8,12,14935786,uiBlendName(layerMode(plane)));
+            [x,parent] var arrow = x+(parent ? 175 : 169);
+            [line,arrow,cy] line(arrow-4,cy-1,arrow,cy+3,1,14935786);
+            [line,arrow,cy] line(arrow,cy+3,arrow+4,cy-1,1,14935786);
+            [label,x,cy,uiValue,chosen,pct,layerOpacity,plane] label(x+190,cy-8,12,12041670,uiValue(chosen ? pct : layerOpacity(plane),"%"));
         }
-        [clipped] if (clipped) { [disk,x,cy] disk(x+71,cy,3,16700276); }
-        [uiRound,x,cy,chosen] uiRound(x+126,cy-9,57,18,chosen ? 2513283 : 3750462);
-        [label,x,cy,uiBlendName,layerMode,plane] label(x+133,cy-8,12,14935786,uiBlendName(layerMode(plane)));
-        [line,x,cy] line(x+165,cy-1,x+169,cy+3,1,14935786);
-        [line,x,cy] line(x+169,cy+3,x+173,cy-1,1,14935786);
-        [label,x,cy,uiValue,chosen,pct,layerOpacity,plane] label(x+190,cy-8,12,12041670,uiValue(chosen ? pct : layerOpacity(plane),"%"));
         [i] i = i+1;
     }
     [] return 0;
@@ -1102,7 +1113,7 @@ unverified proc uiDrop() uses [uiPicker,layerSetOpacity] {
     [] return 1;
 }
 
-unverified proc uiLayerHit(sx,y,h) uses [uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,layerCount,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows] {
+unverified proc uiLayerHit(sx,y,h) uses [uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows] {
     [y,uiLayerY,h] var dy = y-uiLayerY(h);
     [dy,sx,uiLayerJump,y,h] if (dy>=60 && sx>=230 && uiLayerJump(y,h)) {
         [uiPicker] uiPicker[4] = 6;
@@ -1125,12 +1136,14 @@ unverified proc uiLayerHit(sx,y,h) uses [uiLayerY,uiLayerHeight,layerAdd,layerDe
     }
     [dy,uiLayerHeight,h] var row = (dy-60)/uiLayerHeight(h);
     [row,uiLayerRows,h] if (row>=uiLayerRows(h)) { [] return 1; }
-    [layerCount,uiLayerOffset,h,row] var i = layerCount()-1-uiLayerOffset(h)-row;
-    [i] if (i<0) { [] return 1; }
+    [uiLayerOffset,h,row] row = uiLayerOffset(h)+row;
+    [row,folderList] if (row>=folderList[24]) { [] return 1; }
+    [row,folderList] var i = folderList[row];
+    [i] if (i<0) { [folderRowHit,i,sx] return folderRowHit(-i,sx); }
     [sx] if (sx<44) { [layerToggle,i] layerToggle(i); [] return 1; }
     [sx] if (sx<72) { [layerToggleLock,i] layerToggleLock(i); [] return 1; }
     [layerSelect,i] layerSelect(i);
-    [sx] if (sx>=126 && sx<183) { [blendPopup] blendPopup[0] = 1; }
+    [sx,i,folderOf] if (sx>=(folderOf(i) ? 141 : 126) && sx<183) { [blendPopup] blendPopup[0] = 1; }
     [] return 1;
 }
 

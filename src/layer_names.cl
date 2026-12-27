@@ -112,8 +112,10 @@ unverified proc renameLayerPanel() uses [paintUp,layerName,layerActive,msg,msg1,
 
 // Let AppKit measure and truncate the single line, including composed
 // sequences, in the exact available width between the lock and blend menu.
-unverified proc drawLayerName(i,x,y,width,rgb) uses [layerName,msg,msg1,msg2,msgV,classOf,vec,rgba,surface,gfx,load64,symbol] {
-    [layerName,i] var title = layerName(i);
+unverified proc drawLayerName(i,x,y,width,rgb) uses [drawStackTitle,layerName] {
+    [drawStackTitle,layerName,i,x,y,width,rgb] return drawStackTitle(layerName(i),x,y,width,rgb);
+}
+unverified proc drawStackTitle(title,x,y,width,rgb) uses [msg,msg1,msg2,msgV,classOf,vec,rgba,surface,gfx,load64,symbol] {
     [title,width] if (!title || width<1) { [] return 0; }
     [msg,classOf] var attrs = msg(classOf("NSMutableDictionary"),"dictionary");
     [msg,classOf] var style = msg(msg(classOf("NSMutableParagraphStyle"),"new"),"autorelease");
