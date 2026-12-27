@@ -393,12 +393,14 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,pencilAlpha,brushCov
     [changed] return changed;
 }
 
-unverified proc engineDab(x,y,radius,pressure) uses [pen,sprayDab,smudgeDab] {
+unverified proc engineDab(x,y,radius,pressure) uses [pen,sprayDab,smudgeDab,watercolorDab,particleDab,customDab] {
     [pen,pressure] pen[21] = pressure;
     [pen,x] pen[22] = x;
     [pen,y] pen[23] = y;
-    [pen,sprayDab,smudgeDab,x,y,radius,pressure] var changed = pen[11]==5 ?
-        sprayDab(x,y,radius,pressure) : smudgeDab(x,y,radius);
+    [pen,sprayDab,smudgeDab,watercolorDab,particleDab,customDab,x,y,radius,pressure] var changed = pen[11]==5 ?
+        sprayDab(x,y,radius,pressure) : pen[11]==6 ? smudgeDab(x,y,radius) :
+        pen[11]==8 ? watercolorDab(x,y,radius,pressure) :
+        pen[11]==9 ? particleDab(x,y,radius,pressure) : customDab(x,y,radius,pressure);
     [changed] if (changed) { [pen] pen[1] = 1; }
     [changed] return changed;
 }
@@ -418,23 +420,30 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
         [brushSample,y0,y1,at,length] var y = brushSample(y0,y1,at,length);
         [brushSample,r0,r1,at,length] var r = brushSample(r0,r1,at,length);
         [pen,brushSample,at,length] pen[21] = brushSample(pen[17],pen[18],at,length);
-        [pen] if (pen[11]==5 || pen[11]==6) {
+        [pen] if (pen[11]==5 || pen[11]==6 || pen[11]>=8) {
             [engineDab,x,y,r,pen] if (engineDab(x,y,r,pen[21])) { [] changed = 1; }
         } else {
             [paintFootprint,x,y,r] if (paintFootprint(x,y,x,y,r,r)) { [] changed = 1; }
         }
+        // Narrow, low-pressure washes need closer deposits. Compute
+        // the next step at a dab, independent of pointer event density.
+        [pen] if (pen[11]==8 && pen[20]) {
+            [r] step = r<5 ? 256 : (r*256+2)/5;
+            [pen,step] pen[14] = step;
+        }
         [at,step] at = at+step;
     }
-    [pen,length,step] pen[15] = (pen[15]+length)%step;
+    [pen,length,step,at] pen[15] = length+step-at;
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [stackInfo,p,erase] if (p<0 || stackInfo[1202]==p+1 || !stackInfo[14+p] ||
         !stackInfo[26+p] || (erase && stackInfo[3014+p])) { [] return 0; }
+    [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }
     [editBegin,p] editBegin(p);
     [pen] pen[0] = 1;
     [pen] pen[1] = 0;
@@ -453,7 +462,9 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,
     // A continuous freehand setting stamps the imported image every
     // quarter diameter. Explicit spacing overrides this default.
     [pen] if (pen[11]==4 && !pen[14]) { [pen,radius] pen[14] = radius*128; }
-    [pen] pen[20] = (pen[11]==5 || pen[11]==6) && !pen[14];
+    // A programmed tip is a stamp. Leave a narrow gap by default.
+    [pen] if (pen[11]==10 && !pen[14]) { [pen,radius] pen[14] = (radius*2+1)*281; }
+    [pen] pen[20] = (pen[11]==5 || pen[11]==6 || pen[11]==8 || pen[11]==9) && !pen[14];
     [pen] if (pen[20]) { [pen,radius] pen[14] = (radius*256+2)/5; }
     [pen] if (pen[14] && pen[14]<256) { [pen] pen[14] = 256; }
     [pen] pen[15] = 0;
@@ -469,8 +480,17 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,
         [pen,smudgeBegin] pen[1] = smudgeBegin(pen[2],pen[3],pen[8]);
         [pen] return pen[1];
     }
-    [pen] if (pen[11]==5) {
-        [sprayBegin] sprayBegin();
+    [pen] if (pen[11]==9) {
+        [pen,particleBegin] pen[1] = particleBegin(pen[2],pen[3],pen[8],pen[17]);
+        [pen] return pen[1];
+    }
+    [pen] if (pen[11]==8) {
+        [pen] if (pen[20]) { [pen] pen[14] = pen[8]<5 ? 256 : (pen[8]*256+2)/5; }
+        [pen,watercolorBegin] pen[1] = watercolorBegin(pen[2],pen[3],pen[8],pen[17]);
+        [pen] return pen[1];
+    }
+    [pen] if (pen[11]==5 || pen[11]==10) {
+        [pen] if (pen[11]==5) { [sprayBegin] sprayBegin(); }
         [engineDab,pen] return engineDab(pen[2],pen[3],pen[8],pen[17]);
     }
     [paintFootprint,pen] return paintFootprint(pen[2],pen[3],pen[2],pen[3],pen[8],pen[8]);

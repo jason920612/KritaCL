@@ -35,15 +35,31 @@ unverified proc restoreEngineProfile(value) uses [applyEngineSettings,setBrushSy
     [setSmoothLevel,smooth] setSmoothLevel(smooth);
     [setPressureCurve,curve] return setPressureCurve(curve);
 }
-unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreBrushProfile,restoreEngineProfile] {
+// Keep an independent version marker for effects. Invalid values never
+// alter the v1 brush data or any of the three effect settings.
+unverified proc effectProfile() uses [waterWetness,particleCount,customStrength] {
+    [waterWetness,particleCount,customStrength] return ((18*128+waterWetness())*128+particleCount())*128+customStrength();
+}
+unverified proc restoreEffectProfile(packed) uses [applyEffectSettings] {
+    [packed] if (packed/2097152!=18) { [] return 0; }
+    [applyEffectSettings,packed] return applyEffectSettings(packed/16384%128,packed/128%128,packed%128);
+}
+unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreBrushProfile,restoreEngineProfile,restoreEffectProfile,installBrushProgram] {
     [restoreBrushProfile,defaults,msg1,ns] if (!restoreBrushProfile(defaults,
         msg1(defaults,"integerForKey:",ns("KritaCL.Brush.v1")))) { [] return 0; }
     [restoreEngineProfile,msg1,defaults,ns] restoreEngineProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Engines.v1")));
+    [restoreEffectProfile,msg1,defaults,ns] restoreEffectProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Effects.v1")));
+    [msg1,defaults,ns] var formula = msg1(defaults,"objectForKey:",ns("KritaCL.Formula.v1"));
+    [formula] if (formula) { [installBrushProgram,formula] installBrushProgram(formula,0); }
     [] return 1;
 }
-unverified proc storeBrushSettings(defaults) uses [msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore] {
+unverified proc storeBrushSettings(defaults) uses [effectProfile,brushSource,msg1,msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore] {
     [defaults] if (!defaults) { [] return 0; }
     [tipReady,tipStore,defaults] if (tipReady() && !tipStore(defaults)) { [] return 0; }
+    [msg2,defaults,effectProfile,ns] msg2(defaults,"setInteger:forKey:",effectProfile(),ns("KritaCL.Effects.v1"));
+    [brushSource] if (brushSource[0]) {
+        [msg2,defaults,brushSource,ns] msg2(defaults,"setObject:forKey:",brushSource[0],ns("KritaCL.Formula.v1"));
+    } else { [msg1,defaults,ns] msg1(defaults,"removeObjectForKey:",ns("KritaCL.Formula.v1")); }
     [msg2,defaults,engineProfile,ns] msg2(defaults,"setInteger:forKey:",engineProfile(),ns("KritaCL.Engines.v1"));
     [msg2,defaults,encodeBrushProfile,ns] msg2(defaults,"setInteger:forKey:",encodeBrushProfile(),ns("KritaCL.Brush.v1"));
     [] return 1;

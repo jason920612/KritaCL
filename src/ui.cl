@@ -161,7 +161,8 @@ unverified proc uiPresetActive(idx) uses [brushStyle,uiNib,state,uiRadius,uiOpac
 }
 unverified proc uiBrushName(style) uses [] {
     [style] return style==0 ? "圓筆" : style==1 ? "書法筆" : style==2 ? "柔邊筆" :
-        style==3 ? "粉筆" : style==4 ? "自訂筆尖" : style==5 ? "噴槍" : style==6 ? "混色筆" : "鉛筆";
+        style==3 ? "粉筆" : style==4 ? "自訂筆尖" : style==5 ? "噴槍" : style==6 ? "混色筆" :
+        style==7 ? "鉛筆" : style==8 ? "水彩筆" : style==9 ? "粒子筆" : "自訂筆";
 }
 unverified proc uiNibName() uses [uiBrushName,brushStyle] {
     [uiBrushName,brushStyle] return uiBrushName(brushStyle());
@@ -708,13 +709,14 @@ unverified proc uiSavedTip(x,y,height) uses [prepareTip,tipStamp,state,brushStyl
 unverified proc uiBrushHeader(x,h) uses [uiBrushHeaderY,state,rect,uiRound,label,uiSavedTip,disk] {
     [uiBrushHeaderY,h] var y = uiBrushHeaderY(h);
     [h] var height = h<650 ? 19 : 27;
-    [state] var engines = state[26];
+    [state] var page = state[26];
     [h] if (h>=650) { [rect,x,y] rect(x,y-4,248,1,4671823); }
     [uiRound,x,y,height] uiRound(x+14,y,118,height,1710877);
-    [uiRound,x,engines,y,height] uiRound(x+15+58*engines,y+1,58,height-2,2513283);
-    [label,x,y,height,engines] label(x+20,y+(height-16)/2,12,engines ? 12041670 : 16777215,"基本筆刷");
-    [label,x,y,height,engines] label(x+78,y+(height-16)/2,12,engines ? 16777215 : 12041670,"進階筆刷");
-    [engines,uiSavedTip,x,y,height] if (!engines && uiSavedTip(x+138,y,height)) { [] return 1; }
+    [uiRound,x,page,y,height] uiRound(x+15+39*page,y+1,38,height-2,2513283);
+    [label,x,y,height,page] label(x+22,y+(height-16)/2,12,page==0 ? 16777215 : 12041670,"基本");
+    [label,x,y,height,page] label(x+61,y+(height-16)/2,12,page==1 ? 16777215 : 12041670,"進階");
+    [label,x,y,height,page] label(x+100,y+(height-16)/2,12,page==2 ? 16777215 : 12041670,"特效");
+    [page,uiSavedTip,x,y,height] if (!page && uiSavedTip(x+138,y,height)) { [] return 1; }
     [uiRound,x,y,height] uiRound(x+138,y,94,height,3750462);
     [y,height] var cy = y+height/2;
     [rect,x,cy] rect(x+147,cy-3,13,1,14935786);
@@ -765,23 +767,112 @@ unverified proc uiEngineStroke(cx,cy,style,amount) uses [rect,uiClamp] {
     [] return 1;
 }
 
-unverified proc uiEngineCards(x,y,height) uses [state,brushStyle,sprayFlow,smudgeLoad,pencilGrain,uiRound,uiEngineStroke,label,uiBrushName,uiValue] {
-    [] var style = 5;
-    [style] while (style<=7) {
-        [x,style] var bx = x+14+75*(style-5);
+// A translucent wash with pooled pigment at the edge. The spread and
+// the inner highlight follow the water setting. No random drawing state.
+unverified proc uiWashStroke(cx,cy,water) uses [rect] {
+    [] var x = -23;
+    [x] while (x<=23) {
+        [x] var bend = x*(x*x-475)/1050;
+        [x] var t = x+23;
+        [x,water,t] var r = 2+water/45+(529-x*x)/240+(t*13+t*t/7)%3/2;
+        [r] var y = -r;
+        [y,r] while (y<=r) {
+            [t,y] var grain = (t*31+(y+8)*79+t*t*13+y*y*17)%29;
+            [r,y,water,grain] var light = (r*r-y*y)*(28+water/3)/(r*r)+grain-30;
+            [y,r,grain] if (y*y<r*r || grain>6) {
+                [rect,cx,x,cy,bend,y,light,t] rect(cx+x,cy+bend+y,1,1,
+                    (44+2*t+light)*65536+(194-2*t+light)*256+173+t/2+light);
+            }
+            [y] y = y+1;
+        }
+        [x] x = x+1;
+    }
+    [] return 1;
+}
+
+// A small bundle of crossing filaments. Sample at most seven paths so
+// the ends remain distinct in the 68 pt card.
+unverified proc uiParticleStroke(cx,cy,count) uses [line,disk] {
+    [count] var paths = count==1 ? 1 : 2+count/11;
+    [] var i = 0;
+    [i,paths] while (i<paths) {
+        [i,paths] var spread = paths==1 ? 0 : 7*i/(paths-1)-3;
+        [spread,i] var color = !spread ? 16771522 : i%2 ? 16760144 : 15368250;
+        [i,cx] var tip = cx+22-i%3*3;
+        [line,cx,cy,i,spread,color] line(cx-23+i%3*2,cy-2-spread,cx-13,cy+3-spread/2,1,color);
+        [line,cx,cy,spread,color] line(cx-13,cy+3-spread/2,cx-6,cy+4+spread/2,1,color);
+        [line,cx,cy,spread,color] line(cx-6,cy+4+spread/2,cx+8,cy-3+spread,1,color);
+        [line,cx,cy,spread,tip,color] line(cx+8,cy-3+spread,tip,cy+2*spread-1,1,color);
+        [disk,tip,cy,spread,color] disk(tip,cy+2*spread-1,spread ? 1 : 2,color);
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+// Average imported masks over the full footprint, so a narrow mark
+// between sampling points still contributes. For the built-in tip, keep
+// the same four-sample preview before and after its first stroke.
+unverified proc uiCustomStamp(cx,cy,r,strength,bg) uses [customState,customCoverage,customPreview,rect] {
+    [r] var side = 2*r+1;
+    [side] var delta = 50/side;
+    [r] var y = -r;
+    [y,r] while (y<=r) {
+        [y,side] var v = 200*y/side;
+        [r] var x = -r;
+        [x,r] while (x<=r) {
+            [] var sum = 0;
+            [customState] if (customState[0]==2) {
+                [customCoverage,x,y,r,side] sum = 4*customCoverage(x+r,y+r,side);
+            } else {
+                [x,side] var u = 200*x/side;
+                [customPreview,u,v,delta] sum = customPreview(u-delta,v-delta)+customPreview(u+delta,v-delta)+
+                    customPreview(u-delta,v+delta)+customPreview(u+delta,v+delta);
+            }
+            [sum,strength] var alpha = (sum*(100+strength)+400)/800;
+            [alpha] if (alpha) {
+                [bg,alpha] var red = (bg/65536*(255-alpha)+255*alpha+127)/255;
+                [bg,alpha,y] var green = (bg/256%256*(255-alpha)+(156-y*4)*alpha+127)/255;
+                [bg,alpha,x] var blue = (bg%256*(255-alpha)+(199+x*3)*alpha+127)/255;
+                [rect,cx,x,cy,y,red,green,blue] rect(cx+x,cy+y,1,1,red*65536+green*256+blue);
+            }
+            [x] x = x+1;
+        }
+        [y] y = y+1;
+    }
+    [] return 1;
+}
+
+unverified proc uiCardStroke(cx,cy,style,value,short,bg) uses [uiEngineStroke,uiWashStroke,uiParticleStroke,uiCustomStamp] {
+    [style] if (style<=7) { [uiEngineStroke,cx,cy,style,value] return uiEngineStroke(cx,cy,style,value); }
+    [style] if (style==8) { [uiWashStroke,cx,cy,value] return uiWashStroke(cx,cy,value); }
+    [style] if (style==9) { [uiParticleStroke,cx,cy,value] return uiParticleStroke(cx,cy,value); }
+    [uiCustomStamp,cx,cy,short,value,bg] uiCustomStamp(cx-19,cy+2,short ? 6 : 7,value/2,bg);
+    [uiCustomStamp,cx,cy,short,value,bg] uiCustomStamp(cx,cy-1,short ? 9 : 11,value,bg);
+    [uiCustomStamp,cx,cy,short,value,bg] return uiCustomStamp(cx+19,cy+2,short ? 6 : 7,value/2,bg);
+}
+
+unverified proc uiEngineCards(x,y,height) uses [state,brushStyle,sprayFlow,smudgeLoad,pencilGrain,waterWetness,particleCount,customStrength,uiRound,uiCardStroke,label,uiBrushName,uiValue] {
+    [state] var first = state[26]==2 ? 8 : 5;
+    [first] var style = first;
+    [style,first] while (style<first+3) {
+        [x,style,first] var bx = x+14+75*(style-first);
         [state,brushStyle,style] var chosen = state[3]==0 && brushStyle()==style;
-        [style,sprayFlow,smudgeLoad,pencilGrain] var value = style==5 ? sprayFlow() : style==6 ? smudgeLoad() : pencilGrain();
+        [style,sprayFlow,smudgeLoad,pencilGrain,waterWetness,particleCount,customStrength] var value =
+            style==5 ? sprayFlow() : style==6 ? smudgeLoad() : style==7 ? pencilGrain() :
+            style==8 ? waterWetness() : style==9 ? particleCount() : customStrength();
+        [chosen] var bg = chosen ? 2773364 : 2303531;
         [uiRound,bx,y,height,chosen] uiRound(bx,y,68,height,chosen ? 7715308 : 4671823);
-        [uiRound,bx,y,height,chosen] uiRound(bx+1,y+1,66,height-2,chosen ? 2773364 : 2303531);
+        [uiRound,bx,y,height,bg] uiRound(bx+1,y+1,66,height-2,bg);
         [height] var short = height<60;
-        [uiEngineStroke,bx,y,height,style,value,short] uiEngineStroke(bx+34,y+(short ? 11 : (height-34)/2),style,value);
-        [label,bx,y,height,short,style,uiBrushName] label(bx+(style==6 ? 15 : 21),y+height-(short ? 32 : 37),
+        [uiCardStroke,bx,y,height,style,value,short,bg] uiCardStroke(bx+34,y+(short ? 11 : (height-34)/2),style,value,short,bg);
+        [label,bx,y,height,short,style,uiBrushName] label(bx+(style==6 || style>=8 ? 15 : 21),y+height-(short ? 32 : 37),
             13,16053750,uiBrushName(style));
         [short] var size = short ? 10 : 11;
         [height,y,short] var ty = y+height-(short ? 17 : 19);
-        [bx,value,short] var tx = bx+(value<10 ? 13 : value<100 ? 10 : 7)+(short ? 1 : -1);
-        [label,tx,ty,size,style,chosen] label(tx,ty,size,chosen ? 13951487 : 12041670,style==5 ? "流量" : style==6 ? "帶色" : "顆粒");
-        [label,tx,ty,size,chosen,value,uiValue] label(tx+2*size+4,ty,size,chosen ? 13951487 : 12041670,uiValue(value,"%"));
+        [bx,value,short,style] var tx = bx+(value<10 ? 13 : value<100 ? 10 : 7)+(short ? 1 : -1)+(style==9 ? 5 : 0);
+        [label,tx,ty,size,style,chosen] label(tx,ty,size,chosen ? 13951487 : 12041670,style==5 ? "流量" : style==6 ? "帶色" :
+            style==7 ? "顆粒" : style==8 ? "水量" : style==9 ? "粒子" : "強度");
+        [label,tx,ty,size,chosen,value,uiValue,style] label(tx+2*size+4,ty,size,chosen ? 13951487 : 12041670,uiValue(value,style==9 ? "" : "%"));
         [style] style = style+1;
     }
     [] return 1;
@@ -1009,7 +1100,7 @@ unverified proc uiBrushHit(sx,y,h) uses [uiBrushHeaderY,state,useSavedTip,uiPres
     [uiBrushHeaderY,h] var top = uiBrushHeaderY(h);
     [y,top,h] if (y>=top && y<top+(h<650 ? 19 : 27)) {
         [sx] if (sx>=14 && sx<132) {
-            [state,sx] state[26] = sx>=73;
+            [state,sx] state[26] = sx<54 ? 0 : sx<93 ? 1 : 2;
             [] return 1;
         }
         [sx] if (sx>=138 && sx<232) {
@@ -1023,7 +1114,7 @@ unverified proc uiBrushHit(sx,y,h) uses [uiBrushHeaderY,state,useSavedTip,uiPres
     [uiPresetPitch,h] var pitch = uiPresetPitch(h);
     [offset,pitch,sx] if (offset<0 || offset>=2*pitch || sx<11 || sx>=235) { [] return 1; }
     [state] if (state[26]) {
-        [useEnginePreset,sx] useEnginePreset(5+(sx-11)/75);
+        [useEnginePreset,state,sx] useEnginePreset((state[26]==2 ? 8 : 5)+(sx-11)/75);
         [] return 1;
     }
     [choosePreset,offset,pitch,sx] return choosePreset(offset/pitch*4+(sx-11)/56);

@@ -189,9 +189,9 @@ unverified proc smokeBrushes(scale) uses [createCanvas,controlInit,paintInit,con
     [controlInit,paintInit] controlInit(paintInit(),960,620);
     [controlZoom] controlZoom(960,620,100);
     [] var style = 5;
-    [style] while (style<=7) {
-        [clickCanvasMenu,style,brushStyle,state] if (!clickCanvasMenu("筆刷",315+style) ||
-            brushStyle()!=style || !state[26] || state[3]) { [] return 0; }
+    [style] while (style<=10) {
+        [clickCanvasMenu,style,brushStyle,state] if (!clickCanvasMenu("筆刷",(style>=8 ? 316 : 315)+style) ||
+            brushStyle()!=style || state[26]!=(style>=8 ? 2 : 1) || state[3]) { [] return 0; }
         [refreshBrushMenu] refreshBrushMenu();
         [msg,brushItems,style] if (msg(brushItems[style+9],"state")!=1) { [] return 0; }
         [state,style] state[1] = style==5 ? 16711680 : 255;
@@ -200,13 +200,17 @@ unverified proc smokeBrushes(scale) uses [createCanvas,controlInit,paintInit,con
             [advanceSpray] if (advanceSpray(1,1) || advanceSpray(33333334,1)!=2) { [] return 0; }
             [idleUntil] idleUntil();
         }
-        [workspacePointer,present,scale,historyCursor,style] if (!workspacePointer(6,0,445,330,960,620,256) ||
-            !present(960,620,scale,1) || !workspacePointer(2,0,445,330,960,620,256) ||
+        [workspacePointer,style] if (!workspacePointer(6,0,445,330,960,620,256) && style!=10) { [] return 0; }
+        [present,scale,workspacePointer,historyCursor,style] if (!present(960,620,scale,1) || !workspacePointer(2,0,445,330,960,620,256) ||
             historyCursor[1]!=style-4) { [] return 0; }
         [style] style = style+1;
     }
-    [paintDirty,clickCanvasMenu] return paintDirty() && clickCanvasMenu("編輯",12) &&
-        clickCanvasMenu("編輯",12) && clickCanvasMenu("編輯",12) && !paintDirty();
+    [paintDirty] if (!paintDirty()) { [] return 0; }
+    [style] while (style>5) {
+        [clickCanvasMenu] if (!clickCanvasMenu("編輯",12)) { [] return 0; }
+        [style] style = style-1;
+    }
+    [paintDirty] return !paintDirty();
 }
 
 unverified proc smokeCanvas() uses [smokeBrushes,viewAngle,keyEvent,keyReleased,workspacePointer,cursorMove,state,cocoaInit,msg,classOf,createWindow,graphicsInit,paintInit,controlInit,canvasFixture,selectEllipse,clickCanvasMenu,canvasMatches,host,dimension,present,docWidth,docHeight,put] {
@@ -236,6 +240,6 @@ unverified proc smokeCanvas() uses [smokeBrushes,viewAngle,keyEvent,keyReleased,
     [smokeBrushes,scale] if (!smokeBrushes(scale)) { [] return 9; }
     [msg,host] msg(host[1],"close");
     [msg,pool] msg(pool,"drain");
-    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, advanced brushes and Metal OK\n");
+    [put] put("AppKit menus, crop, rotation, undo, redo, view gestures, six brush engines and Metal OK\n");
     [] return 0;
 }

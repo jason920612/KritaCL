@@ -16,7 +16,7 @@ build/KritaCL.icns: build/clself icon.clproj examples/icon.cl src/native.cl src/
 	build/icon; \
 	iconutil -c icns build/KritaCL.iconset -o $@
 
-build/example: build/clself example.clproj $(wildcard src/*.cl) examples/landscape.cl
+build/example: build/clself example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/landscape.cl
 	@set -eu; \
 	$(CL) build example.clproj example --allow-procedures -o build/example-$$$$; \
 	mv build/example-$$$$ $@
@@ -24,19 +24,25 @@ build/example: build/clself example.clproj $(wildcard src/*.cl) examples/landsca
 build/sample.ora: build/example
 	build/example --resource
 
-build/motion.png: build/clself motion.clproj $(wildcard src/*.cl) examples/motion.cl
+build/motion.png: build/clself motion.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/motion.cl
 	@set -eu; \
 	$(CL) build motion.clproj motionExample --allow-procedures -o build/motion-$$$$; \
 	mv build/motion-$$$$ build/motion; \
 	build/motion
 
-build/brushes.png: build/clself brush-example.clproj $(wildcard src/*.cl) examples/brushes.cl
+build/brushes.png: build/clself brush-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/brushes.cl
 	@set -eu; \
 	$(CL) build brush-example.clproj brushExample --allow-procedures -o build/brushes-$$$$; \
 	mv build/brushes-$$$$ build/brushes; \
 	build/brushes
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) macOS/Info.plist build/clself build/sample.ora build/motion.png build/KritaCL.icns
+build/effects.png: build/clself effect-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/brushes.cl examples/effects.cl
+	@set -eu; \
+	$(CL) build effect-example.clproj effectExample --allow-procedures -o build/effects-$$$$; \
+	mv build/effects-$$$$ build/effects; \
+	build/effects
+
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/motion.png build/KritaCL.icns
 	@set -eu; \
 	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
 	cp build/KritaCL.icns build/sample.ora build/motion.png $(APP)/Contents/Resources/; \
@@ -60,7 +66,8 @@ check: build/clself
 	@set -eu; \
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines; do \
+	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -71,6 +78,7 @@ check: build/clself
 	    if test "$$name" = canvas; then entry=testCanvas; fi; \
 	    if test "$$name" = view; then entry=testView; fi; \
 	    if test "$$name" = engines; then entry=testEngines; fi; \
+	    if test "$$name" = effects; then entry=testEffects; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -87,7 +95,7 @@ smoke: app example
 	build/smoke-canvas
 
 .PHONY: example package
-example: build/example build/motion.png build/brushes.png
+example: build/example build/motion.png build/brushes.png build/effects.png
 	build/example
 
 package: app

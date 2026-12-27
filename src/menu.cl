@@ -2,7 +2,7 @@
 // the selector and sender. Our event loop dispatches after AppKit returns,
 // so modal dialogs never nest a document edit inside another transaction.
 buffer menuTarget[2];
-buffer brushItems[17];
+buffer brushItems[20];
 buffer paperMenu[2];
 unverified proc installAction(cls,method,signature) uses [abiCall,symbol,sel,abiActionPtr,utf] {
     [abiCall,symbol,cls,sel,method,abiActionPtr,utf,signature] return abiCall(symbol("class_addMethod"),cls,sel(method),abiActionPtr(),utf(signature),0,0,0);
@@ -21,6 +21,7 @@ unverified proc menuItem(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget
     [msg1,entry,tag] msg1(entry,"setTag:",tag);
     [tag] if (tag>=170 && tag<=183) { [brushItems,tag,entry] brushItems[tag-170] = entry; }
     [tag] if (tag>=320 && tag<=322) { [brushItems,tag,entry] brushItems[tag-306] = entry; }
+    [tag] if (tag>=324 && tag<=326) { [brushItems,tag,entry] brushItems[tag-307] = entry; }
     [entry] return entry;
 }
 unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,initURLQueue,paperMenu] {
@@ -132,6 +133,14 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,brushBar] menuItem(brushBar,"混色筆","",0,321);
     [menuItem,brushBar] menuItem(brushBar,"鉛筆","",0,322);
     [menuItem,brushBar] menuItem(brushBar,"進階筆刷設定…","",0,323);
+    [msg1,brushBar,msg,classOf] msg1(brushBar,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [menuItem,brushBar] menuItem(brushBar,"水彩筆","",0,324);
+    [menuItem,brushBar] menuItem(brushBar,"粒子筆","",0,325);
+    [menuItem,brushBar] menuItem(brushBar,"自訂筆","",0,326);
+    [menuItem,brushBar] menuItem(brushBar,"特效筆刷設定…","",0,327);
+    [menuItem,brushBar] menuItem(brushBar,"編輯自訂筆…","",0,328);
+    [menuItem,brushBar] menuItem(brushBar,"匯入 Codelang 筆刷…","",0,329);
+    [menuItem,brushBar] menuItem(brushBar,"匯出 Codelang 筆刷…","",0,330);
     [msg1,brushBar,msg,classOf] msg1(brushBar,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
     [menuGroup,brushBar] var sym = menuGroup(brushBar,"對稱繪製");
     [menuItem,sym] menuItem(sym,"關閉","",0,170);
@@ -261,7 +270,7 @@ unverified proc refreshBrushMenu() uses [brushStyle,brushItems,brushSymmetry,pre
     [msg1,paperMenu,mirroredView] msg1(paperMenu[1],"setState:",mirroredView());
     [msg1,paperMenu,transparentPaper] msg1(paperMenu[0],"setState:",transparentPaper());
     [] var i = 0;
-    [i] while (i<17) {
+    [i] while (i<20) {
         [i,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,brushStyle] var active = i<4 ? brushSymmetry()==i :
             i<7 ? pressureCurve()==i-4 : i<11 ? brushSpacing()==50*(i-7) :
             i<14 ? smoothLevel()==i-11 : brushStyle()==i-9;
@@ -270,13 +279,17 @@ unverified proc refreshBrushMenu() uses [brushStyle,brushItems,brushSymmetry,pre
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [useEnginePreset,enginePanel,turnView,viewAnglePanel,canvasCommand,takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc eventAction(w,h) uses [useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
     [takeAction] var tag = takeAction();
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
     [tag] if (tag>=320 && tag<=322) { [useEnginePreset,tag] return useEnginePreset(tag-315); }
-    [tag] if (tag==323) { [enginePanel] return enginePanel(); }
+    [tag] if (tag==323) { [advancedPanel] return advancedPanel(); }
+    [tag] if (tag>=324 && tag<=326) { [useEnginePreset,tag] return useEnginePreset(tag-316); }
+    [tag] if (tag==327) { [effectPanel] return effectPanel(); }
+    [tag] if (tag==328) { [brushEditor] return brushEditor(); }
+    [tag] if (tag==329 || tag==330) { [brushFilePanel,tag] return brushFilePanel(tag==330); }
     [tag] if (tag>=310 && tag<=312) { [turnView,tag,w,h] return turnView(tag==310 ? -15 : tag==311 ? 15 : 0,w,h); }
     [tag] if (tag==313) { [viewAnglePanel,w,h] return viewAnglePanel(w,h); }
     [tag] if (tag>=300 && tag<=307) { [canvasCommand,tag,w,h] return canvasCommand(tag-300,w,h); }

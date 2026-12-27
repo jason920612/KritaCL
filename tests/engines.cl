@@ -81,7 +81,7 @@ unverified proc checkSprayMasks() uses [createCanvas,setBrushSymmetry,paintDown,
     [paintUndo,paintDirty] if (!paintUndo() || !paintUndo() || !paintUndo() || paintDirty()) { [] return 613; }
     [layerSlot,stackInfo] stackInfo[1202] = layerSlot(0)+1;
     [] var style = 5;
-    [style] while (style<=7) {
+    [style] while (style<=10) {
         [setBrushStyle,style,paintDown,paintMove,paintUp,paintDirty] if (!setBrushStyle(style) ||
             paintDown(10,10,8,0,100,0) || paintMove(16,10) || paintUp() || paintDirty()) { [] return 614; }
         [style] style = style+1;
@@ -127,7 +127,7 @@ unverified proc engineProfileRoundTrip(defaults) uses [useEnginePreset,applyEngi
         restoreEngineProfile(packed*2) || applyEngineSettings(50,70,-1) || applyEngineSettings(100,101,60) ||
         engineProfile()!=packed) { [] return 621; }
     [] var style = 5;
-    [style] while (style<=7) {
+    [style] while (style<=10) {
         [useEnginePreset,style] if (!useEnginePreset(style)) { [] return 622; }
         [state] state[1] = 15668754;
         [encodeBrushProfile] var saved = encodeBrushProfile();
@@ -136,11 +136,11 @@ unverified proc engineProfileRoundTrip(defaults) uses [useEnginePreset,applyEngi
             !setBrushSpacing(0) || !setSmoothLevel(0) || !setPressureCurve(0)) { [] return 623; }
         [readBrushSettings,defaults,engineProfile,packed,encodeBrushProfile,saved,style,brushStyle,state] if (
             !readBrushSettings(defaults) || engineProfile()!=packed || encodeBrushProfile()!=saved ||
-            brushStyle()!=style || state[26]!=1) { [] return 624; }
+            brushStyle()!=style || state[26]!=(style>=8 ? 2 : 1)) { [] return 624; }
         [style] style = style+1;
     }
-    [setBrushStyle,useEnginePreset,brushStyle,decodeBrushProfile] if (setBrushStyle(8) || useEnginePreset(4) ||
-        useEnginePreset(8) || decodeBrushProfile((24*16384+129)*16777216) || brushStyle()!=7) { [] return 625; }
+    [setBrushStyle,useEnginePreset,brushStyle,decodeBrushProfile] if (setBrushStyle(11) || useEnginePreset(4) ||
+        useEnginePreset(11) || decodeBrushProfile((30*16384+129)*16777216) || brushStyle()!=10) { [] return 625; }
     // Legacy style 2 had a soft edge. It must not activate the timer.
     [decodeBrushProfile,brushStyle,state] if (!decodeBrushProfile((12*16384+10*128+55)*16777216+65535) ||
         brushStyle()!=2 || state[26] || state[0]!=10 || state[1]!=65535 || state[2]!=55) { [] return 626; }
