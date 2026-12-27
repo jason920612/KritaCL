@@ -11,7 +11,7 @@ unverified proc a4OraDensity(members,x,y) uses [oraXML,msg1,ns,oraStage] {
     [oraStage,root,members] return oraStage(root,members);
 }
 
-unverified proc a4OraProof() uses [createA4,layerPointer,abiCall,symbol,docBytes,maskByte,applyMask,memAlloc,opacityCommand,opacityExit,oraArchive,oraUnpack,msg,msg1,ns,oraMaskPath,createCanvas,a4OraDensity,selectionWeight,stackInfo,layerSlot,docXRes,docYRes,load32,setResolution,oraStack,oraXML,oraAttr,oraIs,selectBox,bucket,paintUndo,paintRedo] {
+unverified proc a4OraProof() uses [createA4,layerPointer,abiCall,symbol,docBytes,maskByte,applyMask,memAlloc,opacityCommand,opacityExit,oraArchive,oraUnpack,msg,msg1,ns,oraMaskPath,createCanvas,a4OraDensity,selectionWeight,layerSlot,docXRes,docYRes,load32,setResolution,oraStack,oraXML,oraAttr,oraIs,selectBox,bucket,paintUndo,paintRedo,slotMap] {
     [createA4] if (createA4(0,1)!=1) { [] return 3301; }
     [docBytes] var n = docBytes()/4;
     [abiCall,symbol,layerPointer,n] abiCall(symbol("memset"),layerPointer(0),255,4*n,0,0,0,0);
@@ -34,7 +34,7 @@ unverified proc a4OraProof() uses [createA4,layerPointer,abiCall,symbol,docBytes
     [a4OraDensity,members,docXRes,docYRes,selectionWeight] if (!a4OraDensity(members,0,0) ||
         docXRes()!=300000 || docYRes()!=300000 || selectionWeight(2479,3507)!=127 ||
         selectionWeight(0,0)!=255 || selectionWeight(2,3)) { [] return 3307; }
-    [stackInfo,layerSlot] var alpha = stackInfo[2468+layerSlot(0)];
+    [layerSlot,slotMap] var alpha = slotMap(layerSlot(0));
     [alpha,load32,n,layerPointer] if (!alpha || load32(alpha,n-1)%256!=127 ||
         load32(layerPointer(0),4*(n-1))!=4294967295) { [] return 3308; }
     [setResolution] if (!setResolution(118110,300001)) { [] return 3309; }

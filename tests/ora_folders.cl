@@ -42,7 +42,7 @@ unverified proc checkFolderReadback() uses [folderCount,layerCount,layerActive,f
         !folderVisible(lower) || folderOpacity(lower)!=67 || folderMode(lower)!=1 || !oraIs(folderName(lower),"日光")) { [] return 1020; }
     [celHold,layerMask,layerName,oraIs,layerVisible] if (celHold(2)!=27 || layerMask(2)!=1 ||
         !oraIs(layerName(2),"光與影") || layerVisible(0)) { [] return 1021; }
-    [stackInfo,layerId,deepSource,msg,load32] if (stackInfo[1202]!=layerId(3) || msg(deepSource[0],"length")!=48 ||
+    [stackInfo,layerId,deepSource,msg,load32] if (stackInfo[2]!=layerId(3) || msg(deepSource[0],"length")!=48 ||
         load32(msg(deepSource[0],"bytes"),40)!=54321*65536+12385) { [] return 1022; }
     [] return 0;
 }
@@ -88,7 +88,7 @@ unverified proc checkFolderRejections(root,members) uses [msg1,ns,layerSetOpacit
         [i] i = i+1;
     }
     [msg1,members,ns] msg1(members,"removeObjectForKey:",ns("KritaCL/source.rgba16"));
-    [oraStage,nestedExternalORA,members] if (oraStage(nestedExternalORA(13,""),members) ||
+    [oraStage,nestedExternalORA,members] if (oraStage(nestedExternalORA(129,""),members) ||
         oraStage(nestedExternalORA(2,"<stack/>"),members) ||
         oraStage(nestedExternalORA(2,"<stack x='1'><layer src='data/layer1.png'/></stack>"),members) ||
         oraStage(nestedExternalORA(2,"<layer opacity='0.123456' src='data/layer1.png'/>"),members) ||
@@ -98,7 +98,7 @@ unverified proc checkFolderRejections(root,members) uses [msg1,ns,layerSetOpacit
         folderCount()!=3 || layerActive()!=2 || layerOpacity(2)!=61 || !paintUndo() ||
         layerOpacity(2)!=100) { [] return 1027; }
     [oraStage,nestedExternalORA,members,folderCount,folderDepth,folderOf,transparentPaper] if (
-        !oraStage(nestedExternalORA(12,""),members) || folderCount()!=12 || folderDepth(folderOf(0))!=12 ||
+        !oraStage(nestedExternalORA(128,""),members) || folderCount()!=128 || folderDepth(folderOf(0))!=128 ||
         !transparentPaper()) { [] return 1028; }
     // The Qt writer rounds 114/255 and 170/255 to six significant figures.
     [oraStage,nestedExternalORA,members,folderOpacity,folderOf,layerCount,layerOpacity] if (
@@ -107,7 +107,7 @@ unverified proc checkFolderRejections(root,members) uses [msg1,ns,layerSetOpacit
     [] return 0;
 }
 
-unverified proc checkOraFolders(url) uses [makeFolderORA,load32,state,createCanvas,loadORA,checkFolderReadback,oraUnpack,readLocalFile,oraXML,msg1,msg,ns,oraIs,oraAttr,checkFolderRejections] {
+unverified proc checkOraFolders(url) uses [makeFolderORA,load32,state,createCanvas,loadORA,checkFolderReadback,oraUnpack,readLocalFile,oraXML,msg1,msg,ns,oraIs,oraAttr,checkFolderRejections,checkLargeORA,checkSparseORA] {
     [makeFolderORA,url] var status = makeFolderORA(url);
     [status] if (status) { [status] return status; }
     [load32,state] var pixel = load32(state[9],0);
@@ -121,5 +121,107 @@ unverified proc checkOraFolders(url) uses [makeFolderORA,load32,state,createCanv
     [msg1,stack] var outer = msg1(stack,"childAtIndex:",0);
     [msg,stack,outer,oraIs,oraAttr] if (msg(stack,"childCount")!=3 || msg(outer,"childCount")!=3 ||
         !oraIs(msg(outer,"name"),"stack") || !oraIs(oraAttr(outer,"isolation",""),"isolate")) { [] return 1030; }
-    [checkFolderRejections,root,members] return checkFolderRejections(root,members);
+    [checkFolderRejections,root,members] status = checkFolderRejections(root,members);
+    [status] if (!status) { [checkLargeORA,url] status = checkLargeORA(url,13); }
+    [status] if (!status) { [checkLargeORA,url] status = checkLargeORA(url,32); }
+    [status] if (!status) { [checkLargeORA,url] status = checkLargeORA(url,100); }
+    [status] if (!status) { [checkSparseORA,url] status = checkSparseORA(url,32); }
+    [status] return status;
+}
+
+// Exercise the first formerly unavailable layer, the old ZIP member
+// threshold, and a document with more than 200 named members. Each leaf
+// gets a separate mask and group. The last also has a nested parent.
+unverified proc makeLargeORA(n) uses [vectorReset,createCanvas,adjustAdd,layerAdd,bucket,installCelHold,msg1,classOf,docBytes,abiCall,symbol,msg,deepBind,layerSlot,installLayerName,ns,layerSelect,bindMask,layerReserve,memAlloc,opacityAdopt,folderInstall,folderConnect,setPaperTransparent] {
+    [vectorReset] vectorReset();
+    [createCanvas] if (createCanvas(7,5,1)!=1) { [] return 1032; }
+    [] var i = 0;
+    [i,n] while (i<n) {
+        [i,n] if (i%5==2 && i<n-1) {
+            [adjustAdd,i] if (!adjustAdd(1,100+i,88,42)) { [] return 1033; }
+        } else {
+            [i,layerAdd,bucket,installCelHold] if ((i && !layerAdd()) || !bucket(0,0,65793*(i+1),100) ||
+                !installCelHold(i,i+1)) { [] return 1034; }
+        }
+        [i] i = i+1;
+    }
+    [msg1,classOf,docBytes] var raw = msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2);
+    [abiCall,symbol,msg,raw,docBytes] abiCall(symbol("memset"),msg(raw,"mutableBytes"),255,docBytes()*2,0,0,0,0);
+    [deepBind,raw,layerSlot,n,installLayerName,ns,layerSelect,bindMask,layerReserve] if (
+        !deepBind(raw,layerSlot(n-1),100,100,100) || !installLayerName(n-1,ns("滿月 🌙")) ||
+        !layerSelect(0) || !bindMask(n-1) || !layerSelect(n-2) || !layerReserve(n+1)) { [] return 1035; }
+    [] i = 0;
+    [i,n] while (i<n) {
+        [memAlloc] var map = memAlloc(39);
+        [map,opacityAdopt,layerSlot,i] if (!map || !opacityAdopt(layerSlot(i),map,i==1)) { [] return 1036; }
+        [abiCall,symbol,map,i] abiCall(symbol("memset"),map,255-i,35,0,0,0,0);
+        [folderInstall,i,n,ns,folderConnect] if (!folderInstall(i+1,0,100,0,1,i==0 ? n : 0,ns("群組")) ||
+            !folderConnect(i,i+1)) { [] return 1037; }
+        [i] i = i+1;
+    }
+    [folderInstall,n,ns,folderConnect,setPaperTransparent] return folderInstall(n+1,n,100,0,1,0,ns("子群組")) &&
+        folderConnect(n-1,n+1) && setPaperTransparent(1) ? 0 : 1038;
+}
+
+unverified proc verifyLargeORA(n,pixel) uses [layerCount,layerActive,folderCount,folderDepth,folderOf,layerMask,folderMask,oraIs,layerName,folderName,stackInfo,layerId,load32,paper,layerSlot,slotMap,slotDisabled,adjustKind,slotFirst,slotSecond,slotThird,celHold,layerRead] {
+    [layerCount,n,layerActive,folderCount,folderDepth,folderOf,layerMask,folderMask] if (
+        layerCount()!=n || layerActive()!=n-2 || folderCount()!=n+1 || folderDepth(folderOf(n-1))!=2 ||
+        layerMask(0)!=n || folderMask(folderOf(0))!=n) { [] return 1039; }
+    [oraIs,layerName,n,folderName,folderOf,stackInfo,layerId,load32,paper,pixel] if (
+        !oraIs(layerName(n-1),"滿月 🌙") || !oraIs(folderName(folderOf(n-1)),"子群組") ||
+        stackInfo[2]!=layerId(n-1) || load32(paper[0],0)!=pixel) { [] return 1040; }
+    [] var i = 0;
+    [i,n] while (i<n) {
+        [layerSlot,i] var p = layerSlot(i);
+        [slotMap,p] var map = slotMap(p);
+        [map,slotDisabled,p,i,load32] if (!map || slotDisabled(p)!=(i==1) ||
+            load32(map,0)%256!=255-i || load32(map,34)%256!=255-i) { [] return 1041; }
+        [i,n] var filter = i%5==2 && i<n-1;
+        [adjustKind,i,filter,p,slotFirst,slotSecond,slotThird,celHold] if (adjustKind(i)!=filter ||
+            (filter && (slotFirst(p)!=100+i || slotSecond(p)!=88 || slotThird(p)!=42)) ||
+            celHold(i)!=(filter ? 1 : i+1)) { [] return 1042; }
+        [layerRead,i] var ptr = layerRead(i);
+        [filter,i,n] var color = filter ? 0 : i==n-1 ? 4294967295 : 4278190080+65793*(i+1);
+        [ptr,load32,color] if (!ptr || load32(ptr,0)!=color || load32(ptr,136)!=color) { [] return 1043; }
+        [i] i = i+1;
+    }
+    [] return 0;
+}
+
+unverified proc checkLargeORA(url,n) uses [makeLargeORA,load32,paper,saveORA,createCanvas,bucket,tileFailAfter,loadORA,docWidth,layerCount,paintUndo,projectDirty,verifyLargeORA,draftWrite,msg,classOf,recovery,draftRelease,restoreDraft,draftEnd] {
+    [makeLargeORA,n] var status = makeLargeORA(n);
+    [status] if (status) { [status] return status; }
+    [load32,paper] var pixel = load32(paper[0],0);
+    [saveORA,url,createCanvas,bucket] if (!saveORA(url) || createCanvas(1,1,0)!=1 ||
+        !bucket(0,0,16711680,100)) { [] return 1044; }
+    // Fail after several directories and masks have already been staged.
+    [tileFailAfter,n] tileFailAfter(n/2);
+    [loadORA,url] var replaced = loadORA(url);
+    [tileFailAfter] tileFailAfter(-1);
+    [replaced,docWidth,layerCount,paintUndo,loadORA,url,projectDirty] if (replaced || docWidth()!=1 ||
+        layerCount()!=1 || !paintUndo() || !loadORA(url) || projectDirty()) { [] return 1045; }
+    [verifyLargeORA,n,pixel] status = verifyLargeORA(n,pixel);
+    [status,n] if (status || n<100) { [status] return status; }
+    [draftWrite,msg,classOf] if (!draftWrite(msg(msg(classOf("NSFileManager"),"defaultManager"),"temporaryDirectory"))) { [] return 1046; }
+    [msg,recovery] var draft = msg(msg(recovery[0],"retain"),"autorelease");
+    [draftRelease] draftRelease();
+    [createCanvas,restoreDraft,draft,projectDirty] if (createCanvas(1,1,0)!=1 ||
+        !restoreDraft(draft) || !projectDirty()) { [] return 1047; }
+    [draftEnd] draftEnd();
+    [verifyLargeORA,n,pixel] return verifyLargeORA(n,pixel);
+}
+
+unverified proc checkSparseORA(url,n) uses [createCanvas,layerAdd,shapeLine,tileCount,saveORA,loadORA,layerRead,load32,layerCount,docBytes,docWidth,docHeight] {
+    [createCanvas,shapeLine] if (createCanvas(2480,3508,1)!=1 || !shapeLine(0,0,5,5,2,255,100)) { [] return 1050; }
+    [] var i = 1;
+    [i,n] while (i<n) {
+        [layerAdd] if (!layerAdd()) { [] return 1051; }
+        [i] i = i+1;
+    }
+    [shapeLine,tileCount,saveORA,url] if (!shapeLine(2474,3502,2479,3507,2,16711680,100) || tileCount()!=2 ||
+        !saveORA(url)) { [] return 1052; }
+    [createCanvas,loadORA,url] if (createCanvas(2,2,1)!=1 || !loadORA(url)) { [] return 1053; }
+    [tileCount,docWidth,docHeight,layerCount,n,load32,layerRead,docBytes] return tileCount()==2 && docWidth()==2480 && docHeight()==3508 &&
+        layerCount()==n && load32(layerRead(0),0)==4278190335 && !load32(layerRead(n-2),0) &&
+        load32(layerRead(n-1),docBytes()-4)==4294901760 ? 0 : 1054;
 }

@@ -88,7 +88,7 @@ unverified proc budgetPixels() uses [createCanvas,historyConfigure,layerImport,b
     [] return 0;
 }
 
-unverified proc budgetMasks() uses [createCanvas,historyConfigure,opacityCommand,layerDuplicate,historyBytes,layerSelect,opacityState,paintUndo,paintRedo,layerSetOpacity,selectEllipse,selectFeather,selectMap,warpBegin,warpNudge,warpApply,shapeDraw,tileHistoryCount,historyCursor,historyPreview,stackInfo] {
+unverified proc budgetMasks() uses [createCanvas,historyConfigure,opacityCommand,layerDuplicate,historyBytes,layerSelect,opacityState,paintUndo,paintRedo,layerSetOpacity,selectEllipse,selectFeather,selectMap,warpBegin,warpNudge,warpApply,shapeDraw,tileHistoryCount,historyCursor,historyPreview,slotMap] {
     // An unchanged mask can be shared by a duplicate and many snapshots.
     [createCanvas,historyConfigure,opacityCommand,layerDuplicate,historyBytes] if (createCanvas(131,73,1)!=1 ||
         !historyConfigure(50,480) || !opacityCommand(1) || !layerDuplicate() || !opacityCommand(5) ||
@@ -111,10 +111,10 @@ unverified proc budgetMasks() uses [createCanvas,historyConfigure,opacityCommand
     [paintUndo,paintRedo,originalMap,selectMap,historyCursor] if (!paintUndo() || selectMap[0]!=originalMap ||
         historyCursor[2]!=1 || !paintRedo() || selectMap[0]==originalMap) { [] return 4235; }
     // A failed preview must never clear marks used by a later collection.
-    [createCanvas,historyConfigure,opacityCommand,historyPreview,historyBytes,opacityState,stackInfo] if (
+    [createCanvas,historyConfigure,opacityCommand,historyPreview,historyBytes,opacityState,slotMap] if (
         createCanvas(1024,1024,1)!=1 || !historyConfigure(50,8) || !opacityCommand(1) ||
         !opacityCommand(5) || historyPreview(50,1)!=0 || !historyConfigure(50,1) ||
-        historyBytes() || opacityState[4]!=1 || !stackInfo[2468]) { [] return 4236; }
+        historyBytes() || opacityState[4]!=1 || !slotMap(0)) { [] return 4236; }
     [] return 0;
 }
 
@@ -126,7 +126,7 @@ unverified proc budgetDeep() uses [createCanvas,historyConfigure,msg1,classOf,de
     [layerSelect] layerSelect(0);
     [layerDelete,historyBytes,paintUndo,deepSource,stackInfo,paintRedo] if (!layerDelete() ||
         historyBytes()!=65536+131*73*8 || !paintUndo() || !deepSource[0] ||
-        stackInfo[1202]!=1 || historyBytes()!=65536 || !paintRedo() || !deepSource[0]) { [] return 4242; }
+        stackInfo[2]!=1 || historyBytes()!=65536 || !paintRedo() || !deepSource[0]) { [] return 4242; }
     [layerSetOpacity,historyBytes,deepSource] if (!layerSetOpacity(97) || historyBytes()!=65536 || deepSource[0]) { [] return 4243; }
     [] return 0;
 }

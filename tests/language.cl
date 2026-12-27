@@ -84,7 +84,7 @@ unverified proc languagePreferences() uses [msg,msg1,msg2,classOf,readLanguage,s
         oraIs(msg1(defaults,"objectForKey:",key),"zh-Hant") ? 0 : 1906;
 }
 
-unverified proc languageDocument(defaults) uses [createCanvas,layerName,oraIs,installLayerName,ns,layerAdd,folderCreate,folderOf,folderSetTitle,opacityCommand,selectBox,selectionWeight,opacityEditing,historyCursor,layerSlot,stackInfo,oraStack,kraXML,languagePick,msg1,folderName,paintUndo,paintRedo,layerDuplicate,layerActive,opacityExit,layerSelect,defaultLayerName] {
+unverified proc languageDocument(defaults) uses [createCanvas,layerName,oraIs,installLayerName,ns,layerAdd,folderCreate,folderOf,folderSetTitle,opacityCommand,selectBox,selectionWeight,opacityEditing,historyCursor,layerSlot,oraStack,kraXML,languagePick,msg1,folderName,paintUndo,paintRedo,layerDuplicate,layerActive,opacityExit,layerSelect,defaultLayerName,slotMap] {
     [createCanvas,layerName,oraIs,installLayerName,ns,layerAdd,folderCreate] if (
         createCanvas(32,16,1)!=1 || !oraIs(layerName(0),"圖層 1") ||
         !installLayerName(0,ns("圖層 1")) || !layerAdd() ||
@@ -93,7 +93,7 @@ unverified proc languageDocument(defaults) uses [createCanvas,layerName,oraIs,in
     [id,folderSetTitle,ns,selectBox,opacityCommand,opacityEditing] if (!id ||
         !folderSetTitle(id,ns("群組 1")) || !selectBox(2,2,10,12) || !opacityCommand(2) || !opacityEditing()) { [] return 1921; }
     [historyCursor] var cursor = historyCursor[0];
-    [stackInfo,layerSlot] var mask = stackInfo[2468+layerSlot(1)];
+    [layerSlot,slotMap] var mask = slotMap(layerSlot(1));
     [oraStack] var ora = oraStack(2);
     [kraXML] var kra = kraXML(2,0);
     [languagePick,defaults,oraIs,layerName,folderName,id,defaultLayerName] if (!languagePick(1,defaults) ||
@@ -101,10 +101,10 @@ unverified proc languageDocument(defaults) uses [createCanvas,layerName,oraIs,in
         !oraIs(folderName(id),"群組 1") || !oraIs(defaultLayerName(2),"Layer 3")) { [] return 1922; }
     [ora,kra,msg1,oraStack,kraXML] if (!ora || !kra ||
         !msg1(ora,"isEqualToData:",oraStack(2)) || !msg1(kra,"isEqualToData:",kraXML(2,0))) { [] return 1923; }
-    [cursor,historyCursor,opacityEditing,selectionWeight,mask,stackInfo,layerSlot] if (cursor!=historyCursor[0] ||
-        !opacityEditing() || selectionWeight(3,4)!=255 || !mask || mask!=stackInfo[2468+layerSlot(1)]) { [] return 1924; }
-    [opacityExit,paintUndo,stackInfo,layerSlot,paintRedo,mask] if (!opacityExit() || !paintUndo() ||
-        stackInfo[2468+layerSlot(1)] || !paintRedo() || stackInfo[2468+layerSlot(1)]!=mask) { [] return 1925; }
+    [cursor,historyCursor,opacityEditing,selectionWeight,mask,layerSlot,slotMap] if (cursor!=historyCursor[0] ||
+        !opacityEditing() || selectionWeight(3,4)!=255 || !mask || mask!=slotMap(layerSlot(1))) { [] return 1924; }
+    [opacityExit,paintUndo,layerSlot,paintRedo,mask,slotMap] if (!opacityExit() || !paintUndo() ||
+        slotMap(layerSlot(1)) || !paintRedo() || slotMap(layerSlot(1))!=mask) { [] return 1925; }
     [layerSelect,layerDuplicate,oraIs,layerName,layerActive] if (!layerSelect(0) || !layerDuplicate() ||
         !oraIs(layerName(layerActive()),"圖層 1 Copy")) { [] return 1926; }
     [languagePick,defaults,oraIs,layerName,layerActive] if (!languagePick(0,defaults) ||

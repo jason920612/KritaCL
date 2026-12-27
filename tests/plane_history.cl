@@ -11,3 +11,5 @@ unverified proc freeCanvasSlot(slot) uses [freeMovedSelection] {
 }
 unverified proc canvasHistorySwap(slot,direction) uses [] { [] return 0; }
 unverified proc canvasHistoryAction(action,w,h) uses [] { [] return 0; }
+
+unverified proc canvasSwapCount(slot) uses [] { [] return 0; }

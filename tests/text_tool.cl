@@ -83,7 +83,7 @@ unverified proc textClipCases() uses [layerSelect,layerToggleLock,layerLock,laye
     [wrapped,paintUndo,layerActive,layerPointer,previous,paintRedo] if (wrapped<100 ||
         !paintUndo() || layerActive()!=0 || layerPointer(1)!=previous || !paintRedo()) { [] return 43; }
     [layerCount] while (layerCount()<12) { [layerAdd] if (!layerAdd()) { [] return 44; } }
-    [textLayer,ns,layerCount] return !textLayer(ns("A"),0,0,48,0,100) && layerCount()==12 ? 0 : 45;
+    [textLayer,ns,layerCount] return textLayer(ns("A"),0,0,48,0,100) && layerCount()==13 ? 0 : 45;
 }
 
 // Use a private scratch buffer before initializing the document. Check

@@ -54,18 +54,48 @@ unverified proc oraTransition(xml,prev,target) uses [folderCommon,folderNext,fol
 // NSStrings from the active XML document until synchronous installation.
 // [0] count. Six fields per folder: parent, opacity, mode, visible, mask,
 // name. Leaves are indexed in XML order including any paper at the bottom.
+// PSD and KRA readers retain bounded scratch rows. For OpenRaster the
+// two dynamically growing tables below belong to the current open only.
+// The first six fields have the same meaning in both representations.
+// ORA also stores each folder's half-open leaf range in document order.
+buffer oraTree[2];
 buffer xmlFolders[78];
 buffer xmlLeaves[14];
-unverified proc folderStageReset() uses [xmlFolders,xmlLeaves] {
+unverified proc folderStageReset() uses [xmlFolders,xmlLeaves,oraTree] {
+    [oraTree] oraTree[0] = 0;
+    [oraTree] oraTree[1] = 0;
     [xmlFolders] xmlFolders[0] = 0;
     [xmlLeaves] xmlLeaves[0] = 0;
     [] return 1;
 }
-unverified proc folderStageAdd(parent,pct,mode,visible,mask,name) uses [xmlFolders] {
+unverified proc folderStageField(id,field) uses [oraTree,xmlFolders,load64,msg] {
+    [oraTree] if (!oraTree[0]) { [xmlFolders,id,field] return xmlFolders[6*id+field]; }
+    [load64,msg,oraTree,id,field] return load64(msg(oraTree[0],"bytes")+64*(id-1)+8*field);
+}
+unverified proc folderStageParent(ordinal) uses [oraTree,xmlLeaves,load32,msg] {
+    [oraTree] if (!oraTree[1]) { [xmlLeaves,ordinal] return xmlLeaves[ordinal]; }
+    [load32,msg,oraTree,ordinal] return load32(msg(oraTree[1],"bytes"),4*(ordinal-1));
+}
+unverified proc folderStageAdd(parent,pct,mode,visible,mask,name) uses [xmlFolders,xmlLeaves,oraTree,msg1,msg,store64] {
     [xmlFolders] var id = xmlFolders[0]+1;
-    [parent,id,pct,mode,visible,mask,name] if (id>12 || parent<0 || parent>=id || pct<0 || pct>100 ||
-        mode<0 || mode>11 || visible<0 || visible>1 || mask<0 || mask>12 || !name) { [] return 0; }
+    [parent,id,pct,mode,visible,mask,name,oraTree] if (parent<0 || parent>=id || pct<0 || pct>100 ||
+        mode<0 || mode>11 || visible<0 || visible>1 || mask<0 || !name ||
+        (!oraTree[0] && (id>12 || mask>12))) { [] return 0; }
     [xmlFolders,id] xmlFolders[0] = id;
+    [oraTree] if (oraTree[0]) {
+        [msg1,oraTree,id] msg1(oraTree[0],"setLength:",id*64);
+        [msg,oraTree] var rows = msg(oraTree[0],"mutableBytes");
+        [rows] if (!rows) { [] return 0; }
+        [rows,id] var row = rows+(id-1)*64;
+        [store64,row,parent] store64(row,parent);
+        [store64,row,pct] store64(row+8,pct);
+        [store64,row,mode] store64(row+16,mode);
+        [store64,row,visible] store64(row+24,visible);
+        [store64,row,mask] store64(row+32,mask);
+        [store64,row,name] store64(row+40,name);
+        [store64,row,xmlLeaves] store64(row+48,xmlLeaves[0]);
+        [id] return id;
+    }
     [xmlFolders,id,parent] xmlFolders[id*6] = parent;
     [xmlFolders,id,pct] xmlFolders[id*6+1] = pct;
     [xmlFolders,id,mode] xmlFolders[id*6+2] = mode;
@@ -74,16 +104,37 @@ unverified proc folderStageAdd(parent,pct,mode,visible,mask,name) uses [xmlFolde
     [xmlFolders,id,name] xmlFolders[id*6+5] = name;
     [id] return id;
 }
-unverified proc folderStageLeaf(parent) uses [xmlFolders,xmlLeaves] {
-    [xmlFolders,xmlLeaves,parent] if (parent<0 || parent>xmlFolders[0] || xmlLeaves[0]>=13) { [] return 0; }
+unverified proc folderStageLeaf(parent) uses [xmlFolders,xmlLeaves,oraTree,msg1,msg,store32] {
+    [xmlFolders,xmlLeaves,parent,oraTree] if (parent<0 || parent>xmlFolders[0] ||
+        xmlLeaves[0]>=(oraTree[1] ? 65534 : 13)) { [] return 0; }
     [xmlLeaves] xmlLeaves[0] = xmlLeaves[0]+1;
+    [oraTree] if (oraTree[1]) {
+        [msg1,oraTree,xmlLeaves] msg1(oraTree[1],"setLength:",xmlLeaves[0]*4);
+        [msg,oraTree] var rows = msg(oraTree[1],"mutableBytes");
+        [rows] if (!rows) { [] return 0; }
+        [store32,rows,xmlLeaves,parent] store32(rows,4*(xmlLeaves[0]-1),parent);
+        [] return 1;
+    }
     [xmlLeaves,parent] xmlLeaves[xmlLeaves[0]] = parent;
     [] return 1;
 }
-unverified proc folderStageCheck(count,paperFlag) uses [xmlFolders,xmlLeaves] {
-    [xmlLeaves,count,paperFlag] if (count<1 || count>12 || xmlLeaves[0]!=count+paperFlag ||
-        (paperFlag && xmlLeaves[count+1])) { [] return 0; }
+unverified proc folderStageCheck(count,paperFlag) uses [xmlFolders,xmlLeaves,oraTree,folderStageParent,folderStageField] {
+    [xmlLeaves,count,paperFlag,oraTree,folderStageParent] if (count<1 || (!oraTree[0] && count>12) ||
+        xmlLeaves[0]!=count+paperFlag || (paperFlag && folderStageParent(count+1))) { [] return 0; }
     [] var id = 1;
+    [oraTree] if (oraTree[0]) {
+        // Source indices run bottom-up and are one-based. Reject empty
+        // groups or a group sourcing its own descendant in one pass.
+        [id,xmlFolders] while (id<=xmlFolders[0]) {
+            [folderStageField,id] var link = folderStageField(id,4);
+            [folderStageField,id] var first = folderStageField(id,6);
+            [folderStageField,id] var end = folderStageField(id,7);
+            [link,count,first,end] if (first>=end || end>count || link>count ||
+                (link && count-link>=first && count-link<end)) { [] return 0; }
+            [id] id = id+1;
+        }
+        [] return 1;
+    }
     [id,xmlFolders] while (id<=xmlFolders[0]) {
         [xmlFolders,id] var mask = xmlFolders[6*id+4];
         [mask,count] if (mask>count) { [] return 0; }
@@ -103,24 +154,23 @@ unverified proc folderStageCheck(count,paperFlag) uses [xmlFolders,xmlLeaves] {
     }
     [] return 1;
 }
-unverified proc folderStageCommit(count) uses [xmlFolders,xmlLeaves,folderInstall,folderConnect] {
+unverified proc folderStageCommit(count) uses [xmlFolders,folderStageParent,folderStageField,folderInstall,folderConnect] {
     [] var id = 1;
     [id,xmlFolders] while (id<=xmlFolders[0]) {
-        [id] var pos = id*6;
-        [folderInstall,id,xmlFolders,pos] folderInstall(id,xmlFolders[pos],xmlFolders[pos+1],
-            xmlFolders[pos+2],xmlFolders[pos+3],xmlFolders[pos+4],xmlFolders[pos+5]);
+        [folderInstall,id,folderStageField] folderInstall(id,folderStageField(id,0),folderStageField(id,1),
+            folderStageField(id,2),folderStageField(id,3),folderStageField(id,4),folderStageField(id,5));
         [id] id = id+1;
     }
     [] var i = 0;
     [i,count] while (i<count) {
-        [xmlLeaves,count,i] var parent = xmlLeaves[count-i];
+        [folderStageParent,count,i] var parent = folderStageParent(count-i);
         [parent] if (parent) { [folderConnect,i,parent] folderConnect(i,parent); }
         [i] i = i+1;
     }
     [] return 1;
 }
 
-unverified proc oraFolderNode(node,parent) uses [oraOpacity,oraIs,oraAttr,oraNumber,oraMode,folderStageAdd] {
+unverified proc oraFolderNode(node,parent) uses [oraOpacity,oraIs,oraAttr,oraLayerIndex,oraMode,folderStageAdd] {
     // ORA 0.0.6 defaults to isolation. Do not approximate a passthrough
     // stack or turn unknown group effects and offsets into regular paint.
     [oraIs,oraAttr,node] if (!oraIs(oraAttr(node,"isolation","isolate"),"isolate") ||
@@ -130,7 +180,7 @@ unverified proc oraFolderNode(node,parent) uses [oraOpacity,oraIs,oraAttr,oraNum
     [oraAttr,node] var visible = oraAttr(node,"visibility","visible");
     [oraIs,visible] if (!oraIs(visible,"visible") && !oraIs(visible,"hidden")) { [] return 0; }
     [oraOpacity,node] var pct = oraOpacity(node);
-    [oraNumber,oraAttr,node] var mask = oraNumber(oraAttr(node,"kritacl:mask","0"),0);
+    [oraLayerIndex,oraAttr,node] var mask = oraLayerIndex(oraAttr(node,"kritacl:mask","0"));
     [folderStageAdd,parent,pct,oraMode,node,oraIs,visible,mask,oraAttr] return folderStageAdd(parent,pct,
         oraMode(node),oraIs(visible,"visible"),mask,oraAttr(node,"name",""));
 }
@@ -159,9 +209,13 @@ unverified proc oraCopyLeaf(node) uses [msg,msg1,classOf] {
 // A bounded depth-first walk produces a flat XML view for the existing
 // decoding, paper verification, layer naming and 16-bit source checks.
 // Preserve the original XML even if a later raster or SVG fails validation.
-buffer oraBranches[26];
-unverified proc oraFlatRoot(root) uses [oraCopyLeaf,oraAdjustRef,oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders] {
+// The stack follows nesting depth, independent of sibling count.
+buffer oraBranches[258];
+unverified proc oraFlatRoot(root) uses [oraCopyLeaf,oraAdjustRef,oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders,xmlLeaves,oraTree,folderStageField,store64] {
     [folderStageReset] folderStageReset();
+    [oraTree,msg,classOf] oraTree[0] = msg(classOf("NSMutableData"),"data");
+    [oraTree,msg,classOf] oraTree[1] = msg(classOf("NSMutableData"),"data");
+    [oraTree] if (!oraTree[0] || !oraTree[1]) { [] return 0; }
     [oraMaskRef,root,oraAdjustRef] if (oraMaskRef(root) || oraAdjustRef(root,0)) { [] return 0; }
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [msg,stack,oraIs] if (!oraIs(msg(stack,"name"),"stack") || !msg(stack,"childCount")) { [] return 0; }
@@ -169,23 +223,30 @@ unverified proc oraFlatRoot(root) uses [oraCopyLeaf,oraAdjustRef,oraMaskRef,fold
     [oraBranches,stack] oraBranches[0] = stack;
     [oraBranches] oraBranches[1] = 0;
     [] var id = 0;
-    [id] while (id>=0) {
-        [oraBranches,id] var branch = oraBranches[2*id];
-        [oraBranches,id] var at = oraBranches[2*id+1];
+    [] var depth = 0;
+    [depth] while (depth>=0) {
+        [oraBranches,depth] var branch = oraBranches[2*depth];
+        [oraBranches,depth] var at = oraBranches[2*depth+1];
         [msg,branch] var length = msg(branch,"childCount");
-        [length,oraMaskRef,branch,oraAdjustRef] if (length<1 || length>13 || oraMaskRef(branch) ||
+        [length,oraMaskRef,branch,oraAdjustRef] if (length<1 || oraMaskRef(branch) ||
             oraAdjustRef(branch,0) || oraAdjustRef(branch,1)) { [] return 0; }
         [at,length] if (at==length) {
-            [xmlFolders,id] id = id ? xmlFolders[6*id] : -1;
+            [id] if (id) {
+                [store64,msg,oraTree,id,xmlLeaves] store64(msg(oraTree[0],"mutableBytes")+64*(id-1)+56,xmlLeaves[0]);
+                [folderStageField,id] id = folderStageField(id,0);
+            }
+            [depth] depth = depth-1;
         } else {
-            [oraBranches,id,at] oraBranches[2*id+1] = at+1;
+            [oraBranches,depth,at] oraBranches[2*depth+1] = at+1;
             [msg1,branch,at] var node = msg1(branch,"childAtIndex:",at);
             [msg,node] if (msg(node,"kind")!=2) { [] return 0; }
             [oraIs,msg,node] if (oraIs(msg(node,"name"),"stack")) {
                 [oraFolderNode,node,id] id = oraFolderNode(node,id);
                 [id] if (!id) { [] return 0; }
-                [oraBranches,id,node] oraBranches[2*id] = node;
-                [oraBranches,id] oraBranches[2*id+1] = 0;
+                [depth] if (depth>=128) { [] return 0; }
+                [depth] depth = depth+1;
+                [oraBranches,depth,node] oraBranches[2*depth] = node;
+                [oraBranches,depth] oraBranches[2*depth+1] = 0;
             } else {
                 [oraIs,msg,node,folderStageLeaf,id] if (!oraIs(msg(node,"name"),"layer") ||
                     msg(node,"childCount") || !folderStageLeaf(id)) { [] return 0; }

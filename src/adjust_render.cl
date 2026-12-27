@@ -30,13 +30,13 @@ unverified proc adjustMix(old,ink,a,mode,weight,scale) uses [blendProduct] {
 
 // Pack three color lanes in 48 bits. Leave the top lane empty to avoid
 // negative values when reading either 8-bit or 16-bit alpha.
-unverified proc adjustRGB(p,r,g,b,a,weight,scale) uses [stackInfo,toneChannel,adjustLimit,adjustLevels,adjustMix] {
+unverified proc adjustRGB(p,r,g,b,a,weight,scale) uses [toneChannel,adjustLimit,adjustLevels,adjustMix,slotFilter,slotFirst,slotSecond,slotThird,slotMode] {
     [a] if (!a) { [] return 0; }
-    [stackInfo,p] var kind = stackInfo[2492+p];
+    [p,slotFilter] var kind = slotFilter(p);
     [kind,weight] if (!kind || !weight) { [r,g,b] return r*4294967296+g*65536+b; }
-    [stackInfo,p] var first = stackInfo[2504+p];
-    [stackInfo,p] var second = stackInfo[2516+p];
-    [stackInfo,p] var third = stackInfo[2528+p];
+    [p,slotFirst] var first = slotFirst(p);
+    [p,slotSecond] var second = slotSecond(p);
+    [p,slotThird] var third = slotThird(p);
     [] var red = 0;
     [] var green = 0;
     [] var blue = 0;
@@ -81,7 +81,7 @@ unverified proc adjustRGB(p,r,g,b,a,weight,scale) uses [stackInfo,toneChannel,ad
         [adjustLevels,g,a,first] green = adjustLevels(g,a,first-1);
         [adjustLevels,b,a,first] blue = adjustLevels(b,a,first-1);
     }
-    [stackInfo,p] var mode = stackInfo[3002+p];
+    [p,slotMode] var mode = slotMode(p);
     [mode,weight,scale] if (mode || weight!=scale) {
         [adjustMix,r,red,a,mode,weight,scale] red = adjustMix(r,red,a,mode,weight,scale);
         [adjustMix,g,green,a,mode,weight,scale] green = adjustMix(g,green,a,mode,weight,scale);

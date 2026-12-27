@@ -1,7 +1,8 @@
 // A PSD stores records bottom first, followed by the same sequence of
 // channel streams. Keep record offsets until their compressed sizes are
 // known. Kinds are paper (0), paint (1..12), rasterized vectors (13),
-// folder header (13 + folder ID), and the lower section divider (26).
+// lower section divider (14), and folder header (14 + stable folder ID).
+// Group IDs may be sparse and larger than the number of groups.
 // Twelve folders need 24 records. Paper plus 12 paint/sheet records fit.
 buffer psdWriteKind[37];
 buffer psdWritePos[37];
@@ -18,14 +19,14 @@ unverified proc psdWriteOrder() uses [transparentPaper,psdWriteKind,layerCount,f
         // Walk out of the previous branch from the inside out.
         [parent,common] while (parent!=common) {
             [n] if (n>=37) { [] return 0; }
-            [psdWriteKind,n,parent] psdWriteKind[n] = 13+parent;
+            [psdWriteKind,n,parent] psdWriteKind[n] = 14+parent;
             [n] n = n+1;
             [folderParent,parent] parent = folderParent(parent);
         }
         [parent,target] while (parent!=target) {
             [folderNext,parent,target] parent = folderNext(parent,target);
             [parent,n] if (!parent || n>=37) { [] return 0; }
-            [psdWriteKind,n] psdWriteKind[n] = 26;
+            [psdWriteKind,n] psdWriteKind[n] = 14;
             [n] n = n+1;
         }
         [i,count,kraSheetMode] if (i<count || kraSheetMode()) {
@@ -96,22 +97,22 @@ unverified proc psdWriteNames(p,pos,title) uses [msg,msg1,store32,psdWriteTag,ps
 unverified proc psdWriteTitle(kind) uses [layerName,folderName,tr,ns] {
     [kind] if (!kind) { [ns,tr] return ns(tr("白紙","Paper")); }
     [kind] if (kind==13) { [ns,tr] return ns(tr("向量原稿（點陣）","Vector artwork (rasterized)")); }
-    [kind] if (kind==26) { [ns] return ns("</Layer group>"); }
-    [kind,folderName,layerName] return kind>13 ? folderName(kind-13) : layerName(kind-1);
+    [kind] if (kind==14) { [ns] return ns("</Layer group>"); }
+    [kind,folderName,layerName] return kind>14 ? folderName(kind-14) : layerName(kind-1);
 }
 
-unverified proc psdWriteRecord(p,pos,row) uses [psdWriteKind,layerSlot,stackInfo,docWidth,docHeight,folderMode,layerMode,folderVisible,layerVisible,kraSheetMode,folderOpacity,layerOpacity,layerLock,psdMode,psdPut16,psdPut32,psdPutKey,psdWriteTitle,psdWriteNames,psdWriteTag] {
+unverified proc psdWriteRecord(p,pos,row) uses [psdWriteKind,layerSlot,docWidth,docHeight,folderMode,layerMode,folderVisible,layerVisible,kraSheetMode,folderOpacity,layerOpacity,layerLock,psdMode,psdPut16,psdPut32,psdPutKey,psdWriteTitle,psdWriteNames,psdWriteTag,slotMap,slotDisabled] {
     [psdWriteKind,row] var kind = psdWriteKind[row];
     [kind] var i = kind-1;
     [kind] var paint = kind>=1 && kind<=12;
     [paint,layerSlot,i] var slot = paint ? layerSlot(i) : -1;
     [paint,slot] if (paint && slot<0) { [] return 0; }
-    [paint,slot,stackInfo] var mask = paint && stackInfo[2468+slot]!=0;
-    [kind] var id = kind>13 && kind<26 ? kind-13 : 0;
+    [paint,slot,slotMap] var mask = paint && slotMap(slot)!=0;
+    [kind] var id = kind>14 ? kind-14 : 0;
     [id,folderMode,paint,layerMode,i] var mode = id ? folderMode(id) : paint ? layerMode(i) : 0;
     [id,folderOpacity,paint,layerOpacity,i] var pct = id ? folderOpacity(id) : paint ? layerOpacity(i) : 100;
     [id,folderVisible,paint,layerVisible,i,kind,kraSheetMode] var visible =
-        id ? folderVisible(id) : paint ? layerVisible(i) : kind==13 ? kraSheetMode()==2 : kind!=26;
+        id ? folderVisible(id) : paint ? layerVisible(i) : kind==13 ? kraSheetMode()==2 : kind!=14;
     [paint,layerLock,i] var locked = paint && layerLock(i);
     [kind,visible,locked] var flags = (kind>13 ? 24 : 8)+2*(!visible)+locked;
     [kind] if (kind<=13) {
@@ -133,7 +134,7 @@ unverified proc psdWriteRecord(p,pos,row) uses [psdWriteKind,layerSlot,stackInfo
         [psdPut32,p,pos] psdPut32(p,pos,20);
         [psdPut32,p,pos,docHeight] psdPut32(p,pos+12,docHeight());
         [psdPut32,p,pos,docWidth] psdPut32(p,pos+16,docWidth());
-        [psdPut16,p,pos,stackInfo,slot] psdPut16(p,pos+20,65280+2*stackInfo[2480+slot]);
+        [psdPut16,p,pos,slot,slotDisabled] psdPut16(p,pos+20,65280+2*slotDisabled(slot));
         [pos] pos = pos+20;
     }
     // Skip the mask length and an empty blending-ranges field.
@@ -163,13 +164,13 @@ unverified proc psdWriteRecord(p,pos,row) uses [psdWriteKind,layerSlot,stackInfo
 
 // PSD stores individual channels as straight samples. The user mask has
 // its own channel ID (-2), separate from intrinsic transparency (-1).
-unverified proc psdWriteChannels(p,pos,row,limit) uses [psdWriteKind,psdWritePos,layerRead,kraSheetPixels,layerSlot,stackInfo,docWidth,docHeight,psdEncodeChannel,psdPut16,psdPut32] {
+unverified proc psdWriteChannels(p,pos,row,limit) uses [psdWriteKind,psdWritePos,layerRead,kraSheetPixels,layerSlot,docWidth,docHeight,psdEncodeChannel,psdPut16,psdPut32,slotMap] {
     [psdWriteKind,row] var kind = psdWriteKind[row];
     [psdWritePos,row] var entry = psdWritePos[row]+18;
     [kind] var paint = kind>=1 && kind<=12;
     [paint,kind,layerRead,kraSheetPixels] var pixels = paint ? layerRead(kind-1) : kind==13 ? kraSheetPixels() : 0;
     [kind,pixels] if (kind && kind<=13 && !pixels) { [] return 0; }
-    [paint,stackInfo,layerSlot,kind] var mask = paint ? stackInfo[2468+layerSlot(kind-1)] : 0;
+    [paint,layerSlot,kind,slotMap] var mask = paint ? slotMap(layerSlot(kind-1)) : 0;
     [kind,docWidth] var w = kind<=13 ? docWidth() : 0;
     [kind,docHeight] var h = kind<=13 ? docHeight() : 0;
     [] var c = 0;
@@ -269,8 +270,8 @@ unverified proc psdWriteFile(p,icc,limit,rows,n) uses [psdWriteKind,psdWritePos,
 // Each channel is at most as large as its raw form. The vector scratch
 // used by kraSheetPixels is consumed before projectPixels reuses it.
 unverified proc psdEncode() uses [swapVerifyLayers,psdCanExport,psdWriteOrder,layerCount,kraSheetMode,transparentPaper,oraMaskCount,abiCall,symbol,gfx,msg,docBytes,memAlloc,psdWriteFile,msg3,classOf,memFree] {
-    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [psdCanExport,gfx] if (!psdCanExport() || !gfx[0]) { [] return 0; }
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [psdWriteOrder] var rows = psdWriteOrder();
     [oraMaskCount,layerCount] var masks = oraMaskCount(layerCount());
     [rows,masks] if (!rows || masks<0) { [] return 0; }

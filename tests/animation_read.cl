@@ -17,7 +17,7 @@ unverified proc checkAnimationRollback(data,gif) uses [createCanvas,selectBox,bu
         }
         [at,n] if (at+20>n) { [] return 233; }
         // Reject both over-capacity and missing frames, even with a correct CRC.
-        [store32,q,at,exportSwap] store32(q,at+8,exportSwap(13));
+        [store32,q,at,exportSwap] store32(q,at+8,exportSwap(4294967295));
         [apngFinish,q,at] apngFinish(q+at,8);
         [openAnimation,changed] if (openAnimation(changed)!= -1) { [] return 234; }
         [store32,q,at,exportSwap] store32(q,at+8,exportSwap(4));
@@ -84,7 +84,52 @@ unverified proc checkLargeAPNG(url) uses [createCanvas,paintLineDown,paintUp,lay
         load32(layerPointer(1),0)==4294901760 && !load32(layerPointer(1),docBytes()-4) ? 0 : 3236;
 }
 
-unverified proc checkAnimationRead(url) uses [createCanvas,bucket,layerAdd,selectBox,layerToggle,layerSetOpacity,installCelHold,saveAPNG,saveGIF,readProjectFile,openAnimation,encodeBitmap,snapshot,releaseImage,layerPointer,checkAnimationRollback,layerCount,layerActive,layerVisible,frameRate,celHold,docWidth,docHeight,load32,rasterOffset,paintDirty,paintUndo,selection,transparentPaper,checkAnimationPatch,checkLargeAPNG,msg,classOf] {
+// The first 12 frames are no longer a complete document. Compare
+// every exposure, both boundary pixels and the final cel after loading
+// each codec. Every seventh hold and every third color repeat independently.
+unverified proc checkCelSequence(data) uses [openAnimation,layerCount,layerActive,frameRate,celHold,layerRead,load32,docBytes] {
+    [openAnimation,data,layerCount,layerActive,frameRate] if (openAnimation(data)!=1 ||
+        layerCount()!=100 || layerActive()!=0 || frameRate()!=12) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<100) {
+        [layerRead,i] var pixels = layerRead(i);
+        [i] var color = i%3==0 ? 4294901760 : i%3==1 ? 4278255360 : 4278190335;
+        [pixels,celHold,i,load32,color,docBytes] if (!pixels || celHold(i)!=1+i%7 ||
+            load32(pixels,0)!=color || load32(pixels,docBytes()-4)!=color) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc checkManyCels(url) uses [createCanvas,layerAdd,bucket,installCelHold,saveGIF,saveAPNG,readProjectFile,checkCelSequence,layerToggle,layerCount,celCapacity,msg1] {
+    [createCanvas] if (createCanvas(13,9,1)!=1) { [] return 3238; }
+    [] var i = 0;
+    [i] while (i<100) {
+        [i,layerAdd,bucket,installCelHold] if ((i && !layerAdd()) ||
+            !bucket(0,0,i%3==0 ? 16711680 : i%3==1 ? 65280 : 255,100) ||
+            !installCelHold(i,1+i%7)) { [] return 3239; }
+        [i] i = i+1;
+    }
+    [layerToggle,saveGIF,url] if (!layerToggle(31) || !saveGIF(url,12)) { [] return 3240; }
+    [readProjectFile,url] var gif = readProjectFile(url);
+    [saveAPNG,url] if (!saveAPNG(url,12)) { [] return 3241; }
+    [readProjectFile,url] var apng = readProjectFile(url);
+    [checkCelSequence,gif] if (!checkCelSequence(gif)) { [] return 3242; }
+    [checkCelSequence,apng] if (!checkCelSequence(apng)) { [] return 3243; }
+    // A large empty document exceeds the decoded-frame budget even
+    // though it would compress very well. Keep the prior file intact.
+    [createCanvas,celCapacity] if (createCanvas(2304,4096,1)!=1 || celCapacity()!=12) { [] return 3244; }
+    [layerCount] while (layerCount()<13) { [layerAdd] if (!layerAdd()) { [] return 3245; } }
+    [saveAPNG,url,msg1,apng,readProjectFile,saveGIF] if (saveAPNG(url,12) ||
+        !msg1(apng,"isEqualToData:",readProjectFile(url)) || saveGIF(url,12) ||
+        !msg1(apng,"isEqualToData:",readProjectFile(url))) { [] return 3246; }
+    [] return 0;
+}
+
+unverified proc checkAnimationRead(url) uses [checkManyCels,animationCapacity,createCanvas,bucket,layerAdd,selectBox,layerToggle,layerSetOpacity,installCelHold,saveAPNG,saveGIF,readProjectFile,openAnimation,encodeBitmap,snapshot,releaseImage,layerPointer,checkAnimationRollback,layerCount,layerActive,layerVisible,frameRate,celHold,docWidth,docHeight,load32,rasterOffset,paintDirty,paintUndo,selection,transparentPaper,checkAnimationPatch,checkLargeAPNG,msg,classOf] {
+    [animationCapacity] if (animationCapacity(2304,4096)!=12 || animationCapacity(1200,800)!=117 ||
+        animationCapacity(1,1)<100 || animationCapacity(1,1)>1638 ||
+        animationCapacity(4096,4096) || animationCapacity(0,0)) { [] return 3237; }
     [createCanvas,bucket] if (createCanvas(19,13,1)!=1 || !bucket(0,0,16711680,100)) { [] return 238; }
     // A still PNG follows the existing static decoder. A one-cel APNG
     // exported by KritaCL is readable as an ordinary PNG, too.
@@ -128,6 +173,7 @@ unverified proc checkAnimationRead(url) uses [createCanvas,bucket,layerAdd,selec
     [result] if (result) { [result] return result; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [checkLargeAPNG,url] result = checkLargeAPNG(url);
+    [result] if (!result) { [checkManyCels,url] result = checkManyCels(url); }
     [msg,pool] msg(pool,"drain");
     [result] return result;
 }

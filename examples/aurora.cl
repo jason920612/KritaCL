@@ -1,12 +1,12 @@
 // Northern Lights. The ten planes are ordinary editable paint layers.
 // Render the sky with the same preset and line as the on-canvas tool.
 // All other elements use the document's premultiplied pixel format.
-unverified proc auroraInk(p,x,y,rgb,alpha) uses [planes,toolWrite,load32,brushMix] {
+unverified proc auroraInk(p,x,y,rgb,alpha) uses [toolWrite,load32,brushMix,planeAt] {
     [x,y,alpha] if (x<0 || x>=1200 || y<0 || y>=800 || alpha<=0) { [] return 0; }
     [x,y] var i = 1200*y+x;
     [rgb] var ink = 4278190080+rgb;
     [alpha] if (alpha<255) {
-        [brushMix,load32,planes,p,i,ink,alpha] ink = brushMix(load32(planes[p],i*4),ink,alpha);
+        [brushMix,load32,p,i,ink,alpha,planeAt] ink = brushMix(load32(planeAt(p),i*4),ink,alpha);
     }
     [toolWrite,p,i,ink] return toolWrite(p,i,ink);
 }

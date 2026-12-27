@@ -126,6 +126,10 @@ Press **⌘O** or choose **File → Open Layered PSD…**. Try opening `twilight
 
 The reader accepts 8-bit RGB PSD v1 files up to 320 MiB with up to 12 paint layers and 12 isolated groups. Each paint layer can have one editable pixel mask. Import crops pixels outside the canvas and converts embedded RGB profiles to sRGB. Opacity is rounded to whole percentages. Position locks, editing locks and extra saved channels are omitted. A fourth channel in a layerless file is treated as transparency. Export uses 8-bit sRGB. Interoperability has been tested with Krita 5.3.5. Adobe Photoshop has yet to be tested.
 
+## Try a 100-layer painting
+
+Open `fireflies.ora` and toggle the eye next to 光簇 09 to hide ten lights on the right. Expand that group and try moving 流螢 90 on its own. Press **⌘Z** to undo. Use `make example-layers` to generate the project and [preview](fireflies.png) locally.
+
 ## Save and recover your work
 
 Choose **File → Save Full ORA Project As…** to keep your layers, masks, current selection, vectors and animation settings together. Save explicitly after changing only a selection, since that alone won’t trigger a save prompt. **⌘S** saves ORA in paint mode and SVG in vector mode.
@@ -136,7 +140,11 @@ KritaCL writes a separate recovery copy about once a minute when you have unsave
 
 ## Limits and building from source
 
-Documents support 12 layers shared between paint and filters, plus 12 groups. Each side can be up to 4,096 pixels, with a total limit of 9,437,184 pixels. Both 3,072 × 3,072 and 4,096 × 2,304 fit.
+Paint layers, filter layers and groups grow with available resources. The [layer tests](../tests/many_layers.cl) cover 100 layers, masks, undo, redo and recovery. Groups may nest up to 128 levels. Use full ORA projects for large stacks. Layered PSD and KRA copies still accept up to 12 paint layers and 12 groups. A rasterized vector sheet uses one of those layers. The app checks these limits before you pick an export destination.
+
+The timeline has page arrows for more than 12 cels. GIF and APNG limits depend on the canvas size and decoding budget. Both formats have round-trip tests with 100 small cels. ORA uses up to 2 MiB for `stack.xml` and up to 1 GiB for staging tile directories and nonempty pixel tiles. The archive size limits still apply.
+
+Each side can be up to 4,096 pixels, with a total limit of 9,437,184 pixels. Both 3,072 × 3,072 and 4,096 × 2,304 fit.
 
 Run `make bench-swap` to compare 73 states at three RAM budgets. `make bench-swap-a4` adds a layered A4 workload. Run `make bench-history` to measure 100 strokes, undo and redo on A4. Run `make bench` for the full set of memory and brush timings. With the v0.30.0 commit available locally, `make bench-compare` alternates three runs of each engine and `make compare-tiles` compares the complete pixel output at 27 checkpoints.
 

@@ -1,10 +1,10 @@
-// A physical ring of 100 page-aligned rows, shared by undo and redo.
-// The retention policy changes without moving a live cursor or renumbering
-// references to masks, selection transfers, deep sources or canvas rows.
-// A row is 64 KiB. Bytes 0..19455 hold the ordinary tile directory,
-// 19456..43855 hold the 3050 layer metadata cells, 43856..53583 hold
-// one packed word for each of 2432 tile positions. The low bit is dirty
-// in both directions, followed by twelve two-bit occupancy tags.
+// Rows use one 64 KiB base for a plane directory (19456 bytes),
+// the eleven document fields, twelve slot records and packed tile tags.
+// Each additional group of twelve slots uses a 32 KiB extension. The
+// table is reserved by layerReserve before any edit can change a slot.
+// Earlier rows need only their original pages. Undoing the insertion
+// which introduced a new page first restores its unused slot order.
+buffer historyPages[100];
 buffer historyPolicy[2];
 buffer historyWarning[1];
 buffer historyMove[1];    // pending selection, still owned by warp until commit
@@ -22,97 +22,105 @@ unverified proc historyValid(steps,mib) uses [] {
     [steps,mib] return steps>=1 && steps<=100 && mib>=1 && mib<=4096;
 }
 
-unverified proc historyStore(slot) uses [tileState,historyPresent,historyMaskSize,historyStartSize,store64,editStack,editTiles,store32] {
-    [tileState,slot] var row = tileState[1]+65536*slot;
-    [historyPresent,slot] historyPresent[slot] = 1;
-    [historyMaskSize,slot,historyStartSize] historyMaskSize[slot] = historyStartSize[0];
-    [] var i = 0;
-    [i] while (i<3050) {
-        [store64,row,i,editStack] store64(row+19456+8*i,editStack[i]);
-        [i] i = i+1;
-    }
-    [] i = 0;
-    [i] while (i<2432) {
-        [] var tags = 0;
-        [] var p = 12;
-        [p] while (p) {
-            [p] p = p-1;
-            [tags,editStack,p,i] tags = 4*tags+editStack[3050+2432*p+i];
-        }
-        [store32,row,i,tags,editTiles] store32(row,43856+4*i,2*tags+(editTiles[i]!=0));
-        [i] i = i+1;
-    }
-    [] return 1;
+unverified proc historyPage(slot,page) uses [stackBank,tileState] {
+    [page,stackBank,slot,tileState] return page ? stackBank[6]+((page-1)*100+slot)*32768 :
+        tileState[1]+65536*slot+19584;
+}
+unverified proc savedRecord(slot,p) uses [historyPage] {
+    [historyPage,slot,p] return historyPage(slot,p/12)+(p%12)*1792;
 }
 
-// Only tags change direction. Keep the dirty bits for a later redo.
-// The outgoing extent determines the size of its padded mask planes.
-unverified proc historySwap(slot,outgoing) uses [tileState,historyMaskSize,stackInfo,store64,load64,load32,store32] {
+// Tags are grouped by tile, with one two-bit field per layer. Keep
+// the low bit of the first page for repainting in either direction.
+unverified proc historyTransfer(slot,save) uses [tileState,store64,editStack,stackInfo,load64,historyPages,historyPage,stackBank,copyMem,load32,editTiles,store32] {
     [tileState,slot] var row = tileState[1]+65536*slot;
-    [historyMaskSize,slot,outgoing] historyMaskSize[slot] = outgoing;
     [] var i = 0;
-    [i] while (i<3050) {
+    [i] while (i<11) {
         [row,i] var at = row+19456+8*i;
-        [stackInfo,i] var old = stackInfo[i];
-        [stackInfo,i,load64,at] stackInfo[i] = load64(at);
-        [store64,at,old] store64(at,old);
+        [save] if (save) { [store64,at,editStack,i] store64(at,editStack[i]); }
+        else {
+            [stackInfo,i] var old = stackInfo[i];
+            [stackInfo,i,load64,at] stackInfo[i] = load64(at);
+            [store64,at,old] store64(at,old);
+        }
         [i] i = i+1;
     }
-    [] i = 0;
-    [i] while (i<2432) {
-        [load32,row,i] var word = load32(row,43856+4*i);
-        [word] var packed = word%2;
-        [] var weight = 2;
-        [] var p = 0;
-        [p] while (p<12) {
-            [p,i] var key = 3050+2432*p+i;
-            [packed,weight,stackInfo,key] packed = packed+weight*stackInfo[key];
-            [stackInfo,key,word,weight] stackInfo[key] = word/weight%4;
-            [weight] weight = 4*weight;
-            [p] p = p+1;
+    [] var page = 0;
+    [page,historyPages,slot] while (page<historyPages[slot]) {
+        [historyPage,slot,page] var block = historyPage(slot,page);
+        [stackBank,page] var live = stackBank[1]+21504*page;
+        [stackBank,page] var scratch = stackBank[3]+21504*page;
+        [save] if (!save) {
+            [copyMem,scratch,live] copyMem(scratch,live,21504);
+            [copyMem,live,block] copyMem(live,block,21504);
         }
-        [store32,row,i,packed] store32(row,43856+4*i,packed);
-        [i] i = i+1;
+        [copyMem,block,scratch] copyMem(block,scratch,21504);
+        [page,block,row] var codes = page ? block+21504 : row+43856;
+        [stackBank,save,page] var source = stackBank[save ? 4 : 2]+page*116736;
+        [] i = 0;
+        [i] while (i<2432) {
+            [save,load32,codes,i] var word = save ? 0 : load32(codes,i*4);
+            [save,page,editTiles,i,word] var packed = save ? (!page && editTiles[i]) : word%2;
+            [] var weight = 2;
+            [i] var offset = 4*i;
+            [offset] while (offset<116736) {
+                [packed,weight,load32,source,offset] packed = packed+weight*load32(source,offset);
+                [save] if (!save) { [store32,source,offset,word,weight] store32(source,offset,word/weight%4); }
+                [offset] offset = offset+9728;
+                [weight] weight = weight*4;
+            }
+            [store32,codes,i,packed] store32(codes,i*4,packed);
+            [i] i = i+1;
+        }
+        [page] page = page+1;
     }
     [row] return row;
 }
 
-// Account for each retained plane only once. A stack may share a mask
-// across several layers and many snapshots. At most 1212 distinct live
-// and historical maps fit. Generation stamps keep sparse edits cheap.
+unverified proc historyStore(slot) uses [historyPresent,historyPages,layerCapacity,historyMaskSize,historyStartSize,historyTransfer] {
+    [historyPresent,slot] historyPresent[slot] = 1;
+    [historyPages,slot,layerCapacity] historyPages[slot] = layerCapacity()/12;
+    [historyMaskSize,slot,historyStartSize] historyMaskSize[slot] = historyStartSize[0];
+    [historyTransfer,slot] return historyTransfer(slot,1);
+}
+
+unverified proc historySwap(slot,outgoing) uses [historyMaskSize,historyTransfer] {
+    [historyMaskSize,slot,outgoing] historyMaskSize[slot] = outgoing;
+    [historyTransfer,slot] return historyTransfer(slot,0);
+}
+
+// One hash entry per distinct mask. A worst case of 102 masks per
+// slot including staging keeps the open-addressed table below half full.
 buffer historyEpoch[1];
-buffer historyKeys[4096];
-buffer historyMarks[4096];
-buffer historyLayers[12];
 buffer historyUsage[1];
 buffer historyRaw[1]; // detached RGBA16 source needed in the current extent
 
-unverified proc historyHasMask(ptr,insert) uses [historyKeys,historyMarks,historyEpoch] {
+unverified proc historyHasMask(ptr,insert) uses [historyEpoch,maskEpoch,maskKey,putMaskKey,putMaskEpoch,layerCapacity] {
     [ptr] if (!ptr) { [] return 1; }
-    [ptr] var key = (ptr/16+ptr/16384)%4096;
+    [ptr,layerCapacity] var key = (ptr/16+ptr/16384)%(256*layerCapacity());
     [historyEpoch] var stamp = historyEpoch[0];
-    [historyMarks,key,stamp] while (historyMarks[key]==stamp) {
-        [historyKeys,key,ptr] if (historyKeys[key]==ptr) { [] return 1; }
-        [key] key = (key+1)%4096;
+    [key,stamp,maskEpoch] while (maskEpoch(key)==stamp) {
+        [key,ptr,maskKey] if (maskKey(key)==ptr) { [] return 1; }
+        [key,layerCapacity] key = (key+1)%(256*layerCapacity());
     }
     [insert] if (insert) {
-        [historyKeys,key,ptr] historyKeys[key] = ptr;
-        [historyMarks,key,stamp] historyMarks[key] = stamp;
+        [key,ptr,putMaskKey] putMaskKey(key,ptr);
+        [key,stamp,putMaskEpoch] putMaskEpoch(key,stamp);
     }
     [] return 0;
 }
 
 // Merge and flatten leave the former upper layers in their physical
 // slots. If only a saved stack needs one, count it against history.
-unverified proc historyLayerCost(p) uses [historyLayers,historyEpoch,tileSize,tileState,tileTally] {
-    [p,historyLayers,historyEpoch] if (p<0 || p>=12 || historyLayers[p]==historyEpoch[0]) { [] return 0; }
-    [historyLayers,p,historyEpoch] historyLayers[p] = historyEpoch[0];
-    [tileSize,p,tileTally,tileState] return tileSize[p] ? 16384*tileTally(tileState[0]+19456*p,2432) : 0;
+unverified proc historyLayerCost(p) uses [historyEpoch,tileState,tileTally,planeEpoch,putPlaneEpoch,planeExtent,layerCapacity] {
+    [p,historyEpoch,planeEpoch,layerCapacity] if (p<0 || p>=layerCapacity() || planeEpoch(p)==historyEpoch[0]) { [] return 0; }
+    [p,historyEpoch,putPlaneEpoch] putPlaneEpoch(p,historyEpoch[0]);
+    [p,tileTally,tileState,planeExtent] return planeExtent(p) ? 16384*tileTally(tileState[0]+19456*p,2432) : 0;
 }
 
-unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHistoryBytes,movedSelection,tileState,historyPlane,historyLayerCost,load64,historyHasMask] {
+unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHistoryBytes,movedSelection,tileState,historyPlane,historyLayerCost,load64,historyHasMask,historyPages,savedRecord] {
     [historyMaskSize,slot] var size = historyMaskSize[slot];
-    [tileSaved,slot,canvasHistoryBytes] var bytes = 65536+16384*tileSaved[slot]+canvasHistoryBytes(slot);
+    [tileSaved,slot,canvasHistoryBytes,historyPages] var bytes = 65536+(historyPages[slot]-1)*32768+16384*tileSaved[slot]+canvasHistoryBytes(slot);
     [movedSelection,slot] if (movedSelection[slot*8+7]) { [bytes,size] bytes = bytes+size; }
     [tileState,slot] var row = tileState[1]+65536*slot+19456;
     [historyPlane,slot] var plane = historyPlane[slot];
@@ -120,9 +128,9 @@ unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHisto
     [load64,row] var count = load64(row);
     [] var i = 0;
     [i,count] while (i<count) {
-        [load64,row,i] var p = load64(row+16+8*i);
+        [load64,i,savedRecord,slot] var p = load64(savedRecord(slot,i));
         [bytes,historyLayerCost,p] bytes = bytes+historyLayerCost(p);
-        [load64,row,p] var ptr = load64(row+8*(2468+p));
+        [load64,p,savedRecord,slot] var ptr = load64(savedRecord(slot,p)+40);
         [historyHasMask,ptr] if (!historyHasMask(ptr,1)) { [bytes,size] bytes = bytes+size; }
         [i] i = i+1;
     }
@@ -133,14 +141,14 @@ unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHisto
 // any later redo, and the newest undo before any older undo. Shrinking
 // retires the oldest undo first, then the most distant redo. No operation
 // is split. The preview and real trim share exactly the same traversal.
-unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyEpoch,historyHasMask,stackInfo,historyLayers,historyCursor,historyRowCost,historyUsage,historyDeepBytes,historyRaw,historyPlane,load64,tileState] {
+unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyEpoch,historyHasMask,stackInfo,historyCursor,historyRowCost,historyUsage,historyDeepBytes,historyRaw,historyPlane,load64,tileState,orderSlot,putPlaneEpoch,slotMap] {
     [historyValid,steps,mib] if (!historyValid(steps,mib)) { [] return -1; }
     [historyEpoch] historyEpoch[0] = historyEpoch[0]+1;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
-        [stackInfo,i] var p = stackInfo[2+i];
-        [historyLayers,p,historyEpoch] historyLayers[p] = historyEpoch[0];
-        [historyHasMask,stackInfo,p] historyHasMask(stackInfo[2468+p],1);
+        [i,orderSlot] var p = orderSlot(i);
+        [p,historyEpoch,putPlaneEpoch] putPlaneEpoch(p,historyEpoch[0]);
+        [historyHasMask,p,slotMap] historyHasMask(slotMap(p),1);
         [i] i = i+1;
     }
     [historyDeepBytes] var raw = historyDeepBytes();
@@ -160,7 +168,7 @@ unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyE
         [future,undo] if (!future && !undo) { [] local = 1; }
         [historyPlane,slot] if (historyPlane[slot]== -2) { [] local = 0; }
         [raw,local,historyRaw,load64,tileState,slot] if (raw && local && !historyRaw[0] &&
-            load64(tileState[1]+65536*slot+19456+1202*8)) {
+            load64(tileState[1]+65536*slot+19456+2*8)) {
             [cost,raw] cost = cost+raw;
             [historyRaw] historyRaw[0] = 1;
         }
@@ -187,10 +195,20 @@ unverified proc historyBytes() uses [historyUsage,historyPreview] {
     [historyUsage] return historyUsage[0];
 }
 
-unverified proc historyDiscard(slot) uses [historyPresent,tileEvictHistory,freeCanvasSlot,historyPlane,historyMaskSize] {
+unverified proc historyDiscard(slot) uses [historyPresent,tileEvictHistory,freeCanvasSlot,historyPlane,historyMaskSize,historyPages,historyPage,abiCall,tileState,blankPlanes,copyMem] {
     [historyPresent,slot] if (!historyPresent[slot]) { [] return 0; }
     [freeCanvasSlot,slot] freeCanvasSlot(slot);
     [tileEvictHistory,slot] tileEvictHistory(slot);
+    // Extension blocks have page-aligned bases, just like the main row.
+    [] var page = 1;
+    [page,historyPages,slot] while (page<historyPages[slot]) {
+        [historyPage,slot,page] var block = historyPage(slot,page);
+        [abiCall,tileState,blankPlanes,block] if (abiCall(tileState[5],tileState[4],blankPlanes[0],32768,block,0,0,0)) {
+            [copyMem,block,blankPlanes] copyMem(block,blankPlanes[0],32768);
+        }
+        [page] page = page+1;
+    }
+    [historyPages,slot] historyPages[slot] = 0;
     [historyPresent,slot] historyPresent[slot] = 0;
     [historyPlane,slot] historyPlane[slot] = -1;
     [historyMaskSize,slot] historyMaskSize[slot] = 0;

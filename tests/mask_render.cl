@@ -16,13 +16,13 @@ unverified proc attachRenderMap(index,value) uses [docBytes,memAlloc,maskByte,st
     [setPaperTransparent,transparentPaper] return setPaperTransparent(transparentPaper());
 }
 
-unverified proc maskFlatRender() uses [createCanvas,bucket,layerAdd,stackInfo,layerSlot,attachRenderMap,load32,paper,layerPointer,layerToggle,opacityCommand,paintUndo,paintRedo,setPaperTransparent,paintLineDown,paintUp] {
+unverified proc maskFlatRender() uses [createCanvas,bucket,layerAdd,layerSlot,attachRenderMap,load32,paper,layerPointer,layerToggle,opacityCommand,paintUndo,paintRedo,setPaperTransparent,paintLineDown,paintUp,putSlotTag] {
     [createCanvas,bucket,layerAdd] if (createCanvas(66,1,1)!=1 || !bucket(0,0,255,100) ||
         !layerAdd() || !bucket(0,0,16711680,100)) { [] return 1710; }
     // Both tiles are opaque in the original plane. A coverage map
     // must disqualify them from the full-opacity copy shortcut.
-    [stackInfo,layerSlot] stackInfo[3050+2432*layerSlot(1)] = 2;
-    [stackInfo,layerSlot] stackInfo[3051+2432*layerSlot(1)] = 2;
+    [layerSlot,putSlotTag] putSlotTag(layerSlot(1),0,2);
+    [layerSlot,putSlotTag] putSlotTag(layerSlot(1),1,2);
     [attachRenderMap,load32,paper,layerPointer] if (!attachRenderMap(1,-1) || load32(paper[0],0)!=4278190335 ||
         load32(paper[0],4)!=4286578815 || load32(paper[0],256)!=4286578815 || load32(paper[0],260)!=4294901760 ||
         load32(layerPointer(1),4)!=4294901760) { [] return 1711; }

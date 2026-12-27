@@ -229,17 +229,17 @@ unverified proc auroraAttach(map) uses [memAlloc,docBytes,copyMem,editBegin,opac
 
 // Reopen the saved file and check both paint layers and the full ALPHA8
 // device. The print planes are opaque, making byte comparison exact.
-unverified proc auroraCheck(url,base,light,mask) uses [loadKRA,docWidth,docHeight,docTiles,docXRes,docYRes,layerCount,layerName,oraIs,stackInfo,layerSlot,abiCall,symbol,docBytes,layerPointer] {
+unverified proc auroraCheck(url,base,light,mask) uses [loadKRA,docWidth,docHeight,docTiles,docXRes,docYRes,layerCount,layerName,oraIs,layerSlot,abiCall,symbol,docBytes,layerPointer,slotMap,slotDisabled] {
     [loadKRA,url,docWidth,docHeight,docTiles,docXRes,docYRes,layerCount,oraIs,layerName] if (!loadKRA(url) ||
         docWidth()!=3508 || docHeight()!=2480 || docTiles()!=2145 || docXRes()!=300000 ||
         docYRes()!=300000 || layerCount()!=2 || !oraIs(layerName(0),"雪山與木屋") ||
         !oraIs(layerName(1),"極光與倒影")) { [] return 0; }
     [layerSlot] var slot = layerSlot(1);
-    [stackInfo,slot] var map = stackInfo[2468+slot];
+    [slot,slotMap] var map = slotMap(slot);
     [symbol] var compare = symbol("memcmp");
     [docBytes] var n = docBytes();
-    [map,stackInfo,slot,layerSlot,abiCall,compare,base,light,mask,layerPointer,n] return map &&
-        !stackInfo[2468+layerSlot(0)] && !stackInfo[2480+slot] &&
+    [map,slot,layerSlot,abiCall,compare,base,light,mask,layerPointer,n,slotMap,slotDisabled] return map &&
+        !slotMap(layerSlot(0)) && !slotDisabled(slot) &&
         !abiCall(compare,layerPointer(0),base,n,0,0,0,0) &&
         !abiCall(compare,layerPointer(1),light,n,0,0,0,0) &&
         !abiCall(compare,map,mask,n/4,0,0,0,0);

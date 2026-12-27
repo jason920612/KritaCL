@@ -86,7 +86,7 @@ unverified proc vectorPreview(base,x0,y0,x1,y1) uses [vectorRender,vectorPixels,
 
 // Mark only tiles within the stroke bounds. Conservative tag 1 includes
 // anti-aliased edges and holes inside closed outlines.
-unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles,docColumns,docHeight,vectorOutside] {
+unverified proc vectorMark(p,i) uses [vectorGet,editTiles,docColumns,docHeight,vectorOutside,putSlotTag] {
     [docColumns] var columns = docColumns();
     [docHeight] var rows = (docHeight()+63)/64;
     [vectorGet,i] var x0 = vectorGet(i,1);
@@ -104,7 +104,7 @@ unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles,docColumns,d
         [left] var col = left<0 ? 0 : left/64;
         [col,right,columns] while (col<=right/64 && col<columns) {
             [row,col,columns] var tile = row*columns+col;
-            [stackInfo,p,tile] stackInfo[3050+p*2432+tile] = 1;
+            [p,tile,putSlotTag] putSlotTag(p,tile,1);
             [editTiles,tile] editTiles[tile] = 1;
             [col] col = col+1;
         }
@@ -115,13 +115,13 @@ unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles,docColumns,d
 
 // One paint undo transaction, independent of the vector undo ring. The
 // source sheet stays editable after making a raster copy.
-unverified proc vectorRasterize() uses [vectorCount,layerCount,vectorRender,blankPlanes,layerInsert,copyMem,planes,vectorMark,editCommit,docBytes] {
-    [vectorCount,layerCount] if (!vectorCount() || layerCount()>=12) { [] return 0; }
+unverified proc vectorRasterize() uses [vectorCount,vectorRender,blankPlanes,layerInsert,copyMem,vectorMark,editCommit,docBytes,planeAt] {
+    [vectorCount] if (!vectorCount()) { [] return 0; }
     [vectorRender,blankPlanes] var raw = vectorRender(blankPlanes[0],-1,0,0,0,0);
     [raw] if (!raw) { [] return 0; }
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
-    [copyMem,planes,p,raw,docBytes] copyMem(planes[p],raw,docBytes());
+    [copyMem,p,raw,docBytes,planeAt] copyMem(planeAt(p),raw,docBytes());
     [] var i = 0;
     [i,vectorCount] while (i<vectorCount()) {
         [vectorMark,p,i] vectorMark(p,i);

@@ -12,19 +12,19 @@ unverified proc kraMaskMember(i,defaults) uses [capture,put,num,finish] {
 
 // Called during XML capture after all paint attributes except selection.
 // Keep the older KCM1 layout available for compatibility fixtures only.
-unverified proc kraLayerEnd(i,selected,format) uses [layerSlot,stackInfo,oraMaskAttribute,put,num] {
+unverified proc kraLayerEnd(i,selected,format) uses [layerSlot,oraMaskAttribute,put,num,slotMap,slotDisabled] {
     [layerSlot,i] var p = layerSlot(i);
     [p] if (p<0) { [] return 0; }
     [format] if (format!=2) { [oraMaskAttribute,i] oraMaskAttribute(i); }
     [selected] if (selected) { [put] put(" selected='true'"); }
-    [format,stackInfo,p] if (format!=2 || !stackInfo[2468+p]) {
+    [format,p,slotMap] if (format!=2 || !slotMap(p)) {
         [put] put("/>\n");
         [] return 1;
     }
     [put] put(">\n<masks><mask nodetype='transparencymask' name='透明度遮罩' filename='mask");
     [num,i] num(i+1);
     [put] put("' x='0' y='0' visible='");
-    [num,stackInfo,p] num(!stackInfo[2480+p]);
+    [num,p,slotDisabled] num(!slotDisabled(p));
     [put] put("' locked='0'/></masks>\n</layer>\n");
     [] return 1;
 }
@@ -47,10 +47,10 @@ unverified proc kraMaskTile(data,src,x,y,compare) uses [docWidth,docHeight,copyM
     [abiCall,compare,data] return abiCall(compare,data+1,data+4097,4096,0,0,0,0)!=0;
 }
 
-unverified proc kraMaskWrite(archive,directory,i) uses [layerSlot,stackInfo,msg,msg1,classOf,abiCall,symbol,zipEntry,kraMaskMember,kraDevice] {
+unverified proc kraMaskWrite(archive,directory,i) uses [layerSlot,msg,msg1,classOf,abiCall,symbol,zipEntry,kraMaskMember,kraDevice,slotMap] {
     [layerSlot,i] var p = layerSlot(i);
     [p] if (p<0) { [] return 0; }
-    [stackInfo,p] var map = stackInfo[2468+p];
+    [p,slotMap] var map = slotMap(p);
     [map] if (!map) { [] return 1; }
     [msg1,classOf] var fallback = msg1(classOf("NSMutableData"),"dataWithLength:",1);
     [msg,fallback] var pixel = msg(fallback,"mutableBytes");

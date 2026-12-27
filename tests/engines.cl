@@ -79,14 +79,14 @@ unverified proc checkSprayMasks() uses [createCanvas,setBrushSymmetry,paintDown,
         !paintDown(10,10,14,16711680,100,0) || !paintUp() || sprayAt(10,10)!=100 ||
         load32(layerPointer(0),rasterOffset(10,10))/65536%256!=39 || sprayAt(54,10)) { [] return 612; }
     [paintUndo,paintDirty] if (!paintUndo() || !paintUndo() || !paintUndo() || paintDirty()) { [] return 613; }
-    [layerSlot,stackInfo] stackInfo[1202] = layerSlot(0)+1;
+    [layerSlot,stackInfo] stackInfo[2] = layerSlot(0)+1;
     [] var style = 5;
     [style] while (style<=10) {
         [setBrushStyle,style,paintDown,paintMove,paintUp,paintDirty] if (!setBrushStyle(style) ||
             paintDown(10,10,8,0,100,0) || paintMove(16,10) || paintUp() || paintDirty()) { [] return 614; }
         [style] style = style+1;
     }
-    [stackInfo] stackInfo[1202] = 0;
+    [stackInfo] stackInfo[2] = 0;
     [setBrushStyle,setBrushSymmetry,setBrushSpacing,paintDown,paintMove,paintUp,sprayAt] if (!setBrushStyle(5) ||
         !setBrushSymmetry(0) || !setBrushSpacing(200) || !paintDown(4,5,3,0,100,0) ||
         !paintMove(21,5) || !paintUp() || sprayAt(10,5) || sprayAt(16,5)!=100 || sprayAt(21,5)) { [] return 615; }

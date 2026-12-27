@@ -2,11 +2,11 @@
 // Reuse their encoders with one visible paint layer over transparent
 // paper. The pixels already include paper, filters, groups, masks and
 // the visible vector sheet. No history transaction or plane write occurs.
-buffer adjustCopyStack[3050];
+buffer adjustCopyStack[11];
 
-unverified proc adjustCopyArchive(kind) uses [swapVerifyLayers,stackInfo,state,projectPixels,vectorState,planes,adjustCopyStack,installLayerName,ns,tr,psdEncode,kraArchivePass] {
+unverified proc adjustCopyArchive(kind) uses [swapVerifyLayers,stackInfo,state,projectPixels,vectorState,adjustCopyStack,installLayerName,ns,tr,psdEncode,kraArchivePass,planeAt,copyMem,stackBank,layerCapacity,putSlotVisible,putSlotOpacity,putPlaneAt,abiCall,symbol] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
-    [kind,stackInfo,state] if ((kind!=11 && kind!=47) || !stackInfo[2540] || !state[9]) { [] return 0; }
+    [kind,stackInfo,state] if ((kind!=11 && kind!=47) || !stackInfo[8] || !state[9]) { [] return 0; }
     [state] var canvas = state[9];
     [projectPixels,canvas] var pixels = projectPixels(canvas);
     [pixels] if (!pixels) { [] return 0; }
@@ -14,22 +14,24 @@ unverified proc adjustCopyArchive(kind) uses [swapVerifyLayers,stackInfo,state,p
     // The encoding pass is synchronous. Its only references to the
     // document are the metadata prefix, the active plane and the
     // composite. Keep the modal panel and file I/O outside this scope.
-    [planes] var originalPlane = planes[0];
+    [planeAt] var originalPlane = planeAt(0);
     [vectorState] var vectors = vectorState[0];
     [] var i = 0;
-    [i] while (i<3050) {
+    [i] while (i<11) {
         [adjustCopyStack,i,stackInfo] adjustCopyStack[i] = stackInfo[i];
         [stackInfo,i] stackInfo[i] = 0;
         [i] i = i+1;
     }
+    [copyMem,stackBank,layerCapacity] copyMem(stackBank[5],stackBank[1],1792*layerCapacity());
+    [stackBank,layerCapacity,abiCall,symbol] abiCall(symbol("memset"),stackBank[1],0,1792*layerCapacity(),0,0,0,0);
     [stackInfo] stackInfo[0] = 1;
-    [stackInfo] stackInfo[14] = 1;
-    [stackInfo] stackInfo[26] = 100;
-    [stackInfo] stackInfo[1206] = 1;
-    [stackInfo,adjustCopyStack] stackInfo[2541] = adjustCopyStack[2541];
-    [stackInfo,adjustCopyStack] stackInfo[2542] = adjustCopyStack[2542];
+    [putSlotVisible] putSlotVisible(0,1);
+    [putSlotOpacity] putSlotOpacity(0,100);
+    [stackInfo] stackInfo[6] = 1;
+    [stackInfo,adjustCopyStack] stackInfo[9] = adjustCopyStack[9];
+    [stackInfo,adjustCopyStack] stackInfo[10] = adjustCopyStack[10];
     [vectorState] vectorState[0] = 0;
-    [planes,pixels] planes[0] = pixels;
+    [pixels,putPlaneAt] putPlaneAt(0,pixels);
     [state,pixels] state[9] = pixels;
     [installLayerName,ns,tr] var named = installLayerName(0,ns(tr("合成圖","Merged image")));
     [named,kind,psdEncode,kraArchivePass] var data = !named ? 0 : kind==47 ? psdEncode() : kraArchivePass(2);
@@ -37,8 +39,9 @@ unverified proc adjustCopyArchive(kind) uses [swapVerifyLayers,stackInfo,state,p
     // Restore the original stack on both success and failure, including
     // the original owner of each mask and the unsaved vector artwork.
     [state,canvas] state[9] = canvas;
-    [planes,originalPlane] planes[0] = originalPlane;
+    [originalPlane,putPlaneAt] putPlaneAt(0,originalPlane);
     [vectorState,vectors] vectorState[0] = vectors;
+    [copyMem,stackBank,layerCapacity] copyMem(stackBank[1],stackBank[5],1792*layerCapacity());
     [i] while (i) {
         [i] i = i-1;
         [stackInfo,i,adjustCopyStack] stackInfo[i] = adjustCopyStack[i];
@@ -57,7 +60,7 @@ unverified proc adjustSaveCopy(kind,url) uses [msg,classOf,adjustCopyArchive,msg
 }
 
 unverified proc adjustCopyPanel(kind) uses [stackInfo,classOf,msg,msg1,ns,tr,adjustSaveCopy] {
-    [kind,stackInfo] if ((kind!=11 && kind!=47) || !stackInfo[2540]) { [] return -1; }
+    [kind,stackInfo] if ((kind!=11 && kind!=47) || !stackInfo[8]) { [] return -1; }
     [msg,classOf] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr,kind] msg1(panel,"setTitle:",ns(kind==47 ?

@@ -108,7 +108,7 @@ unverified proc oraSelectionWeights(url) uses [createCanvas,memAlloc,maskByte,ap
 }
 
 // The 12 paint planes plus paper, preview, thumbnail, metadata, deep
-// source, vectors and selection still fit in 20 of the 32 ZIP slots.
+// source, vectors and selection occupy exactly 20 ZIP entries.
 unverified proc oraSelectionCapacity(url) uses [createCanvas,layerCount,layerAdd,folderCreate,folderCount,msg1,classOf,docBytes,deepBind,vectorAdd,selectBox,selectFeather,selectionWeight,msg2,selectMap,saveORA,oraZipLayout,readProjectFile,loadORA,vectorCount,deepSource,abiCall,symbol,msg,canSelectUndo,projectDirty,vectorReset,selectCombine,load32] {
     [createCanvas] if (createCanvas(23,15,1)!=1) { [] return 1381; }
     [layerCount] while (layerCount()<12) {

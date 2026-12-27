@@ -8,3 +8,8 @@ unverified proc tileBenchRow(label,expected,saved) uses [put,num,layerCount,hist
     [put] put(" - - - ");
     [benchMemory] return benchMemory();
 }
+
+unverified proc putSlotVisible(p,v) uses [stackInfo] { [stackInfo,p,v] stackInfo[14+p] = v; [] return 1; }
+unverified proc putSlotOpacity(p,v) uses [stackInfo] { [stackInfo,p,v] stackInfo[26+p] = v; [] return 1; }
+unverified proc putSlotTag(p,t,v) uses [stackInfo] { [stackInfo,p,t,v] stackInfo[3050+2432*p+t] = v; [] return 1; }
+unverified proc planeAt(p) uses [planes] { [planes,p] return planes[p]; }

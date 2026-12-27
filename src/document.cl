@@ -1,8 +1,11 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityCollect,folderReset,folderUIReset,load32,finishStroke,resetSelection,stackInfo,tileDocument,blankPlanes,layerTile,historyCursor,revision,docTiles,layerNameClear,deepReset,forgetProjectFile,historyReset,clearCanvasHistory,swapInstallDocument] {
-    [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
+unverified proc replaceDocument(count,active,pixels,metadata) uses [replaceGrouped] {
+    [replaceGrouped,count,active,pixels,metadata] return replaceGrouped(count,active,pixels,metadata,0);
+}
+unverified proc replaceGrouped(count,active,pixels,metadata,groups) uses [opacityCollect,folderUIReset,load32,finishStroke,resetSelection,stackInfo,tileDocument,layerTile,historyCursor,revision,docTiles,deepReset,forgetProjectFile,historyReset,clearCanvasHistory,swapInstallDocument,layerReserve,abiCall,symbol,stackBank,layerCapacity,putOrderSlot,putSlotVisible,putSlotOpacity,putSlotMode,putSlotLock,putSlotLink,putSlotGroup,putSlotTag,layerCompact,load64,tileState] {
+    [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
         [load32,metadata,i] var mask = load32(metadata,i*16+12)/8;
@@ -11,7 +14,8 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
         [i] i = i+1;
     }
     [finishStroke] if (!finishStroke()) { [] return 0; }
-    [tileDocument,count,pixels] if (!tileDocument(count,pixels)) { [] return 0; }
+    [groups,count] var needed = groups>count ? groups : count;
+    [layerReserve,needed,tileDocument,count,pixels] if (!layerReserve(needed) || !tileDocument(count,pixels)) { [] return 0; }
     [resetSelection] resetSelection();
     [forgetProjectFile] forgetProjectFile();
     [historyReset] historyReset();
@@ -19,30 +23,29 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
     [swapInstallDocument] swapInstallDocument();
     [opacityCollect] opacityCollect(1);
     [deepReset] deepReset();
-    [folderReset] folderReset();
+    [layerCompact,needed] layerCompact(needed);
+    [stackInfo] stackInfo[7] = 0;
     [folderUIReset] folderUIReset();
-    [stackInfo] stackInfo[1206] = 0;
-    [] var cell = 2492;
-    [cell] while (cell<=2542) { [stackInfo,cell] stackInfo[cell] = 0; [cell] cell = cell+1; }
+    [stackInfo] stackInfo[6] = 0;
+    [stackInfo] stackInfo[8] = 0;
+    [stackInfo] stackInfo[9] = 0;
+    [stackInfo] stackInfo[10] = 0;
+    [abiCall,symbol,stackBank,layerCapacity] abiCall(symbol("memset"),stackBank[1],0,11520*layerCapacity(),0,0,0,0);
     [stackInfo,count] stackInfo[0] = count;
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
-    [i] while (i<12) {
-        [layerNameClear,i] layerNameClear(i);
-        [stackInfo,i] stackInfo[2468+i] = 0;
-        [stackInfo,i] stackInfo[2480+i] = 0;
-        [stackInfo,i] stackInfo[1207+i] = 0;
-        [stackInfo,i] stackInfo[2+i] = i;
-        [stackInfo,i,count,load32,metadata] stackInfo[14+i] = i<count ? load32(metadata,16*i) : 1;
-        [stackInfo,i,count,load32,metadata] stackInfo[26+i] = i<count ? load32(metadata,16*i+4) : 100;
-        [stackInfo,i,count,load32,metadata] stackInfo[3002+i] = i<count ? load32(metadata,16*i+8) : 0;
+    [i,layerCapacity] while (i<layerCapacity()) {
+        [i,putOrderSlot] putOrderSlot(i,i);
+        [i,count,load32,metadata,putSlotVisible] putSlotVisible(i,i<count ? load32(metadata,16*i) : 1);
+        [i,count,load32,metadata,putSlotOpacity] putSlotOpacity(i,i<count ? load32(metadata,16*i+4) : 100);
+        [i,count,load32,metadata,putSlotMode] putSlotMode(i,i<count ? load32(metadata,16*i+8) : 0);
         [count,i,load32,metadata] var flags = i<count ? load32(metadata,16*i+12) : 0;
-        [stackInfo,i,flags] stackInfo[3014+i] = flags%2;
-        [stackInfo,i,flags] stackInfo[3026+i] = flags/8;
-        [stackInfo,i,flags] stackInfo[3038+i] = flags/2%4;
+        [i,flags,putSlotLock] putSlotLock(i,flags%2);
+        [i,flags,putSlotLink] putSlotLink(i,flags/8);
+        [i,flags,putSlotGroup] putSlotGroup(i,flags/2%4);
         [] var t = 0;
-        [t,docTiles] while (t<docTiles()) {
-            [stackInfo,i,t,count,pixels,blankPlanes] stackInfo[3050+i*2432+t] = i<count && pixels!=blankPlanes[0] ? 1 : 0;
+        [i,count,t,docTiles] while (i<count && t<docTiles()) {
+            [load64,tileState,i,t] if (load64(tileState[0]+19456*i+8*t)) { [putSlotTag,i,t] putSlotTag(i,t,1); }
             [t] t = t+1;
         }
         [i] i = i+1;
@@ -64,7 +67,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
 unverified proc fileOperation(kind) uses [stackInfo,adjustCopyPanel,savePSDPanel,finishStroke,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,blankPlanes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
-    [kind,stackInfo] if (kind==11 && stackInfo[2540]) { [adjustCopyPanel] return adjustCopyPanel(11); }
+    [kind,stackInfo] if (kind==11 && stackInfo[8]) { [adjustCopyPanel] return adjustCopyPanel(11); }
     [kind] if (kind==47) { [savePSDPanel] return savePSDPanel(); }
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
@@ -121,7 +124,7 @@ unverified proc fileCommand(kind) uses [stackInfo,fileOperation,msg1,host,newCan
     [result,kind,showSavedProject] if (result==1 && (kind==7 || kind==41) && showSavedProject()) { [] return 1; }
     [result] if (result) {
         [result,kind,statusTitle,stackInfo] var title = result<0 ? statusTitle("KritaCL   ·   檔案操作失敗","KritaCL   ·   File operation failed") :
-            (kind==11 || kind==47) && stackInfo[2540] ? statusTitle("KritaCL   ·   已匯出合成副本","KritaCL   ·   Merged copy exported") :
+            (kind==11 || kind==47) && stackInfo[8] ? statusTitle("KritaCL   ·   已匯出合成副本","KritaCL   ·   Merged copy exported") :
             kind==47 ? statusTitle("KritaCL   ·   已匯出分層 PSD 副本","KritaCL   ·   Layered PSD copy exported") :
             kind==41 ? statusTitle("KritaCL   ·   ORA 已另存","KritaCL   ·   ORA saved as a new file") :
             kind==38 ? statusTitle("KritaCL   ·   APNG 已匯出","KritaCL   ·   APNG exported") :

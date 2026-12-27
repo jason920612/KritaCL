@@ -6,7 +6,7 @@ buffer textDefaults[1];
 
 unverified proc textAllowed(x,y,rgb,opacity) uses [layerCount,docWidth,docHeight] {
     [x,y,rgb,opacity,layerCount,docWidth,docHeight] return x>=0 && x<docWidth() && y>=0 && y<docHeight() &&
-        rgb>=0 && rgb<=16777215 && opacity>=1 && opacity<=100 && layerCount()>=1 && layerCount()<12;
+        rgb>=0 && rgb<=16777215 && opacity>=1 && opacity<=100 && layerCount()>=1;
 }
 
 unverified proc textMask(raw,text,x,y,size) uses [msg,msg1,msg2,msgV,classOf,vec,load64,symbol,gfx,newBitmap,abiCall,abiVec,docWidth,docHeight] {
@@ -84,16 +84,16 @@ unverified proc textTint(raw,x,y,rgb,opacity) uses [textTiles,symbol,abiCall,bla
     [visible] return visible;
 }
 
-unverified proc textInsert(raw) uses [layerInsert,copyMem,planes,textTiles,stackInfo,editTiles,editCommit,docBytes,docTiles] {
+unverified proc textInsert(raw) uses [layerInsert,copyMem,textTiles,editTiles,editCommit,docBytes,docTiles,planeAt,putSlotTag] {
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
-    [copyMem,planes,p,raw,docBytes] copyMem(planes[p],raw,docBytes());
+    [copyMem,p,raw,docBytes,planeAt] copyMem(planeAt(p),raw,docBytes());
     [docTiles] var count = docTiles();
     [] var tile = 0;
     [tile,count] while (tile<count) {
         [textTiles,tile] if (textTiles[tile]) {
             [editTiles,tile] editTiles[tile] = 1;
-            [stackInfo,p,tile] stackInfo[3050+p*2432+tile] = 1;
+            [p,tile,putSlotTag] putSlotTag(p,tile,1);
         }
         [tile] tile = tile+1;
     }

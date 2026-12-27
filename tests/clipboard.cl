@@ -47,7 +47,7 @@ unverified proc checkEllipsePaste(board) uses [selectBox,selectEllipse,bucket,cl
 unverified proc checkProtectedCopy(board) uses [stackInfo,layerId,clipboardOn,clipLocal,load32,msg,clipSample,paintDirty] {
     // The protected source exposes its 8-bit preview to Copy. Cut must
     // refuse permission before publishing anything to the pasteboard.
-    [stackInfo,layerId] stackInfo[1202] = layerId(0);
+    [stackInfo,layerId] stackInfo[2] = layerId(0);
     [clipboardOn,board,clipLocal,load32] if (!clipboardOn(board,0) ||
         load32(clipLocal[0],0)!=2155872256 || load32(clipLocal[0],4)!=4278190335) { [] return 61; }
     [msg,board] var change = msg(board,"changeCount");
@@ -55,7 +55,7 @@ unverified proc checkProtectedCopy(board) uses [stackInfo,layerId,clipboardOn,cl
         clipboardOn(board,3) || clipboardOn(board,4)) { [] return 62; }
     [paintDirty,clipSample] if (paintDirty() || clipSample(0,23,34)!=2155872256 ||
         clipSample(0,24,34)!=4278190335) { [] return 63; }
-    [stackInfo] stackInfo[1202] = 0;
+    [stackInfo] stackInfo[2] = 0;
     [] return 0;
 }
 
@@ -110,7 +110,7 @@ unverified proc checkPaste(board) uses [clipboardOn,selection,clipSample,layerCo
     [] return 0;
 }
 
-unverified proc checkExternal(board) uses [msg,msg1,msg2,ns,classOf,clipboardOn,clipSample,clipEncode,clipLocal,layerCount,layerAdd,selection] {
+unverified proc checkExternal(board) uses [msg,msg1,msg2,ns,classOf,clipboardOn,clipSample,clipEncode,clipLocal,layerCount,layerAdd,selection,paintUndo] {
     // A fresh write changes the board's generation and bypasses the local
     // cache. Decode like an external app, retaining premultiplied alpha.
     [msg1,board,ns] var png = msg1(board,"dataForType:",ns("public.png"));
@@ -135,7 +135,7 @@ unverified proc checkExternal(board) uses [msg,msg1,msg2,ns,classOf,clipboardOn,
     [layerCount] while (layerCount()<12) {
         [layerAdd] if (!layerAdd()) { [] return 36; }
     }
-    [clipboardOn,board,layerCount] if (clipboardOn(board,2) || layerCount()!=12) { [] return 36; }
+    [clipboardOn,board,layerCount,paintUndo] if (!clipboardOn(board,2) || layerCount()!=13 || !paintUndo() || layerCount()!=12) { [] return 36; }
     [] return 0;
 }
 

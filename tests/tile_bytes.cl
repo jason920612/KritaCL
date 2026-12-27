@@ -2,10 +2,10 @@
 // every byte in logical order, including paint hidden under a mask.
 buffer replayBytes[3]; // NSMutableData, checkpoint count, pinned access
 
-unverified proc tileReference(w,h,active,base,upper,alpha,pick,merged) uses [docWidth,docHeight,layerActive,layerCount,layerSlot,stackInfo,selection,selectMap,msg2,replayBytes,layerPointer,layerRead,paper,tileReleaseViews] {
+unverified proc tileReference(w,h,active,base,upper,alpha,pick,merged) uses [docWidth,docHeight,layerActive,layerCount,layerSlot,selection,selectMap,msg2,replayBytes,layerPointer,layerRead,paper,tileReleaseViews,slotMap] {
     [w,h,docWidth,docHeight,active,layerActive,upper,layerCount] if (w!=docWidth() || h!=docHeight() ||
         layerActive()!=active || layerCount()!=1+(upper>=0)) { [] return 0; }
-    [stackInfo,layerSlot,active] var map = stackInfo[2468+layerSlot(active)];
+    [layerSlot,active,slotMap] var map = slotMap(layerSlot(active));
     [selection,selectMap] var weights = selection[0] ? selectMap[0] : 0;
     [map,alpha,weights,pick] if ((map!=0)!=(alpha>=0) || (weights!=0)!=(pick>=0)) { [] return 0; }
     [w,h] var n = w*h;

@@ -43,14 +43,20 @@ unverified proc psdModeID(p,i) uses [psdMode,psdKey] {
 
 // An editable KritaCL alpha source can refer to an arbitrary layer.
 // Photoshop clipping groups cannot generally express that relationship.
-unverified proc psdCanExport() uses [stackInfo,layerCount,layerMask,folderMask,kraSheetMode,state] {
+unverified proc psdCanExport() uses [stackInfo,layerCount,layerMask,folderMask,folderOf,folderParent,layeredCopyLimit,state] {
     // Never serialize a live filter as an ordinary empty raster.
-    [stackInfo] if (stackInfo[2540]) { [] return 0; }
+    [stackInfo,state,layeredCopyLimit] if (stackInfo[8] || !state[9] || layeredCopyLimit()) { [] return 0; }
     [layerCount] var count = layerCount();
-    [state,count,kraSheetMode] if (!state[9] || count<1 || count>12 || (count==12 && kraSheetMode())) { [] return 0; }
     [] var i = 0;
-    [i] while (i<12) {
-        [i,count,layerMask,folderMask] if ((i<count && layerMask(i)) || folderMask(i+1)) { [] return 0; }
+    [i,count] while (i<count) {
+        [i,layerMask] if (layerMask(i)) { [] return 0; }
+        // An old group may still have a high ID after others were
+        // removed. Each nonempty group lies on a leaf's parent path.
+        [folderOf,i] var id = folderOf(i);
+        [id] while (id) {
+            [id,folderMask] if (folderMask(id)) { [] return 0; }
+            [id,folderParent] id = folderParent(id);
+        }
         [i] i = i+1;
     }
     [] return 1;

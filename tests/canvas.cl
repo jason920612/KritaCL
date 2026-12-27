@@ -56,7 +56,7 @@ unverified proc canvasMatches(stage) uses [layerPointer,layerCount,layerVisible,
     [] return 1;
 }
 
-unverified proc checkCanvasStack(url) uses [canvasFixture,canvasMatches,paintSaved,vectorSaved,markProjectSaved,projectDirty,paintUndo,paintRedo,layerPointer,selectEllipse,selectionContains,selection,cropCanvas,canvasChange,canvasPlacement,layerAdd,paintDown,paintUp,saveORA,loadORA,canvasBook,canvasTransform,historyCursor,revision,stackInfo,layerSlot] {
+unverified proc checkCanvasStack(url) uses [canvasFixture,canvasMatches,paintSaved,vectorSaved,markProjectSaved,projectDirty,paintUndo,paintRedo,layerPointer,selectEllipse,selectionContains,selection,cropCanvas,canvasChange,canvasPlacement,layerAdd,paintDown,paintUp,saveORA,loadORA,canvasBook,canvasTransform,historyCursor,revision,layerSlot,recordWord,putRecordWord,orderSlot,putOrderSlot] {
     [canvasFixture,canvasMatches] if (!canvasFixture() || !canvasMatches(0)) { [] return 320; }
     [paintSaved] paintSaved();
     [vectorSaved] vectorSaved();
@@ -67,16 +67,16 @@ unverified proc checkCanvasStack(url) uses [canvasFixture,canvasMatches,paintSav
     [cropCanvas,canvasChange,canvasTransform] if (cropCanvas() || canvasChange(0,1,1,0) || canvasChange(139,73,2,0) ||
         canvasChange(4096,2305,1,0) || canvasChange(2,3,0,0) || canvasChange(2,1,3,0) || canvasTransform(8)) { [] return 321; }
     // A stale mask reference must also abort after the staging allocation.
-    [layerSlot] var maskCell = 3026+layerSlot(0);
-    [stackInfo,maskCell] var saved = stackInfo[maskCell];
-    [stackInfo,maskCell] stackInfo[maskCell] = 12;
+    [layerSlot] var maskCell = 224*layerSlot(0)+13;
+    [maskCell,recordWord] var saved = recordWord(maskCell);
+    [maskCell,putRecordWord] putRecordWord(maskCell,12);
     [canvasTransform] var invalid = canvasTransform(7);
-    [stackInfo,maskCell,saved] stackInfo[maskCell] = saved;
+    [maskCell,saved,putRecordWord] putRecordWord(maskCell,saved);
     // Two logical layers may not take ownership of the same directory.
-    [stackInfo] var second = stackInfo[3];
-    [stackInfo] stackInfo[3] = stackInfo[2];
+    [orderSlot] var second = orderSlot(1);
+    [putOrderSlot,orderSlot] putOrderSlot(1,orderSlot(0));
     [canvasTransform] var duplicate = canvasTransform(7);
-    [stackInfo,second] stackInfo[3] = second;
+    [second,putOrderSlot] putOrderSlot(1,second);
     [duplicate] if (duplicate) { [] return 322; }
     [invalid,canvasBook,projectDirty,historyCursor,head,revision,before,canvasMatches] if (invalid || canvasBook[100] || canvasBook[101] ||
         projectDirty() || historyCursor[0]!=head || revision[0]!=before || !canvasMatches(0)) { [] return 322; }
@@ -144,7 +144,7 @@ unverified proc checkCanvasUndo() uses [createCanvas,afterOpen,vectorAdd,vectorM
 // The first transformed layer and part of the second are already owned
 // by the private row when tile allocation fails. The mask, selection,
 // redo branch and existing document must all survive that rejection.
-unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opacityCommand,opacityExit,selectBox,selectFeather,paintSaved,layerSetOpacity,paintUndo,paintRedo,layerSlot,selectMap,stackInfo,opacityState,historyCursor,revision,tileFailAfter,canvasTransform,canvasBook,docWidth,docHeight,load32,paper,tileCount,paintDirty,layerOpacity,canvasHistoryTiles,canvasHistoryBytes] {
+unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opacityCommand,opacityExit,selectBox,selectFeather,paintSaved,layerSetOpacity,paintUndo,paintRedo,layerSlot,selectMap,opacityState,historyCursor,revision,tileFailAfter,canvasTransform,canvasBook,docWidth,docHeight,load32,paper,tileCount,paintDirty,layerOpacity,canvasHistoryTiles,canvasHistoryBytes,slotMap] {
     [createCanvas,bucket,layerAdd,opacityCommand,opacityExit] if (createCanvas(65,67,1)!=1 ||
         !bucket(0,0,16711680,100) || !layerAdd() || !bucket(0,0,255,100) ||
         !opacityCommand(0) || !opacityExit()) { [] return 350; }
@@ -152,7 +152,7 @@ unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opa
         !selectFeather(2) || !paintSaved() || !layerSetOpacity(70) || !paintUndo() || tileCount()!=8) { [] return 351; }
     [layerSlot] var p = layerSlot(1);
     [selectMap] var selected = selectMap[0];
-    [stackInfo,p] var mask = stackInfo[2468+p];
+    [p,slotMap] var mask = slotMap(p);
     [opacityState] var retained = opacityState[4];
     [historyCursor] var cursor = historyCursor[0];
     [revision] var before = revision[0];
@@ -162,9 +162,9 @@ unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opa
     [applied,canvasBook,docWidth,docHeight,historyCursor,cursor,revision,before,paintDirty] if (applied ||
         canvasBook[100] || canvasBook[101] || docWidth()!=65 || docHeight()!=67 ||
         historyCursor[0]!=cursor || historyCursor[2]!=1 || revision[0]!=before || paintDirty()) { [] return 352; }
-    [tileCount,load32,paper,selected,selectMap,mask,stackInfo,p,opacityState,retained] if (tileCount()!=8 ||
+    [tileCount,load32,paper,selected,selectMap,mask,p,opacityState,retained,slotMap] if (tileCount()!=8 ||
         load32(paper[0],4*(65*67-1))!=4278190335 || !selected || selectMap[0]!=selected ||
-        !mask || stackInfo[2468+p]!=mask || opacityState[4]!=retained) { [] return 353; }
+        !mask || slotMap(p)!=mask || opacityState[4]!=retained) { [] return 353; }
     [paintRedo,layerOpacity,paintUndo,canvasTransform,docWidth,docHeight] if (!paintRedo() ||
         layerOpacity(1)!=70 || !paintUndo() || !canvasTransform(3) || docWidth()!=67 || docHeight()!=65) { [] return 354; }
     // The canvas entry owns only the displaced coverage map. The layer
@@ -175,8 +175,8 @@ unverified proc checkCanvasTileRollback() uses [createCanvas,bucket,layerAdd,opa
     // A committed size change can exchange its directories even when
     // further tile allocation would fail.
     [tileFailAfter] tileFailAfter(0);
-    [paintUndo,stackInfo,p,mask,selectMap,selected,docWidth,paintRedo,canvasHistoryBytes,cursor,withMap] var exchanged = paintUndo() &&
-        stackInfo[2468+p]==mask && selectMap[0]==selected && docWidth()==65 && canvasHistoryBytes(cursor)==442368+8*16384 &&
+    [paintUndo,p,mask,selectMap,selected,docWidth,paintRedo,canvasHistoryBytes,cursor,withMap,slotMap] var exchanged = paintUndo() &&
+        slotMap(p)==mask && selectMap[0]==selected && docWidth()==65 && canvasHistoryBytes(cursor)==442368+8*16384 &&
         paintRedo() && docWidth()==67 && canvasHistoryBytes(cursor)==withMap;
     [tileFailAfter] tileFailAfter(-1);
     [exchanged] return exchanged ? 0 : 355;

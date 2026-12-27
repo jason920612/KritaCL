@@ -6,8 +6,8 @@ unverified proc canvasDeepStage(stage,gain) uses [docWidth,docHeight,layerCount,
     [stage] var h = stage==1 ? 4 : stage==2 ? 2 : 3;
     [docWidth,docHeight,w,h,layerCount,transparentPaper] if (docWidth()!=w || docHeight()!=h ||
         layerCount()!=2 || !transparentPaper()) { [] return 0; }
-    [stackInfo,layerSlot,gain] if (stackInfo[1202]!=layerSlot(0)+1 || stackInfo[1203]!=gain ||
-        stackInfo[1204]!=100 || stackInfo[1205]!=100) { [] return 0; }
+    [stackInfo,layerSlot,gain] if (stackInfo[2]!=layerSlot(0)+1 || stackInfo[3]!=gain ||
+        stackInfo[4]!=100 || stackInfo[5]!=100) { [] return 0; }
     [msg,deepSource,w,h] if (msg(deepSource[0],"length")!=w*h*8) { [] return 0; }
     [msg,deepSource] var raw = msg(deepSource[0],"bytes");
     [msg,msg1,classOf,w,h] var out = msg(msg1(classOf("NSMutableData"),"dataWithLength:",w*h*8),"mutableBytes");
@@ -72,13 +72,13 @@ unverified proc checkCanvasDeep(url) uses [vectorReset,createCanvas,layerAdd,msg
     // The original is now absent from the live stack, but the delete
     // record must still restore the exact prior source across canvas undo.
     [layerSelect] layerSelect(0);
-    [layerDelete,stackInfo,layerCount] if (!layerDelete() || stackInfo[1202] || layerCount()!=1) { [] return 314; }
+    [layerDelete,stackInfo,layerCount] if (!layerDelete() || stackInfo[2] || layerCount()!=1) { [] return 314; }
     [canvasChange,stackInfo,docWidth,docHeight] if (canvasChange(5,4,0,8193*16384+8193)!=1 ||
-        stackInfo[1202] || docWidth()!=5 || docHeight()!=4) { [] return 315; }
-    [paintUndo,stackInfo,docWidth,docHeight,layerCount] if (!paintUndo() || stackInfo[1202] ||
+        stackInfo[2] || docWidth()!=5 || docHeight()!=4) { [] return 315; }
+    [paintUndo,stackInfo,docWidth,docHeight,layerCount] if (!paintUndo() || stackInfo[2] ||
         docWidth()!=3 || docHeight()!=3 || layerCount()!=1) { [] return 316; }
     [paintUndo,canvasDeepStage,paintDirty] if (!paintUndo() || !canvasDeepStage(3,200) || paintDirty()) { [] return 317; }
-    [paintRedo,stackInfo,docWidth,docHeight] if (!paintRedo() || !paintRedo() || stackInfo[1202] ||
+    [paintRedo,stackInfo,docWidth,docHeight] if (!paintRedo() || !paintRedo() || stackInfo[2] ||
         docWidth()!=5 || docHeight()!=4) { [] return 318; }
     [paintUndo,canvasDeepStage,paintDirty] if (!paintUndo() || !paintUndo() ||
         !canvasDeepStage(3,200) || paintDirty()) { [] return 319; }

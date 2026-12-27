@@ -22,16 +22,16 @@ unverified proc interopA4Seed(w,h) uses [createCanvas,setResolution,installLayer
         opacityCommand(0) && interopA4Stroke(160,180,4,0) && opacityExit();
 }
 
-unverified proc interopA4Size(w,h) uses [docWidth,docHeight,docTiles,docXRes,docYRes,layerCount,layerVisible,layerOpacity,layerMode,stackInfo,layerSlot] {
-    [docWidth,w,docHeight,h,docTiles,docXRes,docYRes,layerCount,layerVisible,layerOpacity,layerMode,stackInfo,layerSlot] return
+unverified proc interopA4Size(w,h) uses [docWidth,docHeight,docTiles,docXRes,docYRes,layerCount,layerVisible,layerOpacity,layerMode,layerSlot,slotMap] {
+    [docWidth,w,docHeight,h,docTiles,docXRes,docYRes,layerCount,layerVisible,layerOpacity,layerMode,layerSlot,slotMap] return
         docWidth()==w && docHeight()==h && docTiles()==2145 && docXRes()==300000 && docYRes()==300000 &&
         layerCount()==2 && layerVisible(0) && layerVisible(1) && layerOpacity(0)==100 && layerOpacity(1)==100 &&
-        !layerMode(0) && !layerMode(1) && !stackInfo[2468+layerSlot(0)];
+        !layerMode(0) && !layerMode(1) && !slotMap(layerSlot(0));
 }
 
-unverified proc interopA4Snapshot() uses [docBytes,stackInfo,layerSlot,msg,msg1,classOf,copyMem,layerPointer] {
+unverified proc interopA4Snapshot() uses [docBytes,layerSlot,msg,msg1,classOf,copyMem,layerPointer,slotMap] {
     [docBytes] var bytes = docBytes();
-    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
+    [layerSlot,slotMap] var map = slotMap(layerSlot(1));
     [msg,msg1,classOf,bytes] var ptr = msg(msg1(classOf("NSMutableData"),"dataWithLength:",2*bytes+bytes/4),"mutableBytes");
     [ptr,map] if (!ptr || !map) { [] return 0; }
     [copyMem,ptr,layerPointer,bytes] copyMem(ptr,layerPointer(0),bytes);
@@ -40,22 +40,22 @@ unverified proc interopA4Snapshot() uses [docBytes,stackInfo,layerSlot,msg,msg1,
     [ptr] return ptr;
 }
 
-unverified proc interopA4Same(base,stroke,mask) uses [docBytes,stackInfo,layerSlot,abiCall,symbol,layerPointer] {
+unverified proc interopA4Same(base,stroke,mask) uses [docBytes,layerSlot,abiCall,symbol,layerPointer,slotMap,slotDisabled] {
     [docBytes] var bytes = docBytes();
     [layerSlot] var p = layerSlot(1);
-    [stackInfo,p] var map = stackInfo[2468+p];
-    [base,stroke,mask,map,stackInfo,p,abiCall,symbol,layerPointer,bytes] return base && stroke && mask && map &&
-        !stackInfo[2480+p] && !abiCall(symbol("memcmp"),base,layerPointer(0),bytes,0,0,0,0) &&
+    [p,slotMap] var map = slotMap(p);
+    [base,stroke,mask,map,p,abiCall,symbol,layerPointer,bytes,slotDisabled] return base && stroke && mask && map &&
+        !slotDisabled(p) && !abiCall(symbol("memcmp"),base,layerPointer(0),bytes,0,0,0,0) &&
         !abiCall(symbol("memcmp"),stroke+bytes,layerPointer(1),bytes,0,0,0,0) &&
         !abiCall(symbol("memcmp"),mask+2*bytes,map,bytes/4,0,0,0,0);
 }
 
 // Check every point on the diagonal, crossing two tile boundaries on
 // each axis. Hiding the red center must leave its source pixels intact.
-unverified proc interopA4Corner(hidden) uses [layerPointer,stackInfo,layerSlot,docBytes,docWidth,load32,paper] {
+unverified proc interopA4Corner(hidden) uses [layerPointer,layerSlot,docBytes,docWidth,load32,paper,slotMap] {
     [layerPointer] var base = layerPointer(0);
     [layerPointer] var top = layerPointer(1);
-    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
+    [layerSlot,slotMap] var map = slotMap(layerSlot(1));
     [map] if (!map) { [] return 0; }
     [] var i = 0;
     [i] while (i<=128) {
@@ -107,10 +107,10 @@ unverified proc interopA4Continue(before) uses [layerSelect,paintLineDown,paintU
 
 // Optional unmodified A4 design template supplied with desktop Krita.
 // Its lower plane has 2,145 white tiles and the upper plane starts empty.
-unverified proc interopA4Template(url) uses [loadKRA,interopA4Size,layerActive,oraIs,layerName,stackInfo,layerSlot,abiCall,symbol,blankPlanes,layerPointer,docBytes,opacityCommand,opacityExit,interopA4Snapshot,interopA4Edit,put] {
-    [loadKRA,url,interopA4Size,layerActive,oraIs,layerName,stackInfo,layerSlot] if (!loadKRA(url) ||
+unverified proc interopA4Template(url) uses [loadKRA,interopA4Size,layerActive,oraIs,layerName,layerSlot,abiCall,symbol,blankPlanes,layerPointer,docBytes,opacityCommand,opacityExit,interopA4Snapshot,interopA4Edit,put,slotMap] {
+    [loadKRA,url,interopA4Size,layerActive,oraIs,layerName,layerSlot,slotMap] if (!loadKRA(url) ||
         !interopA4Size(2480,3508) || layerActive()!=1 || !oraIs(layerName(0),"Layer 1") ||
-        !oraIs(layerName(1),"Layer 2") || stackInfo[2468+layerSlot(1)]) { [] return 3221; }
+        !oraIs(layerName(1),"Layer 2") || slotMap(layerSlot(1))) { [] return 3221; }
     [abiCall,symbol,blankPlanes,layerPointer,docBytes] if (
         abiCall(symbol("memcmp"),blankPlanes[1],layerPointer(0),docBytes(),0,0,0,0) ||
         abiCall(symbol("memcmp"),blankPlanes[0],layerPointer(1),docBytes(),0,0,0,0)) { [] return 3222; }

@@ -352,7 +352,7 @@ unverified proc boardEvent(id) uses [finishStroke,state,clipboardAction,dismissP
     [clipboardAction,id] clipboardAction(id);
     [] return 1;
 }
-unverified proc layerCommand(id) uses [pauseFrames,finishStroke,state,dismissPickers,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete,msg1,host,statusTitle] {
+unverified proc layerCommand(id) uses [folderReveal,folderOf,layerActive,pauseFrames,finishStroke,state,dismissPickers,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete,msg1,host,statusTitle] {
     [pauseFrames] pauseFrames();
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
@@ -360,6 +360,7 @@ unverified proc layerCommand(id) uses [pauseFrames,finishStroke,state,dismissPic
     [id,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete] var ok = id==0 ? layerAdd() :
         id==1 ? layerDuplicate() : id==2 ? layerMergeDown() : id==3 ? layerFlatten() :
         id==4 ? layerShift(1) : id==5 ? layerShift(-1) : id==6 ? layerDelete() : 0;
+    [ok,id] if (ok && (id==0 || id==1)) { [folderReveal,folderOf,layerActive] folderReveal(folderOf(layerActive())); }
     [ok,id] if (!ok && id<=2) {
         [msg1,host,statusTitle,id] msg1(host[1],"setTitle:",id==2 ?
             statusTitle("KritaCL   ·   請選擇兩個可見、正常混合且未鎖定的相鄰圖層","KritaCL   ·   Select two adjacent, visible, unlocked layers in Normal mode") :
@@ -454,7 +455,7 @@ unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,m
         [handled] if (handled>=0) { [handled] return handled; }
     }
     [tag] if (tag==410 || tag==411) { [tag] return tag; }
-    [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
+    [tag] if (tag==187) { [timelineCommand] return timelineCommand(-1); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [pauseFrames] pauseFrames();
     [tag] if (tag>=390 && tag<=402) { [opacityUI,tag] return opacityUI(tag-390); }

@@ -149,7 +149,7 @@ unverified proc checkDockProjection() uses [paintInit,createCanvas,controlInit,s
     [] return 0;
 }
 
-unverified proc testDock() uses [cocoaInit,classOf,msg,msg1,host,installMenu,graphicsInit,paintInit,checkDockGeometry,checkDockPreferences,checkDockCapture,checkDockLayers,checkDockProjection,put,num] {
+unverified proc testDock() uses [checkLongTimeline,cocoaInit,classOf,msg,msg1,host,installMenu,graphicsInit,paintInit,checkDockGeometry,checkDockPreferences,checkDockCapture,checkDockLayers,checkDockProjection,put,num] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,classOf,msg] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -164,8 +164,64 @@ unverified proc testDock() uses [cocoaInit,classOf,msg,msg1,host,installMenu,gra
     [status] if (!status) { [checkDockCapture] status = checkDockCapture(); }
     [status] if (!status) { [checkDockLayers] status = checkDockLayers(); }
     [status] if (!status) { [checkDockProjection] status = checkDockProjection(); }
+    [status] if (!status) { [checkLongTimeline] status = checkLongTimeline(); }
     [msg,pool] msg(pool,"drain");
     [status] if (status) { [put] put("Dock failure "); [num,status] num(status); [put] put("\n"); }
     else { [put] put("Dock layout, menus, capture, layer controls, narrow timeline and preferences OK\n"); }
     [status] return status;
+}
+
+// A filter above cel 12 gives the thirteenth card a different layer
+// index. Selecting that card must never trigger the loop command.
+unverified proc checkLongTimeline() uses [dockReset,dockMove,createCanvas,controlInit,paintInit,layerCount,layerAdd,layerSelect,changeCelHold,adjustAdd,celCount,timeline,timelineCommand,layerActive,menuCommand,checkStripPages] {
+    [dockReset] dockReset();
+    [dockMove,createCanvas] if (!dockMove(2,1,-1) || createCanvas(23,19,1)!=1) { [] return 969; }
+    [controlInit,paintInit] controlInit(paintInit(),900,580);
+    [layerCount] while (layerCount()<100) {
+        [layerAdd] if (!layerAdd()) { [] return 970; }
+    }
+    [changeCelHold,layerSelect,adjustAdd,celCount,layerCount] if (!changeCelHold(240) ||
+        !layerSelect(11) || !adjustAdd(2,0,0,0) || celCount()!=100 || layerCount()!=101) { [] return 971; }
+    [timeline] timeline[8] = 0;
+    [timelineCommand,layerActive,timeline,menuCommand] if (!timelineCommand(22) || layerActive()!=13 || timeline[8] ||
+        !menuCommand(187,900,580) || !timeline[8] || layerActive()!=13 || !menuCommand(187,900,580) || timeline[8]) { [] return 972; }
+    [] var w = 900;
+    [w] while (w<=1200) {
+        [checkStripPages,w] var error = checkStripPages(w);
+        [error] if (error) { [error] return error; }
+        [w] w = w==900 ? 1126 : w==1126 ? 1127 : w+73;
+    }
+    [] return 0;
+}
+
+unverified proc checkStripPages(w) uses [layerSelect,stripWidth,stripX,stripTop,stripColumns,stripPitch,stripClick,stripPage,layerActive,timeline,beginUI,drawTimeline,finishUI] {
+    [layerSelect] layerSelect(0);
+    [stripWidth,w] var width = stripWidth(w);
+    [stripX,w,width] var x = stripX(w)+(width<579 ? 44 : 151);
+    [stripTop,w] var y = stripTop(w,580)+20;
+    [x,width] var next = x+width-(width<579 ? 52 : 339)-11;
+    [stripColumns,width] var columns = stripColumns(width);
+    [stripPitch,width] var pitch = stripPitch(width);
+    [columns,pitch] if (columns<1 || columns>=13 || pitch<34) { [] return 973; }
+    [] var i = 0;
+    [i] while (i<100) {
+        [i,columns] if (i && i%columns==0) {
+            [stripClick,next,y,w,stripPage,columns,i] if (!stripClick(next,y,w,580) || stripPage(columns)!=i) { [] return 974; }
+        }
+        [x,i,columns,pitch] var point = x+22+(i%columns)*pitch+pitch/2;
+        [stripClick,point,y,w,layerActive,i,timeline] if (!stripClick(point,y,w,580) ||
+            layerActive()!=i+(i>=12) || timeline[8] || !timeline[0]) { [] return 975; }
+        [i] i = i+1;
+    }
+    [stripClick,next,y,w,layerActive] if (!stripClick(next,y,w,580) || layerActive()!=100) { [] return 976; }
+    [beginUI,w] if (!beginUI(w,580,2)) { [] return 977; }
+    [drawTimeline,w] drawTimeline(w,580);
+    [finishUI] if (!finishUI()) { [] return 978; }
+    [stripPage,columns] var start = stripPage(columns);
+    [start] while (start>0) {
+        [stripClick,x,y,w,stripPage,columns,start] if (!stripClick(x+11,y,w,580) || stripPage(columns)!=start-columns) { [] return 979; }
+        [start,columns] start = start-columns;
+    }
+    [stripClick,x,y,w,stripPage,columns,timeline] if (!stripClick(x+11,y,w,580) || stripPage(columns) || timeline[8]) { [] return 980; }
+    [] return 0;
 }

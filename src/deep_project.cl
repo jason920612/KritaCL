@@ -4,26 +4,26 @@ buffer deepPending[5]; // autoreleased data, logical index + 1, gain, contrast, 
 unverified proc deepReset() uses [deepSource,stackInfo,msg] {
     [deepSource] if (deepSource[0]) { [msg,deepSource] msg(deepSource[0],"release"); }
     [deepSource] deepSource[0] = 0;
-    [stackInfo] stackInfo[1202] = 0;
+    [stackInfo] stackInfo[2] = 0;
     [] return 1;
 }
 unverified proc deepAttributes() uses [stackInfo,layerCount,layerId,put,num] {
-    [stackInfo] if (!stackInfo[1202]) { [] return 0; }
+    [stackInfo] if (!stackInfo[2]) { [] return 0; }
     [] var i = 0;
-    [i,layerCount,layerId,stackInfo] while (i<layerCount() && layerId(i)!=stackInfo[1202]) { [i] i = i+1; }
+    [i,layerCount,layerId,stackInfo] while (i<layerCount() && layerId(i)!=stackInfo[2]) { [i] i = i+1; }
     [put] put(" kritacl:rgba16='");
     [num,i] num(i+1);
     [put] put("' kritacl:gain='");
-    [num,stackInfo] num(stackInfo[1203]);
+    [num,stackInfo] num(stackInfo[3]);
     [put] put("' kritacl:contrast='");
-    [num,stackInfo] num(stackInfo[1204]);
+    [num,stackInfo] num(stackInfo[4]);
     [put] put("' kritacl:chroma='");
-    [num,stackInfo] num(stackInfo[1205]);
+    [num,stackInfo] num(stackInfo[5]);
     [put] put("'");
     [] return 1;
 }
 unverified proc deepSheet(archive,directory) uses [stackInfo,zipEntry,deepSource] {
-    [stackInfo] if (!stackInfo[1202]) { [] return 0; }
+    [stackInfo] if (!stackInfo[2]) { [] return 0; }
     [zipEntry,archive,directory,deepSource] return zipEntry(archive,directory,"KritaCL/source.rgba16",deepSource[0]) ? 1 : -1;
 }
 // Classify the original samples before reducing them for the preview.
@@ -47,14 +47,14 @@ unverified proc deepSampleType(data) uses [msg,docBytes,load32] {
 unverified proc deepCheck(data) uses [deepSampleType] {
     [deepSampleType,data] return deepSampleType(data)!=0;
 }
-unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraNumber,msg,deepCheck,oraIs] {
+unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraLayerIndex,oraNumber,msg,deepCheck,oraIs] {
     [deepPending] deepPending[0] = 0;
     [msg1,members,ns] var data = msg1(members,"objectForKey:",ns("KritaCL/source.rgba16"));
-    [oraNumber,oraAttr,root] var index = oraNumber(oraAttr(root,"kritacl:rgba16","0"),0);
+    [oraLayerIndex,oraAttr,root] var index = oraLayerIndex(oraAttr(root,"kritacl:rgba16","0"));
     [index] if (!index) { [data] return !data; }
     [msg,msg1,root] var total = msg(msg1(root,"childAtIndex:",0),"childCount");
     [oraAttr,root] var marker = oraAttr(root,"kritacl:paper","");
-    [index,total,oraIs,marker] if (index<1 || index>12 || index>=total ||
+    [index,total,oraIs,marker] if (index<1 || index>=total ||
         (!oraIs(marker,"white") && !oraIs(marker,"transparent"))) { [] return 0; }
     [oraNumber,oraAttr,root] var gain = oraNumber(oraAttr(root,"kritacl:gain",""),0);
     [oraNumber,oraAttr,root] var contrast = oraNumber(oraAttr(root,"kritacl:contrast",""),0);
@@ -70,8 +70,8 @@ unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraNum
 }
 
 // Validate the bottom-up index against the final decoded stack. Its
-// synthetic paper must have passed oraIsPaper and been removed. Reuse
-// the paper scratch plane to compare all premultiplied BGRA bytes before
+// synthetic paper must have passed oraIsPaper and been removed. Use
+// the current decoded layer to compare all premultiplied BGRA bytes before
 // the new document can replace the old one or discard its undo history.
 unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [deepPending,msg,msg1,oraIs,oraAttr,oraPath,toneRender,abiCall,symbol,docBytes] {
     [deepPending] if (!deepPending[0]) { [] return 1; }
@@ -80,7 +80,7 @@ unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [deepPending
     [msg1,stack,count,index] var node = msg1(stack,"childAtIndex:",count-1-index);
     [oraIs,oraAttr,node,oraPath,index] if (!oraIs(oraAttr(node,"src",""),oraPath(index))) { [] return 0; }
     [toneRender,msg,deepPending,scratch] toneRender(msg(deepPending[0],"bytes"),0,scratch,deepPending[2],deepPending[3],deepPending[4]);
-    [abiCall,symbol,scratch,pixels,index,docBytes] return !abiCall(symbol("memcmp"),scratch,pixels+index*docBytes(),docBytes(),0,0,0,0);
+    [abiCall,symbol,scratch,pixels,docBytes] return !abiCall(symbol("memcmp"),scratch,pixels,docBytes(),0,0,0,0);
 }
 
 // PNG and TIFF stage the preview before replacing the document. ORA has
@@ -88,18 +88,18 @@ unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [deepPending
 // Attaching the source must not rewrite or pin the installed paint plane.
 unverified proc deepAttach(data,p,gain,contrast,chroma) uses [msg,deepSource,stackInfo] {
     [deepSource,data,msg] deepSource[0] = msg(data,"retain");
-    [stackInfo,p] stackInfo[1202] = p+1;
-    [stackInfo,gain] stackInfo[1203] = gain;
-    [stackInfo,contrast] stackInfo[1204] = contrast;
-    [stackInfo,chroma] stackInfo[1205] = chroma;
+    [stackInfo,p] stackInfo[2] = p+1;
+    [stackInfo,gain] stackInfo[3] = gain;
+    [stackInfo,contrast] stackInfo[4] = contrast;
+    [stackInfo,chroma] stackInfo[5] = chroma;
     [] return 1;
 }
 
 // Bind a raw source to an existing layer without replacing the stack.
 // The temporary directory owns the old preview after a successful swap
 // or the incomplete candidate if packing fails.
-unverified proc deepBind(data,p,gain,contrast,chroma) uses [deepSource,msg,docBytes,memAlloc,toneRender,tilePackPlane,docWidth,docHeight,tileSwapPlane,tileFreePlane,memFree,deepAttach,stackInfo,layerTile,docTiles] {
-    [p,deepSource,data,msg,docBytes] if (p<0 || p>=12 || deepSource[0] || !data ||
+unverified proc deepBind(data,p,gain,contrast,chroma) uses [deepSource,msg,docBytes,memAlloc,toneRender,tilePackPlane,docWidth,docHeight,tileSwapPlane,tileFreePlane,memFree,deepAttach,layerTile,docTiles,layerCapacity,putSlotTag] {
+    [p,deepSource,data,msg,docBytes,layerCapacity] if (p<0 || p>=layerCapacity() || deepSource[0] || !data ||
         msg(data,"length")!=docBytes()*2) { [] return 0; }
     [memAlloc,docBytes] var stage = memAlloc(19456+docBytes());
     [stage] if (!stage) { [] return 0; }
@@ -112,7 +112,7 @@ unverified proc deepBind(data,p,gain,contrast,chroma) uses [deepSource,msg,docBy
     [deepAttach,data,p,gain,contrast,chroma] deepAttach(data,p,gain,contrast,chroma);
     [] var i = 0;
     [i,docTiles] while (i<docTiles()) {
-        [stackInfo,p,i] stackInfo[3050+2432*p+i] = 1;
+        [p,i,putSlotTag] putSlotTag(p,i,1);
         [layerTile,i] layerTile(i);
         [i] i = i+1;
     }
@@ -166,13 +166,13 @@ unverified proc openImageFile(url,tiff) uses [readProjectFile,readBoundedFile,de
 
 unverified proc gradeSource(gain,contrast,chroma) uses [finishStroke,stackInfo,editBegin,toneRender,msg,deepSource,tileView,docTiles,editTiles,editCommit,tilePark] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
-    [stackInfo] var p = stackInfo[1202]-1;
+    [stackInfo] var p = stackInfo[2]-1;
     [p,gain,contrast,chroma,stackInfo] if (p<0 || gain<0 || gain>400 || contrast<0 || contrast>400 ||
-        chroma<0 || chroma>400 || (gain==stackInfo[1203] && contrast==stackInfo[1204] && chroma==stackInfo[1205])) { [] return 0; }
+        chroma<0 || chroma>400 || (gain==stackInfo[3] && contrast==stackInfo[4] && chroma==stackInfo[5])) { [] return 0; }
     [editBegin,p] editBegin(p);
-    [stackInfo,gain] stackInfo[1203] = gain;
-    [stackInfo,contrast] stackInfo[1204] = contrast;
-    [stackInfo,chroma] stackInfo[1205] = chroma;
+    [stackInfo,gain] stackInfo[3] = gain;
+    [stackInfo,contrast] stackInfo[4] = contrast;
+    [stackInfo,chroma] stackInfo[5] = chroma;
     [toneRender,msg,deepSource,tileView,p,gain,contrast,chroma] toneRender(msg(deepSource[0],"bytes"),0,tileView(p),gain,contrast,chroma);
     [] var i = 0;
     [i,docTiles] while (i<docTiles()) {
@@ -188,16 +188,16 @@ unverified proc gradePanel() uses [tr,finishStroke,state,msg,msg1,classOf,ns,msg
     [state] state[10] = 0;
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("16 位元原圖調色","Adjust 16-Bit Source")));
-    [stackInfo] if (!stackInfo[1202]) {
+    [stackInfo] if (!stackInfo[2]) {
         [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("請先開啟 16 位元 PNG、TIFF，或含有高精度原圖的 ORA 專案。","Open a 16-bit PNG, TIFF or an ORA project with a high-precision source first.")));
         [msg,alert] msg(alert,"runModal");
         [] return 0;
     }
     [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("每次都從原圖重新計算。各項範圍為 0–400%，100% 為原值。","Each adjustment starts from the original image. Set values from 0% to 400%. Use 100% for no change.")));
     [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,100)),"autorelease");
-    [tr,transformField,view,uiValue,stackInfo] var gain = transformField(view,70,tr("亮度增益 %","Gain %"),uiValue(stackInfo[1203],""));
-    [tr,transformField,view,uiValue,stackInfo] var contrast = transformField(view,37,tr("對比 %","Contrast %"),uiValue(stackInfo[1204],""));
-    [tr,transformField,view,uiValue,stackInfo] var chroma = transformField(view,4,tr("飽和度 %","Saturation %"),uiValue(stackInfo[1205],""));
+    [tr,transformField,view,uiValue,stackInfo] var gain = transformField(view,70,tr("亮度增益 %","Gain %"),uiValue(stackInfo[3],""));
+    [tr,transformField,view,uiValue,stackInfo] var contrast = transformField(view,37,tr("對比 %","Contrast %"),uiValue(stackInfo[4],""));
+    [tr,transformField,view,uiValue,stackInfo] var chroma = transformField(view,4,tr("飽和度 %","Saturation %"),uiValue(stackInfo[5],""));
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
     [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
     [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));

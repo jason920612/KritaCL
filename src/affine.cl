@@ -61,12 +61,12 @@ unverified proc affineLinear(src,w,h,u,v,stride,weight) uses [affineTap,affineBl
 
 // Percent scales are positive integers. The selection itself stays fixed.
 // One immutable source and one edit transaction cover both transforms.
-unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,stackInfo,selection,selectionLeft,selectionRight,selectionWeight,affineSin,editBegin,original,affineLinear,affineNearest,selectedWrite,editCommit,docWidth,docHeight] {
+unverified proc affineLayer(scaleX,scaleY,degrees,bilinear) uses [editablePlane,selection,selectionLeft,selectionRight,selectionWeight,affineSin,editBegin,original,affineLinear,affineNearest,selectedWrite,editCommit,docWidth,docHeight,slotLock] {
     [scaleX,scaleY,degrees,bilinear] if (scaleX<1 || scaleX>1000 || scaleY<1 || scaleY>1000 ||
         degrees< -360 || degrees>360 || bilinear<0 || bilinear>1 ||
         (scaleX==100 && scaleY==100 && !(degrees%360))) { [] return 0; }
     [editablePlane] var p = editablePlane();
-    [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
+    [p,slotLock] if (p<0 || slotLock(p)) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
     [docWidth] var stride = docWidth();

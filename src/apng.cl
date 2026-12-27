@@ -91,10 +91,10 @@ unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,celLa
     [at,length,started,sequence] return at==length-12 && started ? sequence : 0;
 }
 
-unverified proc saveAPNG(url,fps) uses [swapVerifyLayers,msg,celCount,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish,msg2] {
-    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
+unverified proc saveAPNG(url,fps) uses [swapVerifyLayers,msg,celCount,celCapacity,library,classOf,animationPreview,memAlloc,docBytes,apngFrame,memFree,apngChunk,apngFinish,msg2] {
     [celCount] var count = celCount();
-    [url,msg,fps,count] if (!url || !msg(url,"isFileURL") || fps<1 || fps>60 || count<1 || count>12) { [] return 0; }
+    [url,msg,fps,count,celCapacity] if (!url || !msg(url,"isFileURL") || fps<1 || fps>60 || count<1 || count>celCapacity()) { [] return 0; }
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [library] if (!library("/usr/lib/libz.1.dylib")) { [] return 0; }
     [msg,classOf] var output = msg(classOf("NSMutableData"),"data");
     [output] if (!output) { [] return 0; }
@@ -119,13 +119,14 @@ unverified proc saveAPNG(url,fps) uses [swapVerifyLayers,msg,celCount,library,cl
     [end,apngFinish,msg2,output,url] return end && apngFinish(end,0) && msg2(output,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
-unverified proc saveAPNGPanel(fps) uses [celCount,classOf,msg,msg1,ns,saveAPNG,tr] {
+unverified proc saveAPNGPanel(fps) uses [celCount,animationLimitAlert,classOf,msg,msg1,ns,saveAPNG,tr] {
     [fps,celCount] if (fps<1 || fps>60 || !celCount()) { [] return -1; }
+    [animationLimitAlert] if (animationLimitAlert()) { [] return 0; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "由下往上循環播放繪圖層，包含隱藏層。保留停留時間與底色，套用遮罩與可見濾鏡圖層，略過繪圖層混合模式與群組效果。",
-        "Loop through paint layers including hidden ones, bottom to top, with frame timing, canvas background, masks and visible filter layers. Paint blend modes and group effects are skipped.")));
+        "由下往上循環播放繪圖層，包含隱藏層。保留停留時間與底色，套用遮罩與可見濾鏡圖層，略過繪圖層混合模式與群組效果。檔案上限 256 MiB。",
+        "Loop through paint layers including hidden ones, bottom to top, with frame timing, canvas background, masks and visible filter layers. Paint blend modes and group effects are skipped. File limit 256 MiB.")));
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.png","Untitled.png")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出 APNG","Export APNG")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

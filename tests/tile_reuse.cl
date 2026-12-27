@@ -88,7 +88,7 @@ unverified proc reusePressure() uses [createCanvas,tileCount,tileHistoryCount,hi
 
 // No layerPointer calls here. Both layers can be evicted between steps.
 // Rotation, undo, and redo must render the two edge tiles from cold storage.
-unverified proc reuseCold() uses [createCanvas,paintLineDown,paintUp,layerAdd,layerSlot,tilePark,tileResident,canvasTransform,paintUndo,paintRedo,docWidth,docHeight,tileCount,load32,paper] {
+unverified proc reuseCold() uses [createCanvas,paintLineDown,paintUp,layerAdd,layerSlot,tilePark,canvasTransform,paintUndo,paintRedo,docWidth,docHeight,tileCount,load32,paper,planeState] {
     [createCanvas,paintLineDown,paintUp,layerAdd] if (createCanvas(131,73,1)!=1 ||
         !paintLineDown(130,72,2,255,100) || !paintUp() || !layerAdd() ||
         !paintLineDown(0,0,2,65280,100) || !paintUp()) { [] return 3720; }
@@ -98,7 +98,7 @@ unverified proc reuseCold() uses [createCanvas,paintLineDown,paintUp,layerAdd,la
     [i] while (i<3) {
         [tilePark,lo] tilePark(lo);
         [tilePark,hi] tilePark(hi);
-        [tileResident,lo,hi] if (tileResident[lo] || tileResident[hi]) { [] return 3721; }
+        [lo,hi,planeState] if (planeState(lo) || planeState(hi)) { [] return 3721; }
         [i,canvasTransform,paintUndo,paintRedo] if (!(i==0 ? canvasTransform(3) : i==1 ? paintUndo() : paintRedo())) { [] return 3722; }
         [i] var w = i==1 ? 131 : 73;
         [i] var h = i==1 ? 73 : 131;

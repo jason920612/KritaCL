@@ -1,8 +1,8 @@
 // Read the private coverage bytes independently of the rendering path.
-unverified proc atMask(i,x,y) uses [stackInfo,layerSlot,docWidth,load32] {
+unverified proc atMask(i,x,y) uses [layerSlot,docWidth,load32,slotMap] {
     [layerSlot,i] var p = layerSlot(i);
-    [stackInfo,p] if (p<0 || !stackInfo[2468+p]) { [] return -1; }
-    [load32,p,stackInfo,x,y,docWidth] return load32(stackInfo[2468+p],x+y*docWidth())%256;
+    [p,slotMap] if (p<0 || !slotMap(p)) { [] return -1; }
+    [load32,p,x,y,docWidth,slotMap] return load32(slotMap(p),x+y*docWidth())%256;
 }
 
 unverified proc checkOpacityBrush() uses [createCanvas,bucket,layerPointer,opacityCommand,opacityEditing,paintUp,paintDown,paintMove,paintSaved,paintDirty,setBrushStyle,atMask,load32,paper,paintUndo,paintRedo,historyCursor,layerToggleLock,selectBox,selectFeather,selectionWeight,deselect,brushMix,opacityExit,layerMergeDown] {
@@ -40,7 +40,7 @@ unverified proc checkOpacityBrush() uses [createCanvas,bucket,layerPointer,opaci
     [] return 0;
 }
 
-unverified proc checkOpacityRing() uses [createCanvas,opacityCommand,layerDuplicate,atMask,layerSelect,layerShift,layerDelete,layerAdd,layerMergeDown,layerFlatten,layerCount,opacityState,paintUndo,paintRedo,historyCursor,layerSlot,stackInfo] {
+unverified proc checkOpacityRing() uses [createCanvas,opacityCommand,layerDuplicate,atMask,layerSelect,layerShift,layerDelete,layerAdd,layerMergeDown,layerFlatten,layerCount,opacityState,paintUndo,paintRedo,historyCursor,layerSlot,slotMap] {
     [createCanvas,opacityCommand,layerDuplicate,opacityState] if (createCanvas(59,3,1)!=1 || !opacityCommand(1) ||
         !layerDuplicate() || opacityState[4]!=1) { [] return 1620; }
     [opacityCommand,atMask,layerMergeDown,layerShift] if (!opacityCommand(5) || atMask(0,0,0) || atMask(1,0,0)!=255 ||
@@ -65,7 +65,7 @@ unverified proc checkOpacityRing() uses [createCanvas,opacityCommand,layerDuplic
     [layerCount] while (layerCount()<12) {
         [layerDuplicate,opacityCommand] if (!layerDuplicate() || !opacityCommand(5)) { [] return 1628; }
     }
-    [layerSlot,stackInfo,layerAdd] if (layerAdd() || !stackInfo[2468+layerSlot(11)]) { [] return 1629; }
+    [layerSlot,layerAdd,slotMap,paintUndo] if (!layerAdd() || !slotMap(layerSlot(11)) || !paintUndo() || !slotMap(layerSlot(11))) { [] return 1629; }
     [] return 0;
 }
 

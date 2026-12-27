@@ -1,7 +1,7 @@
 // Drive the same inspector routes as menu commands and pointer events.
 // Test images fit in a preview so every output sample can be compared.
 buffer adjustProof[2993];
-unverified proc adjustCompareTest() uses [createCanvas,gradient,selectBox,selectFeather,revision,layerCount,menuCommand,fxState,fxChoose,fxSample,fxBins,docBytes,load32,paper,fxApply,paintUndo,paintRedo,adjustKind,stackInfo,historyCursor,layerPointer,layerSlot,selectionWeight,adjustProof,fxKey,layerOpacity,fxBegin] {
+unverified proc adjustCompareTest() uses [createCanvas,gradient,selectBox,selectFeather,revision,layerCount,menuCommand,fxState,fxChoose,fxSample,fxBins,docBytes,load32,paper,fxApply,paintUndo,paintRedo,adjustKind,stackInfo,historyCursor,layerPointer,layerSlot,selectionWeight,adjustProof,fxKey,layerOpacity,fxBegin,slotMap] {
     [createCanvas,gradient,selectBox,selectFeather] if (createCanvas(73,41,1)!=1 ||
         !gradient(0,0,72,40,16215961,1510260,100) || !selectBox(8,4,66,37) || !selectFeather(4)) { [] return 2301; }
     [revision] var base = revision[0];
@@ -11,7 +11,7 @@ unverified proc adjustCompareTest() uses [createCanvas,gradient,selectBox,select
         [menuCommand,fxState,kind,fxChoose,fxSample,fxBins] if (!menuCommand(440,900,580) || fxState[0]!=1 ||
             !fxState[10] || !fxChoose(kind) || !fxSample(73,41) || !fxBins[256]) { [] return 2302; }
         [revision,base,historyCursor,head,layerCount,stackInfo] if (revision[0]!=base || historyCursor[1]!=head ||
-            layerCount()!=1 || stackInfo[2540]) { [] return 2303; }
+            layerCount()!=1 || stackInfo[8]) { [] return 2303; }
         [] var i = 0;
         [i,docBytes] while (i<docBytes()) {
             [load32,paper,i,fxState,layerPointer] if (load32(paper[0],i)!=load32(fxState[13],i) ||
@@ -27,8 +27,8 @@ unverified proc adjustCompareTest() uses [createCanvas,gradient,selectBox,select
             [i] i = i+1;
         }
         [fxApply,layerCount,stackInfo,historyCursor,head,adjustKind,kind,layerOpacity] if (!fxApply() || layerCount()!=2 ||
-            stackInfo[2540]!=1 || historyCursor[1]!=head+1 || adjustKind(1)!=kind || layerOpacity(1)!=100) { [] return 2307; }
-        [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
+            stackInfo[8]!=1 || historyCursor[1]!=head+1 || adjustKind(1)!=kind || layerOpacity(1)!=100) { [] return 2307; }
+        [layerSlot,slotMap] var map = slotMap(layerSlot(1));
         [] i = 0;
         [i] while (i<2993) {
             [map,load32,i,selectionWeight,adjustProof,paper] if (!map || load32(map,i)%256!=selectionWeight(i%73,i/73) ||
@@ -44,7 +44,7 @@ unverified proc adjustCompareTest() uses [createCanvas,gradient,selectBox,select
     [] return 0;
 }
 
-unverified proc adjustInputTest() uses [createCanvas,bucket,fxBegin,fxLayout,fxBox,fxState,fxKey,fxPointer,workspacePointer,fxRowTop,fxSample,fxPreset,fxApply,menuCommand,layerOpacity,adjustKind,paintUndo,paintRedo,stackInfo,layerSlot,layerShift,layerToggle,load32,paper,revision] {
+unverified proc adjustInputTest() uses [createCanvas,bucket,fxBegin,fxLayout,fxBox,fxState,fxKey,fxPointer,workspacePointer,fxRowTop,fxSample,fxPreset,fxApply,menuCommand,layerOpacity,adjustKind,paintUndo,paintRedo,layerSlot,layerShift,layerToggle,load32,paper,revision,slotFilter] {
     [createCanvas,bucket,fxBegin,fxLayout] if (createCanvas(16,12,0)!=1 || !bucket(0,0,16711680,100) ||
         !fxBegin(0) || !fxLayout(900,580)) { [] return 2311; }
     [fxBox] var x = fxBox[0]+fxBox[8];
@@ -68,7 +68,7 @@ unverified proc adjustInputTest() uses [createCanvas,bucket,fxBegin,fxLayout,fxB
         !fxPointer(1,x+182,y+75,900,580) || !fxKey(36,0,0) || adjustKind(1)!=2 ||
         !paintUndo() || adjustKind(1)!=8 || !paintRedo()) { [] return 2318; }
     [layerSlot] var p = layerSlot(1);
-    [stackInfo,p,layerShift,load32,paper,layerToggle] if (!stackInfo[2492+p] || !layerShift(-1) ||
+    [p,layerShift,load32,paper,layerToggle,slotFilter] if (!slotFilter(p) || !layerShift(-1) ||
         load32(paper[0],0)!=4294901760 || !layerShift(1) || !layerToggle(1) || load32(paper[0],0)!=4294901760 ||
         !layerToggle(1) || load32(paper[0],0)==4294901760) { [] return 2319; }
     [fxBegin] if (!fxBegin(1)) { [] return 2320; }
@@ -79,29 +79,29 @@ unverified proc adjustInputTest() uses [createCanvas,bucket,fxBegin,fxLayout,fxB
     [stale,fxKey] return !stale && fxKey(53,0,0) ? 0 : 2321;
 }
 
-unverified proc adjustLifeTest() uses [createCanvas,bucket,adjustAdd,adjustUpdate,adjustKind,paintDown,layerToggleLock,layerMergeDown,layerDuplicate,layerDelete,layerAdd,layerFlatten,layerActive,layerSelect,layerCount,layerImport,paintUndo,paintRedo,stackInfo,bindMask,folderCreate,folderBindMask,folderOf,layerPointer,load32,paper,opacityCommand,opacityAvailable,opacityExit,exportValid,warpBegin,canvasTransform,docWidth,docHeight,layerSlot,layerSetOpacity] {
+unverified proc adjustLifeTest() uses [createCanvas,bucket,adjustAdd,adjustUpdate,adjustKind,paintDown,layerToggleLock,layerMergeDown,layerDuplicate,layerDelete,layerAdd,layerFlatten,layerActive,layerSelect,layerCount,layerImport,paintUndo,paintRedo,stackInfo,bindMask,folderCreate,folderBindMask,folderOf,layerPointer,load32,paper,opacityCommand,opacityAvailable,opacityExit,exportValid,warpBegin,canvasTransform,docWidth,docHeight,layerSlot,layerSetOpacity,slotMap] {
     [createCanvas,bucket,adjustAdd,adjustUpdate] if (createCanvas(67,33,0)!=1 || !bucket(0,0,255,100) ||
         adjustAdd(7,1,0,0) || adjustAdd(1,401,100,100) || !adjustAdd(2,0,0,0) ||
         adjustUpdate(8,16777216,0,0) || !adjustUpdate(5,50,50,50)) { [] return 2322; }
     [paintDown,bucket,layerToggleLock,layerMergeDown,layerImport,layerPointer,exportValid,warpBegin] if (
         paintDown(3,3,2,16777215,100,0) || bucket(0,0,0,100) || layerToggleLock(1) ||
         layerMergeDown() || layerImport(layerPointer(0)) || exportValid(3,100) || warpBegin()) { [] return 2323; }
-    [opacityCommand,opacityAvailable,opacityExit,layerDuplicate,stackInfo,adjustKind,layerSlot] if (!opacityCommand(0) ||
-        opacityAvailable(7) || opacityCommand(7) || !opacityExit() || !layerDuplicate() || stackInfo[2540]!=2 ||
-        adjustKind(2)!=5 || stackInfo[2468+layerSlot(1)]!=stackInfo[2468+layerSlot(2)]) { [] return 2324; }
-    [opacityCommand,stackInfo,layerSlot,paintUndo,paintRedo] if (!opacityCommand(5) ||
-        stackInfo[2468+layerSlot(1)]==stackInfo[2468+layerSlot(2)] || !paintUndo() || !paintRedo()) { [] return 2325; }
+    [opacityCommand,opacityAvailable,opacityExit,layerDuplicate,stackInfo,adjustKind,layerSlot,slotMap] if (!opacityCommand(0) ||
+        opacityAvailable(7) || opacityCommand(7) || !opacityExit() || !layerDuplicate() || stackInfo[8]!=2 ||
+        adjustKind(2)!=5 || slotMap(layerSlot(1))!=slotMap(layerSlot(2))) { [] return 2324; }
+    [opacityCommand,layerSlot,paintUndo,paintRedo,slotMap] if (!opacityCommand(5) ||
+        slotMap(layerSlot(1))==slotMap(layerSlot(2)) || !paintUndo() || !paintRedo()) { [] return 2325; }
     [layerSelect,bindMask,folderCreate,folderBindMask,folderOf,layerDelete,stackInfo] if (!layerSelect(0) || bindMask(1) ||
-        !folderCreate() || folderBindMask(folderOf(0),2) || !layerSelect(1) || !layerDelete() || stackInfo[2540]!=1) { [] return 2326; }
+        !folderCreate() || folderBindMask(folderOf(0),2) || !layerSelect(1) || !layerDelete() || stackInfo[8]!=1) { [] return 2326; }
     [layerAdd,layerActive,adjustKind,stackInfo,paintUndo,paintRedo] if (!layerAdd() || adjustKind(layerActive()) ||
-        stackInfo[2540]!=1 || !paintUndo() || !paintUndo() || stackInfo[2540]!=2 || !paintRedo() || !paintUndo()) { [] return 2327; }
+        stackInfo[8]!=1 || !paintUndo() || !paintUndo() || stackInfo[8]!=2 || !paintRedo() || !paintUndo()) { [] return 2327; }
     [layerSetOpacity,canvasTransform,docWidth,docHeight,stackInfo,paintUndo] if (!layerSetOpacity(86) || !canvasTransform(3) ||
-        docWidth()!=33 || docHeight()!=67 || stackInfo[2540]!=2 || !paintUndo() || docWidth()!=67) { [] return 2328; }
+        docWidth()!=33 || docHeight()!=67 || stackInfo[8]!=2 || !paintUndo() || docWidth()!=67) { [] return 2328; }
     [load32,paper] var sample = load32(paper[0],0);
     [layerFlatten,stackInfo,layerCount,load32,layerPointer,sample,paintUndo,paintRedo] if (!layerFlatten() ||
-        stackInfo[2540] || layerCount()!=1 || load32(layerPointer(0),0)!=sample || !paintUndo() ||
-        stackInfo[2540]!=2 || !paintRedo() || stackInfo[2540]) { [] return 2329; }
-    [createCanvas,stackInfo] return createCanvas(1,1,1)==1 && !stackInfo[2540] ? 0 : 2330;
+        stackInfo[8] || layerCount()!=1 || load32(layerPointer(0),0)!=sample || !paintUndo() ||
+        stackInfo[8]!=2 || !paintRedo() || stackInfo[8]) { [] return 2329; }
+    [createCanvas,stackInfo] return createCanvas(1,1,1)==1 && !stackInfo[8] ? 0 : 2330;
 }
 
 unverified proc adjustOverlayTest() uses [vectorReset,leaveVectorMode,createCanvas,bucket,vectorAdd,enterVectorEdit,fxBegin,fxChoose,fxSample,fxState,load32,fxKey,fxSetValue,fxCancel] {

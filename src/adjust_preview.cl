@@ -6,7 +6,7 @@
 // 10 optional selection mask, 11..12 thumbnail size, 13..14 pixels,
 // 15 dirty, 16 selection ID, 17 extent, 18 focused slider, 19 error, 20 hidden.
 buffer fxState[21];
-buffer fxBackup[3050];
+buffer fxBackup[11];
 // Two sampled, alpha-weighted luminance distributions. Use the original
 // straight colors for binning. The checker is purely a display aid.
 buffer fxBins[257];
@@ -45,12 +45,11 @@ unverified proc fxCurrent() uses [fxState,revision,layerActive,selectMap,docWidt
         fxState[9]==layerActive() && fxState[16]==selectMap[1] && fxState[17]==docWidth()*8192+docHeight();
 }
 
-unverified proc fxBegin(edit) uses [fxState,warp,layerCount,layerActive,layerSlot,stackInfo,paintUp,pauseFrames,cursorHide,dismissPickers,cancelTurn,cancelSizeGesture,cancelSelectionGesture,state,selection,opacityBuild,fxCancel,fxChoose,revision,selectMap,docWidth,docHeight,memAlloc] {
-    [fxState,warp,edit,layerCount] if (fxState[0] || warp[0] || (!edit && layerCount()>=12)) { [] return 0; }
-    [paintUp] paintUp();
+unverified proc fxBegin(edit) uses [fxState,warp,layerCount,layerActive,layerSlot,pauseFrames,cursorHide,dismissPickers,cancelTurn,cancelSizeGesture,cancelSelectionGesture,state,selection,opacityBuild,fxCancel,fxChoose,revision,selectMap,docWidth,docHeight,memAlloc,layerReserve,slotFilter,slotFirst,slotSecond,slotThird,slotOpacity,finishStroke] {
+    [fxState,warp,edit,layerCount,layerReserve,finishStroke] if (fxState[0] || warp[0] || !finishStroke() || (!edit && !layerReserve(layerCount()+1))) { [] return 0; }
     [pauseFrames] pauseFrames();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,edit,stackInfo] if (p<0 || (edit && !stackInfo[2492+p])) { [] return 0; }
+    [p,edit,slotFilter] if (p<0 || (edit && !slotFilter(p))) { [] return 0; }
     [cancelTurn] cancelTurn();
     [cancelSizeGesture] cancelSizeGesture();
     [cancelSelectionGesture] cancelSelectionGesture();
@@ -62,13 +61,13 @@ unverified proc fxBegin(edit) uses [fxState,warp,layerCount,layerActive,layerSlo
         [fxState] if (!fxState[10]) { [] return 0; }
     }
     [fxState,edit] fxState[0] = edit ? 2 : 1;
-    [fxChoose,edit,stackInfo,p] fxChoose(edit ? stackInfo[2492+p] : 1);
+    [fxChoose,edit,p,slotFilter] fxChoose(edit ? slotFilter(p) : 1);
     [fxState] fxState[5] = 100;
     [edit] if (edit) {
-        [fxState,stackInfo,p] fxState[2] = stackInfo[2504+p];
-        [fxState,stackInfo,p] fxState[3] = stackInfo[2516+p];
-        [fxState,stackInfo,p] fxState[4] = stackInfo[2528+p];
-        [fxState,stackInfo,p] fxState[5] = stackInfo[26+p];
+        [fxState,p,slotFirst] fxState[2] = slotFirst(p);
+        [fxState,p,slotSecond] fxState[3] = slotSecond(p);
+        [fxState,p,slotThird] fxState[4] = slotThird(p);
+        [fxState,p,slotOpacity] fxState[5] = slotOpacity(p);
     }
     [fxState] fxState[6] = 500;
     [fxState,revision] fxState[8] = revision[0];
@@ -83,29 +82,30 @@ unverified proc fxBegin(edit) uses [fxState,warp,layerCount,layerActive,layerSlo
 
 // Only metadata is substituted for this synchronous sample pass. No
 // AppKit calls or callbacks until after restoring the entire prefix.
-unverified proc fxSetup() uses [fxState,stackInfo,fxBackup,adjustSet] {
+unverified proc fxSetup() uses [fxState,stackInfo,fxBackup,adjustSet,copyMem,stackBank,layerCapacity,orderSlot,slotParent,putOrderSlot,putSlotParent,putSlotVisible,putSlotMap,putSlotDisabled,putSlotLink,putSlotMode,putSlotOpacity] {
     [] var i = 0;
-    [i] while (i<3050) { [fxBackup,stackInfo,i] fxBackup[i] = stackInfo[i]; [i] i = i+1; }
-    [fxState,stackInfo] var p = stackInfo[2+fxState[9]];
+    [i] while (i<11) { [fxBackup,stackInfo,i] fxBackup[i] = stackInfo[i]; [i] i = i+1; }
+    [copyMem,stackBank,layerCapacity] copyMem(stackBank[5],stackBank[1],1792*layerCapacity());
+    [fxState,orderSlot] var p = orderSlot(fxState[9]);
     [fxState] if (fxState[0]==1) {
-        [stackInfo,p] var parent = stackInfo[1220+p];
+        [p,slotParent] var parent = slotParent(p);
         [stackInfo] i = stackInfo[0];
-        [stackInfo,i] p = stackInfo[2+i];
+        [i,orderSlot] p = orderSlot(i);
         [i,fxState] while (i>fxState[9]+1) {
-            [stackInfo,i] stackInfo[2+i] = stackInfo[1+i];
+            [i,putOrderSlot,orderSlot] putOrderSlot(i,orderSlot(i-1));
             [i] i = i-1;
         }
-        [stackInfo,i,p] stackInfo[2+i] = p;
+        [i,p,putOrderSlot] putOrderSlot(i,p);
         [stackInfo] stackInfo[0] = stackInfo[0]+1;
-        [stackInfo] stackInfo[2540] = stackInfo[2540]+1;
-        [stackInfo,p,parent] stackInfo[1220+p] = parent;
-        [stackInfo,p] stackInfo[14+p] = 1;
-        [stackInfo,p,fxState] stackInfo[2468+p] = fxState[10];
-        [stackInfo,p] stackInfo[2480+p] = 0;
-        [stackInfo,p] stackInfo[3026+p] = 0;
-        [stackInfo,p] stackInfo[3002+p] = 0;
+        [stackInfo] stackInfo[8] = stackInfo[8]+1;
+        [p,parent,putSlotParent] putSlotParent(p,parent);
+        [p,putSlotVisible] putSlotVisible(p,1);
+        [p,fxState,putSlotMap] putSlotMap(p,fxState[10]);
+        [p,putSlotDisabled] putSlotDisabled(p,0);
+        [p,putSlotLink] putSlotLink(p,0);
+        [p,putSlotMode] putSlotMode(p,0);
     }
-    [stackInfo,p,fxState] stackInfo[26+p] = fxState[5];
+    [p,fxState,putSlotOpacity] putSlotOpacity(p,fxState[5]);
     [adjustSet,p,fxState] return adjustSet(p,fxState[1],fxState[2],fxState[3],fxState[4]);
 }
 
@@ -115,7 +115,7 @@ unverified proc fxPaper(pixel,x,y) uses [] {
     [shade,pixel] return 4278190080+pixel%16777216+((shade*(255-pixel/16777216)+127)/255)*65793;
 }
 
-unverified proc fxSample(w,h) uses [folderContribution,vectorMode,vectorCount,kraSheetPixels,clipOver,fxBins,fxBin,fxCurrent,fxState,docWidth,docHeight,fxSetup,folderPlan,paper,load32,store32,fxPaper,folderSample,stackInfo,fxBackup] {
+unverified proc fxSample(w,h) uses [folderContribution,vectorMode,vectorCount,kraSheetPixels,clipOver,fxBins,fxBin,fxCurrent,fxState,docWidth,docHeight,fxSetup,folderPlan,paper,load32,store32,fxPaper,folderSample,stackInfo,fxBackup,orderSlot,copyMem,stackBank,layerCapacity] {
     [fxCurrent,w,h] if (!fxCurrent() || w<1 || h<1 || w>768 || h>512) { [] return 0; }
     [fxState,w,h] if (!fxState[15] && fxState[11]==w && fxState[12]==h) { [] return 1; }
     [docWidth] var width = docWidth();
@@ -127,7 +127,7 @@ unverified proc fxSample(w,h) uses [folderContribution,vectorMode,vectorCount,kr
     [show,kraSheetPixels] var sheet = show ? kraSheetPixels() : 0;
     [show,sheet] if (show && !sheet) { [] return 0; }
     [fxSetup] fxSetup();
-    [fxState,folderContribution,stackInfo] fxState[20] = !folderContribution(stackInfo[2+fxState[9]+(fxState[0]==1)],-1);
+    [fxState,folderContribution,orderSlot] fxState[20] = !folderContribution(orderSlot(fxState[9]+(fxState[0]==1)),-1);
     [folderPlan] var end = folderPlan(-1);
     [] var y = 0;
     [y,h] while (y<h) {
@@ -152,18 +152,19 @@ unverified proc fxSample(w,h) uses [folderContribution,vectorMode,vectorCount,kr
         [y] y = y+1;
     }
     [] var i = 0;
-    [i] while (i<3050) { [stackInfo,fxBackup,i] stackInfo[i] = fxBackup[i]; [i] i = i+1; }
+    [i] while (i<11) { [stackInfo,fxBackup,i] stackInfo[i] = fxBackup[i]; [i] i = i+1; }
+    [copyMem,stackBank,layerCapacity] copyMem(stackBank[1],stackBank[5],1792*layerCapacity());
     [fxState,w] fxState[11] = w;
     [fxState,h] fxState[12] = h;
     [fxState] fxState[15] = 0;
     [] return 1;
 }
 
-unverified proc fxApply() uses [fxCurrent,fxState,adjustValid,adjustAddMix,adjustUpdateMix,fxCancel,layerSlot,layerActive,stackInfo,opacityExit,folderReveal,folderOf,timeline] {
+unverified proc fxApply() uses [fxCurrent,fxState,adjustValid,adjustAddMix,adjustUpdateMix,fxCancel,layerSlot,layerActive,opacityExit,folderReveal,folderOf,timeline,slotFilter,slotFirst,slotSecond,slotThird,slotOpacity] {
     [fxCurrent,adjustValid,fxState] if (!fxCurrent() || !adjustValid(fxState[1],fxState[2],fxState[3],fxState[4]) || fxState[5]<0 || fxState[5]>100) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [fxState,stackInfo,p] if (fxState[0]==2 && stackInfo[2492+p]==fxState[1] && stackInfo[2504+p]==fxState[2] &&
-        stackInfo[2516+p]==fxState[3] && stackInfo[2528+p]==fxState[4] && stackInfo[26+p]==fxState[5]) { [fxCancel] return fxCancel(); }
+    [fxState,p,slotFilter,slotFirst,slotSecond,slotThird,slotOpacity] if (fxState[0]==2 && slotFilter(p)==fxState[1] && slotFirst(p)==fxState[2] &&
+        slotSecond(p)==fxState[3] && slotThird(p)==fxState[4] && slotOpacity(p)==fxState[5]) { [fxCancel] return fxCancel(); }
     [fxState,adjustAddMix,adjustUpdateMix] var ok = fxState[0]==1 ? adjustAddMix(fxState[1],fxState[2],fxState[3],fxState[4],fxState[5]) :
         adjustUpdateMix(fxState[1],fxState[2],fxState[3],fxState[4],fxState[5]);
     [ok] if (!ok) { [fxState] fxState[19] = 1; [] return 0; }

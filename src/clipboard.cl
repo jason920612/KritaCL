@@ -28,10 +28,10 @@ unverified proc clipEncode(raw,w,h,format) uses [snapshot,releaseImage,msg,msg1,
 
 // Read the visible 8-bit preview even when the source is protected. A cut
 // must obtain edit permission before replacing the pasteboard contents.
-unverified proc clipSource(cut) uses [editablePlane,stackInfo,finishStroke,layerActive,layerSlot,layerVisible,layerOpacity] {
+unverified proc clipSource(cut) uses [editablePlane,finishStroke,layerActive,layerSlot,layerVisible,layerOpacity,slotLock] {
     [cut] if (cut) {
         [editablePlane] var p = editablePlane();
-        [p,stackInfo] return p<0 || stackInfo[3014+p] ? -1 : p;
+        [p,slotLock] return p<0 || slotLock(p) ? -1 : p;
     }
     [finishStroke] if (!finishStroke()) { [] return -1; }
     [layerActive] var i = layerActive();
@@ -87,7 +87,7 @@ unverified proc clipOver(dst,src) uses [] {
 // Pasting into a selection centers the source there, then clips both axes.
 // A floating paste keeps its source location and drops the existing mask
 // so moveLayer can translate the new plane freely across the canvas.
-unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,selectedWrite,deselect,editCommit,docWidth,docHeight] {
+unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,editBegin,load32,clipOver,toolWrite,selectedWrite,deselect,editCommit,docWidth,docHeight,slotLock,planeAt] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [raw,w,h,left,top,width,height] if (!raw || w<1 || h<1 || w>width || h>height || left<0 || top<0 ||
@@ -104,7 +104,7 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,select
         [p] if (p<0) { [] return 0; }
     } else {
         [editablePlane] p = editablePlane();
-        [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
+        [p,slotLock] if (p<0 || slotLock(p)) { [] return 0; }
         [selection] if (selection[0]) {
             [selection,w] left = selection[1]+(selection[3]-selection[1]+1-w)/2;
             [selection,h] top = selection[2]+(selection[4]-selection[2]+1-h)/2;
@@ -115,7 +115,7 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,select
         }
         [editBegin,p] editBegin(p);
     }
-    [planes,p] var dst = planes[p];
+    [p,planeAt] var dst = planeAt(p);
     [] var changed = 0;
     [startY] var y = startY;
     [y,endY] while (y<endY) {

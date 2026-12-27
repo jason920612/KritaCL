@@ -256,17 +256,57 @@ unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [k
     [] return 1;
 }
 
+// The layered KRA and PSD readers each accept twelve raster layers
+// and twelve isolated groups. A hidden vector sheet still needs a
+// separate raster layer. An intact paper record has its own allowance.
+unverified proc copyLimitFor(count,groups,sheet) uses [] {
+    [count,groups] if (count<1 || count>12 || groups<0 || groups>12) { [] return 1; }
+    [count,sheet] return count==12 && sheet ? 2 : 0;
+}
+unverified proc layeredCopyLimit() uses [copyLimitFor,layerCount,folderCount,kraSheetMode] {
+    [copyLimitFor,layerCount,folderCount,kraSheetMode] return copyLimitFor(layerCount(),folderCount(),kraSheetMode());
+}
+
+// Stop before opening a destination chooser. A separate, explicitly
+// merged copy of a filter document is checked as one raster layer.
+unverified proc copyLimitAlert(psd) uses [layeredCopyLimit,msg,classOf,msg1,ns,tr] {
+    [layeredCopyLimit] var reason = layeredCopyLimit();
+    [reason] if (!reason) { [] return 0; }
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [msg1,alert,ns,tr,psd] msg1(alert,"setMessageText:",ns(psd ?
+        tr("無法匯出分層 PSD","Cannot export layered PSD") :
+        tr("無法匯出分層 KRA","Cannot export layered KRA")));
+    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==2 ?
+        tr("目前已有 12 個繪圖層。向量轉成點陣時，即使隱藏也需要額外一層。請先儲存完整 ORA，再合併兩層或移除向量。",
+           "The project already has 12 paint layers. Rasterizing vectors requires another layer even when hidden. Save a full ORA first, then merge two layers or remove the vectors.") :
+        tr("KritaCL 的分層副本最多可含 12 個繪圖層和 12 個群組。向量轉成點陣時也會占一層。請先儲存完整 ORA，再減少圖層或群組。",
+           "KritaCL supports up to 12 paint layers and 12 groups in a layered copy. Rasterized vectors count as one layer. Save a full ORA first, then reduce the number of layers or groups.")));
+    [msg,alert] msg(alert,"runModal");
+    [] return 1;
+}
+
+// Another editor may rewrite the special paper record as ordinary
+// paint. At the boundary, warn without blocking our own round trip.
+unverified proc copyPanelMessage(info) uses [transparentPaper,layerCount,kraSheetMode,ns,tr,msg1] {
+    [transparentPaper,layerCount,kraSheetMode] if (transparentPaper() || layerCount()+(kraSheetMode()!=0)<12) {
+        [ns,info] return ns(info);
+    }
+    [ns,tr] var warning = ns(tr(
+        "白紙會另存一層。其他軟體重存後可能成為第 13 個繪圖層，超出 KritaCL 分層讀回上限。\n",
+        "White paper is stored separately. Another editor may save it as a 13th paint layer, preventing KritaCL from reopening the layers.\n"));
+    [msg1,warning,ns,info] return msg1(warning,"stringByAppendingString:",ns(info));
+}
+
 // Experimental copy only. The user's primary editable format remains ORA.
 // Formats 0 and 1 reconstruct pre-0.24 archives in compatibility tests.
 // Format 2 always stores editable native masks and original paint.
-unverified proc kraArchivePass(format) uses [swapVerifyLayers,stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight,transparentPaper] {
-    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
+unverified proc kraArchivePass(format) uses [layeredCopyLimit,swapVerifyLayers,stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight,transparentPaper] {
+    [layeredCopyLimit,swapVerifyLayers] if (layeredCopyLimit() || !swapVerifyLayers()) { [] return 0; }
     // A live filter's empty plane would silently discard its effect.
-    [format,stackInfo] if (format<0 || format>2 || stackInfo[2540]) { [] return 0; }
+    [format,stackInfo] if (format<0 || format>2 || stackInfo[8]) { [] return 0; }
     [layerCount] var count = layerCount();
     [kraSheetMode] var sheet = kraSheetMode();
-    [count,sheet] if (count==12 && sheet) { [] return 0; }
-    [state,count] if (!state[9] || count<1 || count>12) { [] return 0; }
+    [state] if (!state[9]) { [] return 0; }
     [msg,classOf] var outData = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
     [msg1,ns] var mime = msg1(ns("application/x-krita"),"dataUsingEncoding:",4);
@@ -295,26 +335,51 @@ unverified proc kraArchivePass(format) uses [swapVerifyLayers,stackInfo,oraMaskC
     [oraZipLayout,outData] return oraZipLayout(outData,2) ? outData : 0;
 }
 
-unverified proc saveKRA(url) uses [msg,classOf,kraArchivePass,msg2] {
-    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+// A document may fit the layer and group tables yet exceed the
+// archive budget. Encode once before requesting a destination. Drain
+// the per-layer temporaries before entering AppKit's modal event loop.
+// Each retained archive goes either to the atomic writer or to release
+// on cancellation. No destination URL is requested after an error.
+unverified proc retainKraCopy() uses [msg,classOf,kraArchivePass] {
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [msg,kraArchivePass] var data = msg(kraArchivePass(2),"retain");
     [msg,pool] msg(pool,"drain");
-    [data,msg2,url] var saved = data && msg2(data,"writeToURL:atomically:",url,1);
+    [data] return data;
+}
+unverified proc writePreparedCopy(data,url) uses [msg,msg2] {
+    [data,url,msg,msg2] var saved = data && url && msg(url,"isFileURL") && msg2(data,"writeToURL:atomically:",url,1);
     [msg,data] msg(data,"release");
     [saved] return saved;
 }
-
-unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraSheetMode,layerCount,tr] {
-    [dst,kraSheetMode,layerCount] if (!dst && kraSheetMode() && layerCount()==12) {
+unverified proc presentLayeredCopy(panel,data,psd) uses [msg,classOf,msg1,ns,tr,writePreparedCopy] {
+    [data] if (!data) {
         [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-        [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("KRA 副本需要一個額外圖層來存放向量","The KRA copy needs an extra layer for vector artwork")));
-        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr(
-            "目前已有 12 層。可儲存完整 ORA，或合併兩個圖層後再匯出 KRA。",
-            "This project already has 12 layers. Save the full project as ORA, or merge two layers before exporting a KRA copy.")));
+        [msg1,alert,ns,tr,psd] msg1(alert,"setMessageText:",ns(psd ?
+            tr("無法建立分層 PSD","Could not prepare the layered PSD") :
+            tr("無法建立分層 KRA","Could not prepare the layered KRA")));
+        [msg1,alert,ns,tr,psd] msg1(alert,"setInformativeText:",ns(psd ?
+            tr("沒有寫入檔案。請檢查記憶體和暫存磁碟。KritaCL 的 PSD 編碼緩衝區上限為 320 MiB。若作品過大，請先儲存 ORA，再縮小尺寸或合併圖層。",
+               "No file was written. Check memory and your scratch disk. KritaCL limits the PSD encoding buffer to 320 MiB. For large projects, save an ORA before resizing or merging layers.") :
+            tr("沒有寫入檔案。請檢查記憶體和暫存磁碟。KritaCL 可處理的 KRA 解壓後一般資料上限為 256 MiB，含遮罩共 320 MiB。若作品過大，請先儲存 ORA，再縮小尺寸或合併圖層。",
+               "No file was written. Check memory and your scratch disk. KritaCL limits expanded KRA data to 256 MiB, or 320 MiB including masks. For large projects, save an ORA before resizing or merging layers.")));
         [msg,alert] msg(alert,"runModal");
-        [] return 0;
+        [] return -1;
     }
+    [msg,panel] var response = msg(panel,"runModal");
+    [response] if (response!=1) {
+        [msg,data] msg(data,"release");
+        [response] return response==0 ? 0 : -1;
+    }
+    [writePreparedCopy,data,msg,panel] return writePreparedCopy(data,msg(panel,"URL")) ? 1 : -1;
+}
+
+unverified proc saveKRA(url) uses [msg,writePreparedCopy,retainKraCopy] {
+    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [writePreparedCopy,retainKraCopy,url] return writePreparedCopy(retainKraCopy(),url);
+}
+
+unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,presentLayeredCopy,retainKraCopy,importKra,copyLimitAlert,copyPanelMessage,tr] {
+    [dst,copyLimitAlert] if (!dst && copyLimitAlert(0)) { [] return 0; }
     [msg,classOf,dst] var panel = dst ? msg(classOf("NSOpenPanel"),"openPanel") : msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [dst] if (dst) {
@@ -325,7 +390,7 @@ unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraShe
             "Import the merged KRA image without its original layers. The image is scaled to fit and centered on a white canvas.")));
     } else {
         [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名副本.kra","Untitled Copy.kra")));
-        [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        [msg1,panel,copyPanelMessage,tr] msg1(panel,"setMessage:",copyPanelMessage(tr(
             "輸出 8 位元 KRA 副本。附加透明度遮罩可在 Krita 獨立編輯。向量會轉成點陣圖層，下層 Alpha 連結可能失效。請另存 ORA 保留原稿、調色與動畫時間。",
             "Export an 8-bit KRA copy with transparency masks you can edit in Krita. Vector artwork is rasterized, and alpha links to lower layers may break. Save an ORA project to keep the original artwork, color adjustments, and frame timing.")));
         [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出副本","Export Copy")));
@@ -338,10 +403,11 @@ unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraShe
     } else {
         [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("kra")));
     }
+    [dst] if (!dst) { [presentLayeredCopy,panel,retainKraCopy] return presentLayeredCopy(panel,retainKraCopy(),0); }
     [msg,panel] var response = msg(panel,"runModal");
     [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
     [msg,panel] var url = msg(panel,"URL");
-    [dst,importKra,url,saveKRA] var ok = dst ? importKra(dst,url) : saveKRA(url);
+    [dst,importKra,url] var ok = importKra(dst,url);
     [ok] return ok ? 1 : -1;
 }
 

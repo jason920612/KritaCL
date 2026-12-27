@@ -1,15 +1,23 @@
 // Compare the complete layer metadata, physical slots, active history
 // branches and vector revision before and after each export attempt.
-buffer copySnapshot[32260];
-
-unverified proc copyStateMatches(save) uses [stackInfo,copySnapshot,planes,revision,historyCursor,vectorState] {
+buffer copySnapshot[2];
+unverified proc copyStateMatches(save) uses [layerCapacity,memFree,copySnapshot,memAlloc,stackInfo,recordWord,planeAt,revision,historyCursor,vectorState,store64,load64] {
+    [layerCapacity] var n = layerCapacity();
+    [n] var total = 11+1440*n+n+14;
+    [save] if (save) {
+        [memFree,copySnapshot] memFree(copySnapshot[0]);
+        [copySnapshot,memAlloc,total] copySnapshot[0] = memAlloc(8*total);
+        [copySnapshot,total] copySnapshot[1] = total;
+    }
+    [copySnapshot,total] if (!copySnapshot[0] || copySnapshot[1]!=total) { [] return 0; }
     [] var i = 0;
-    [i] while (i<32260) {
-        [i,stackInfo,planes,revision,historyCursor,vectorState] var v = i<32234 ? stackInfo[i] :
-            i<32246 ? planes[i-32234] : i<32249 ? revision[i-32246] :
-            i<32252 ? historyCursor[i-32249] : vectorState[i-32252];
-        [save] if (save) { [copySnapshot,i,v] copySnapshot[i] = v; }
-        else { [copySnapshot,i,v] if (copySnapshot[i]!=v) { [] return 0; } }
+    [i,total] while (i<total) {
+        [i,n] var k = i-11-1440*n;
+        [i,stackInfo,k,recordWord,n,planeAt,revision,historyCursor,vectorState] var v = i<11 ? stackInfo[i] : k<0 ? recordWord(i-11) :
+            k<n ? planeAt(k) : k<n+3 ? revision[k-n] :
+            k<n+6 ? historyCursor[k-n-3] : vectorState[k-n-6];
+        [save] if (save) { [store64,copySnapshot,i,v] store64(copySnapshot[0]+i*8,v); }
+        else { [load64,copySnapshot,i,v] if (load64(copySnapshot[0]+i*8)!=v) { [] return 0; } }
         [i] i = i+1;
     }
     [] return 1;
@@ -23,7 +31,7 @@ unverified proc copyFrameMatches(data,p) uses [abiCall,symbol,msg,docBytes] {
 unverified proc copyLayerMatches(data) uses [layerCount,layerActive,layerMode,layerVisible,layerOpacity,folderCount,transparentPaper,oraMaskCount,stackInfo,paintDirty,copyFrameMatches,layerPointer,paper,layerName,oraIs,tr] {
     [layerCount,layerActive,layerMode,layerVisible,layerOpacity,folderCount,transparentPaper,oraMaskCount,stackInfo,paintDirty,copyFrameMatches,data,layerPointer,paper,layerName,oraIs,tr] return
         layerCount()==1 && !layerActive() && !layerMode(0) && layerVisible(0) && layerOpacity(0)==100 &&
-        !folderCount() && transparentPaper() && !oraMaskCount(1) && !stackInfo[2540] && !paintDirty() &&
+        !folderCount() && transparentPaper() && !oraMaskCount(1) && !stackInfo[8] && !paintDirty() &&
         oraIs(layerName(0),tr("合成圖","Merged image")) &&
         copyFrameMatches(data,layerPointer(0)) && copyFrameMatches(data,paper[0]);
 }
@@ -31,7 +39,7 @@ unverified proc copyLayerMatches(data) uses [layerCount,layerActive,layerMode,la
 // A feathered mask crosses the 64-pixel tile boundary. Partly transparent
 // paint and a translucent vector reveal accidental double compositing.
 // Keep a redo step pending for both the working and the saved branch.
-unverified proc adjustCopyTrial(kra,psd,clear) uses [vectorReset,leaveVectorMode,createCanvas,bucket,folderCreate,selectBox,selectFeather,adjustAdd,installLayerName,ns,layerToggle,paintUndo,vectorAdd,enterVectorEdit,stackInfo,layerSlot,msg2,classOf,docBytes,paper,projectPixels,layerPointer,load32,copyStateMatches,psdEncode,kraArchivePass,adjustSaveCopy,saveKRA,savePSD,gfx,adjustCopyArchive,copyFrameMatches,state,abiCall,symbol,msg,paintDirty,vectorDirty,vectorMode,selectionWeight,paintRedo,layerVisible,vectorUndo,vectorRedo,loadKRA,loadPSD,copyLayerMatches] {
+unverified proc adjustCopyTrial(kra,psd,clear) uses [vectorReset,leaveVectorMode,createCanvas,bucket,folderCreate,selectBox,selectFeather,adjustAdd,installLayerName,ns,layerToggle,paintUndo,vectorAdd,enterVectorEdit,stackInfo,layerSlot,msg2,classOf,docBytes,paper,projectPixels,layerPointer,load32,copyStateMatches,psdEncode,kraArchivePass,adjustSaveCopy,saveKRA,savePSD,gfx,adjustCopyArchive,copyFrameMatches,state,abiCall,symbol,msg,paintDirty,vectorDirty,vectorMode,selectionWeight,paintRedo,layerVisible,vectorUndo,vectorRedo,loadKRA,loadPSD,copyLayerMatches,slotMap] {
     [vectorReset] vectorReset();
     [leaveVectorMode] leaveVectorMode();
     [createCanvas,clear,bucket,folderCreate,selectBox,selectFeather,adjustAdd,installLayerName,ns] if (
@@ -41,8 +49,8 @@ unverified proc adjustCopyTrial(kra,psd,clear) uses [vectorReset,leaveVectorMode
     [layerToggle,paintUndo,vectorAdd] if (!layerToggle(1) || !paintUndo() ||
         !vectorAdd(8,22,6,51,21,0,255,57)) { [] return 2; }
     [clear] if (clear) { [enterVectorEdit] enterVectorEdit(); }
-    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
-    [map,stackInfo] if (!map || stackInfo[2540]!=1) { [] return 3; }
+    [layerSlot,slotMap] var map = slotMap(layerSlot(1));
+    [map,stackInfo] if (!map || stackInfo[8]!=1) { [] return 3; }
     [msg2,classOf,map,docBytes] var mask = msg2(classOf("NSData"),"dataWithBytes:length:",map,docBytes()/4);
     [msg2,classOf,layerPointer,docBytes] var paint = msg2(classOf("NSData"),"dataWithBytes:length:",layerPointer(0),docBytes());
     [msg2,classOf,paper,docBytes] var base = msg2(classOf("NSData"),"dataWithBytes:length:",paper[0],docBytes());

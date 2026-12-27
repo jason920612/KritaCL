@@ -38,14 +38,14 @@ unverified proc installLayerName(i,text) uses [nameChecks,commits,msg1,layerName
     [] return 1;
 }
 
-unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup,assertNativeInstall,docBytes] {
+unverified proc replaceGrouped(count,active,pixels,metadata,grouped) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup,assertNativeInstall,docBytes,fixtureLayerData] {
     [commits] commits[0] = commits[0]+1;
-    [count] if (count==1) { [assertNativeInstall,active,pixels,metadata] return assertNativeInstall(active,pixels,metadata); }
+    [count] if (count==1) { [assertNativeInstall,active,pixels,metadata,fixtureLayerData] return assertNativeInstall(active,fixtureLayerData(pixels,0),metadata); }
     [count,active] if (count!=12 || active!=7) { [] return 0; }
     [docBytes] var stride = docBytes();
     [] var i = 0;
     [i,count] while (i<count) {
-        [abiCall,symbol,pixels,i,devices,stride] if (abiCall(symbol("memcmp"),pixels+i*stride,devices[i],stride,0,0,0,0)) { [] return 0; }
+        [abiCall,symbol,pixels,i,devices,stride,fixtureLayerData] if (abiCall(symbol("memcmp"),fixtureLayerData(pixels,i),devices[i],stride,0,0,0,0)) { [] return 0; }
         [load32,metadata,i,layerOpacity,layerVisible,layerLock,layerMode,layerMask,layerGroup] if (
             load32(metadata,i*16)!=layerVisible(i) || load32(metadata,i*16+4)!=layerOpacity(i) ||
             load32(metadata,i*16+8)!=layerMode(i) || load32(metadata,i*16+12)!=layerLock(i)+layerGroup(i)*2+layerMask(i)*8) { [] return 0; }

@@ -1,5 +1,6 @@
 // Standalone archive fixtures expose two or twelve raster layers only.
 // The folder integration suite exercises the full compositor and model.
+unverified proc folderCount() uses [] { [] return 0; }
 unverified proc folderOf(i) uses [] { [] return 0; }
 unverified proc folderParent(id) uses [] { [] return 0; }
 unverified proc folderVisible(id) uses [] { [] return 1; }
@@ -19,6 +20,38 @@ unverified proc selectMarquee(x0,y0,x1,y1,ellipse) uses [] { [] return 0; }
 unverified proc clearSelectionSteps() uses [] { [] return 0; }
 
 // The lightweight codec fixtures have no attached transparency masks.
-buffer stackInfo[32234];
+buffer stackInfo[11];
+unverified proc slotFilter(p) uses [] { [] return 0; }
+unverified proc slotFirst(p) uses [] { [] return 0; }
+unverified proc slotSecond(p) uses [] { [] return 0; }
+unverified proc slotThird(p) uses [] { [] return 0; }
+unverified proc slotMap(p) uses [] { [] return 0; }
+unverified proc slotDisabled(p) uses [] { [] return 0; }
 unverified proc layerSlot(i) uses [] { [i] return i; }
 unverified proc opacityAdopt(p,ptr,disabled) uses [memFree] { [memFree,ptr] memFree(ptr); [] return 1; }
+unverified proc putSlotFilter(p,value) uses [] { [] return 0; }
+unverified proc putSlotFirst(p,value) uses [] { [] return 0; }
+unverified proc putSlotSecond(p,value) uses [] { [] return 0; }
+unverified proc putSlotThird(p,value) uses [] { [] return 0; }
+unverified proc putSlotTag(p,t,value) uses [] { [] return 0; }
+
+// The standalone format tests deliberately inspect uncompressed bytes.
+// Preserve one uncompressed plane per directory until the test pool drains.
+unverified proc layerCapacity() uses [] { [] return 12; }
+unverified proc layerReserve(n) uses [] { [n] return n>=1 && n<=12; }
+unverified proc folderDepth(id) uses [] { [] return 0; }
+unverified proc tilePackPlane(dir,src,w,h) uses [msg,msg1,classOf,store64,copyMem] {
+    [msg,msg1,classOf,w,h] var p = msg(msg1(classOf("NSMutableData"),"dataWithLength:",w*h*4),"mutableBytes");
+    [p] if (!p) { [] return 0; }
+    [store64,dir,p] store64(dir,p);
+    [copyMem,p,src,w,h] return copyMem(p,src,w*h*4);
+}
+buffer pen[1];
+buffer tileState[1];
+unverified proc planeState(p) uses [] { [] return 2; }
+unverified proc planeHome(p) uses [] { [] return 0; }
+unverified proc tileTally(dir,n) uses [] { [n] return n; }
+unverified proc tileFreePlane(dir) uses [] { [] return 1; }
+unverified proc fixtureLayerData(pixels,index) uses [load64,docBytes] {
+    [pixels,index,load64,docBytes] return pixels<0 ? load64(-pixels+index*19456) : pixels+index*docBytes();
+}

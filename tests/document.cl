@@ -96,7 +96,7 @@ unverified proc testExtendedStack(url) uses [fileOperation,paintDown,paintUp,lay
     [layerCount] while (layerCount()<12) {
         [layerDuplicate] if (!layerDuplicate()) { [] return 44; }
     }
-    [layerAdd,layerDuplicate,layerSetMode,layerToggle] if (layerAdd() || layerDuplicate() || !layerSetMode(4) || !layerToggle(9)) { [] return 45; }
+    [layerAdd,layerDuplicate,layerSetMode,layerToggle,paintUndo] if (!layerAdd() || !paintUndo() || !layerDuplicate() || !paintUndo() || !layerSetMode(4) || !layerToggle(9)) { [] return 45; }
     [layerSelect,layerFlatten,layerCount,paintUndo,layerActive,layerVisible] if (!layerSelect(8) || !layerFlatten() ||
         layerCount()!=1 || !paintUndo() || layerActive()!=8 || layerCount()!=12 || layerVisible(9)) { [] return 46; }
     [saveORA,url,fileOperation,loadORA] if (!saveORA(url) || !fileOperation(9) || !loadORA(url)) { [] return 47; }
@@ -309,17 +309,17 @@ unverified proc checkDeepIO(url) uses [newCanvas,layerAdd,deepBind,msg,msg1,clas
         [exportImage,url,i,newCanvas,openImageFile] if (!exportImage(url,i ? 5 : 2,100) ||
             newCanvas(2,2)!=1 || !openImageFile(url,!i)) { [i] return 133+i; }
         [msg1,deepSource,data,stackInfo,docWidth,docHeight,layerCount] if (docWidth()!=8 || docHeight()!=3 ||
-            layerCount()!=2 || stackInfo[1202]!=1 || !msg1(deepSource[0],"isEqualToData:",data)) { [i] return 135+i; }
+            layerCount()!=2 || stackInfo[2]!=1 || !msg1(deepSource[0],"isEqualToData:",data)) { [i] return 135+i; }
         [i] i = i+1;
     }
     [layerSelect,paintDown,paintClear,editablePlane] if (!layerSelect(0) || paintDown(1,1,1,0,100,0) ||
         paintClear() || editablePlane()>=0) { [] return 137; }
     [gradeSource,deepComposite,tmp,load32] if (gradeSource(-1,0,0) || !gradeSource(200,100,100) ||
         !deepComposite(tmp,0) || load32(tmp,0)%65536!=9320 || load32(tmp,8)%65536!=9322) { [] return 138; }
-    [paintUndo,paintRedo,paintDirty,stackInfo] if (!paintUndo() || paintDirty() || stackInfo[1203]!=100 ||
-        !paintRedo() || stackInfo[1203]!=200) { [] return 139; }
+    [paintUndo,paintRedo,paintDirty,stackInfo] if (!paintUndo() || paintDirty() || stackInfo[3]!=100 ||
+        !paintRedo() || stackInfo[3]!=200) { [] return 139; }
     [layerShift,saveORA,url,newCanvas,loadORA,stackInfo] if (!layerShift(1) || !saveORA(url) ||
-        newCanvas(2,2)!=1 || !loadORA(url) || stackInfo[1202]!=2 || stackInfo[1203]!=200) { [] return 140; }
+        newCanvas(2,2)!=1 || !loadORA(url) || stackInfo[2]!=2 || stackInfo[3]!=200) { [] return 140; }
     [deepComposite,tmp,load32,gradeSource,layerPointer] if (!deepComposite(tmp,0) || load32(tmp,8)%65536!=9322 ||
         !gradeSource(100,100,100) || !deepComposite(tmp,0) || load32(tmp,8)%65536!=4661 ||
         load32(layerPointer(1),0)%256!=47) { [] return 141; }
@@ -327,8 +327,8 @@ unverified proc checkDeepIO(url) uses [newCanvas,layerAdd,deepBind,msg,msg1,clas
         load32(tmp,4)/65536!=32768 || load32(tmp,0)%65536!=2330) { [] return 142; }
     [layerToggle,tmp,deepComposite,load32] if (!layerToggle(1) || !deepComposite(tmp,0) ||
         load32(tmp,0) || load32(tmp,4)) { [] return 143; }
-    [layerDelete,stackInfo,paintUndo] if (!layerDelete() || stackInfo[1202] || !paintUndo() ||
-        stackInfo[1202]!=2) { [] return 144; }
+    [layerDelete,stackInfo,paintUndo] if (!layerDelete() || stackInfo[2] || !paintUndo() ||
+        stackInfo[2]!=2) { [] return 144; }
     [store32,tmp] store32(tmp,0,42);
     [deepCheck,test] if (deepCheck(test)) { [] return 145; }
     [over16] if (over16(0,4123,0,5000,2,5000)!=4123 ||

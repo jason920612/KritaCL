@@ -85,12 +85,12 @@ unverified proc warpBounds(p,mode) uses [selection,warp,docWidth,docHeight,tileV
 // together leaves white on the exposed canvas for subsequent painting.
 // Encode the latter as inverse gray, so zero outside the sampling grid
 // also yields the correct padding under bilinear interpolation.
-unverified proc warpPrepareMask(p,mode,n) uses [warpJob,memAlloc,stackInfo,load32,store32] {
+unverified proc warpPrepareMask(p,mode,n) uses [warpJob,memAlloc,load32,store32,slotMap] {
     [warpJob,memAlloc,n] warpJob[8] = memAlloc(n*4);
     [warpJob,memAlloc,n] warpJob[9] = memAlloc(n+4);
     [warpJob,memAlloc,n] warpJob[10] = memAlloc(n*4);
     [warpJob] if (!warpJob[8] || !warpJob[9] || !warpJob[10]) { [] return 0; }
-    [stackInfo,p] var src = stackInfo[2468+p];
+    [p,slotMap] var src = slotMap(p);
     [] var i = 0;
     [i,n] while (i<n) {
         [load32,src,i] var value = load32(src,i)%256;
@@ -101,7 +101,7 @@ unverified proc warpPrepareMask(p,mode,n) uses [warpJob,memAlloc,stackInfo,load3
     [] return 1;
 }
 
-unverified proc warpBegin() uses [warp,warpJob,state,finishStroke,pauseFrames,dismissPickers,cursorHide,layerSlot,layerActive,opacityEditing,stackInfo,selection,folderContribution,warpBounds,revision,selectMap,docWidth,docHeight,docBytes,memAlloc,warpPrepareMask,warpCancel,warpReset,timeline,opacitySolo] {
+unverified proc warpBegin() uses [warp,warpJob,state,finishStroke,pauseFrames,dismissPickers,cursorHide,layerSlot,layerActive,opacityEditing,stackInfo,selection,folderContribution,warpBounds,revision,selectMap,docWidth,docHeight,docBytes,memAlloc,warpPrepareMask,warpCancel,warpReset,timeline,opacitySolo,slotMap,slotFilter,slotLock] {
     [warp,state] if (warp[0] || state[19] || state[10] || state[13]) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [pauseFrames] pauseFrames();
@@ -109,9 +109,9 @@ unverified proc warpBegin() uses [warp,warpJob,state,finishStroke,pauseFrames,di
     [cursorHide] cursorHide();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [p,folderContribution] if (p<0 || !folderContribution(p,-1)) { [] return 0; }
-    [opacityEditing,stackInfo,p,selection] var mode = opacityEditing() ? 2 :
-        (stackInfo[2468+p] && !selection[0] ? 1 : 0);
-    [mode,p,stackInfo] if (mode!=2 && (stackInfo[2492+p] || stackInfo[1202]==p+1 || stackInfo[3014+p])) { [] return 0; }
+    [opacityEditing,p,selection,slotMap] var mode = opacityEditing() ? 2 :
+        (slotMap(p) && !selection[0] ? 1 : 0);
+    [mode,p,stackInfo,slotFilter,slotLock] if (mode!=2 && (slotFilter(p) || stackInfo[2]==p+1 || slotLock(p))) { [] return 0; }
     [warpBounds,p,mode] if (!warpBounds(p,mode)) { [] return 0; }
     [warpJob,p] warpJob[0] = p;
     [warpJob,revision] warpJob[1] = revision[0];
@@ -161,12 +161,12 @@ unverified proc warpTileChanged(t,src,dst,compare,bytes) uses [docColumns,docWid
 // Substitute the staged pointers only for the duration of synchronous
 // composition. No callbacks, window messages or document edits run here.
 // Use the existing compositors, including linked masks, folders and cels.
-unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,tileView,planes,paper,stackInfo,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels] {
+unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,tileView,paper,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels,slotMap,putPlaneAt,putSlotMap,slotTag,putSlotTag] {
     [tileView,p] var src = tileView(p);
     [paper] var canvas = paper[0];
-    [stackInfo,p] var map = stackInfo[2468+p];
-    [warpJob] if (warpJob[5]) { [planes,p,warpJob] planes[p] = warpJob[5]; }
-    [warpJob] if (warpJob[9]) { [stackInfo,p,warpJob] stackInfo[2468+p] = warpJob[9]; }
+    [p,slotMap] var map = slotMap(p);
+    [warpJob] if (warpJob[5]) { [p,warpJob,putPlaneAt] putPlaneAt(p,warpJob[5]); }
+    [warpJob] if (warpJob[9]) { [p,warpJob,putSlotMap] putSlotMap(p,warpJob[9]); }
     [] var ok = 1;
     [warpJob] if (warpJob[14]) {
         // An adjacent cel may use the moving plane's alpha as a mask.
@@ -185,18 +185,17 @@ unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,ti
         [] var t = 0;
         [t,count] while (t<count) {
             [warpTiles,t] if (warpTiles[t]) {
-                [p,t] var index = 3050+p*2432+t;
-                [stackInfo,index] var tag = stackInfo[index];
-                [stackInfo,index] stackInfo[index] = 1;
+            [slotTag,p,t] var tag = slotTag(p,t);
+                [putSlotTag,p,t] putSlotTag(p,t,1);
                 [layerTile,t] layerTile(t);
-                [stackInfo,index,tag] stackInfo[index] = tag;
+                [tag,putSlotTag,p,t] putSlotTag(p,t,tag);
             }
             [t] t = t+1;
         }
         [paper,canvas] paper[0] = canvas;
     }
-    [planes,p,src] planes[p] = src;
-    [stackInfo,p,map] stackInfo[2468+p] = map;
+    [p,src,putPlaneAt] putPlaneAt(p,src);
+    [p,map,putSlotMap] putSlotMap(p,map);
     [ok] return ok;
 }
 
@@ -222,7 +221,7 @@ unverified proc warpUnpackMask() uses [warpJob,docBytes,maskByte,load32,store32]
     [] return 1;
 }
 
-unverified proc warpRefresh() uses [stackInfo,warpCurrent,warpJob,warp,warpRaster,warpUnpackMask,tileView,docTiles,symbol,warpTiles,warpTileChanged,warpCompose,memAlloc,docBytes] {
+unverified proc warpRefresh() uses [warpCurrent,warpJob,warp,warpRaster,warpUnpackMask,tileView,docTiles,symbol,warpTiles,warpTileChanged,warpCompose,memAlloc,docBytes,slotMap] {
     [warpCurrent] if (!warpCurrent()) { [] return 0; }
     [] var i = 0;
     [warpJob,i,warp] while (warpJob[13] && i<8 && warpJob[16+i]==warp[5+i]) { [i] i = i+1; }
@@ -249,8 +248,8 @@ unverified proc warpRefresh() uses [stackInfo,warpCurrent,warpJob,warp,warpRaste
     [i,count] while (i<count) {
         [warpJob,warpTileChanged,i,src,compare] var changed = src && warpTileChanged(i,src,warpJob[5],compare,4);
         [changed] if (changed) { [warpJob] warpJob[11] = 1; }
-        [warpJob,warpTileChanged,i,stackInfo,p,compare] var mask = warpJob[9] &&
-            warpTileChanged(i,stackInfo[2468+p],warpJob[9],compare,1);
+        [warpJob,warpTileChanged,i,p,compare,slotMap] var mask = warpJob[9] &&
+            warpTileChanged(i,slotMap(p),warpJob[9],compare,1);
         [mask] if (mask) { [warpJob] warpJob[12] = 1; }
         [warpTiles,i,changed,mask] warpTiles[i] = changed || mask;
         [i] i = i+1;
@@ -274,7 +273,7 @@ unverified proc warpIsIdentity() uses [warp] {
         warp[3]==warp[7] && warp[4]==warp[8] && !warp[9] && !warp[11] && !warp[12];
 }
 
-unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyMove,editBegin,opacityAdopt,stackInfo,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit] {
+unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyMove,editBegin,opacityAdopt,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit,layerCapacity,slotDisabled,putSlotTag] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [warpCurrent] if (!warpCurrent()) { [] return 0; }
     [warpIsIdentity] if (warpIsIdentity()) { [warpCancel] return warpCancel(); }
@@ -289,10 +288,10 @@ unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpI
         }
         [warpCancel] return warpCancel();
     }
-    [warpJob,opacityState] if (warpJob[12] && opacityState[4]>=1224) { [] return 0; }
+    [warpJob,opacityState,layerCapacity] if (warpJob[12] && opacityState[4]>=102*layerCapacity()) { [] return 0; }
     [editBegin,p,warpJob] editBegin(warpJob[11] ? p : -1);
     [warpJob] if (warpJob[12]) {
-        [opacityAdopt,p,warpJob,stackInfo] if (!opacityAdopt(p,warpJob[9],stackInfo[2480+p])) { [] return 0; }
+        [opacityAdopt,p,warpJob,slotDisabled] if (!opacityAdopt(p,warpJob[9],slotDisabled(p))) { [] return 0; }
         [warpJob] warpJob[9] = 0;
     }
     [warpJob,tileView,p] var dst = warpJob[11] ? tileView(p) : 0;
@@ -302,7 +301,7 @@ unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpI
     [i,count] while (i<count) {
         [editTiles,i,warpTiles] editTiles[i] = warpTiles[i];
         [warpTiles,i,dst] if (warpTiles[i] && dst) {
-            [stackInfo,p,i,flattenedTag,dst] stackInfo[3050+p*2432+i] = flattenedTag(dst,i);
+            [p,i,flattenedTag,dst,putSlotTag] putSlotTag(p,i,flattenedTag(dst,i));
         }
         [i] i = i+1;
     }

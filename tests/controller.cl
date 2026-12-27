@@ -301,17 +301,19 @@ unverified proc testLayerScroll() uses [layerCount,layerActive,layerSelect,drawU
         [i] i = i+1;
     }
     [drawUI] drawUI(900,580);
-    [layerCount,layerActive,uiLayerOffset] if (layerCount()!=12 || layerActive()!=8 || uiLayerOffset(580)) { [] return 101; }
+    [layerCount,layerActive,uiLayerOffset] if (layerCount()!=13 || layerActive()!=9 || uiLayerOffset(580)) { [] return 101; }
     [state,scrollZoom,uiLayerOffset,layerActive] if (!scrollZoom(-1,810,485,900,580) ||
-        uiLayerOffset(580)!=1 || state[4]!=48 || layerActive()!=8) { [] return 102; }
+        uiLayerOffset(580)!=1 || state[4]!=48 || layerActive()!=9) { [] return 102; }
     [pointerEvent,uiLayerOffset,layerActive] if (!pointerEvent(1,889,466,900,580) ||
         !pointerEvent(6,889,534,900,580) || !pointerEvent(2,889,581,900,580) ||
-        uiLayerOffset(580)!=8 || !pointerEvent(1,750,536,900,580) || layerActive()!=0) { [] return 103; }
+        uiLayerOffset(580)!=9 || !pointerEvent(1,750,536,900,580) || layerActive()!=0) { [] return 103; }
     [drawUI] drawUI(900,580);
-    [layerSelect,uiLayerOffset] if (!layerSelect(11) || uiLayerOffset(580)!=0 ||
-        !layerSelect(0) || uiLayerOffset(580)!=8) { [] return 104; }
+    [layerSelect,uiLayerOffset] if (!layerSelect(12) || uiLayerOffset(580)!=0 ||
+        !layerSelect(0) || uiLayerOffset(580)!=9) { [] return 104; }
     [drawUI] drawUI(1200,1160);
-    [uiLayerOffset] if (uiLayerOffset(1160)!=0) { [] return 105; }
+    [uiLayerOffset] if (uiLayerOffset(1160)!=1) { [] return 105; }
+    [drawUI] drawUI(1200,1200);
+    [uiLayerOffset] if (uiLayerOffset(1200)) { [] return 106; }
     [] return 0;
 }
 

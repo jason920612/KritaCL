@@ -4,35 +4,38 @@
 // encoding and CRC32 of the corresponding encoded PNG or paint device.
 // Row-major coverage follows, then optional original BGRA pixels. The
 // final CRC32 covers the complete header and payload, excluding itself.
-unverified proc oraMaskPath(i) uses [] {
-    [i] return i==0 ? "KritaCL/opacity/0.bin" : i==1 ? "KritaCL/opacity/1.bin" :
-        i==2 ? "KritaCL/opacity/2.bin" : i==3 ? "KritaCL/opacity/3.bin" :
-        i==4 ? "KritaCL/opacity/4.bin" : i==5 ? "KritaCL/opacity/5.bin" :
-        i==6 ? "KritaCL/opacity/6.bin" : i==7 ? "KritaCL/opacity/7.bin" :
-        i==8 ? "KritaCL/opacity/8.bin" : i==9 ? "KritaCL/opacity/9.bin" :
-        i==10 ? "KritaCL/opacity/10.bin" : "KritaCL/opacity/11.bin";
+unverified proc putOraMaskPath(i) uses [put,num] {
+    [put] put("KritaCL/opacity/");
+    [num,i] num(i);
+    [put] return put(".bin");
+}
+
+unverified proc oraMaskPath(i) uses [capture,putOraMaskPath,finish] {
+    [capture] capture();
+    [putOraMaskPath,i] putOraMaskPath(i);
+    [finish] return finish();
 }
 
 unverified proc oraMaskRef(node) uses [msg,msg1,ns] {
     [msg,node,msg1,ns] return msg(node,"kind")==2 ? msg1(node,"attributeForName:",ns("kritacl:opacity-mask")) : 0;
 }
 
-unverified proc oraMaskAttribute(i) uses [stackInfo,layerSlot,put,oraMaskPath] {
+unverified proc oraMaskAttribute(i) uses [layerSlot,put,putOraMaskPath,slotMap] {
     [layerSlot,i] var p = layerSlot(i);
-    [p,stackInfo] if (p<0 || !stackInfo[2468+p]) { [] return 0; }
+    [p,slotMap] if (p<0 || !slotMap(p)) { [] return 0; }
     [put] put(" kritacl:opacity-mask='");
-    [put,oraMaskPath,i] put(oraMaskPath(i));
+    [putOraMaskPath,i] putOraMaskPath(i);
     [put] put("'");
     [] return 1;
 }
 
-unverified proc oraMaskCount(count) uses [layerSlot,stackInfo] {
+unverified proc oraMaskCount(count) uses [layerSlot,slotMap] {
     [] var total = 0;
     [count] while (count>0) {
         [count] count = count-1;
         [layerSlot,count] var p = layerSlot(count);
         [p] if (p<0) { [] return -1; }
-        [stackInfo,p] if (stackInfo[2468+p]) { [total] total = total+1; }
+        [p,slotMap] if (slotMap(p)) { [total] total = total+1; }
     }
     [total] return total;
 }
@@ -48,11 +51,11 @@ unverified proc oraMaskPixel(color,a) uses [] {
 
 // Bake only an enabled attachment for readers unaware of the extension.
 // The per-layer autorelease pool owns this scratch plane until encoding.
-unverified proc oraMaskPreview(i,src,bake) uses [layerSlot,stackInfo,docBytes,msg,msg1,classOf,load32,store32,oraMaskPixel] {
+unverified proc oraMaskPreview(i,src,bake) uses [layerSlot,docBytes,msg,msg1,classOf,load32,store32,oraMaskPixel,slotMap,slotDisabled] {
     [bake,src] if (!bake || !src) { [src] return src; }
     [layerSlot,i] var p = layerSlot(i);
-    [p,stackInfo] if (p<0 || !stackInfo[2468+p] || stackInfo[2480+p]) { [src] return src; }
-    [stackInfo,p] var map = stackInfo[2468+p];
+    [p,slotMap,slotDisabled] if (p<0 || !slotMap(p) || slotDisabled(p)) { [src] return src; }
+    [p,slotMap] var map = slotMap(p);
     [docBytes] var n = docBytes()/4;
     [msg,msg1,classOf,n] var dst = msg(msg1(classOf("NSMutableData"),"dataWithLength:",4*n),"mutableBytes");
     [dst] if (!dst) { [] return 0; }
@@ -67,12 +70,12 @@ unverified proc oraMaskPreview(i,src,bake) uses [layerSlot,stackInfo,docBytes,ms
 // Encoding 0 keeps an unbaked paint device for very large documents.
 // Encoding 1 preserves a disabled mask. Encoding 2 stores the original
 // paint next to the weights, since the ordinary device shows the result.
-unverified proc oraMaskWrite(archive,dir,i,device,bake) uses [layerSlot,stackInfo,docWidth,docHeight,msg1,classOf,msg,store32,oraSelectionCRC,copyMem,layerRead,zipEntry,oraMaskPath] {
+unverified proc oraMaskWrite(archive,dir,i,device,bake) uses [layerSlot,docWidth,docHeight,msg1,classOf,msg,store32,oraSelectionCRC,copyMem,layerRead,zipEntry,oraMaskPath,slotMap,slotDisabled] {
     [layerSlot,i] var p = layerSlot(i);
     [p] if (p<0) { [] return 0; }
-    [stackInfo,p] var map = stackInfo[2468+p];
+    [p,slotMap] var map = slotMap(p);
     [map] if (!map) { [] return 1; }
-    [stackInfo,p,bake] var kind = stackInfo[2480+p] ? 1 : bake ? 2 : 0;
+    [p,bake,slotDisabled] var kind = slotDisabled(p) ? 1 : bake ? 2 : 0;
     [docWidth,docHeight] var n = docWidth()*docHeight();
     [n,kind] var size = 24+n*(kind==2 ? 5 : 1);
     [msg1,classOf,size] var data = msg1(classOf("NSMutableData"),"dataWithLength:",size+4);
@@ -143,32 +146,37 @@ unverified proc oraMaskRead(data,device,i,dst,slot) uses [msg,load32,docWidth,do
 
 // Match records to the flattened bottom-up paint order, never to physical
 // slots or arbitrary archive paths supplied by XML. Reject orphan files.
-unverified proc oraMaskStage(stack,count,pixels,members,kra,stage) uses [oraMaskRef,oraMaskMembers,msg,msg1,ns,oraIs,oraMaskPath,oraAttr,oraPath,oraMaskRead,docBytes,oraDimension,load32,docWidth,docHeight] {
+// -1 invalid, 0 absent, 1 decoded. ORA streams a single decoded plane
+// through this procedure. The KRA compatibility reader supplies a slice.
+unverified proc oraMaskOne(node,i,pixels,members,kra,slot) uses [oraMaskRef,msg,msg1,ns,oraIs,oraMaskPath,oraAttr,oraPath,oraMaskRead,oraDimension,load32,docWidth,docHeight] {
+    [oraMaskRef,node] var attr = oraMaskRef(node);
+    [attr] if (!attr) { [] return 0; }
+    [oraIs,msg,attr,oraMaskPath,i] if (!oraIs(msg(attr,"URI"),"urn:kritacl:document:1") ||
+        !oraIs(msg(attr,"stringValue"),oraMaskPath(i))) { [] return -1; }
+    [kra,msg1,ns,oraAttr,node] var file = kra ?
+        msg1(ns("KritaCL/layers/"),"stringByAppendingString:",oraAttr(node,"filename","")) :
+        oraAttr(node,"src","");
+    [kra,oraIs,file,oraPath,i,oraAttr,node] if (!kra && (!oraIs(file,oraPath(i)) ||
+        !oraIs(oraAttr(node,"x","0"),"0") || !oraIs(oraAttr(node,"y","0"),"0"))) { [] return -1; }
+    [msg1,members,ns,oraMaskPath,i] var data = msg1(members,"objectForKey:",ns(oraMaskPath(i)));
+    [msg1,members,file] var device = msg1(members,"objectForKey:",file);
+    [kra] if (!kra) {
+        [msg,device] var png = msg(device,"bytes");
+        [png,msg,device,oraDimension,load32,docWidth,docHeight] if (!png || msg(device,"length")<24 ||
+            oraDimension(load32(png,16))!=docWidth() || oraDimension(load32(png,20))!=docHeight()) { [] return -1; }
+    }
+    [oraMaskRead,data,device,i,pixels,slot] return oraMaskRead(data,device,i,pixels,slot) ? 1 : -1;
+}
+unverified proc oraMaskStage(stack,count,pixels,members,kra,stage) uses [oraMaskOne,oraMaskMembers,msg1,docBytes] {
     [oraMaskMembers,members] var pending = oraMaskMembers(members);
     [pending,count] if (pending>count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
-        [oraMaskRef,node] var attr = oraMaskRef(node);
-        [attr] if (attr) {
-            [oraIs,msg,attr,oraMaskPath,i] if (!oraIs(msg(attr,"URI"),"urn:kritacl:document:1") ||
-                !oraIs(msg(attr,"stringValue"),oraMaskPath(i))) { [] return 0; }
-            [kra,msg1,ns,oraAttr,node] var file = kra ?
-                msg1(ns("KritaCL/layers/"),"stringByAppendingString:",oraAttr(node,"filename","")) :
-                oraAttr(node,"src","");
-            [kra,oraIs,file,oraPath,i,oraAttr,node] if (!kra && (!oraIs(file,oraPath(i)) ||
-                !oraIs(oraAttr(node,"x","0"),"0") || !oraIs(oraAttr(node,"y","0"),"0"))) { [] return 0; }
-            [msg1,members,ns,oraMaskPath,i] var data = msg1(members,"objectForKey:",ns(oraMaskPath(i)));
-            [msg1,members,file] var device = msg1(members,"objectForKey:",file);
-            [kra] if (!kra) {
-                [msg,device] var png = msg(device,"bytes");
-                [png,msg,device,oraDimension,load32,docWidth,docHeight] if (!png || msg(device,"length")<24 ||
-                    oraDimension(load32(png,16))!=docWidth() || oraDimension(load32(png,20))!=docHeight()) { [] return 0; }
-            }
-            [oraMaskRead,data,device,i,pixels,docBytes,stage] if (
-                !oraMaskRead(data,device,i,pixels+i*docBytes(),stage+i*16)) { [] return 0; }
-            [pending] pending = pending-1;
-        }
+        [oraMaskOne,node,i,pixels,docBytes,members,kra,stage] var hit =
+            oraMaskOne(node,i,pixels+i*docBytes(),members,kra,stage+i*16);
+        [hit] if (hit<0) { [] return 0; }
+        [pending,hit] pending = pending-hit;
         [i] i = i+1;
     }
     [pending] return pending==0;
@@ -187,18 +195,6 @@ unverified proc oraMaskAdopt(stage,count) uses [load64,opacityAdopt,layerSlot,st
         [i] i = i+1;
     }
     [] return 1;
-}
-
-unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members) uses [oraAdjustPixels,memAlloc,oraMaskStage,deepPreviewMatches,docBytes,commitMaskedStack] {
-    [memAlloc,count] var stage = memAlloc(count*16);
-    [stage] if (!stage) { [] return 0; }
-    [oraMaskStage,stack,count,pixels,members,stage] var ok = oraMaskStage(stack,count,pixels,members,0,stage);
-    [ok] if (ok) {
-        [oraAdjustPixels,deepPreviewMatches,stack,count,pixels,docBytes] ok = oraAdjustPixels(pixels,count) &&
-            deepPreviewMatches(stack,count,pixels,pixels+12*docBytes());
-    }
-    [commitMaskedStack,stack,count,active,pixels,metadata,transparent,stage,ok] return
-        commitMaskedStack(stack,count,active,pixels,metadata,transparent,stage,ok);
 }
 
 // Both file formats validate all attachments before replacing the open

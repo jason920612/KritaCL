@@ -1,13 +1,13 @@
 // Preserve alpha on both paths. Opening respects the orientation-correct
 // native dimensions. Adding a layer fits to the active canvas and can be
 // undone as a single edit. No live plane is touched before decoding ends.
-unverified proc insertRaster(pixels) uses [layerInsert,copyMem,planes,docBytes,docTiles,editTiles,stackInfo,editCommit] {
+unverified proc insertRaster(pixels) uses [layerInsert,copyMem,docBytes,docTiles,editTiles,editCommit,planeAt,putSlotTag] {
     [layerInsert] var p = layerInsert();
     [p] if (p<0) { [] return 0; }
-    [copyMem,planes,p,pixels,docBytes] copyMem(planes[p],pixels,docBytes());
+    [copyMem,p,pixels,docBytes,planeAt] copyMem(planeAt(p),pixels,docBytes());
     [] var t = 0;
     [docTiles,t] while (t<docTiles()) {
-        [stackInfo,p,t] stackInfo[3050+2432*p+t] = 1;
+        [p,t,putSlotTag] putSlotTag(p,t,1);
         [editTiles,t] editTiles[t] = 1;
         [t] t = t+1;
     }

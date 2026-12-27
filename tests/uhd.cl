@@ -11,7 +11,7 @@ unverified proc uhdCorners() uses [docWidth,docHeight,load32,layerPointer] {
     [] return 1;
 }
 
-unverified proc uhdExercise(ora,png) uses [createCanvas,paintLineDown,paintUp,paintUndo,paintRedo,load32,layerPointer,selectWand,selectionWeight,resetSelection,opacityCommand,opacityExit,stackInfo,layerSlot,uhdCorners,canvasTransform,docWidth,docHeight,selectBox,cropCanvas,canvasChange,saveORA,loadORA,exportImage,loadImageDocument] {
+unverified proc uhdExercise(ora,png) uses [createCanvas,paintLineDown,paintUp,paintUndo,paintRedo,load32,layerPointer,selectWand,selectionWeight,resetSelection,opacityCommand,opacityExit,layerSlot,uhdCorners,canvasTransform,docWidth,docHeight,selectBox,cropCanvas,canvasChange,saveORA,loadORA,exportImage,loadImageDocument,slotMap] {
     [createCanvas] if (createCanvas(3840,2160,1)!=1) { [] return 3401; }
     [] var i = 0;
     [i] while (i<4) {
@@ -29,9 +29,9 @@ unverified proc uhdExercise(ora,png) uses [createCanvas,paintLineDown,paintUp,pa
     [i] while (i<4) {
         [i] var col = i%2*3839;
         [i] var row = i/2*2159;
-        [paintLineDown,col,row,paintUp,load32,stackInfo,layerSlot,paintUndo,paintRedo] if (
-            !paintLineDown(col,row,12,0,100) || !paintUp() || load32(stackInfo[2468+layerSlot(0)],row*3840+col)%256 ||
-            !paintUndo() || load32(stackInfo[2468+layerSlot(0)],row*3840+col)%256!=255 || !paintRedo()) { [] return 3405; }
+        [paintLineDown,col,row,paintUp,load32,layerSlot,paintUndo,paintRedo,slotMap] if (
+            !paintLineDown(col,row,12,0,100) || !paintUp() || load32(slotMap(layerSlot(0)),row*3840+col)%256 ||
+            !paintUndo() || load32(slotMap(layerSlot(0)),row*3840+col)%256!=255 || !paintRedo()) { [] return 3405; }
         [i] i = i+1;
     }
     [opacityExit] opacityExit();
@@ -44,7 +44,7 @@ unverified proc uhdExercise(ora,png) uses [createCanvas,paintLineDown,paintUp,pa
         docWidth()!=1920 || docHeight()!=1080 || !paintUndo() || !uhdCorners()) { [] return 3408; }
     [saveORA,ora,createCanvas,loadORA,uhdCorners] if (!saveORA(ora) || createCanvas(3,5,0)!=1 ||
         !loadORA(ora) || !uhdCorners()) { [] return 3409; }
-    [stackInfo,layerSlot] var mask = stackInfo[2468+layerSlot(0)];
+    [layerSlot,slotMap] var mask = slotMap(layerSlot(0));
     [mask,load32] if (!mask || load32(mask,0)%256 || load32(mask,3839)%256 ||
         load32(mask,2159*3840)%256 || load32(mask,2159*3840+3839)%256 || load32(mask,1919)%256!=255) { [] return 3410; }
     [opacityCommand,exportImage,png,loadImageDocument,uhdCorners] if (!opacityCommand(4) ||

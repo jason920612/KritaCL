@@ -1,12 +1,17 @@
 // OpenRaster 0.0.6, isolated stacks. Paths are logical indices
 // (bottom first). Names belong to the XML, never to archive paths.
-unverified proc oraPath(i) uses [] {
-    [i] return i==0 ? "data/layer0.png" : i==1 ? "data/layer1.png" :
-        i==2 ? "data/layer2.png" : i==3 ? "data/layer3.png" :
-        i==4 ? "data/layer4.png" : i==5 ? "data/layer5.png" :
-        i==6 ? "data/layer6.png" : i==7 ? "data/layer7.png" :
-        i==8 ? "data/layer8.png" : i==9 ? "data/layer9.png" :
-        i==10 ? "data/layer10.png" : "data/layer11.png";
+// XML already has an active capture. Emit directly into that stream,
+// and only open a new capture when a ZIP member needs a standalone name.
+unverified proc putOraPath(i) uses [put,num] {
+    [put] put("data/layer");
+    [num,i] num(i);
+    [put] return put(".png");
+}
+
+unverified proc oraPath(i) uses [capture,putOraPath,finish] {
+    [capture] capture();
+    [putOraPath,i] putOraPath(i);
+    [finish] return finish();
 }
 
 unverified proc oraOperation(mode) uses [] {
@@ -52,7 +57,7 @@ unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,fol
 }
 
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [docXRes,docYRes,putResolution,oraAdjustRoot,oraAdjustAttribute,folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraMaskAttribute,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
+unverified proc oraStack(total) uses [docXRes,docYRes,putResolution,oraAdjustRoot,oraAdjustAttribute,folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraMaskAttribute,oraOperation,putOraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -82,7 +87,7 @@ unverified proc oraStack(total) uses [docXRes,docYRes,putResolution,oraAdjustRoo
         [put] put("    <layer name='");
         [appendXMLName,xml,i] if (!appendXMLName(xml,i)) { [] return 0; }
         [put] put("' src='");
-        [put,oraPath,i] put(oraPath(i));
+        [putOraPath,i] putOraPath(i);
         [put] put("' x='0' y='0' composite-op='");
         [oraOperation,layerMode,i] var op = oraOperation(layerMode(i));
         [op] if (op=="") { [finish] finish(); [] return 0; }
@@ -166,12 +171,53 @@ unverified proc oraPreview(merged) uses [docWidth,docHeight,oraRender] {
     [oraRender,merged,w,h] return oraRender(merged,w ? w : 1,h ? h : 1);
 }
 
+// Bound the temporary sparse directories and their nonempty tiles to
+// 1 GiB. The ZIP byte limits alone do not bound decoded PNG storage.
+// Apply this check symmetrically so a saved document can be reopened.
+unverified proc oraTileBudget(count) uses [] {
+    [count] return count<1 || count>65534 || count*19456>1073741824 ? -1 :
+        (1073741824-count*19456)/16384;
+}
+
+// Ordinary layers already have sparse directories. Scanning every row
+// of their native windows would fault in even transparent pages. Pinned,
+// wet or substituted windows may differ from the directory, so count
+// their actual BGRA samples instead.
+unverified proc oraDeviceTiles(p,pixels) uses [pen,planeState,planeHome,tileTally,tileState,docWidth,docHeight,docTiles,docColumns,load32,abiCall,symbol] {
+    [pen,planeState,p,pixels,planeHome] if (!pen[0] && planeState(p)!=2 && pixels==planeHome(p)) {
+        [tileTally,tileState,p,docTiles] return tileTally(tileState[0]+19456*p,docTiles());
+    }
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [docColumns] var cols = docColumns();
+    [symbol] var compare = symbol("memcmp");
+    [] var used = 0;
+    [] var t = 0;
+    [t,docTiles] while (t<docTiles()) {
+        [t,cols] var x = t%cols*64;
+        [t,cols] var y = t/cols*64;
+        [w,x] var span = w-x<64 ? 4*(w-x) : 256;
+        [h,y] var rows = h-y<64 ? h-y : 64;
+        [pixels,y,w,x] var ptr = pixels+4*(y*w+x);
+        [rows,load32,ptr,abiCall,compare,span] while (rows && !load32(ptr,0) &&
+            !abiCall(compare,ptr,ptr+4,span-4,0,0,0,0)) {
+            [ptr,w] ptr = ptr+4*w;
+            [rows] rows = rows-1;
+        }
+        [rows] if (rows) { [used] used = used+1; }
+        [t] t = t+1;
+    }
+    [used] return used;
+}
+
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchivePass(bake) uses [layerSlot,stackInfo,oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout] {
+unverified proc oraArchivePass(bake) uses [oraTileBudget,oraDeviceTiles,docTiles,layerCapacity,folderDepth,folderOf,layerSlot,oraMaskCount,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout,slotFilter] {
     [layerCount] var total = layerCount();
-    [state,total,layerActive] if (!state[9] ||
-        total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
+    [oraTileBudget,total] var budget = oraTileBudget(total);
+    [state,total,layerActive,budget,layerCapacity] if (!state[9] || budget<0 || total>layerCapacity() ||
+        layerActive()<0 || layerActive()>=total) { [] return 0; }
+    [docTiles] var tiles = docTiles();
     [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
     [archive,directory] if (!archive || !directory) { [] return 0; }
@@ -189,12 +235,17 @@ unverified proc oraArchivePass(bake) uses [layerSlot,stackInfo,oraMaskCount,oraM
     [zipEntry,archive,directory,preview] if (!zipEntry(archive,directory,"Thumbnails/thumbnail.png",preview)) { [] return 0; }
     [] var i = 0;
     [i,total] while (i<total) {
+        [folderDepth,folderOf,i] if (folderDepth(folderOf(i))>128) { [] return 0; }
         [layerRead,i] var pixels = layerRead(i);
         [pixels] if (!pixels) { [] return 0; }
+        [budget,total,i,tiles] if (budget<(total-i)*tiles) {
+            [budget,oraDeviceTiles,layerSlot,i,pixels] budget = budget-oraDeviceTiles(layerSlot(i),pixels);
+            [budget] if (budget<0) { [] return 0; }
+        }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
         // An adjustment device is always blank. Its mask needs coverage
         // only, never a second copy of the entire empty paint plane.
-        [bake,stackInfo,layerSlot,i] var previewMask = bake && !stackInfo[2492+layerSlot(i)];
+        [bake,layerSlot,i,slotFilter] var previewMask = bake && !slotFilter(layerSlot(i));
         [oraMaskPreview,i,pixels,previewMask] var ptr = oraMaskPreview(i,pixels,previewMask);
         [ptr,oraPNG,snapshot,w,h] var data = ptr ? oraPNG(snapshot(ptr,w,h)) : 0;
         [zipEntry,archive,directory,oraPath,i,data,oraMaskWrite,previewMask] var added =

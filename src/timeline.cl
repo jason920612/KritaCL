@@ -101,7 +101,8 @@ unverified proc startFrames() uses [timeline,celCount,celOrdinal,displayedFrame,
     [] return 1;
 }
 // 0 toggles the strip, 1 play/pause, 2/3 step, 4 cycles speed, 5..7
-// select a speed, 8 onion skin, 9 direction, 10..21 cel, 22 looping.
+// select a speed, 8 onion skin, 9 direction, -1 looping.
+// IDs at and above 10 always represent dense cel ordinals.
 unverified proc timelineCommand(id) uses [timeline,finishStroke,state,dismissPickers,pauseFrames,celOrdinal,displayedFrame,celLayer,layerSelect,celCount,startFrames,frameRate] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [state] state[10] = 0;
@@ -128,11 +129,11 @@ unverified proc timelineCommand(id) uses [timeline,finishStroke,state,dismissPic
         [timeline] timeline[3] = 0;
         [timeline] timeline[7] = (timeline[7]+1)%3;
     }
-    [id] if (id>=10 && id<=21) {
+    [id,celCount] if (id>=10 && id-10<celCount()) {
         [timeline] timeline[3] = 0;
         [layerSelect,celLayer,id] layerSelect(celLayer(id-10));
     }
-    [id] if (id==22) { [timeline] timeline[8] = !timeline[8]; }
+    [id] if (id== -1) { [timeline] timeline[8] = !timeline[8]; }
     [] return 1;
 }
 
@@ -144,12 +145,40 @@ unverified proc stripWidth(w) uses [state,dockSpan] {
     [state,w,dockSpan] var span = dockSpan(w,1-state[14]);
     [span] return span<640 ? span : 640;
 }
-// With both docks visible, keep all twelve frame cards readable by
-// moving them to a second row. Text, hit boxes and pitch stay in sync.
-unverified proc stripPitch(width) uses [] {
-    [width] return (width-(width<579 ? 52 : 339))/12;
+// Short animations retain the twelve-card strip. Longer sequences get
+// page arrows and wider cards for larger numbers. The page always follows
+// the selected (or playing) cel, including after edits and window resizes.
+unverified proc stripDigits(n) uses [] {
+    [] var digits = 1;
+    [n] while (n>=10) {
+        [n] n = n/10;
+        [digits] digits = digits+1;
+    }
+    [digits] return digits;
 }
-unverified proc stripClick(x,y,w,h) uses [timeline,stripX,stripY,stripTop,stripWidth,stripPitch,celCount,timelineCommand] {
+unverified proc stripSpan(width) uses [] {
+    [width] return width-(width<579 ? 52 : 339);
+}
+unverified proc stripColumns(width) uses [celCount,stripSpan,stripDigits,uiClamp] {
+    [celCount] var count = celCount();
+    [count] if (count<=12) { [] return 12; }
+    [stripDigits,count] var digits = stripDigits(count);
+    [stripSpan,width,uiClamp,digits] return uiClamp((stripSpan(width)-44)/(10+8*digits),1,12);
+}
+unverified proc stripPitch(width) uses [stripSpan,celCount,stripColumns] {
+    [width,stripSpan,celCount,stripColumns] return (stripSpan(width)-(celCount()>12 ? 44 : 0))/stripColumns(width);
+}
+unverified proc stripPage(columns) uses [celOrdinal,displayedFrame] {
+    [celOrdinal,displayedFrame,columns] return celOrdinal(displayedFrame())/columns*columns;
+}
+unverified proc stripArrow(x,y,forward,enabled) uses [uiRound,line] {
+    [enabled] var ink = enabled ? 16053750 : 6448746;
+    [forward] var dx = forward ? 3 : -3;
+    [uiRound,x,y,enabled] uiRound(x+1,y+8,19,32,enabled ? 3619389 : 2434600);
+    [line,x,y,dx,ink] line(x+10-dx,y+18,x+10+dx,y+24,2,ink);
+    [line,x,y,dx,ink] return line(x+10+dx,y+24,x+10-dx,y+30,2,ink);
+}
+unverified proc stripClick(x,y,w,h) uses [timeline,stripX,stripY,stripTop,stripWidth,stripPitch,stripSpan,stripColumns,stripPage,celCount,timelineCommand] {
     [timeline] if (!timeline[0]) { [] return 0; }
     [x,stripX,w] x = x-stripX(w);
     [stripWidth,w] var width = stripWidth(w);
@@ -158,20 +187,33 @@ unverified proc stripClick(x,y,w,h) uses [timeline,stripX,stripY,stripTop,stripW
     [width,stripY,h,y,x] if (width<579 ? y<stripY(h)+5 : x>=151 && x<width-188) {
         [width,stripPitch] var pitch = stripPitch(width);
         [x,width] var offset = x-(width<579 ? 44 : 151);
-        [offset,pitch,celCount] if (pitch>0 && offset>=0 && offset<pitch*celCount()) {
-            [timelineCommand,offset,pitch] return timelineCommand(10+offset/pitch);
+        [stripColumns,width] var columns = stripColumns(width);
+        [stripPage,columns] var first = stripPage(columns);
+        [celCount] var count = celCount();
+        [offset,stripSpan,width] if (offset<0 || offset>=stripSpan(width)) { [] return 1; }
+        [count] if (count>12) {
+            [offset] if (offset<22) {
+                [timelineCommand,first] return first ? timelineCommand(10+first-1) : 1;
+            }
+            [offset,stripSpan,width] if (offset>=stripSpan(width)-22) {
+                [timelineCommand,first,columns,count] return first+columns<count ? timelineCommand(10+first+columns) : 1;
+            }
+            [offset] offset = offset-22;
+        }
+        [offset,pitch,columns,first,count] if (pitch>0 && offset<pitch*columns && first+offset/pitch<count) {
+            [timelineCommand,first,offset,pitch] return timelineCommand(10+first+offset/pitch);
         }
         [] return 1;
     }
     [x] if (x<72) { [timelineCommand] return timelineCommand(1); }
     [x] if (x<151) { [timelineCommand] return timelineCommand(4); }
     [x,width] if (x>=width-36) { [timelineCommand] return timelineCommand(0); }
-    [x,width] if (x>=width-83) { [timelineCommand] return timelineCommand(22); }
+    [x,width] if (x>=width-83) { [timelineCommand] return timelineCommand(-1); }
     [x,width] if (x>=width-130) { [timelineCommand] return timelineCommand(9); }
     [x,width] if (x>=width-188) { [timelineCommand] return timelineCommand(8); }
     [] return 1;
 }
-unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWidth,stripPitch,uiRound,label,uiValue,frameRate,displayedFrame,celOrdinal,celLayer,celCount,line,rect,celHold,tr,english] {
+unverified proc drawTimeline(w,h) uses [stripDigits,stripColumns,stripSpan,stripArrow,stripPage,layerCount,adjustKind,timeline,stripX,stripY,stripTop,stripWidth,stripPitch,uiRound,label,uiValue,frameRate,displayedFrame,celOrdinal,celLayer,celCount,line,rect,celHold,tr,english] {
     [stripX,w] var x = stripX(w);
     [stripY,h] var y = stripY(h);
     [stripWidth,w] var width = stripWidth(w);
@@ -190,8 +232,8 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWid
     [] var i = 0;
     // Keep a single row for a normal sequence. Once any cel is held,
     // align both rows throughout and identify their units at the left.
-    [i,celCount,celHold,celLayer] while (i<celCount() && celHold(celLayer(i))==1) { [i] i = i+1; }
-    [i,celCount] var durations = i<celCount();
+    [i,layerCount,adjustKind,celHold] while (i<layerCount() && (adjustKind(i) || celHold(i)==1)) { [i] i = i+1; }
+    [i,layerCount] var durations = i<layerCount();
     [durations] if (durations) {
         [label,x,y,uiValue,frameRate] label(x+76,y+15,12,16053750,uiValue(frameRate()," fps"));
         [x,narrow] var legend = x+(narrow ? 12 : 123);
@@ -202,15 +244,23 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWid
         [label,x,y,uiValue,frameRate] label(x+84,y+15,13,16053750,uiValue(frameRate()," fps"));
     }
     [pitch,durations] var card = pitch-(durations ? 2 : 3);
-    [] i = 0;
-    [i] while (i<12) {
-        [x,i,pitch,narrow] var pos = x+(narrow ? 44 : 151)+i*pitch;
+    [stripColumns,width] var columns = stripColumns(width);
+    [stripPage,columns] var first = stripPage(columns);
+    [x,narrow] var start = x+(narrow ? 44 : 151);
+    [celCount] if (celCount()>12) {
+        [stripArrow,start,top,first] stripArrow(start,top,0,first>0);
+        [stripArrow,start,stripSpan,width,top,first,columns,celCount] stripArrow(start+stripSpan(width)-22,top,1,first+columns<celCount());
+        [start] start = start+22;
+    }
+    [first] i = first;
+    [i,first,columns] while (i<first+columns) {
+        [start,i,first,pitch] var pos = start+(i-first)*pitch;
         [celCount,i] var valid = i<celCount();
         [uiRound,pos,top,card,selected,i,valid,durations] uiRound(pos,top+(durations ? 5 : 8),card,durations ? 38 : 32,
             selected==i ? 2641348 : valid ? 4605773 : 1710877);
         [valid] if (valid) {
             [pos,card] var center = pos+card/2;
-            [label,center,i,top,uiValue,durations] label(center-(i>=9 ? 7 : 3),top+(durations ? 7 : 15),12,16777215,uiValue(i+1,""));
+            [label,center,i,top,uiValue,durations,stripDigits] label(center-stripDigits(i+1)*7/2,top+(durations ? 7 : 15),12,16777215,uiValue(i+1,""));
             [durations] if (durations) {
                 [celHold,celLayer,i] var hold = celHold(celLayer(i));
                 [card,hold] var small = card<21 && hold>=100;

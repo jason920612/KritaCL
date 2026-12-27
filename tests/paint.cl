@@ -156,7 +156,7 @@ unverified proc checkRevision() uses [paintDirty,paintDown,paintUp,paintSaved,pa
     [] return 0;
 }
 
-unverified proc checkLayers(img) uses [layerCount,layerActive,layerId,layerVisible,layerOpacity,layerPointer,layerAdd,layerShift,layerDelete,layerSelect,layerToggle,layerSetOpacity,paintDown,paintUp,paintUndo,paintRedo,pixelAt,paintClear] {
+unverified proc checkLayers(img) uses [layerCount,layerActive,layerId,layerVisible,layerOpacity,layerPointer,layerAdd,layerShift,layerDelete,layerSelect,layerToggle,layerSetOpacity,paintDown,paintUp,paintUndo,paintRedo,pixelAt,paintClear,stackBank,layerCapacity] {
     [layerCount,layerActive,layerId,layerVisible,layerOpacity,layerPointer,layerDelete] if (layerCount()!=1 ||
         layerActive()!=0 || layerId(0)!=1 || !layerVisible(0) || layerOpacity(0)!=100 ||
         layerPointer(1) || layerDelete()) { [] return 51; }
@@ -182,7 +182,10 @@ unverified proc checkLayers(img) uses [layerCount,layerActive,layerId,layerVisib
     [layerCount] while (layerCount()<12) {
         [layerAdd] if (!layerAdd()) { [] return 62; }
     }
-    [layerCount,layerAdd] if (layerCount()!=12 || layerAdd()) { [] return 62; }
+    // Even a failed growth must leave the twelve live slots intact.
+    [stackBank] stackBank[8] = 1;
+    [layerCount,layerAdd,layerCapacity,paintUndo,paintRedo] if (layerCount()!=12 || layerAdd() || layerCount()!=12 || layerCapacity()!=12 ||
+        !layerAdd() || layerCount()!=13 || !paintUndo() || layerCount()!=12 || !paintRedo()) { [] return 62; }
     [] return 0;
 }
 
@@ -559,9 +562,9 @@ unverified proc checkImageTip(raw) uses [tipReady,useSavedTip,installTip,store32
     [store32,raw] store32(raw,8,4278190080);
     [installTip,raw,prepareTip,tipStamp] if (!installTip(raw,3,1) || !prepareTip(4) ||
         tipStamp[26] || tipStamp[27]!=255 || tipStamp[53]!=255 || tipStamp[54]) { [] return 210; }
-    [stackInfo] stackInfo[1202] = 1;
+    [stackInfo] stackInfo[2] = 1;
     [paintDown,paintUp] if (paintDown(100,200,5,0,100,0) || paintUp()) { [] return 211; }
-    [stackInfo] stackInfo[1202] = 0;
+    [stackInfo] stackInfo[2] = 0;
     [setBrushStyle] setBrushStyle(0);
     [] return 0;
 }
@@ -614,7 +617,7 @@ unverified proc checkPaperBlend(img) uses [setPaperTransparent,layerAdd,paintDow
     [] return 0;
 }
 
-unverified proc checkPaperMask(img) uses [selectBox,bucket,deselect,paintDown,paintUp,layerAdd,layerSetOpacity,bindMask,layerToggle,pixelAt,layerTile,layerFlatten,layerCount,layerPointer,stackInfo,togglePaper,paintUndo,paintRedo,rewindPaper,setPaperTransparent] {
+unverified proc checkPaperMask(img) uses [selectBox,bucket,deselect,paintDown,paintUp,layerAdd,layerSetOpacity,bindMask,layerToggle,pixelAt,layerTile,layerFlatten,layerCount,layerPointer,togglePaper,paintUndo,paintRedo,rewindPaper,setPaperTransparent,slotTag] {
     [selectBox,bucket,deselect,paintDown,paintUp,layerAdd,layerSetOpacity,bindMask,layerToggle] if (
         !selectBox(0,0,63,63) || !bucket(0,0,65280,100) || !deselect() ||
         !paintDown(92,20,5,16711680,50,0) || !paintUp() || !layerAdd() ||
@@ -627,9 +630,9 @@ unverified proc checkPaperMask(img) uses [selectBox,bucket,deselect,paintDown,pa
     [pixelAt,img,layerToggle] if (pixelAt(img,92,20)!=536870944 ||
         !layerToggle(0) || pixelAt(img,0,0)!=4278255360) { [] return 221; }
     [pixelAt,img] var mixed = pixelAt(img,92,20);
-    [mixed,layerFlatten,layerCount,layerPointer,pixelAt,stackInfo] if (mixed/16777216!=144 ||
+    [mixed,layerFlatten,layerCount,layerPointer,pixelAt,slotTag] if (mixed/16777216!=144 ||
         !layerFlatten() || layerCount()!=1 || pixelAt(layerPointer(0),92,20)!=mixed ||
-        stackInfo[3050]!=2 || stackInfo[3051]!=1 || stackInfo[3052] || stackInfo[3055]) { [] return 222; }
+        slotTag(0,0)!=2 || slotTag(0,1)!=1 || slotTag(0,2) || slotTag(0,5)) { [] return 222; }
     [togglePaper,pixelAt,img,paintUndo,paintRedo,layerCount,mixed] if (!togglePaper() ||
         pixelAt(img,128,64)!=4294967295 || pixelAt(img,92,20)/16777216!=255 ||
         !paintUndo() || pixelAt(img,92,20)!=mixed || pixelAt(img,128,64) ||

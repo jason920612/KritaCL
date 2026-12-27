@@ -32,9 +32,9 @@ unverified proc warpPlaneTest(visible) uses [createCanvas,controlResize,warpBegi
     [state] state[19] = 1;
     [warpBegin] if (warpBegin()) { [] return 2152; }
     [state] state[19] = 0;
-    [stackInfo] stackInfo[1202] = 1;
+    [stackInfo] stackInfo[2] = 1;
     [warpBegin] if (warpBegin()) { [] return 2153; }
-    [stackInfo] stackInfo[1202] = 0;
+    [stackInfo] stackInfo[2] = 0;
     [paintSaved,warpTestMenu,warp] if (!paintSaved() || !warpTestMenu() || warp[1]!=14 || warp[2]!=11 ||
         warp[3]!=50 || warp[4]!=30) { [] return 2154; }
     [historyCursor] var next = historyCursor[0];
@@ -160,13 +160,13 @@ unverified proc smokeWarp() uses [warpRun] { [warpRun] return warpRun(1); }
 // Transformed mask edges share the raster's fractional sampling support.
 // Fully hidden pixels must never bleed through when the box straddles
 // the canvas boundary, even for a partly covered destination pixel.
-unverified proc warpBlackEdge() uses [createCanvas,bucket,opacityCommand,opacityExit,warpBegin,warpParameters,warpPreview,warpApply,paintUndo,paintRedo,load32,layerPointer,paper,stackInfo] {
+unverified proc warpBlackEdge() uses [createCanvas,bucket,opacityCommand,opacityExit,warpBegin,warpParameters,warpPreview,warpApply,paintUndo,paintRedo,load32,layerPointer,paper,slotMap] {
     [createCanvas,bucket,opacityCommand,opacityExit,warpBegin,warpParameters] if (createCanvas(21,13,1)!=1 ||
         !bucket(0,0,16711680,100) || !opacityCommand(1) || !opacityExit() || !warpBegin() ||
         !warpParameters(21,13,0,22,13)) { [] return 2192; }
     [warpPreview] var image = warpPreview();
-    [image,load32,warpApply,layerPointer,stackInfo,paintUndo,paintRedo,paper] if (!image || load32(image,0) ||
-        !warpApply() || load32(layerPointer(0),0)/16777216!=128 || load32(stackInfo[2468],0)%256 ||
+    [image,load32,warpApply,layerPointer,paintUndo,paintRedo,paper,slotMap] if (!image || load32(image,0) ||
+        !warpApply() || load32(layerPointer(0),0)/16777216!=128 || load32(slotMap(0),0)%256 ||
         !paintUndo() || !paintRedo() || load32(paper[0],0)) { [] return 2193; }
     [warpBegin,warpParameters] if (!warpBegin() || !warpParameters(13,13,31,21,13)) { [] return 2194; }
     [warpPreview] image = warpPreview();

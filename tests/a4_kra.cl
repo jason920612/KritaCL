@@ -1,6 +1,6 @@
 // A4 uses 39 x 55 tiles in portrait. Force all 2,145 paint tiles and
 // mask tiles into the file, including the partial tiles on both edges.
-unverified proc a4KraPaint(w,h) uses [createA4,docWidth,docHeight,docTiles,docXRes,docYRes,shapeDraw,layerAdd,installLayerName,ns,shapeLine,opacityCommand,opacityExit,paintUndo,paintRedo,layerPointer,load32,layerSlot,stackInfo,docBytes] {
+unverified proc a4KraPaint(w,h) uses [createA4,docWidth,docHeight,docTiles,docXRes,docYRes,shapeDraw,layerAdd,installLayerName,ns,shapeLine,opacityCommand,opacityExit,paintUndo,paintRedo,layerPointer,load32,layerSlot,docBytes,slotMap] {
     [createA4,w,h,docWidth,docHeight,docTiles,docXRes,docYRes] if (createA4(w>h,1)!=1 ||
         docWidth()!=w || docHeight()!=h || docTiles()!=2145 || docXRes()!=300000 || docYRes()!=300000) { [] return 3101; }
     [shapeDraw,w,h,layerAdd,installLayerName,ns] if (!shapeDraw(8,0,0,w-1,h-1,0,65280,100) ||
@@ -12,23 +12,23 @@ unverified proc a4KraPaint(w,h) uses [createA4,docWidth,docHeight,docTiles,docXR
     [opacityCommand,shapeLine,w,h,opacityExit] if (!opacityCommand(1) ||
         !shapeLine(w-97,h-97,w-1,h-1,2,16777215,100) || !opacityExit()) { [] return 3104; }
     [layerSlot] var slot = layerSlot(1);
-    [stackInfo,slot] var map = stackInfo[2468+slot];
-    [map,load32,end,paintUndo,stackInfo,slot,paintRedo,layerPointer] if (!map || load32(map,0) ||
-        load32(map,end/4)%256!=255 || !paintUndo() || !stackInfo[2468+slot] ||
-        load32(stackInfo[2468+slot],end/4)%256 || !paintRedo() || stackInfo[2468+slot]!=map ||
+    [slot,slotMap] var map = slotMap(slot);
+    [map,load32,end,paintUndo,slot,paintRedo,layerPointer,slotMap] if (!map || load32(map,0) ||
+        load32(map,end/4)%256!=255 || !paintUndo() || !slotMap(slot) ||
+        load32(slotMap(slot),end/4)%256 || !paintRedo() || slotMap(slot)!=map ||
         load32(layerPointer(0),end)!=4278255360 || load32(layerPointer(1),end)!=4294901760) { [] return 3105; }
     [] return 0;
 }
 
-unverified proc a4KraReopen(url,w,h,expected) uses [createCanvas,loadKRA,docWidth,docHeight,docXRes,docYRes,layerCount,layerActive,transparentPaper,layerName,oraIs,layerSlot,stackInfo,docBytes,abiCall,symbol,layerPointer] {
+unverified proc a4KraReopen(url,w,h,expected) uses [createCanvas,loadKRA,docWidth,docHeight,docXRes,docYRes,layerCount,layerActive,transparentPaper,layerName,oraIs,layerSlot,docBytes,abiCall,symbol,layerPointer,slotMap,slotDisabled] {
     [createCanvas,loadKRA,url] if (createCanvas(7,5,0)!=1 || !loadKRA(url)) { [] return 3108; }
     [docWidth,docHeight,w,h,docXRes,docYRes,layerCount,layerActive,transparentPaper,oraIs,layerName] if (
         docWidth()!=w || docHeight()!=h || docXRes()!=300000 || docYRes()!=300000 ||
         layerCount()!=2 || layerActive()!=1 || !transparentPaper() || !oraIs(layerName(0),"綠色底圖") ||
         !oraIs(layerName(1),"線條 & 遮罩")) { [] return 3109; }
     [docBytes] var n = docBytes();
-    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
-    [map,stackInfo,layerSlot] if (!map || stackInfo[2480+layerSlot(1)] || stackInfo[2468+layerSlot(0)]) { [] return 3110; }
+    [layerSlot,slotMap] var map = slotMap(layerSlot(1));
+    [map,layerSlot,slotDisabled,slotMap] if (!map || slotDisabled(layerSlot(1)) || slotMap(layerSlot(0))) { [] return 3110; }
     [symbol] var compare = symbol("memcmp");
     [abiCall,compare,expected,n,layerPointer,map] if (
         abiCall(compare,expected,layerPointer(0),n,0,0,0,0) ||
@@ -37,7 +37,7 @@ unverified proc a4KraReopen(url,w,h,expected) uses [createCanvas,loadKRA,docWidt
     [] return 0;
 }
 
-unverified proc a4KraRoundTrip(url,w,h) uses [a4KraPaint,saveKRA,docBytes,memAlloc,copyMem,layerPointer,stackInfo,layerSlot,a4KraReopen,memFree] {
+unverified proc a4KraRoundTrip(url,w,h) uses [a4KraPaint,saveKRA,docBytes,memAlloc,copyMem,layerPointer,layerSlot,a4KraReopen,memFree,slotMap] {
     [a4KraPaint,w,h] var status = a4KraPaint(w,h);
     [status] if (status) { [status] return status; }
     [docBytes] var n = docBytes();
@@ -45,7 +45,7 @@ unverified proc a4KraRoundTrip(url,w,h) uses [a4KraPaint,saveKRA,docBytes,memAll
     [expected] if (!expected) { [] return 3106; }
     [copyMem,expected,layerPointer,n] copyMem(expected,layerPointer(0),n);
     [copyMem,expected,n,layerPointer] copyMem(expected+n,layerPointer(1),n);
-    [copyMem,expected,n,stackInfo,layerSlot] copyMem(expected+n*2,stackInfo[2468+layerSlot(1)],n/4);
+    [copyMem,expected,n,layerSlot,slotMap] copyMem(expected+n*2,slotMap(layerSlot(1)),n/4);
     [saveKRA,url,a4KraReopen,w,h,expected] status = saveKRA(url) ? a4KraReopen(url,w,h,expected) : 3107;
     [memFree,expected] memFree(expected);
     [status] return status;

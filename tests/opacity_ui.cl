@@ -27,7 +27,7 @@ unverified proc testMaskMenuAction(id) uses [refreshOpacityMenu,opacityItems,men
     [eventAction] return eventAction(900,580);
 }
 
-unverified proc checkMaskControls() uses [state,opacityItems,opacityBadge,opacityEditing,opacitySolo,refreshOpacityMenu,msg,menuCommand,testMaskMenuAction,keyEvent,uiLayerHit,uiLayerY,uiLayerHeight,uiPitch,pointerEvent,load32,stackInfo,selectBox,deselect,selectionWeight,testMaskBadgePixels,nudge,boardEvent,shapeDraw,layerPointer,rasterOffset,layerAdd,layerActive,paintUndo,paintRedo] {
+unverified proc checkMaskControls() uses [state,opacityItems,opacityBadge,opacityEditing,opacitySolo,refreshOpacityMenu,msg,menuCommand,testMaskMenuAction,keyEvent,uiLayerHit,uiLayerY,uiLayerHeight,uiPitch,pointerEvent,load32,selectBox,deselect,selectionWeight,testMaskBadgePixels,nudge,boardEvent,shapeDraw,layerPointer,rasterOffset,layerAdd,layerActive,paintUndo,paintRedo,slotMap] {
     [refreshOpacityMenu] refreshOpacityMenu();
     [msg,opacityItems] if (!msg(opacityItems[0],"isEnabled") || msg(opacityItems[2],"isEnabled") ||
         msg(opacityItems[3],"isEnabled") || msg(opacityItems[7],"isEnabled")) { [] return 1801; }
@@ -48,14 +48,14 @@ unverified proc checkMaskControls() uses [state,opacityItems,opacityBadge,opacit
     [pointerEvent,state] if (!pointerEvent(1,365,567,900,580) || state[1]) { [] return 1807; }
     [state] var x = state[5]+32*state[4]/100+1;
     [state] var y = state[6]+24*state[4]/100+1;
-    [pointerEvent,x,y,load32,stackInfo] if (!pointerEvent(1,x,y,900,580) || pointerEvent(2,x,y,900,580)!=1 ||
-        load32(stackInfo[2468],24*64+32)%256) { [] return 1808; }
-    [pointerEvent,state,x,y,load32,stackInfo] if (!pointerEvent(1,435,567,900,580) || state[1]!=16777215 ||
+    [pointerEvent,x,y,load32,slotMap] if (!pointerEvent(1,x,y,900,580) || pointerEvent(2,x,y,900,580)!=1 ||
+        load32(slotMap(0),24*64+32)%256) { [] return 1808; }
+    [pointerEvent,state,x,y,load32,slotMap] if (!pointerEvent(1,435,567,900,580) || state[1]!=16777215 ||
         !pointerEvent(1,x,y,900,580) || pointerEvent(2,x,y,900,580)!=1 ||
-        load32(stackInfo[2468],24*64+32)%256!=255) { [] return 1809; }
-    [selectBox,keyEvent,load32,stackInfo] if (!selectBox(0,0,31,47) || !keyEvent(51,0,900,580) ||
-        load32(stackInfo[2468],6)%256 || load32(stackInfo[2468],47)%256!=255 ||
-        !keyEvent(51,131072,900,580) || load32(stackInfo[2468],6)%256!=255) { [] return 1810; }
+        load32(slotMap(0),24*64+32)%256!=255) { [] return 1809; }
+    [selectBox,keyEvent,load32,slotMap] if (!selectBox(0,0,31,47) || !keyEvent(51,0,900,580) ||
+        load32(slotMap(0),6)%256 || load32(slotMap(0),47)%256!=255 ||
+        !keyEvent(51,131072,900,580) || load32(slotMap(0),6)%256!=255) { [] return 1810; }
     [menuCommand,testMaskBadgePixels] if (!menuCommand(399,900,580) || !testMaskBadgePixels()) { [] return 1811; }
     // In solo view the eyedropper reads the visible grayscale mask
     // instead of sampling the artwork beneath its transparent half.

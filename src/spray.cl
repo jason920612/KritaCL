@@ -12,7 +12,7 @@ unverified proc sprayBegin() uses [sprayState,sprayFlow] {
 }
 unverified proc sprayActive() uses [pen] { [pen] return pen[0] && pen[11]==5; }
 
-unverified proc sprayPixel(p,dst,x,y,weight,cap,base) uses [selection,selectionContains,rasterOffset,coverageStamp,sprayDeposit,load64,store64,load32,original,stackInfo,pen,brushMix,wetWrite] {
+unverified proc sprayPixel(p,dst,x,y,weight,cap,base) uses [selection,selectionContains,rasterOffset,coverageStamp,sprayDeposit,load64,store64,load32,original,pen,brushMix,wetWrite,slotLock] {
     [selection,selectionContains,x,y] if (selection[0] && !selectionContains(x,y)) { [] return 0; }
     [rasterOffset,x,y] var offset = rasterOffset(x,y);
     [coverageStamp,offset] var stamp = coverageStamp[0]+offset*2;
@@ -25,7 +25,7 @@ unverified proc sprayPixel(p,dst,x,y,weight,cap,base) uses [selection,selectionC
     [amount] var alpha = (amount+32768)/65536;
     [alpha,old] if (alpha==(old+32768)/65536) { [] return 0; }
     [load32,original,offset] var before = load32(original[0],offset);
-    [stackInfo,p,pen,brushMix,before] var ink = stackInfo[3014+p] ? brushMix(0,pen[5],before/16777216) : pen[5];
+    [p,pen,brushMix,before,slotLock] var ink = slotLock(p) ? brushMix(0,pen[5],before/16777216) : pen[5];
     [wetWrite,p,dst,x,y,brushMix,before,ink,alpha] return wetWrite(p,dst,x,y,brushMix(before,ink,alpha));
 }
 

@@ -149,7 +149,7 @@ unverified proc softBlur(src,width,x,y,pixel,keepAlpha,sharpen) uses [selectionW
 }
 
 // 0 invert, 1 grayscale, 2 sepia, 3 brighten, 4 darken, 5 blur, 6 sharpen.
-unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,selectionRight,selectionContains,stackInfo,editBegin,original,blurRow,blurLanes,load32,blurRows,softBlur,blurChannels,colorFilter,selectedWrite,editCommit,docWidth,docHeight] {
+unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,selectionRight,selectionContains,editBegin,original,blurRow,blurLanes,load32,blurRows,softBlur,blurChannels,colorFilter,selectedWrite,editCommit,docWidth,docHeight,slotLock] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [id] if (id<0 || id>6) { [] return 0; }
@@ -160,7 +160,7 @@ unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,sele
     [selection,width] var right = selection[0] ? selection[3] : width-1;
     [selection,height] var bottom = selection[0] ? selection[4] : height-1;
     [selection] var masked = selection[5]==2;
-    [stackInfo,p,id] var keepAlpha = stackInfo[3014+p] || id==6;
+    [p,id,slotLock] var keepAlpha = slotLock(p) || id==6;
     [editBegin,p] editBegin(p);
     [original] var src = original[0];
     [] var above = 0;
@@ -215,11 +215,11 @@ unverified proc filterLayer(id) uses [editablePlane,selection,selectionLeft,sele
 // Rotation about its center uses a consistent half-pixel tie break when
 // width and height have different parity. The inverse recovers unclipped
 // samples. A transform that changes coverage is blocked by alpha lock.
-unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,selectionLeft,selectionRight,selectionWeight,selectedSample,stackInfo,editBegin,original,transformIndex,load32,selectedWrite,editCommit,docWidth,docHeight] {
+unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,selectionLeft,selectionRight,selectionWeight,selectedSample,editBegin,original,transformIndex,load32,selectedWrite,editCommit,docWidth,docHeight,slotLock] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [editablePlane] var p = editablePlane();
-    [stackInfo,p] if (p<0 || stackInfo[3014+p]) { [] return 0; }
+    [p,slotLock] if (p<0 || slotLock(p)) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
     [selection,width] var right = selection[0] ? selection[3] : width-1;

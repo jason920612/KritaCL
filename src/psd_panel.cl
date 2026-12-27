@@ -8,36 +8,36 @@ unverified proc loadPSD(url,mergedOnly) uses [msg,classOf,readProjectFile,psdRea
     [msg,pool] msg(pool,"drain");
     [ok] return ok;
 }
-unverified proc savePSD(url) uses [msg,classOf,psdEncode,msg2] {
-    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+unverified proc retainPsdCopy() uses [msg,classOf,psdEncode] {
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [psdEncode] var data = psdEncode();
-    [data,msg2,url] var ok = data && msg2(data,"writeToURL:atomically:",url,1);
+    [msg,psdEncode] var data = msg(psdEncode(),"retain");
     [msg,pool] msg(pool,"drain");
-    [ok] return ok;
+    [data] return data;
+}
+unverified proc savePSD(url) uses [msg,writePreparedCopy,retainPsdCopy] {
+    [url,msg] if (!url || !msg(url,"isFileURL")) { [] return 0; }
+    [writePreparedCopy,retainPsdCopy,url] return writePreparedCopy(retainPsdCopy(),url);
 }
 
 // Some PSD importers, including Krita 5.3.5, enable a user mask even
 // when its native disabled flag is set. Export the flag and all samples,
 // but let the artist check this before choosing a destination.
-unverified proc psdHasDisabledMask() uses [layerCount,stackInfo,layerSlot] {
+unverified proc psdHasDisabledMask() uses [layerCount,layerSlot,slotMap,slotDisabled] {
     [layerCount] var i = layerCount();
     [i] while (i) {
         [i] i = i-1;
         [layerSlot,i] var slot = layerSlot(i);
-        [stackInfo,slot] if (slot>=0 && stackInfo[2468+slot] && stackInfo[2480+slot]) { [] return 1; }
+        [slot,slotMap,slotDisabled] if (slot>=0 && slotMap(slot) && slotDisabled(slot)) { [] return 1; }
     }
     [] return 0;
 }
 
-unverified proc psdPanel(kind) uses [psdHasDisabledMask,msg,msg1,classOf,ns,tr,psdCanExport,kraSheetMode,layerCount] {
+unverified proc configurePSDPanel(kind) uses [psdHasDisabledMask,msg,msg1,classOf,ns,tr,psdCanExport,copyLimitAlert,copyPanelMessage] {
+    [kind,copyLimitAlert] if (kind==47 && copyLimitAlert(1)) { [] return 0; }
     [kind,psdCanExport] if (kind==47 && !psdCanExport()) {
         [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
         [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("無法匯出分層 PSD","Cannot export layered PSD")));
-        [msg1,alert,ns,tr,kraSheetMode,layerCount] msg1(alert,"setInformativeText:",ns(
-            kraSheetMode() && layerCount()==12 ?
-            tr("向量轉成點陣需要一個額外圖層。請先儲存完整 ORA，再合併兩層或移除向量。",
-               "Rasterizing vectors needs another layer. Save a full ORA first, then merge two layers or remove the vectors.") :
+        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(
             tr("PSD 無法保留以另一圖層 Alpha 為遮罩的連結。請儲存完整 ORA，再解除連結或平面化後匯出。",
                "PSD cannot preserve links to another layer’s alpha. Save a full ORA, then remove the links or flatten before exporting.")));
         [msg,alert] msg(alert,"runModal");
@@ -49,7 +49,7 @@ unverified proc psdPanel(kind) uses [psdHasDisabledMask,msg,msg1,classOf,ns,tr,p
     [kind] if (kind==47) {
         [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名副本.psd","Untitled Copy.psd")));
         [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("匯出副本","Export Copy")));
-        [msg1,panel,ns,tr,psdHasDisabledMask] msg1(panel,"setMessage:",ns(psdHasDisabledMask() ?
+        [msg1,panel,copyPanelMessage,tr,psdHasDisabledMask] msg1(panel,"setMessage:",copyPanelMessage(psdHasDisabledMask() ?
             tr("含有停用中的遮罩。PSD 會記錄停用狀態，但 Krita 5.3.5 讀入時會重新啟用。向量將轉成 8 位元點陣，請另存 ORA 保留完整原稿。",
                "This copy includes disabled masks. Krita 5.3.5 enables them on import despite their PSD flags. Vectors become 8-bit pixels. Keep an ORA for the complete project.") :
             tr("匯出 8 位元 sRGB 副本，保留繪圖層、群組與透明度遮罩。向量會轉成點陣，白底會另成一層。請另存 ORA 保留原稿、選區與動畫時間。",
@@ -71,11 +71,17 @@ unverified proc psdPanel(kind) uses [psdHasDisabledMask,msg,msg1,classOf,ns,tr,p
     } else {
         [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("psd")));
     }
+    [panel] return panel;
+}
+
+unverified proc psdPanel(kind) uses [configurePSDPanel,msg] {
+    [kind] if (kind!=45 && kind!=46) { [] return 0; }
+    [configurePSDPanel,kind] var panel = configurePSDPanel(kind);
     [msg,panel] return msg(panel,"runModal")==1 ? msg(panel,"URL") : 0;
 }
 
-unverified proc savePSDPanel() uses [stackInfo,adjustCopyPanel,psdPanel,savePSD] {
-    [stackInfo] if (stackInfo[2540]) { [adjustCopyPanel] return adjustCopyPanel(47); }
-    [psdPanel] var url = psdPanel(47);
-    [url,savePSD] return !url ? 0 : savePSD(url) ? 1 : -1;
+unverified proc savePSDPanel() uses [stackInfo,adjustCopyPanel,configurePSDPanel,presentLayeredCopy,retainPsdCopy] {
+    [stackInfo] if (stackInfo[8]) { [adjustCopyPanel] return adjustCopyPanel(47); }
+    [configurePSDPanel] var panel = configurePSDPanel(47);
+    [panel,presentLayeredCopy,retainPsdCopy] return panel ? presentLayeredCopy(panel,retainPsdCopy(),1) : 0;
 }

@@ -399,7 +399,7 @@ unverified proc selectionToolbar(w) uses [marquee,label,uiRound,rect,selectionTo
     [label,sw,uiValue,value] return label(662+sw,18,14,16053750,uiValue(value,""));
 }
 
-unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,selectionToolbar,uiSaveX,mirroredView,uiDiameter,opacityEditing,tr,english,rampToolbar] {
+unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,selectionToolbar,uiSaveX,mirroredView,uiDiameter,opacityEditing,tr,english,rampToolbar] {
     [rect,w] rect(0,0,w,56,2434600);
     [rect,w] rect(0,55,w,1,4671823);
     [uiHistoryIcon] uiHistoryIcon(26,28,1,14935786);
@@ -434,12 +434,11 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [kind] if (kind==6) { [selectionToolbar,w] selectionToolbar(w); }
     [kind] if (kind==5) { [rampToolbar,w] rampToolbar(w); }
     [kind,state] if ((kind>=2 && kind<=4) || ((kind==8 || kind==9 || kind==21) && state[15]) || kind==10 || kind==11) {
-        [label,kind,layerCount,state,tr,english] label(306,kind==3 ? 8 : 18,english() && kind==5 ? 12 : 14,14935786,kind==2 ? tr("點選畫布取樣合成顏色","Click to sample the composite") :
+        [label,kind,state,tr,english] label(306,kind==3 ? 8 : 18,english() && kind==5 ? 12 : 14,14935786,kind==2 ? tr("點選畫布取樣合成顏色","Click to sample the composite") :
             kind==3 ? tr("拖曳平移    滾輪縮放    0 符合視窗","Drag to pan    Scroll to zoom    0 Fit to window") :
             kind==4 ? tr("填滿相連的同色區域","Fill adjacent matching pixels") :
             kind==10 ? tr("點選向量物件，拖曳控制點調整形狀","Select an object and drag its handles to reshape it") :
-            kind==11 ? (layerCount()>=12 ? tr("圖層已滿，請先合併或刪除","Layer limit. Merge or delete first.") :
-                !state[2] ? tr("請提高文字不透明度","Increase text opacity") : tr("點選畫布以新增文字圖層","Click to add a text layer")) :
+            kind==11 ? (!state[2] ? tr("請提高文字不透明度","Increase text opacity") : tr("點選畫布以新增文字圖層","Click to add a text layer")) :
             tr("Y   切換外框與實心","Y   Toggle outline and fill"));
         [kind] if (kind==3) {
             [label,tr] label(306,29,12,12041670,tr("⇧ + 空白鍵拖曳旋轉    4 / 6 每次旋轉 15°    5 歸零","⇧ Space drag to rotate    4 / 6 Rotate 15°    5 Reset"));
@@ -493,16 +492,24 @@ unverified proc uiLayerHeight(h) uses [uiClamp,dockHeight] {
 
 // List offsets count from the top of the drawing. Follow a newly active
 // plane, while still allowing inspection of other rows without selecting.
-unverified proc uiLayerRows(h) uses [uiClamp,dockHeight,uiLayerHeight,folderCount] {
-    [uiClamp,h,dockHeight,uiLayerHeight,folderCount] return uiClamp((dockHeight(2,h)-60)/uiLayerHeight(h),1,folderCount() ? 24 : 12);
+unverified proc uiLayerRows(h) uses [dockHeight,uiLayerHeight] {
+    [h,dockHeight,uiLayerHeight] var rows = (dockHeight(2,h)-60)/uiLayerHeight(h);
+    [rows] return rows>0 ? rows : 1;
+}
+// Short scroll tracks must retain a visible, draggable thumb even for
+// thousands of rows. Both rendering and pointer mapping use this size.
+unverified proc uiLayerThumb(length,rows,total) uses [uiClamp] {
+    [length,rows,total,uiClamp] return uiClamp(length*rows/total,12,length-1);
 }
 unverified proc uiLayerOffset(h) uses [state,layerActive,folderRows,folderList,uiLayerRows,uiClamp] {
     [folderRows] var total = folderRows();
     [layerActive] var active = layerActive();
     [uiLayerRows,h] var rows = uiLayerRows(h);
-    [folderList] var row = folderList[25];
-    [state,active,total,row,folderList] if (state[17]!=active+1 || state[18]!=total || row!=folderList[26]) {
-        [folderList,row] folderList[26] = row;
+    [folderList] var row = folderList[1];
+    [row,state,folderList,rows] var resize = rows<folderList[3] && row>=state[16] && row<state[16]+folderList[3];
+    [folderList,rows] folderList[3] = rows;
+    [state,active,total,row,folderList,resize] if (state[17]!=active+1 || state[18]!=total || row!=folderList[2] || resize) {
+        [folderList,row] folderList[2] = row;
         [state,row] if (state[16]>row) { [state,row] state[16] = row; }
         [state,row,rows] if (row>=state[16]+rows) { [state,row,rows] state[16] = row-rows+1; }
         [state,active] state[17] = active+1;
@@ -513,18 +520,18 @@ unverified proc uiLayerOffset(h) uses [state,layerActive,folderRows,folderList,u
 }
 unverified proc uiScrollLayers(delta,h) uses [uiLayerOffset,state,uiClamp,uiLayerRows,folderList] {
     [uiLayerOffset,h] var current = uiLayerOffset(h);
-    [folderList,uiLayerRows,h] var limit = folderList[24]-uiLayerRows(h);
+    [folderList,uiLayerRows,h] var limit = folderList[0]-uiLayerRows(h);
     [limit] if (limit<=0) { [] return 0; }
     [state,uiClamp,current,delta,limit] state[16] = uiClamp(current+(delta>0 ? -1 : 1),0,limit);
     [state,current] return state[16]!=current;
 }
-unverified proc uiLayerJump(y,h) uses [uiLayerRows,uiLayerOffset,uiLayerHeight,uiLayerY,folderList,state,uiClamp] {
+unverified proc uiLayerJump(y,h) uses [uiLayerThumb,uiLayerRows,uiLayerOffset,uiLayerHeight,uiLayerY,folderList,state,uiClamp] {
     [uiLayerOffset,h] uiLayerOffset(h);
     [uiLayerRows,h] var rows = uiLayerRows(h);
-    [folderList] var total = folderList[24];
+    [folderList] var total = folderList[0];
     [total,rows] if (total<=rows) { [] return 0; }
     [uiLayerHeight,h,rows] var length = uiLayerHeight(h)*rows-2;
-    [length,rows,total] var thumb = length*rows/total;
+    [uiLayerThumb,length,rows,total] var thumb = uiLayerThumb(length,rows,total);
     [y,uiLayerY,h,thumb] var point = y-uiLayerY(h)-60-thumb/2;
     [state,uiClamp,point,total,rows,length,thumb] state[16] =
         uiClamp((point*(total-rows)+(length-thumb)/2)/(length-thumb),0,total-rows);
@@ -628,18 +635,44 @@ unverified proc uiEye(cx,cy,visible) uses [line,disk] {
     [line,cx,cy,c] return line(cx-7,cy+7,cx+7,cy-7,2,c);
 }
 
-unverified proc uiLayerControls(x,y,active,total,pct) uses [label,rect,uiValue,line,disk,opacityEditing,tr,english] {
+// Keep the stable number visible if a generated title would truncate
+// to the same text on every row. Custom names still use AppKit layout.
+unverified proc uiStackNumber(x,y,width,serial,ink) uses [capture,put,num,finish,label] {
+    [] var digits = 1;
+    [serial] var n = serial;
+    [n] while (n>=10) {
+        [n] n = n/10;
+        [digits] digits = digits+1;
+    }
+    [capture] capture();
+    [width,digits] if (width>=(digits+1)*7) {
+        [put] put("#");
+        [digits] digits = digits+1;
+    }
+    [num,serial] num(serial);
+    [width,digits] var size = width>=digits*8 ? 12 : width>=digits*7 ? 10 : 9;
+    [label,x,y,size,ink,finish] return label(x,y+(size<12 ? 2 : 1),size,ink,finish());
+}
+
+unverified proc uiLayerControls(x,y,active,total,pct) uses [folderOf,folderContains,label,rect,uiValue,line,disk,opacityEditing,tr,english] {
     [rect,x,y] rect(x,y,248,1,4671823);
-    [label,x,y,tr,english] label(x+(english() ? 16 : 19),y+7,english() ? 11 : 13,16053750,tr("圖層","Layers"));
-    [label,x,y,total,uiValue,english] label(x+(english() ? 53 : 46),y+9,english() ? 9 : 10,12041670,uiValue(total,""));
-    [total] var c = total<12 ? 14935786 : 6448746;
+    [total] if (total>=100) {
+        [label,x,y,tr] label(x+16,y+1,10,16053750,tr("圖層","Layers"));
+        [label,x,y,total,uiValue] label(x+16,y+14,10,12041670,uiValue(total,""));
+    } else {
+        [label,x,y,tr,english] label(x+(english() ? 16 : 19),y+7,english() ? 11 : 13,16053750,tr("圖層","Layers"));
+        [label,x,y,total,uiValue,english] label(x+(english() ? 53 : 46),y+9,english() ? 9 : 10,12041670,uiValue(total,""));
+    }
+    [] var c = 14935786;
     [x,english] var plus = x+(english() ? 67 : 63);
     [rect,plus,y,c] rect(plus,y+14,14,2,c);
     [rect,plus,y,c] rect(plus+6,y+8,2,14,c);
-    [active,total] c = active+1<total ? 14935786 : 6448746;
+    // A layer can swap only with siblings, including whole subtrees.
+    [folderOf,active] var parent = folderOf(active);
+    [folderContains,parent,active] c = folderContains(parent,active+1) ? 14935786 : 6448746;
     [line,x,y,c] line(x+96,y+18,x+102,y+12,2,c);
     [line,x,y,c] line(x+102,y+12,x+108,y+18,2,c);
-    [active] c = active>0 ? 14935786 : 6448746;
+    [folderContains,parent,active] c = folderContains(parent,active-1) ? 14935786 : 6448746;
     [line,x,y,c] line(x+126,y+12,x+132,y+18,2,c);
     [line,x,y,c] line(x+132,y+18,x+138,y+12,2,c);
     [label,x,y,opacityEditing,tr] label(x+160,y+7,13,14935786,opacityEditing() ? tr("隱藏","Hide") : tr("清除","Clear"));
@@ -718,7 +751,7 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [objectPanel,adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,opacityEditing,drawOpacityBadge,english,tr] {
+unverified proc uiLayers(x,h) uses [uiStackNumber,folderRowAt,uiLayerThumb,objectPanel,adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,opacityEditing,drawOpacityBadge,english,tr] {
     [state] if (state[19]) { [objectPanel,x,h] return objectPanel(x,h); }
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
@@ -728,21 +761,21 @@ unverified proc uiLayers(x,h) uses [objectPanel,adjustKind,uiLayerY,uiLayerHeigh
     [uiLayerControls,x,y,active,total,pct] uiLayerControls(x,y,active,total,pct);
     [uiLayerRows,h] var rows = uiLayerRows(h);
     [uiLayerOffset,h] var offset = uiLayerOffset(h);
-    [folderList] total = folderList[24];
+    [folderList] total = folderList[0];
     [total,rows] if (total>rows) {
         [pitch,rows] var length = pitch*rows-2;
-        [length,rows,total] var thumb = length*rows/total;
+        [uiLayerThumb,length,rows,total] var thumb = uiLayerThumb(length,rows,total);
         [uiRound,x,y,length] uiRound(x+234,y+60,7,length,1710877);
         [uiRound,x,y,offset,length,thumb,total,rows] uiRound(x+234,y+60+offset*(length-thumb)/(total-rows),7,thumb,8883867);
     }
     [] var i = 0;
     [i,total,rows] while (i<total && i<rows) {
-        [folderList,i,offset] var plane = folderList[i+offset];
+        [folderRowAt,i,offset] var plane = folderRowAt(i+offset);
         [y,i,pitch] var top = y+60+i*pitch;
         [total,rows] var width = total>rows ? 219 : 228;
         [plane] if (plane<0) {
             [drawFolderRow,plane,x,top,pitch,width,i,offset,folderList]
-                drawFolderRow(-plane,x,top,pitch,width,i+offset==folderList[25]);
+                drawFolderRow(-plane,x,top,pitch,width,i+offset==folderList[1]);
         } else {
             [layerVisible,plane] var visible = layerVisible(plane);
             [top,pitch] var cy = top+(pitch-2)/2;
@@ -754,21 +787,28 @@ unverified proc uiLayers(x,h) uses [objectPanel,adjustKind,uiLayerY,uiLayerHeigh
                 [uiRound,x,cy] uiRound(x+46,cy-10,24,20,1710877);
                 [label,x,cy] label(x+52,cy-9,13,7715308,"ƒx");
             } else {
-                [uiLock,x,cy,layerLock,plane,stackInfo,layerId] uiLock(x+58,cy,layerLock(plane) || layerId(plane)==stackInfo[1202]);
+                [uiLock,x,cy,layerLock,plane,stackInfo,layerId] uiLock(x+58,cy,layerLock(plane) || layerId(plane)==stackInfo[2]);
             }
             [layerGroup,plane] var group = layerGroup(plane);
             [layerMask,plane] var clipped = layerMask(plane);
             [folderOf,plane] var parent = folderOf(plane);
-            [layerNameLength,layerSlot,plane,parent,filterKind] if (filterKind || parent || layerNameLength(layerSlot(plane))) {
+            [layerNameLength,layerSlot,plane,filterKind] var named = filterKind || layerNameLength(layerSlot(plane));
+            [layerId,plane] var serial = layerId(plane);
+            [named,parent,serial] if (named || parent || serial>=100) {
                 [group] if (group) {
                     [label,x,cy,group] label(x+11,cy-7,10,7715308,group==1 ? "A" : group==2 ? "B" : "C");
                 }
                 [parent,folderIndent,folderDepth,x,cy] var dx = parent ? folderIndent(x,cy,folderDepth(parent)) : 0;
-                [drawLayerName,plane,x,cy,visible,dx,parent] drawLayerName(plane,x+77+dx,cy-9,(parent ? 61 : 46)-dx,visible ? 16053750 : 8883867);
+                [parent,dx] var space = (parent ? 61 : 46)-dx;
+                [named,serial,space] if (!named && (serial>=100 || space<(serial<10 ? 46 : 54))) {
+                    [uiStackNumber,x,dx,cy,space,serial,visible] uiStackNumber(x+77+dx,cy-9,space,serial,visible ? 16053750 : 8883867);
+                } else {
+                    [drawLayerName,plane,x,cy,visible,dx,space] drawLayerName(plane,x+77+dx,cy-9,space,visible ? 16053750 : 8883867);
+                }
             } else {
                 [label,x,cy,visible,group,clipped,english,tr] label(x+(english() ? 75 : 77),cy-9,english() ? 11 : 13,visible ? 16053750 : 8883867,
                     group==1 ? tr("A 組","Set A") : group==2 ? tr("B 組","Set B") : group==3 ? tr("C 組","Set C") : clipped ? tr("遮罩","Mask") : tr("圖層","Layer"));
-                [label,x,cy,visible,uiValue,layerId,plane,english] label(x+107,cy-9,english() ? 11 : 13,visible ? 16053750 : 8883867,uiValue(layerId(plane),""));
+                [label,x,cy,visible,uiValue,serial,english] label(x+107,cy-9,english() ? 11 : 13,visible ? 16053750 : 8883867,uiValue(serial,""));
             }
             [clipped] if (clipped) { [disk,x,cy] disk(x+71,cy,3,16700276); }
             [uiRound,x,cy,chosen,parent] uiRound(x+(parent ? 141 : 126),cy-9,parent ? 42 : 57,18,chosen ? 2513283 : 3750462);
@@ -1137,7 +1177,7 @@ unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorSta
     [rect,w,y] rect(0,y,w,26,2434600);
     [rect,w,y] rect(0,y,w,1,4671823);
     [label,y,uiDocumentSize] label(16,y+5,12,14935786,uiDocumentSize());
-    [label,y,stackInfo] label(138,y+5,12,12041670,stackInfo[1202] ? "RGBA16+8 / sRGB" : "RGBA8    /    sRGB");
+    [label,y,stackInfo] label(138,y+5,12,12041670,stackInfo[2] ? "RGBA16+8 / sRGB" : "RGBA8    /    sRGB");
     [opacityEditing] if (opacityEditing()) {
         [opacityStatus,w,y] opacityStatus(w,y);
     } else {
@@ -1218,7 +1258,7 @@ unverified proc uiDrop() uses [uiPicker,layerSetOpacity] {
     [] return 1;
 }
 
-unverified proc uiLayerHit(sx,y,h) uses [layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode] {
+unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode] {
     [state] if (state[19]) { [objectHit,sx,y,h] return objectHit(sx,y,h); }
     [y,uiLayerY,h] var dy = y-uiLayerY(h);
     [dy,sx,uiLayerJump,y,h] if (dy>=60 && sx>=230 && uiLayerJump(y,h)) {
@@ -1227,7 +1267,7 @@ unverified proc uiLayerHit(sx,y,h) uses [layerActive,objectHit,state,adjustKind,
     }
     [dy,sx] if (dy<0 || sx<10 || sx>=238) { [] return 1; }
     [dy] if (dy<30) {
-        [sx] if (sx>=55 && sx<86) { [layerAdd] layerAdd(); }
+        [sx,layerAdd] if (sx>=55 && sx<86 && layerAdd()) { [folderReveal,folderOf,layerActive] folderReveal(folderOf(layerActive())); }
         [sx] if (sx>=86 && sx<117) { [layerShift] layerShift(1); }
         [sx] if (sx>=117 && sx<148) { [layerShift] layerShift(-1); }
         [sx] if (sx>=151 && sx<195) { [] return 4; }
@@ -1243,8 +1283,8 @@ unverified proc uiLayerHit(sx,y,h) uses [layerActive,objectHit,state,adjustKind,
     [dy,uiLayerHeight,h] var row = (dy-60)/uiLayerHeight(h);
     [row,uiLayerRows,h] if (row>=uiLayerRows(h)) { [] return 1; }
     [uiLayerOffset,h,row] row = uiLayerOffset(h)+row;
-    [row,folderList] if (row>=folderList[24]) { [] return 1; }
-    [row,folderList] var i = folderList[row];
+    [row,folderList] if (row>=folderList[0]) { [] return 1; }
+    [row,folderRowAt] var i = folderRowAt(row);
     [i] if (i<0) { [folderRowHit,i,sx] return folderRowHit(-i,sx); }
     [sx] if (sx<44) { [layerToggle,i] layerToggle(i); [] return 1; }
     [sx,adjustKind,i] if (sx<72 && !adjustKind(i)) { [layerToggleLock,i] layerToggleLock(i); [] return 1; }

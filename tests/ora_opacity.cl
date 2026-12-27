@@ -9,7 +9,7 @@ unverified proc fixtureMaskColor(i,j) uses [] {
     [a,i,j] return a*16777216+(a*i/12)*65536+(a*j/289)*256+a;
 }
 
-unverified proc fixtureMaskSetup(kra) uses [abiCall,symbol,msg,vectorReset,createCanvas,layerCount,layerAdd,layerShift,layerSelect,folderCreate,layerSlot,stackInfo,memAlloc,opacityAdopt,layerPointer,maskByte,fixtureMaskWeight,store32,fixtureMaskColor,msg1,classOf,docBytes,deepBind,vectorAdd,selectBox,selectFeather,setPaperTransparent] {
+unverified proc fixtureMaskSetup(kra) uses [abiCall,symbol,msg,vectorReset,createCanvas,layerCount,layerAdd,layerShift,layerSelect,folderCreate,layerSlot,memAlloc,opacityAdopt,layerPointer,maskByte,fixtureMaskWeight,store32,fixtureMaskColor,msg1,classOf,docBytes,deepBind,vectorAdd,selectBox,selectFeather,setPaperTransparent,putSlotTag] {
     [vectorReset] vectorReset();
     [createCanvas] if (createCanvas(17,17,1)!=1) { [] return 0; }
     [layerCount] while (layerCount()<12) {
@@ -29,7 +29,7 @@ unverified proc fixtureMaskSetup(kra) uses [abiCall,symbol,msg,vectorReset,creat
             [store32,ptr,j,fixtureMaskColor,i] store32(ptr,4*j,fixtureMaskColor(i,j));
             [j] j = j+1;
         }
-        [stackInfo,p] stackInfo[3050+2432*p] = 1;
+        [p,putSlotTag] putSlotTag(p,0,1);
         [i] i = i+1;
     }
     [kra] if (!kra) {
@@ -42,7 +42,7 @@ unverified proc fixtureMaskSetup(kra) uses [abiCall,symbol,msg,vectorReset,creat
     [setPaperTransparent] return setPaperTransparent(1);
 }
 
-unverified proc fixtureMaskCheck(kra,before) uses [layerCount,layerActive,folderCount,docWidth,docHeight,opacityEditing,projectDirty,selectionWeight,vectorCount,deepSource,layerSlot,stackInfo,load32,layerPointer,fixtureMaskColor,fixtureMaskWeight,abiCall,symbol,paper,msg,docBytes] {
+unverified proc fixtureMaskCheck(kra,before) uses [layerCount,layerActive,folderCount,docWidth,docHeight,opacityEditing,projectDirty,selectionWeight,vectorCount,deepSource,layerSlot,load32,layerPointer,fixtureMaskColor,fixtureMaskWeight,abiCall,symbol,paper,msg,docBytes,slotMap,slotDisabled] {
     [layerCount,layerActive,folderCount,docWidth,docHeight,opacityEditing,projectDirty] if (
         layerCount()!=12 || layerActive()!=11 || folderCount()!=2 || docWidth()!=17 || docHeight()!=17 ||
         opacityEditing() || projectDirty()) { [] return 1756; }
@@ -51,8 +51,8 @@ unverified proc fixtureMaskCheck(kra,before) uses [layerCount,layerActive,folder
     [] var i = 0;
     [i] while (i<12) {
         [layerSlot,i] var p = layerSlot(i);
-        [stackInfo,p] var map = stackInfo[2468+p];
-        [map,stackInfo,p,i,load32] if (!map || stackInfo[2480+p]!=(i==8) || load32(map,288)>255) { [] return 1758; }
+        [p,slotMap] var map = slotMap(p);
+        [map,p,i,load32,slotDisabled] if (!map || slotDisabled(p)!=(i==8) || load32(map,288)>255) { [] return 1758; }
         [layerPointer,i] var ptr = layerPointer(i);
         [] var j = 0;
         [j] while (j<289) {
@@ -154,7 +154,7 @@ unverified proc fixtureMaskBreak(files,url,kra,mode) uses [msg,classOf,msg1,msg2
         zipFinish(archive,dir,count+(mode==0 ? 1 : 2)) && msg2(archive,"writeToURL:atomically:",url,1);
 }
 
-unverified proc fixtureMaskRollback(url,kra) uses [createCanvas,vectorReset,bucket,opacityCommand,opacityExit,layerAdd,unpackRasterZip,kraArchivePass,oraArchive,fixtureMaskBreak,loadKRA,loadORA,selectBox,selectFeather,selectMap,stackInfo,opacityEditing,docWidth,docHeight,layerCount,layerPointer,load32,projectDirty,paintUndo,paintRedo] {
+unverified proc fixtureMaskRollback(url,kra) uses [createCanvas,vectorReset,bucket,opacityCommand,opacityExit,layerAdd,unpackRasterZip,kraArchivePass,oraArchive,fixtureMaskBreak,loadKRA,loadORA,selectBox,selectFeather,selectMap,opacityEditing,docWidth,docHeight,layerCount,layerPointer,load32,projectDirty,paintUndo,paintRedo,slotMap] {
     [vectorReset] vectorReset();
     [createCanvas,bucket,opacityCommand,opacityExit,layerAdd] if (createCanvas(4,3,1)!=1 ||
         !bucket(0,0,255,100) || !opacityCommand(1) || !opacityExit() || !layerAdd() ||
@@ -164,24 +164,24 @@ unverified proc fixtureMaskRollback(url,kra) uses [createCanvas,vectorReset,buck
         !(kra ? loadKRA(url) : loadORA(url))) { [] return 1763; }
     [createCanvas,bucket,selectBox,selectFeather,opacityCommand] if (createCanvas(9,5,1)!=1 ||
         !bucket(0,0,255,100) || !selectBox(1,1,6,3) || !selectFeather(1) || !opacityCommand(2)) { [] return 1764; }
-    [stackInfo] var ptr = stackInfo[2468];
+    [slotMap] var ptr = slotMap(0);
     [selectMap] var selectionPtr = selectMap[0];
     [] var mode = 0;
     [mode,kra] while (mode<=(kra ? 12 : 13)) {
         [fixtureMaskBreak,files,url,kra,mode,loadKRA,loadORA] if (!fixtureMaskBreak(files,url,kra,mode) ||
             (kra ? loadKRA(url) : loadORA(url))) { [mode] return 1765+mode; }
-        [layerCount,docWidth,docHeight,opacityEditing,stackInfo,ptr,selectMap,selectionPtr,load32,layerPointer,projectDirty] if (
-            layerCount()!=1 || docWidth()!=9 || docHeight()!=5 || !opacityEditing() || stackInfo[2468]!=ptr ||
+        [layerCount,docWidth,docHeight,opacityEditing,ptr,selectMap,selectionPtr,load32,layerPointer,projectDirty,slotMap] if (
+            layerCount()!=1 || docWidth()!=9 || docHeight()!=5 || !opacityEditing() || slotMap(0)!=ptr ||
             selectMap[0]!=selectionPtr || load32(layerPointer(0),0)!=4278190335 || !projectDirty()) { [] return 1779; }
         [mode] mode = mode+1;
     }
-    [paintUndo,stackInfo,paintRedo,ptr] return paintUndo() && !stackInfo[2468] &&
-        paintRedo() && stackInfo[2468]==ptr ? 0 : 1780;
+    [paintUndo,paintRedo,ptr,slotMap] return paintUndo() && !slotMap(0) &&
+        paintRedo() && slotMap(0)==ptr ? 0 : 1780;
 }
 
 // Recover a real autosave written with the mask editor active. An omitted
 // lower-layer attachment must stay absent, and all hidden RGB survives.
-unverified proc fixtureMaskDraft(manager) uses [createCanvas,bucket,layerAdd,opacityCommand,projectDirty,recovery,draftWrite,msg,msg2,draftRelease,loadORA,layerCount,stackInfo,load32,paper,layerPointer,opacityEditing] {
+unverified proc fixtureMaskDraft(manager) uses [createCanvas,bucket,layerAdd,opacityCommand,projectDirty,recovery,draftWrite,msg,msg2,draftRelease,loadORA,layerCount,load32,paper,layerPointer,opacityEditing,slotMap] {
     [createCanvas,bucket,layerAdd,opacityCommand,projectDirty,recovery,draftWrite,msg,manager] if (
         createCanvas(7,9,1)!=1 || !bucket(0,0,255,100) || !layerAdd() || !bucket(0,0,16711680,100) ||
         !opacityCommand(1) || !projectDirty() || recovery[0] ||
@@ -190,8 +190,8 @@ unverified proc fixtureMaskDraft(manager) uses [createCanvas,bucket,layerAdd,opa
     [draftRelease] draftRelease();
     [projectDirty,createCanvas,loadORA,url] var ok = projectDirty() && createCanvas(1,1,0)==1 && loadORA(url);
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
-    [ok,layerCount,stackInfo,load32,paper,layerPointer,opacityEditing,projectDirty] if (!ok || layerCount()!=2 ||
-        stackInfo[2468] || !stackInfo[2469] || load32(stackInfo[2469],62) || load32(paper[0],0)!=4278190335 ||
+    [ok,layerCount,load32,paper,layerPointer,opacityEditing,projectDirty,slotMap] if (!ok || layerCount()!=2 ||
+        slotMap(0) || !slotMap(1) || load32(slotMap(1),62) || load32(paper[0],0)!=4278190335 ||
         load32(layerPointer(1),0)!=4294901760 || opacityEditing() || projectDirty()) { [] return 1782; }
     [opacityCommand,load32,paper] return opacityCommand(8) && load32(paper[0],0)==4294901760 ? 0 : 1783;
 }

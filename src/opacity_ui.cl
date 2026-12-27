@@ -1,20 +1,20 @@
 // A painted transparency mask is independent of a linked layer's Alpha
 // and of the A/B/C visibility groups. Keep its controls on the paint row.
 // 0 absent, 1 enabled, 2 disabled. Logical order can change after undo.
-unverified proc opacityBadge(i) uses [layerSlot,stackInfo] {
+unverified proc opacityBadge(i) uses [layerSlot,slotMap,slotDisabled] {
     [layerSlot,i] var slot = layerSlot(i);
-    [slot,stackInfo] if (slot<0 || !stackInfo[2468+slot]) { [] return 0; }
-    [stackInfo,slot] return stackInfo[2480+slot] ? 2 : 1;
+    [slot,slotMap] if (slot<0 || !slotMap(slot)) { [] return 0; }
+    [slot,slotDisabled] return slotDisabled(slot) ? 2 : 1;
 }
 
-unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,opacityEditing,layerLock,layerId,stackInfo,state] {
+unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,opacityEditing,layerLock,layerId,stackInfo,state,slotFilter,layerSlot] {
     [id,state] if (id<0 || id>12 || state[19]) { [] return 0; }
     [layerActive] var i = layerActive();
     [opacityBadge,i] var badge = opacityBadge(i);
     [badge] if (!badge) { [id,selection] return id<=1 || (id==2 && selection[0]); }
     [id] if (id<=2) { [] return 0; }
     [id] if (id==3) { [badge] return badge==1; }
-    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo] return badge==1 && !layerLock(i) && !stackInfo[2491+layerId(i)] && layerId(i)!=stackInfo[1202]; }
+    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo,slotFilter,layerSlot] return badge==1 && !layerLock(i) && !slotFilter(layerSlot(i)) && layerId(i)!=stackInfo[2]; }
     [id] if (id==9) { [selection] return selection[0]; }
     [id] if (id>=10) { [opacityEditing] return opacityEditing(); }
     [] return 1;
@@ -45,10 +45,10 @@ unverified proc opacityToolAllowed(tool) uses [opacityEditing] {
 // Bound work to 1600 byte samples per visible badge, even on a 4 MP
 // document. Center four samples on each axis of a destination pixel.
 // Uniform runs share a single draw call on white or black masks.
-unverified proc opacityThumbnail(plane,x,y) uses [layerSlot,stackInfo,docWidth,docHeight,uiClamp,load32,rect] {
+unverified proc opacityThumbnail(plane,x,y) uses [layerSlot,docWidth,docHeight,uiClamp,load32,rect,slotMap] {
     [layerSlot,plane] var slot = layerSlot(plane);
-    [slot,stackInfo] if (slot<0 || !stackInfo[2468+slot]) { [] return 0; }
-    [stackInfo,slot] var map = stackInfo[2468+slot];
+    [slot,slotMap] if (slot<0 || !slotMap(slot)) { [] return 0; }
+    [slot,slotMap] var map = slotMap(slot);
     [docWidth] var cols = docWidth();
     [docHeight] var rows = docHeight();
     [cols,rows] var span = cols>rows ? cols : rows;

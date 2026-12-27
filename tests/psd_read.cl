@@ -103,10 +103,10 @@ unverified proc psdReadReject(data,p,i,v) uses [load32,psdPut32,psdRead,store32,
     [accepted] return !accepted;
 }
 
-unverified proc psdReadRollback(data,p) uses [createCanvas,bucket,selectBox,selectFeather,opacityCommand,selectMap,stackInfo,psdRead,msg2,classOf,psdReadReject,psdPutKey,layerCount,docWidth,docHeight,opacityEditing,load32,layerPointer,paintUndo,paintRedo] {
+unverified proc psdReadRollback(data,p) uses [createCanvas,bucket,selectBox,selectFeather,opacityCommand,selectMap,psdRead,msg2,classOf,psdReadReject,psdPutKey,layerCount,docWidth,docHeight,opacityEditing,load32,layerPointer,paintUndo,paintRedo,slotMap] {
     [createCanvas,bucket,selectBox,selectFeather,opacityCommand] if (createCanvas(9,5,1)!=1 ||
         !bucket(0,0,255,100) || !selectBox(1,1,6,3) || !selectFeather(1) || !opacityCommand(2)) { [] return 0; }
-    [stackInfo] var old = stackInfo[2468];
+    [slotMap] var old = slotMap(0);
     [selectMap] var saved = selectMap[0];
     [] var i = 0;
     [i] while (i<414) {
@@ -136,20 +136,20 @@ unverified proc psdReadRollback(data,p) uses [createCanvas,bucket,selectBox,sele
     // decoding the preceding layer's mask. Neither may be installed.
     [psdReadReject,data,p] if (!psdReadReject(data,p,337,4*65536) ||
         !psdReadReject(data,p,348,12) || !psdReadReject(data,p,352,65536)) { [] return 0; }
-    [old,saved,layerCount,docWidth,docHeight,opacityEditing,stackInfo,selectMap,load32,layerPointer] if (
+    [old,saved,layerCount,docWidth,docHeight,opacityEditing,selectMap,load32,layerPointer,slotMap] if (
         !old || !saved || layerCount()!=1 || docWidth()!=9 || docHeight()!=5 ||
-        !opacityEditing() || stackInfo[2468]!=old || selectMap[0]!=saved ||
+        !opacityEditing() || slotMap(0)!=old || selectMap[0]!=saved ||
         load32(layerPointer(0),0)!=4278190335) { [] return 0; }
-    [paintUndo,stackInfo,paintRedo,old] return paintUndo() && !stackInfo[2468] && paintRedo() && stackInfo[2468]==old;
+    [paintUndo,paintRedo,old,slotMap] return paintUndo() && !slotMap(0) && paintRedo() && slotMap(0)==old;
 }
 
-unverified proc psdReadCheck(data) uses [psdRead,docWidth,docHeight,layerCount,layerActive,layerMode,layerOpacity,layerVisible,layerLock,oraIs,layerName,stackInfo,layerSlot,load32,layerPointer,paper,opacityCommand,paintUndo] {
+unverified proc psdReadCheck(data) uses [psdRead,docWidth,docHeight,layerCount,layerActive,layerMode,layerOpacity,layerVisible,layerLock,oraIs,layerName,layerSlot,load32,layerPointer,paper,opacityCommand,paintUndo,slotMap,slotDisabled] {
     [psdRead,data,docWidth,docHeight,layerCount,layerActive,layerMode,layerOpacity,layerVisible,layerLock,oraIs,layerName]
         if (!psdRead(data,0) || docWidth()!=5 || docHeight()!=3 || layerCount()!=2 || layerActive()!=0 ||
             layerMode(1)!=1 || layerOpacity(1)!=50 || layerVisible(1) || !layerLock(1) ||
             !oraIs(layerName(0),"red") || !oraIs(layerName(1),"ink")) { [] return 0; }
-    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(0)];
-    [map,stackInfo,layerSlot] if (!map || !stackInfo[2480+layerSlot(0)]) { [] return 0; }
+    [layerSlot,slotMap] var map = slotMap(layerSlot(0));
+    [map,layerSlot,slotDisabled] if (!map || !slotDisabled(layerSlot(0))) { [] return 0; }
     [] var i = 0;
     [i] while (i<15) {
         [i] var x = i%5;
@@ -171,7 +171,7 @@ unverified proc psdReadCheck(data) uses [psdRead,docWidth,docHeight,layerCount,l
 // Add a Version Info resource with two empty Unicode names. Even though
 // the last channel stream decodes, a missing real composite must never
 // replace an editable stack with a compatibility placeholder.
-unverified proc psdReadVersionTest(src) uses [msg1,msg,classOf,copyMem,psdPut32,psdPutKey,psdPut16,psdReadCheck,stackInfo,psdRead,layerCount,maskByte,layerActive] {
+unverified proc psdReadVersionTest(src) uses [msg1,msg,classOf,copyMem,psdPut32,psdPutKey,psdPut16,psdReadCheck,psdRead,layerCount,maskByte,layerActive,slotMap] {
     [msg1,classOf] var data = msg1(classOf("NSMutableData"),"dataWithLength:",444);
     [msg,data] var p = msg(data,"mutableBytes");
     [p,copyMem,src] if (!p || !copyMem(p,src,48) || !copyMem(p+78,src+48,366)) { [] return 0; }
@@ -182,7 +182,7 @@ unverified proc psdReadVersionTest(src) uses [msg1,msg,classOf,copyMem,psdPut32,
     [psdPut32,p] psdPut32(p,60,1);
     [psdPut32,p] psdPut32(p,73,1);
     [psdReadCheck,data] if (!psdReadCheck(data)) { [] return 0; }
-    [stackInfo] var mask = stackInfo[2468];
+    [slotMap] var mask = slotMap(0);
     [psdRead,data] if (psdRead(data,1)) { [] return 0; }
     [maskByte,p] maskByte(p,64,2);
     [psdRead,data] if (psdRead(data,0) || psdRead(data,1)) { [] return 0; }
@@ -190,13 +190,13 @@ unverified proc psdReadVersionTest(src) uses [msg1,msg,classOf,copyMem,psdPut32,
     [psdPut32,p] psdPut32(p,78,0);
     [copyMem,p,src] copyMem(p+82,src+352,62);
     [msg1,data] msg1(data,"setLength:",144);
-    [psdRead,data,layerCount,layerActive,stackInfo,mask] if (psdRead(data,0) ||
-        layerCount()!=2 || layerActive()!=0 || stackInfo[2468]!=mask) { [] return 0; }
+    [psdRead,data,layerCount,layerActive,mask,slotMap] if (psdRead(data,0) ||
+        layerCount()!=2 || layerActive()!=0 || slotMap(0)!=mask) { [] return 0; }
     [maskByte,msg,data] maskByte(msg(data,"mutableBytes"),64,1);
     [psdRead,data,layerCount] return psdRead(data,1) && layerCount()==1;
 }
 
-unverified proc psdReadTests() uses [msg1,msg,classOf,psdReadFixture,psdReadRollback,psdReadCheck,psdReadVersionTest,psdPutKey,psdRead,layerCount,load32,layerPointer,stackInfo] {
+unverified proc psdReadTests() uses [msg1,msg,classOf,psdReadFixture,psdReadRollback,psdReadCheck,psdReadVersionTest,psdPutKey,psdRead,layerCount,load32,layerPointer,slotMap] {
     [msg1,classOf] var data = msg1(classOf("NSMutableData"),"dataWithLength:",414);
     [msg,data] var p = msg(data,"mutableBytes");
     [p,psdReadFixture,psdReadRollback,data,psdReadCheck,psdReadVersionTest] if (!p || !psdReadFixture(p) ||
@@ -204,7 +204,7 @@ unverified proc psdReadTests() uses [msg1,msg,classOf,psdReadFixture,psdReadRoll
     // A cached smart object must never pass as editable paint. Explicit
     // merged import still recovers the composite and strips its matte.
     [psdPutKey,p] psdPutKey(p,228,"SoLd");
-    [psdRead,data,layerCount,stackInfo,load32,layerPointer] return !psdRead(data,0) &&
-        psdRead(data,1) && layerCount()==1 && !stackInfo[2468] &&
+    [psdRead,data,layerCount,load32,layerPointer,slotMap] return !psdRead(data,0) &&
+        psdRead(data,1) && layerCount()==1 && !slotMap(0) &&
         load32(layerPointer(0),56)==100*16777216+40*65536+20*256;
 }

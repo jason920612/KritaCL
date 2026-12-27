@@ -1,28 +1,24 @@
-// The 12 paint slots are leaves in bottom-to-top order. Each folder owns
-// a nonempty, contiguous span of leaves. Parent links and masks use stable
-// IDs, never row indices. Every field is in the ordinary undo snapshot.
-// 1219 count, 1220..1231 parent by physical slot, 1232..1303 folder
-// records (used, parent, opacity, visible, blend, mask source slot + 1).
-// 1304..2467 contains a length and 96 UTF-8 bytes per folder.
-unverified proc folderCount() uses [stackInfo] { [stackInfo] return stackInfo[1219]; }
-unverified proc folderExists(id) uses [stackInfo] {
-    [id,stackInfo] return id>0 && id<=12 && stackInfo[1232+6*(id-1)];
+// Leaves appear in bottom-to-top order. Each nonempty folder spans a
+// contiguous range and points to its parent by an independent ID.
+unverified proc folderCount() uses [stackInfo] { [stackInfo] return stackInfo[7]; }
+unverified proc folderExists(id) uses [layerCapacity,recordWord] {
+    [id,layerCapacity,recordWord] return id>0 && id<=layerCapacity() && recordWord(224*(id-1)+114);
 }
-unverified proc folderParent(id) uses [stackInfo,folderExists] {
-    [folderExists,id,stackInfo] return folderExists(id) ? stackInfo[1233+6*(id-1)] : 0;
+unverified proc folderParent(id) uses [folderExists,recordWord] {
+    [folderExists,id,recordWord] return folderExists(id) ? recordWord(224*(id-1)+115) : 0;
 }
-unverified proc folderOpacity(id) uses [stackInfo,folderExists] {
-    [folderExists,id,stackInfo] return folderExists(id) ? stackInfo[1234+6*(id-1)] : 0;
+unverified proc folderOpacity(id) uses [folderExists,recordWord] {
+    [folderExists,id,recordWord] return folderExists(id) ? recordWord(224*(id-1)+116) : 0;
 }
-unverified proc folderVisible(id) uses [stackInfo,folderExists] {
-    [folderExists,id,stackInfo] return folderExists(id) ? stackInfo[1235+6*(id-1)] : 0;
+unverified proc folderVisible(id) uses [folderExists,recordWord] {
+    [folderExists,id,recordWord] return folderExists(id) ? recordWord(224*(id-1)+117) : 0;
 }
-unverified proc folderMode(id) uses [stackInfo,folderExists] {
-    [folderExists,id,stackInfo] return folderExists(id) ? stackInfo[1236+6*(id-1)] : 0;
+unverified proc folderMode(id) uses [folderExists,recordWord] {
+    [folderExists,id,recordWord] return folderExists(id) ? recordWord(224*(id-1)+118) : 0;
 }
-unverified proc folderMask(id) uses [stackInfo,folderExists,layerCount,layerId] {
+unverified proc folderMask(id) uses [folderExists,layerCount,layerId,recordWord] {
     [folderExists,id] if (!folderExists(id)) { [] return 0; }
-    [stackInfo,id] var source = stackInfo[1237+6*(id-1)];
+    [id,recordWord] var source = recordWord(224*(id-1)+119);
     [] var i = 0;
     [i,layerCount,source] while (source && i<layerCount()) {
         [layerId,i,source] if (layerId(i)==source) { [i] return i+1; }
@@ -30,13 +26,13 @@ unverified proc folderMask(id) uses [stackInfo,folderExists,layerCount,layerId] 
     }
     [] return 0;
 }
-unverified proc folderOf(i) uses [stackInfo,layerSlot] {
+unverified proc folderOf(i) uses [layerSlot,slotParent] {
     [layerSlot,i] var p = layerSlot(i);
-    [p,stackInfo] return p<0 ? 0 : stackInfo[1220+p];
+    [p,slotParent] return p<0 ? 0 : slotParent(p);
 }
-unverified proc folderDepth(id) uses [folderExists,folderParent] {
+unverified proc folderDepth(id) uses [folderExists,folderParent,layerCapacity] {
     [] var depth = 0;
-    [folderExists,id,depth] while (folderExists(id) && depth<12) {
+    [folderExists,id,depth,layerCapacity] while (folderExists(id) && depth<layerCapacity()) {
         [folderParent,id] id = folderParent(id);
         [depth] depth = depth+1;
     }
@@ -64,106 +60,110 @@ unverified proc folderLast(id) uses [layerCount,folderContains] {
     }
     [] return -1;
 }
-unverified proc folderReset() uses [stackInfo] {
-    [] var i = 1219;
-    [i] while (i<2468) { [stackInfo,i] stackInfo[i] = 0; [i] i = i+1; }
+unverified proc folderReset() uses [stackInfo,layerCapacity,putSlotParent,copyMem,stackBank,blankPlanes] {
+    [stackInfo] stackInfo[7] = 0;
+    [] var i = 0;
+    [i,layerCapacity] while (i<layerCapacity()) {
+        [putSlotParent,i] putSlotParent(i,0);
+        [copyMem,stackBank,i,blankPlanes] copyMem(stackBank[1]+1792*i+912,blankPlanes[0],824);
+        [i] i = i+1;
+    }
     [] return 1;
 }
 
 // Used only for a fully validated import or inside a single edit.
-unverified proc folderConnect(i,id) uses [layerSlot,folderExists,stackInfo] {
+unverified proc folderConnect(i,id) uses [layerSlot,folderExists,putSlotParent] {
     [layerSlot,i] var p = layerSlot(i);
     [p,id,folderExists] if (p<0 || (id && !folderExists(id))) { [] return 0; }
-    [stackInfo,p,id] stackInfo[1220+p] = id;
+    [p,id,putSlotParent] putSlotParent(p,id);
     [] return 1;
 }
-unverified proc folderInit(id,parent,pct,mode,visible,mask) uses [stackInfo,layerCount,layerSlot,folderExists] {
-    [id,parent,folderExists,pct,mode,visible,mask,layerCount] if (id<1 || id>12 || folderExists(id) ||
+unverified proc folderInit(id,parent,pct,mode,visible,mask) uses [stackInfo,layerCount,layerSlot,folderExists,layerCapacity,putRecordWord] {
+    [id,parent,folderExists,pct,mode,visible,mask,layerCount,layerCapacity] if (id<1 || id>layerCapacity() || folderExists(id) ||
         (parent && !folderExists(parent)) || pct<0 || pct>100 || mode<0 || mode>11 ||
         visible<0 || visible>1 || mask<0 || mask>layerCount()) { [] return 0; }
-    [id] var base = 1232+6*(id-1);
-    [stackInfo,base] stackInfo[base] = 1;
-    [stackInfo,base,parent] stackInfo[base+1] = parent;
-    [stackInfo,base,pct] stackInfo[base+2] = pct;
-    [stackInfo,base,visible] stackInfo[base+3] = visible;
-    [stackInfo,base,mode] stackInfo[base+4] = mode;
-    [stackInfo,base,layerSlot,mask] stackInfo[base+5] = layerSlot(mask-1)+1;
-    [stackInfo,id] stackInfo[1304+97*(id-1)] = 0;
-    [stackInfo] stackInfo[1219] = stackInfo[1219]+1;
+    [id] var base = 224*(id-1)+114;
+    [base,putRecordWord] putRecordWord(base,1);
+    [base,parent,putRecordWord] putRecordWord(base+1,parent);
+    [base,pct,putRecordWord] putRecordWord(base+2,pct);
+    [base,visible,putRecordWord] putRecordWord(base+3,visible);
+    [base,mode,putRecordWord] putRecordWord(base+4,mode);
+    [base,layerSlot,mask,putRecordWord] putRecordWord(base+5,layerSlot(mask-1)+1);
+    [id,putRecordWord] putRecordWord(224*(id-1)+120,0);
+    [stackInfo] stackInfo[7] = stackInfo[7]+1;
     [] return 1;
 }
-unverified proc folderPrune(id) uses [folderParent,folderFirst,stackInfo] {
+unverified proc folderPrune(id) uses [folderParent,folderFirst,stackInfo,putRecordWord] {
     [id,folderFirst] while (id && folderFirst(id)<0) {
         [folderParent,id] var parent = folderParent(id);
-        [stackInfo,id] stackInfo[1232+6*(id-1)] = 0;
-        [stackInfo] stackInfo[1219] = stackInfo[1219]-1;
+        [id,putRecordWord] putRecordWord(224*(id-1)+114,0);
+        [stackInfo] stackInfo[7] = stackInfo[7]-1;
         [parent] id = parent;
     }
     [] return 1;
 }
-unverified proc folderCreate() uses [paintUp,layerActive,layerSlot,folderOf,folderExists,folderInit,folderConnect,editBegin,markStack,editCommit] {
-    [paintUp] paintUp();
+unverified proc folderCreate() uses [layerActive,layerSlot,folderOf,folderExists,folderInit,folderConnect,editBegin,markStack,editCommit,layerReserve,folderDepth,finishStroke] {
+    [finishStroke] if (!finishStroke()) { [] return 0; }
     [layerActive] var i = layerActive();
     [layerSlot,i] if (layerSlot(i)<0) { [] return 0; }
     [] var id = 1;
     [folderExists,id] while (folderExists(id)) { [id] id = id+1; }
-    [id] if (id>12) { [] return 0; }
+    [id,layerReserve,folderDepth,folderOf,i] if (folderDepth(folderOf(i))>=128 || !layerReserve(id)) { [] return 0; }
     [editBegin] editBegin(-1);
     [folderInit,id,folderOf,i] folderInit(id,folderOf(i),100,0,1,0);
     [folderConnect,i,id] folderConnect(i,id);
     [markStack] markStack();
     [editCommit,id] return editCommit(1) ? id : 0;
 }
-unverified proc folderDissolve(id) uses [folderParent,folderExists,paintUp,editBegin,editCommit,stackInfo,markStack] {
+unverified proc folderDissolve(id) uses [folderParent,folderExists,paintUp,editBegin,editCommit,stackInfo,markStack,layerCapacity,slotParent,putSlotParent,recordWord,putRecordWord] {
     [paintUp] paintUp();
     [folderExists,id] if (!folderExists(id)) { [] return 0; }
     [folderParent,id] var parent = folderParent(id);
     [editBegin] editBegin(-1);
     [] var k = 0;
-    [k] while (k<12) {
-        [stackInfo,k,id] if (stackInfo[1220+k]==id) { [stackInfo,k,parent] stackInfo[1220+k] = parent; }
-        [stackInfo,k,id] if (stackInfo[1233+6*k]==id) { [stackInfo,k,parent] stackInfo[1233+6*k] = parent; }
+    [k,layerCapacity] while (k<layerCapacity()) {
+        [k,id,slotParent] if (slotParent(k)==id) { [k,parent,putSlotParent] putSlotParent(k,parent); }
+        [k,id,recordWord] if (recordWord(224*k+115)==id) { [k,parent,putRecordWord] putRecordWord(224*k+115,parent); }
         [k] k = k+1;
     }
-    [stackInfo,id] stackInfo[1232+6*(id-1)] = 0;
-    [stackInfo] stackInfo[1219] = stackInfo[1219]-1;
+    [id,putRecordWord] putRecordWord(224*(id-1)+114,0);
+    [stackInfo] stackInfo[7] = stackInfo[7]-1;
     [markStack] markStack();
     [editCommit] return editCommit(1);
 }
-unverified proc folderToggle(id) uses [paintUp,folderExists,editBegin,stackInfo,markStack,editCommit] {
+unverified proc folderToggle(id) uses [paintUp,folderExists,editBegin,markStack,editCommit,putRecordWord,recordWord] {
     [paintUp] paintUp();
     [folderExists,id] if (!folderExists(id)) { [] return 0; }
     [editBegin] editBegin(-1);
-    [id] var ref = 1235+6*(id-1);
-    [stackInfo,ref] stackInfo[ref] = !stackInfo[ref];
+    [id] var ref = 224*(id-1)+117;
+    [ref,putRecordWord,recordWord] putRecordWord(ref,!recordWord(ref));
     [markStack] markStack();
     [editCommit] return editCommit(1);
 }
-unverified proc folderBindMask(id,index) uses [paintUp,folderExists,folderContains,layerSlot,stackInfo,editBegin,markStack,editCommit] {
+unverified proc folderBindMask(id,index) uses [paintUp,folderExists,folderContains,layerSlot,editBegin,markStack,editCommit,slotFilter,recordWord,putRecordWord] {
     [paintUp] paintUp();
     [layerSlot,index] var p = layerSlot(index);
     [folderExists,id,p,index,folderContains] if (!folderExists(id) || (index!= -1 && p<0) || folderContains(id,index)) { [] return 0; }
-    [id] var ref = 1237+6*(id-1);
-    [stackInfo,ref,p] if ((p>=0 && stackInfo[2492+p]) || stackInfo[ref]==p+1) { [] return 0; }
+    [id] var ref = 224*(id-1)+119;
+    [ref,p,slotFilter,recordWord] if ((p>=0 && slotFilter(p)) || recordWord(ref)==p+1) { [] return 0; }
     [editBegin] editBegin(-1);
-    [stackInfo,ref,p] stackInfo[ref] = p+1;
+    [ref,p,putRecordWord] putRecordWord(ref,p+1);
     [markStack] markStack();
     [editCommit] return editCommit(1);
 }
 
 // Exchange two adjacent spans [lo,mid) and [mid,hi). The selected paint
 // slot stays active, even if it was inside a folder which moved as a unit.
-buffer folderRot[12];
-unverified proc folderSwap(lo,mid,hi) uses [stackInfo,folderRot] {
+unverified proc folderSwap(lo,mid,hi) uses [stackInfo,putRotationSlot,orderSlot,putOrderSlot,rotationSlot] {
     [lo] var i = lo;
     [i,hi] while (i<hi) {
         [i,mid,lo,hi] var dest = i<mid ? i+hi-mid : i-mid+lo;
-        [folderRot,dest,stackInfo,i] folderRot[dest] = stackInfo[2+i];
+        [dest,i,putRotationSlot,orderSlot] putRotationSlot(dest,orderSlot(i));
         [i] i = i+1;
     }
     [lo] i = lo;
     [i,hi] while (i<hi) {
-        [stackInfo,folderRot,i] stackInfo[2+i] = folderRot[i];
+        [i,putOrderSlot,rotationSlot] putOrderSlot(i,rotationSlot(i));
         [i] i = i+1;
     }
     [stackInfo] var active = stackInfo[1];

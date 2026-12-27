@@ -111,11 +111,11 @@ unverified proc smudgePath(cx,cy,r,branch,dst,locked,count) uses [docWidth,docHe
     [count] return count;
 }
 
-unverified proc smudgeDab(x,y,radius) uses [pen,editPlane,brushSurface,stackInfo,smudgeState,smudgeCells,smudgePath,docWidth,docHeight,smudgeChanges,wetWrite] {
+unverified proc smudgeDab(x,y,radius) uses [pen,editPlane,brushSurface,smudgeState,smudgeCells,smudgePath,docWidth,docHeight,smudgeChanges,wetWrite,slotLock,layerCapacity] {
     [editPlane] var p = editPlane[0];
-    [p,radius,pen] if (p<0 || p>=12 || radius<1 || radius>100 || !pen[0]) { [] return 0; }
+    [p,radius,pen,layerCapacity] if (p<0 || p>=layerCapacity() || radius<1 || radius>100 || !pen[0]) { [] return 0; }
     [brushSurface,p] var dst = brushSurface(p);
-    [stackInfo,p] var locked = stackInfo[3014+p];
+    [p,slotLock] var locked = slotLock(p);
     [smudgeState] if (smudgeState[0]>=2147483646) {
         [] var clear = 0;
         [clear] while (clear<161604) {

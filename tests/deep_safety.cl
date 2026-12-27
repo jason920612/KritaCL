@@ -81,9 +81,9 @@ unverified proc rejectDeepLayer(png) uses [msg,load32,msg1,msg2,classOf,ns,oraXM
 
 // The 256 × 256 ramp occupies sixteen nonempty preview tiles. Reject
 // a partial regrade, then a partial import with a redo still reachable.
-unverified proc checkDeepPreviewTiles(png) uses [tileCount,tileHistoryCount,tileResident,deepSource,oraSelectionCRC,paper,docBytes,tileFailAfter,gradeSource,paintDirty,paintUndo,paintRedo,openDeep,stackInfo,revision] {
-    [tileCount,tileHistoryCount,tileResident] if (tileCount()!=16 || tileHistoryCount() ||
-        tileResident[0]==2) { [] return 3240; }
+unverified proc checkDeepPreviewTiles(png) uses [tileCount,tileHistoryCount,deepSource,oraSelectionCRC,paper,docBytes,tileFailAfter,gradeSource,paintDirty,paintUndo,paintRedo,openDeep,stackInfo,revision,planeState] {
+    [tileCount,tileHistoryCount,planeState] if (tileCount()!=16 || tileHistoryCount() ||
+        planeState(0)==2) { [] return 3240; }
     [deepSource] var source = deepSource[0];
     [revision] var id = revision[0];
     [oraSelectionCRC,paper,docBytes] var initial = oraSelectionCRC(paper[0],docBytes());
@@ -91,10 +91,10 @@ unverified proc checkDeepPreviewTiles(png) uses [tileCount,tileHistoryCount,tile
     [gradeSource] var graded = gradeSource(150,100,100);
     [tileFailAfter] tileFailAfter(-1);
     [graded,revision,id,paintDirty,stackInfo,tileCount,tileHistoryCount,oraSelectionCRC,paper,docBytes,initial] if (
-        graded || revision[0]!=id || paintDirty() || stackInfo[1203]!=100 || tileCount()!=16 ||
+        graded || revision[0]!=id || paintDirty() || stackInfo[3]!=100 || tileCount()!=16 ||
         tileHistoryCount() || oraSelectionCRC(paper[0],docBytes())!=initial) { [] return 3241; }
-    [gradeSource,tileResident,tileCount,tileHistoryCount] if (!gradeSource(150,100,100) ||
-        tileResident[0] || tileCount()!=16 || tileHistoryCount()!=16) { [] return 3242; }
+    [gradeSource,tileCount,tileHistoryCount,planeState] if (!gradeSource(150,100,100) ||
+        planeState(0) || tileCount()!=16 || tileHistoryCount()!=16) { [] return 3242; }
     [oraSelectionCRC,paper,docBytes] var adjusted = oraSelectionCRC(paper[0],docBytes());
     [initial,adjusted,paintUndo] if (adjusted==initial || !paintUndo()) { [] return 3243; }
     [tileFailAfter] tileFailAfter(1);
@@ -110,7 +110,7 @@ unverified proc checkDeepPreviewTiles(png) uses [tileCount,tileHistoryCount,tile
 
 // A transparent canvas still stores a real white sheet, explicitly
 // hidden. Its visibility must agree with the declared project setting.
-unverified proc checkDeepPaper(url) uses [setPaperTransparent,transparentPaper,saveORA,loadORA,layerCount,load32,state,oraUnpack,readProjectFile,oraXML,msg1,ns,oraStage,exportImage,readLocalFile,openDeep,deepSampleType,msg,classOf,store32,docBytes,abiCall,symbol,rejectDeepLayer,checkDeepPreviewTiles,tileCount,tileHistoryCount,tileResident] {
+unverified proc checkDeepPaper(url) uses [setPaperTransparent,transparentPaper,saveORA,loadORA,layerCount,load32,state,oraUnpack,readProjectFile,oraXML,msg1,ns,oraStage,exportImage,readLocalFile,openDeep,deepSampleType,msg,classOf,store32,docBytes,abiCall,symbol,rejectDeepLayer,checkDeepPreviewTiles,tileCount,tileHistoryCount,planeState] {
     [setPaperTransparent] setPaperTransparent(1);
     [saveORA,url] if (!saveORA(url)) { [] return 174; }
     [setPaperTransparent] setPaperTransparent(0);
@@ -129,8 +129,8 @@ unverified proc checkDeepPaper(url) uses [setPaperTransparent,transparentPaper,s
     [status] if (status) { [status] return status; }
     [setPaperTransparent] setPaperTransparent(0);
     [openDeep,png,transparentPaper] if (!openDeep(png) || !transparentPaper()) { [] return 178; }
-    [tileCount,tileHistoryCount,tileResident] if (tileCount()!=16 || tileHistoryCount() ||
-        tileResident[0]) { [] return 3246; }
+    [tileCount,tileHistoryCount,planeState] if (tileCount()!=16 || tileHistoryCount() ||
+        planeState(0)) { [] return 3246; }
     // A 16-bit alpha of 65534 rounds up to 255 in the preview.
     [msg1,classOf,docBytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2);
     [msg,data] var p = msg(data,"mutableBytes");
@@ -144,18 +144,18 @@ unverified proc checkDeepPaper(url) uses [setPaperTransparent,transparentPaper,s
 
 // A transparent A4 RGBA16 bitmap has 69,598,720 bytes before the file
 // header. In particular, an uncompressed TIFF exceeds the old 64 MiB cap.
-unverified proc checkLargeDeep(url,kind) uses [createCanvas,paintLineDown,paintUp,exportImage,openImageFile,docWidth,docHeight,layerCount,transparentPaper,deepSource,msg,docBytes,tileCount,tileResident,tilePixel,paper,load32] {
+unverified proc checkLargeDeep(url,kind) uses [createCanvas,paintLineDown,paintUp,exportImage,openImageFile,docWidth,docHeight,layerCount,transparentPaper,deepSource,msg,docBytes,tileCount,tilePixel,paper,load32,planeState] {
     [createCanvas,paintLineDown,paintUp,exportImage,url,kind] if (createCanvas(2480,3508,1)!=1 ||
         !paintLineDown(2479,3507,4,16711680,100) || !paintUp() || !exportImage(url,kind,100)) { [] return 3231; }
     [createCanvas,openImageFile,url,kind,docWidth,docHeight,layerCount,transparentPaper,deepSource,msg,docBytes] if (
         createCanvas(2,3,0)!=1 || openImageFile(url,kind==2)!=1 || docWidth()!=2480 || docHeight()!=3508 ||
         layerCount()!=2 || !transparentPaper() || msg(deepSource[0],"length")!=2*docBytes()) { [] return 3232; }
-    [tileCount,tileResident,tilePixel,docBytes,load32,paper] return tileCount()==1 && !tileResident[0] &&
+    [tileCount,tilePixel,docBytes,load32,paper,planeState] return tileCount()==1 && !planeState(0) &&
         !tilePixel(0,0) && tilePixel(0,docBytes()-4)==4294901760 &&
         load32(paper[0],docBytes()-4)==4294901760 ? 0 : 3233;
 }
 
-unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSafetyRamp,deepBind,saveORA,loadORA,msg1,deepSource,oraUnpack,readProjectFile,oraXML,ns,deepSafetyChanges,layerCount,paintDirty,paintUndo,stackInfo,oraStage,checkDeepPaper,msg,classOf,checkLargeDeep,tileFailAfter,tileCount,tileResident] {
+unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSafetyRamp,deepBind,saveORA,loadORA,msg1,deepSource,oraUnpack,readProjectFile,oraXML,ns,deepSafetyChanges,layerCount,paintDirty,paintUndo,stackInfo,oraStage,checkDeepPaper,msg,classOf,checkLargeDeep,tileFailAfter,tileCount,planeState] {
     [vectorReset] vectorReset();
     [newCanvas,layerAdd] if (newCanvas(256,256)!=1 || !layerAdd()) { [] return 161; }
     [deepSafetyRamp] var data = deepSafetyRamp();
@@ -163,9 +163,9 @@ unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSa
     [tileFailAfter] tileFailAfter(8);
     [deepBind,data] var bound = deepBind(data,0,100,100,100);
     [tileFailAfter] tileFailAfter(-1);
-    [bound,deepSource,stackInfo,tileCount] if (bound || deepSource[0] || stackInfo[1202] || tileCount()) { [] return 3247; }
-    [data,deepBind,tileCount,tileResident,saveORA,url] if (!deepBind(data,0,100,100,100) ||
-        tileCount()!=16 || tileResident[0] || !saveORA(url)) { [] return 162; }
+    [bound,deepSource,stackInfo,tileCount] if (bound || deepSource[0] || stackInfo[2] || tileCount()) { [] return 3247; }
+    [data,deepBind,tileCount,saveORA,url,planeState] if (!deepBind(data,0,100,100,100) ||
+        tileCount()!=16 || planeState(0) || !saveORA(url)) { [] return 162; }
     [newCanvas,loadORA,url,msg1,deepSource,data] if (newCanvas(3,5)!=1 || !loadORA(url) ||
         !msg1(deepSource[0],"isEqualToData:",data)) { [] return 163; }
     [oraUnpack,readProjectFile,url] var members = oraUnpack(readProjectFile(url));
@@ -175,7 +175,7 @@ unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSa
     [deepSafetyChanges,root,members] var status = deepSafetyChanges(root,members);
     [status] if (status) { [status] return status; }
     [layerCount,deepSource,live,stackInfo,paintDirty,paintUndo] if (layerCount()!=3 || deepSource[0]!=live ||
-        stackInfo[1202]!=1 || !paintDirty() || !paintUndo() || layerCount()!=2 || paintDirty()) { [] return 172; }
+        stackInfo[2]!=1 || !paintDirty() || !paintUndo() || layerCount()!=2 || paintDirty()) { [] return 172; }
     // The same staged document must pass again after restoring the PNG.
     [oraStage,root,members] if (!oraStage(root,members)) { [] return 173; }
     [checkDeepPaper,url] status = checkDeepPaper(url);

@@ -1,6 +1,6 @@
 // Rendering contracts are independent of the storage format. Methods
 // 2, 3 and 4 match their destructive equivalents on premultiplied pixels.
-unverified proc adjustRenderValues() uses [createCanvas,adjustAdd,adjustSet,adjustPixel,colorFilter,stackInfo,adjustRGB,adjustMix] {
+unverified proc adjustRenderValues() uses [createCanvas,adjustAdd,adjustSet,adjustPixel,colorFilter,adjustRGB,adjustMix,putSlotMode] {
     [createCanvas,adjustAdd] if (createCanvas(1,1,1)!=1 || !adjustAdd(1,100,100,100)) { [] return 1; }
     [] var a = 0;
     [a] while (a<256) {
@@ -32,7 +32,7 @@ unverified proc adjustRenderValues() uses [createCanvas,adjustAdd,adjustSet,adju
     // exclusion. Stress the largest possible 16-bit product in each mode.
     [] var mode = 0;
     [mode] while (mode<12) {
-        [stackInfo,mode] stackInfo[3003] = mode;
+        [mode,putSlotMode] putSlotMode(1,mode);
         [mode] var expected = mode==6 || mode==7 ? 0 : 65535;
         [adjustMix,mode,expected] if (adjustMix(65535,65535,65535,mode,1671142500,1671142500)!=expected) { [] return 9; }
         [] a = 0;

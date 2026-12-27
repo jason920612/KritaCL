@@ -36,17 +36,18 @@ unverified proc folderJoinable(id) uses [folderOf,layerActive,folderMask,folderP
     [] return 1;
 }
 
-unverified proc refreshFolderMenu() uses [folderMenus,folderCount,folderOf,layerActive,folderJoinable,folderExists,folderFirst,folderLast,folderMask,folderParent,layerCount,msg1] {
+unverified proc refreshFolderMenu() uses [folderDepth,adjustKind,layerCapacity,folderMenus,folderCount,folderOf,layerActive,folderJoinable,folderExists,folderFirst,folderLast,folderMask,folderParent,layerCount,msg1] {
     [folderMenus] if (!folderMenus[0]) { [] return 0; }
     [layerActive] var active = layerActive();
     [folderOf,active] var id = folderOf(active);
     [folderCount] var count = folderCount();
-    [msg1,folderMenus,count] msg1(folderMenus[0],"setEnabled:",count<12);
+    // Match the per-branch nesting limit in folderCreate. Siblings remain available.
+    [msg1,folderMenus,layerCount,folderDepth,id] msg1(folderMenus[0],"setEnabled:",layerCount()>0 && folderDepth(id)<128);
     [msg1,folderMenus,folderJoinable,folderOf,active] msg1(folderMenus[1],"setEnabled:",folderJoinable(folderOf(active+1)));
     [msg1,folderMenus,folderJoinable,folderOf,active] msg1(folderMenus[2],"setEnabled:",folderJoinable(folderOf(active-1)));
     [] var choice = 0;
     [] var i = 1;
-    [i,choice] while (i<=12 && !choice) {
+    [i,choice,layerCapacity,count] while (count && i<=layerCapacity() && !choice) {
         [folderExists,i,folderJoinable] choice = folderExists(i) && folderJoinable(i);
         [i] i = i+1;
     }
@@ -62,7 +63,7 @@ unverified proc refreshFolderMenu() uses [folderMenus,folderCount,folderOf,layer
         [folderLast,id] var above = folderLast(id)+1;
         [msg1,folderMenus,above,parent,folderLast,layerCount] msg1(folderMenus[8],"setEnabled:",above<(parent ? folderLast(parent)+1 : layerCount()));
         [msg1,folderMenus,below,parent,folderFirst] msg1(folderMenus[9],"setEnabled:",below>=(parent ? folderFirst(parent) : 0));
-        [msg1,folderMenus,below,folderMask,id] msg1(folderMenus[10],"setEnabled:",below>=0 && folderMask(id)!=below+1);
+        [msg1,folderMenus,below,folderMask,id,adjustKind] msg1(folderMenus[10],"setEnabled:",below>=0 && !adjustKind(below) && folderMask(id)!=below+1);
         [msg1,folderMenus,folderMask,id] msg1(folderMenus[11],"setEnabled:",folderMask(id)!=0);
     }
     [msg1,folderMenus,count] msg1(folderMenus[13],"setEnabled:",count>0);
@@ -139,7 +140,7 @@ unverified proc folderPanel(id) uses [folderExists,paintUp,dismissPickers,cursor
 
 // Commands that operate on a specific folder rather than on the current
 // leaf. They are shared by the menu and the explicit group chooser.
-unverified proc folderAction(tag,id) uses [folderExists,folderJoinable,folderJoin,folderReveal,folderDissolve,folderPanel,folderToggle,folderShift,folderFirst,folderBindMask,folderDisclosure,folderFolded] {
+unverified proc folderAction(tag,id) uses [folderExists,folderJoinable,folderJoin,folderReveal,folderDissolve,folderPanel,folderToggle,folderShift,folderFirst,folderBindMask,folderDisclosure,folderFold] {
     [folderExists,id] if (!folderExists(id)) { [] return 0; }
     [tag] if (tag==343) {
         [folderJoinable,id,folderJoin] if (!folderJoinable(id) || !folderJoin(id)) { [] return 0; }
@@ -147,7 +148,7 @@ unverified proc folderAction(tag,id) uses [folderExists,folderJoinable,folderJoi
     }
     [tag] if (tag==345) {
         [folderDissolve,id] if (!folderDissolve(id)) { [] return 0; }
-        [folderFolded,id] folderFolded[id] = 0;
+        [folderFold,id] folderFold(id,0);
         [] return 1;
     }
     [tag] if (tag==346) { [folderPanel,id] return folderPanel(id); }
@@ -164,7 +165,7 @@ unverified proc folderAction(tag,id) uses [folderExists,folderJoinable,folderJoi
 
 // Prefix every name with a stable ID so NSPopUpButton never silently
 // merges two groups with identical titles. Menu item tags preserve IDs.
-unverified proc chooseFolder(join) uses [folderCount,msg,msg1,msgV,classOf,vec,ns,folderControl,folderName,folderExists,folderJoinable,layerActive,folderOf,folderAccept,folderAction,uiValue,folderDepth,tr] {
+unverified proc chooseFolder(join) uses [layerCapacity,folderCount,msg,msg1,msgV,classOf,vec,ns,folderControl,folderName,folderExists,folderJoinable,layerActive,folderOf,folderAccept,folderAction,uiValue,folderDepth,tr] {
     [folderCount] if (!folderCount()) { [] return 0; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [msg1,alert,ns,join,tr] msg1(alert,"setMessageText:",ns(join ? tr("移入指定群組","Move to Group") : tr("指定群組操作","Group Actions")));
@@ -177,13 +178,14 @@ unverified proc chooseFolder(join) uses [folderCount,msg,msg1,msgV,classOf,vec,n
     [alert,view,groups] if (!alert || !view || !groups) { [] return 0; }
     [folderOf,layerActive] var active = folderOf(layerActive());
     [] var i = 1;
-    [i] while (i<=12) {
+    [i,layerCapacity] while (i<=layerCapacity()) {
         [folderExists,i,join,folderJoinable] if (folderExists(i) && (!join || folderJoinable(i))) {
             [msg1,ns,uiValue,i,folderName] var name = msg1(ns(uiValue(i," · ")),"stringByAppendingString:",folderName(i));
             [msg1,groups,name] msg1(groups,"addItemWithTitle:",name);
             [msg,groups] var item = msg(groups,"lastItem");
             [msg1,item,i] msg1(item,"setTag:",i);
-            [msg1,item,folderDepth,i] msg1(item,"setIndentationLevel:",folderDepth(i)-1);
+            [folderDepth,i] var indent = folderDepth(i)-1;
+            [msg1,item,indent] msg1(item,"setIndentationLevel:",indent>4 ? 4 : indent);
             [active,i] if (active==i) { [msg1,groups,item] msg1(groups,"selectItem:",item); }
         }
         [i] i = i+1;

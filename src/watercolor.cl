@@ -96,7 +96,7 @@ unverified proc waterDensity(tail,r,relief,wet) uses [] {
 // The wet rim must move outwards as the stroke advances. Prefer the
 // deepest contact at each pixel and recompute from the dry surface. A
 // stack of translucent ring stamps would leave stripes across the wash.
-unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeight,pen,stackInfo,waterState,waterPaper,selectionLeft,selectionRight,selection,selectionContains,coverageStamp,load64,store64,original,load32,waterDensity,smudgeMix,wetWrite] {
+unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeight,pen,waterState,waterPaper,selectionLeft,selectionRight,selection,selectionContains,coverageStamp,load64,store64,original,load32,waterDensity,smudgeMix,wetWrite,slotLock] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [pen] var mirror = pen[12];
@@ -104,7 +104,7 @@ unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeigh
     [waterState] var wet = waterState[0];
     [waterState,branch] var pigment = waterState[4+branch];
     [waterState,pressure,pen] var strength = waterState[1]*pressure*pen[6];
-    [stackInfo,p] var locked = stackInfo[3014+p];
+    [p,slotLock] var locked = slotLock(p);
     [r] var edge = (2*r+1)*(2*r+1);
     [cx,r] var left = cx<r ? 0 : cx-r;
     [cx,r,w] var right = cx+r>=w ? w-1 : cx+r;
@@ -160,9 +160,9 @@ unverified proc waterPath(cx,cy,r,branch,pressure,p,dst) uses [docWidth,docHeigh
     [changed] return changed;
 }
 
-unverified proc watercolorDab(x,y,radius,pressure) uses [pen,editPlane,brushSurface,brushLength,waterState,docWidth,docHeight,waterDip,waterPath] {
+unverified proc watercolorDab(x,y,radius,pressure) uses [pen,editPlane,brushSurface,brushLength,waterState,docWidth,docHeight,waterDip,waterPath,layerCapacity] {
     [editPlane] var p = editPlane[0];
-    [pen,p,radius,pressure] if (!pen[0] || p<0 || p>=12 || radius<1 || radius>100 || pressure<0 || pressure>256) { [] return 0; }
+    [pen,p,radius,pressure,layerCapacity] if (!pen[0] || p<0 || p>=layerCapacity() || radius<1 || radius>100 || pressure<0 || pressure>256) { [] return 0; }
     [brushLength,waterState,x,y] var travel = brushLength(x-waterState[2],y-waterState[3]);
     [waterState,x] waterState[2] = x;
     [waterState,y] waterState[3] = y;

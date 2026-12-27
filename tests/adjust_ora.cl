@@ -72,7 +72,7 @@ unverified proc adjustOraRollback() uses [vectorReset,createCanvas,bucket,adjust
 // Recovery uses the exact project writer, reading back through a new
 // physical slot order. All eleven filters share the same initial feather
 // shape, but the recovered masks must be distinct, editable allocations.
-unverified proc adjustOraDraft(dir) uses [createCanvas,folderCreate,folderSetTitle,ns,msg,msg1,msg2,classOf,docBytes,store32,deepBind,selectBox,selectFeather,adjustAdd,layerSetOpacity,layerSetMode,layerShift,bindMask,installLayerName,assignGroup,layerToggle,opacityCommand,layerSlot,stackInfo,paper,draftWrite,draftRelease,firstDraft,restoreDraft,projectDirty,layerCount,layerActive,folderCount,folderOf,folderParent,folderName,oraIs,deepSource,layerName,layerMask,layerGroup,layerVisible,adjustKind,layerMode,layerOpacity,oraAdjustBlank,layerPointer,load32,selectionWeight,abiCall,symbol,adjustUpdate,paintUndo,paintRedo,draftEnd] {
+unverified proc adjustOraDraft(dir) uses [createCanvas,folderCreate,folderSetTitle,ns,msg,msg1,msg2,classOf,docBytes,store32,deepBind,selectBox,selectFeather,adjustAdd,layerSetOpacity,layerSetMode,layerShift,bindMask,installLayerName,assignGroup,layerToggle,opacityCommand,layerSlot,stackInfo,paper,draftWrite,draftRelease,firstDraft,restoreDraft,projectDirty,layerCount,layerActive,folderCount,folderOf,folderParent,folderName,oraIs,deepSource,layerName,layerMask,layerGroup,layerVisible,adjustKind,layerMode,layerOpacity,oraAdjustBlank,layerPointer,load32,selectionWeight,abiCall,symbol,adjustUpdate,paintUndo,paintRedo,draftEnd,slotMap,slotTag,slotDisabled,slotFirst,slotSecond,slotThird] {
     [createCanvas,folderCreate,folderSetTitle,ns] if (createCanvas(17,17,1)!=1 || !folderCreate() ||
         !folderCreate() || !folderSetTitle(2,ns("霧 & 🌿"))) { [] return 10; }
     [msg1,classOf,docBytes] var raw = msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2);
@@ -106,20 +106,20 @@ unverified proc adjustOraDraft(dir) uses [createCanvas,folderCreate,folderSetTit
         !url || createCanvas(4,4,0)!=1 || !restoreDraft(url) || !projectDirty() || layerCount()!=12 || layerActive()!=10 ||
         folderCount()!=2 || folderOf(10)!=2 || folderParent(2)!=1 || !oraIs(folderName(2),"霧 & 🌿")) { [] return 16; }
     [msg1,deepSource,raw,stackInfo,oraIs,layerName,layerMask,layerGroup,layerVisible] if (
-        !msg1(deepSource[0],"isEqualToData:",raw) || stackInfo[1202]!=1 ||
-        stackInfo[1203]!=110 || stackInfo[1204]!=92 || stackInfo[1205]!=111 ||
-        stackInfo[2540]!=11 || !oraIs(layerName(10),"灰調 🌙") || layerMask(10)!=1 ||
+        !msg1(deepSource[0],"isEqualToData:",raw) || stackInfo[2]!=1 ||
+        stackInfo[3]!=110 || stackInfo[4]!=92 || stackInfo[5]!=111 ||
+        stackInfo[8]!=11 || !oraIs(layerName(10),"灰調 🌙") || layerMask(10)!=1 ||
         layerGroup(10)!=3 || layerVisible(3)) { [] return 17; }
     [] i = 1;
     [] var prior = 0;
     [i] while (i<=11) {
         [i] var src = i==10 ? 11 : i==11 ? 10 : i;
         [layerSlot,i] var p = layerSlot(i);
-        [stackInfo,p] var map = stackInfo[2468+p];
-        [adjustKind,i,src,layerMode,layerOpacity,oraAdjustBlank,layerPointer,stackInfo,p,map,prior] if (
+        [p,slotMap] var map = slotMap(p);
+        [adjustKind,i,src,layerMode,layerOpacity,oraAdjustBlank,layerPointer,p,map,prior,slotTag,slotDisabled] if (
             adjustKind(i)!=(src-1)%8+1 || layerMode(i)!=src || layerOpacity(i)!=src*7 ||
-            !oraAdjustBlank(layerPointer(i)) || stackInfo[3050+2432*p] ||
-            !map || map==prior || stackInfo[2480+p]!=(i==10)) { [] return 18; }
+            !oraAdjustBlank(layerPointer(i)) || slotTag(p,0) ||
+            !map || map==prior || slotDisabled(p)!=(i==10)) { [] return 18; }
         [] j = 0;
         [j] while (j<289) {
             [load32,map,j,selectionWeight] if (load32(map,j)%256!=selectionWeight(j%17,j/17)) { [] return 19; }
@@ -128,8 +128,8 @@ unverified proc adjustOraDraft(dir) uses [createCanvas,folderCreate,folderSetTit
         [map] prior = map;
         [i] i = i+1;
     }
-    [stackInfo,abiCall,symbol,paper,msg,before,docBytes] if (stackInfo[2504+8]!=12345678 ||
-        stackInfo[2516+8]!=16777215 || stackInfo[2528+5]!=117 ||
+    [abiCall,symbol,paper,msg,before,docBytes,slotFirst,slotSecond,slotThird] if (slotFirst(8)!=12345678 ||
+        slotSecond(8)!=16777215 || slotThird(5)!=117 ||
         abiCall(symbol("memcmp"),paper[0],msg(before,"bytes"),docBytes(),0,0,0,0)) { [] return 20; }
     [adjustUpdate,paintUndo,adjustKind,paintRedo] if (!adjustUpdate(7,4,0,0) ||
         !paintUndo() || adjustKind(10)!=3 || !paintRedo() || adjustKind(10)!=7) { [] return 21; }

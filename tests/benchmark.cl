@@ -20,7 +20,7 @@ unverified proc showUs(i) uses [samples,num,put] {
 }
 // Five allocated planes. Opaque imported base; two brush/shape planes
 // occupying ~2/3 and ~1/2 of each block; hidden mask; translucent glaze.
-unverified proc seedBenchPlanes(w,h) uses [stackInfo,planes,store32,docTiles,setExtent,paintInit,layerPointer] {
+unverified proc seedBenchPlanes(w,h) uses [stackInfo,store32,docTiles,setExtent,paintInit,layerPointer,putSlotVisible,putSlotOpacity,putSlotTag,planeAt] {
     [setExtent,w,h,paintInit] if (!setExtent(w,h) || !paintInit()) { [] return 0; }
     [stackInfo] stackInfo[0] = 5;
     [stackInfo] stackInfo[1] = 4;
@@ -29,11 +29,11 @@ unverified proc seedBenchPlanes(w,h) uses [stackInfo,planes,store32,docTiles,set
         // These fixtures write through raw plane aliases. Keep them out
         // of the separate --tiles storage and stroke measurements.
         [layerPointer,p] layerPointer(p);
-        [stackInfo,p] stackInfo[14+p] = p!=3;
-        [stackInfo,p] stackInfo[26+p] = p==0 ? 100 : p==1 ? 85 : p==4 ? 72 : 100;
+        [p,putSlotVisible] putSlotVisible(p,p!=3);
+        [p,putSlotOpacity] putSlotOpacity(p,p==0 ? 100 : p==1 ? 85 : p==4 ? 72 : 100);
         [] var t = 0;
         [t,docTiles] while (t<docTiles()) {
-            [stackInfo,p,t] stackInfo[3050+p*2432+t] = p ? 1 : 2;
+            [p,t,putSlotTag] putSlotTag(p,t,p ? 1 : 2);
             [t] t = t+1;
         }
         [p] p = p+1;
@@ -44,11 +44,11 @@ unverified proc seedBenchPlanes(w,h) uses [stackInfo,planes,store32,docTiles,set
         [x,w] while (x<w) {
             [y,x,w] var pos = 4*(y*w+x);
             [x,y] var a = 96+(x+y)%128;
-            [store32,planes,pos,x,y] store32(planes[0],pos,4278190080+(x%256)*65536+(y%256)*256+(x+y)%256);
-            [store32,planes,pos,x,y,a] store32(planes[1],pos,(x+y/2)%96<64 ? a*16777216+5380160 : 0);
-            [store32,planes,pos,x,y,a] store32(planes[2],pos,(x/2+y)%80<40 ? a*16777216+2044992 : 0);
-            [store32,planes,pos,x] store32(planes[3],pos,(x%256)*16777216);
-            [store32,planes,pos,a] store32(planes[4],pos,a*16777216+2703699);
+            [store32,pos,x,y,planeAt] store32(planeAt(0),pos,4278190080+(x%256)*65536+(y%256)*256+(x+y)%256);
+            [store32,pos,x,y,a,planeAt] store32(planeAt(1),pos,(x+y/2)%96<64 ? a*16777216+5380160 : 0);
+            [store32,pos,x,y,a,planeAt] store32(planeAt(2),pos,(x/2+y)%80<40 ? a*16777216+2044992 : 0);
+            [store32,pos,x,planeAt] store32(planeAt(3),pos,(x%256)*16777216);
+            [store32,pos,a,planeAt] store32(planeAt(4),pos,a*16777216+2703699);
             [x] x = x+1;
         }
         [y] y = y+1;

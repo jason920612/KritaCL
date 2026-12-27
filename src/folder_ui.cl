@@ -1,23 +1,54 @@
-// The document stores leaf order bottom-up. The dock projects those leaves
-// into up to 24 top-down rows. A negative row is a folder ID with its sign
-// reversed. Folding changes only this projection and never document history.
-buffer folderList[27]; // 0..23 rows, 24 count, 25 active row, 26 tracked row
-buffer folderFolded[13];
-buffer folderTrail[12];
+// The dock shows a top-down projection of the bottom-up document. Rows
+// contain a zero-based layer index or a negated one-based group ID.
+// Disclosure and scroll state are private to the view, outside history.
+buffer folderList[4]; // visible count, selected row, tracked row, viewport height in rows
+buffer folderProjection[5]; // slots, folded flags, rows, path, per-group visitation
 
-unverified proc folderUIReset() uses [folderFolded,state] {
-    [] var id = 1;
-    [id] while (id<=12) {
-        [folderFolded,id] folderFolded[id] = 0;
-        [id] id = id+1;
+// One allocation, with room for one header per group and one row per
+// layer. Copy only disclosure state when the document gains more slots.
+// An allocation failure suppresses stale rows until the next refresh.
+unverified proc folderReserve(cap) uses [folderProjection,memAlloc,memFree,copyMem] {
+    [cap] if (cap<1) { [] return 0; }
+    [folderProjection,cap] if (folderProjection[0]>=cap) { [] return 1; }
+    [memAlloc,cap] var p = memAlloc(40*cap);
+    [p] if (!p) { [] return 0; }
+    [folderProjection] if (folderProjection[1]) {
+        [copyMem,p,folderProjection] copyMem(p,folderProjection[1],8*folderProjection[0]);
+        [memFree,folderProjection] memFree(folderProjection[1]);
+    }
+    [folderProjection,cap] folderProjection[0] = cap;
+    [folderProjection,p] folderProjection[1] = p;
+    [folderProjection,p,cap] folderProjection[2] = p+8*cap;
+    [folderProjection,p,cap] folderProjection[3] = p+24*cap;
+    [folderProjection,p,cap] folderProjection[4] = p+32*cap;
+    [] return 1;
+}
+unverified proc folderUIReset() uses [folderProjection,folderList,memFree,state] {
+    [folderProjection] if (folderProjection[1]) { [folderProjection,memFree] memFree(folderProjection[1]); }
+    [] var i = 0;
+    [i] while (i<5) {
+        [folderProjection,i] folderProjection[i] = 0;
+        [i] if (i<4) { [folderList,i] folderList[i] = 0; }
+        [i] i = i+1;
     }
     [state] state[17] = 0;
     [] return 1;
 }
-unverified proc folderReveal(id) uses [folderFolded,folderParent,state] {
-    [] var left = 12;
-    [id,left] while (id>0 && id<=12 && left) {
-        [folderFolded,id] folderFolded[id] = 0;
+unverified proc folderFolded(id) uses [folderProjection,load64] {
+    [id,folderProjection,load64] return id>0 && id<=folderProjection[0] && load64(folderProjection[1]+8*(id-1));
+}
+unverified proc folderFold(id,fold) uses [folderProjection,store64] {
+    [id,folderProjection] if (id<1 || id>folderProjection[0]) { [] return 0; }
+    [store64,folderProjection,id,fold] store64(folderProjection[1]+8*(id-1),fold);
+    [] return 1;
+}
+unverified proc folderRowAt(row) uses [folderList,folderProjection,load64] {
+    [row,folderList,load64,folderProjection] return row>=0 && row<folderList[0] ? load64(folderProjection[2]+8*row) : 0;
+}
+unverified proc folderReveal(id) uses [layerCapacity,folderFold,folderParent,state] {
+    [layerCapacity] var left = layerCapacity();
+    [id,left] while (id>0 && left) {
+        [folderFold,id] folderFold(id,0);
         [folderParent,id] id = folderParent(id);
         [left] left = left-1;
     }
@@ -25,58 +56,74 @@ unverified proc folderReveal(id) uses [folderFolded,folderParent,state] {
     [] return 1;
 }
 
-// First build the path to each leaf, then emit each newly entered folder
-// once. If a collapsed ancestor hides the selection, highlight its header.
-// Rebuilding from the live tree handles reorders, undo and redo equally.
-unverified proc folderRows() uses [folderList,folderTrail,folderFolded,folderExists,layerActive,layerCount,folderOf,folderParent,folderLast,folderContains] {
+// Ascend only to the first already visited parent, then emit new headers
+// from the outside in. Each group is visited once even in a deeply nested
+// tree. A positive mark gives the folded ancestor's row plus one, and -1
+// marks an expanded branch. Hidden selections highlight that ancestor.
+unverified proc folderRows() uses [folderList,folderProjection,folderReserve,layerCapacity,folderExists,folderFolded,folderFold,layerActive,layerCount,folderOf,folderParent,load64,store64] {
+    [folderList] folderList[0] = 0;
+    [folderList] folderList[1] = 0;
+    [layerCapacity] var cap = layerCapacity();
+    [layerCount] var i = layerCount();
+    [i,cap,folderReserve] if (i<1 || i>cap || !folderReserve(cap)) { [] return 0; }
+    [folderProjection] var output = folderProjection[2];
+    [folderProjection] var path = folderProjection[3];
+    [folderProjection] var seen = folderProjection[4];
     [] var id = 1;
-    [id] while (id<=12) {
-        [folderFolded,id,folderExists] if (folderFolded[id] && !folderExists(id)) { [folderFolded,id] folderFolded[id] = 0; }
+    [id,cap] while (id<=cap) {
+        [store64,seen,id] store64(seen+8*(id-1),0);
+        [folderFolded,id,folderExists] if (folderFolded(id) && !folderExists(id)) { [folderFold,id] folderFold(id,0); }
         [id] id = id+1;
     }
     [layerActive] var active = layerActive();
-    [layerCount] var i = layerCount();
     [] var rows = 0;
     [] var chosen = 0;
     [i] while (i>0) {
         [i] i = i-1;
         [folderOf,i] id = folderOf(i);
         [] var n = 0;
-        [id,n] while (id>0 && id<=12 && n<12) {
-            [folderTrail,n,id] folderTrail[n] = id;
-            [folderParent,id] id = folderParent(id);
-            [n] n = n+1;
-        }
-        [] var hidden = 0;
-        [n,hidden] while (n && !hidden) {
-            [n] n = n-1;
-            [folderTrail,n] id = folderTrail[n];
-            [folderFolded,id] hidden = folderFolded[id];
-            [folderLast,id,i,rows] if (folderLast(id)==i && rows<24) {
-                [folderList,rows,id] folderList[rows] = -id;
-                [hidden,folderContains,id,active] if (hidden && folderContains(id,active)) { [rows] chosen = rows; }
-                [rows] rows = rows+1;
+        [] var mark = -1;
+        [id] while (id) {
+            [id,cap] if (id<1 || id>cap) { [] return 0; }
+            [load64,seen,id] mark = load64(seen+8*(id-1));
+            [mark] if (mark) { [] id = 0; }
+            else {
+                [n,cap] if (n>=cap) { [] return 0; }
+                [store64,path,n,id] store64(path+8*n,id);
+                [folderParent,id] id = folderParent(id);
+                [n] n = n+1;
+                [] mark = -1;
             }
         }
-        [hidden,rows] if (!hidden && rows<24) {
-            [folderList,rows,i] folderList[rows] = i;
-            [i,active] if (i==active) { [rows] chosen = rows; }
+        [n] while (n) {
+            [n] n = n-1;
+            [load64,path,n] id = load64(path+8*n);
+            [mark] if (mark<0) {
+                [store64,output,rows,id] store64(output+8*rows,-id);
+                [rows] rows = rows+1;
+                [folderFolded,id] if (folderFolded(id)) { [rows] mark = rows; }
+            }
+            [store64,seen,id,mark] store64(seen+8*(id-1),mark);
+        }
+        [i,active] if (i==active) { [mark,rows] chosen = mark>0 ? mark-1 : rows; }
+        [mark] if (mark<0) {
+            [store64,output,rows,i] store64(output+8*rows,i);
             [rows] rows = rows+1;
         }
     }
-    [folderList,rows] folderList[24] = rows;
-    [folderList,chosen] folderList[25] = chosen;
+    [folderList,rows] folderList[0] = rows;
+    [folderList,chosen] folderList[1] = chosen;
     [rows] return rows;
 }
 
-unverified proc folderDisclosure(id) uses [folderExists,folderFolded,folderRows,state,folderList] {
-    [folderExists,id] if (!folderExists(id)) { [] return 0; }
-    [folderFolded,id] folderFolded[id] = !folderFolded[id];
-    // Keep the clicked header under the pointer, even if the user was
-    // inspecting a different part of the tree from the selected leaf.
+unverified proc folderDisclosure(id) uses [folderExists,folderFold,folderFolded,folderRows,folderReserve,layerCapacity,state,folderList] {
+    [folderExists,id,folderReserve,layerCapacity] if (!folderExists(id) || !folderReserve(layerCapacity())) { [] return 0; }
+    [folderFold,id,folderFolded] folderFold(id,!folderFolded(id));
+    // Keep the clicked header under the pointer when possible, even
+    // when the current selection is outside the visible rows.
     [folderRows] folderRows();
-    [state,folderList] state[18] = folderList[24];
-    [folderList] folderList[26] = folderList[25];
+    [state,folderList] state[18] = folderList[0];
+    [folderList] folderList[2] = folderList[1];
     [] return 1;
 }
 
@@ -84,9 +131,13 @@ unverified proc folderDisclosure(id) uses [folderExists,folderFolded,folderRows,
 // levels switch to a depth label, reserving space for long Unicode names.
 unverified proc folderIndent(x,cy,depth) uses [rect,label,uiValue] {
     [depth] if (depth>4) {
-        [label,x,cy,uiValue,depth] label(x+76,cy-7,10,10136252,uiValue(depth,""));
-        [rect,x,cy] rect(x+90,cy-6,1,12,7715308);
-        [] return 22;
+        [depth] if (depth>999) {
+            [label,x,cy] label(x+75,cy-7,10,10136252,"…");
+        } else {
+            [label,x,cy,uiValue,depth] label(x+75,cy-7,depth>=100 ? 9 : 10,10136252,uiValue(depth,""));
+        }
+        [rect,x,cy] rect(x+94,cy-6,1,12,7715308);
+        [] return 24;
     }
     [] var j = 0;
     [j,depth] while (j<depth) {
@@ -102,7 +153,7 @@ unverified proc drawFolderRow(id,x,top,pitch,width,chosen) uses [uiRound,uiEye,f
     [visible] var ink = visible ? 16053750 : 8883867;
     [uiRound,x,top,pitch,width,chosen] uiRound(x+10,top,width,pitch-2,chosen ? 2773364 : 3225148);
     [uiEye,x,cy,visible] uiEye(x+29,cy,visible);
-    [folderFolded,id] if (folderFolded[id]) {
+    [folderFolded,id] if (folderFolded(id)) {
         [line,x,cy,ink] line(x+52,cy-5,x+57,cy,2,ink);
         [line,x,cy,ink] line(x+57,cy,x+52,cy+5,2,ink);
     } else {

@@ -8,38 +8,43 @@
 // 32 history charge, 40 vector state, 104 sheet generation, 112 selection,
 // 160 vector objects, 8352 vector undo ring, 205536 expected vector version,
 // 205544 expected import generation, 205552 owned selection coverage map.
-// Bytes 205560..205655 own new transparency maps until commit.
+// Byte 205664 stores this row’s reserved slots. From 205672 onward,
+// temporary opacity pointers are owned by the staged row until commit.
 // 205656 holds an optional backup of path geometry and its undo ring.
-// At byte 208896 start 12 directories of 2432 tile pointers each.
+// Directories start at a page boundary. Rows keep their original stride.
 buffer canvasBook[102]; // slots 0..99, staged entry 100, total canvas bytes 101
 
-unverified proc canvasSwapDir(slot) uses [canvasBook] {
-    [canvasBook,slot] return canvasBook[slot] ? canvasBook[slot]+208896 : 0;
+unverified proc canvasOffsetBytes(n) uses [] { [n] return ((205672+8*n+4095)/4096)*4096; }
+unverified proc canvasBytes(n) uses [canvasOffsetBytes] { [canvasOffsetBytes,n] return canvasOffsetBytes(n)+19456*n; }
+unverified proc canvasSwapCount(slot) uses [canvasBook,load64] { [canvasBook,slot,load64] return canvasBook[slot] ? 2432*load64(canvasBook[slot]+205664) : 0; }
+
+unverified proc canvasSwapDir(slot) uses [canvasBook,canvasDirectory] {
+    [canvasBook,slot,canvasDirectory] return canvasBook[slot] ? canvasDirectory(canvasBook[slot],0) : 0;
 }
 
-unverified proc canvasDirectory(row,p) uses [] {
-    [row,p] return row+208896+p*19456;
+unverified proc canvasDirectory(row,p) uses [canvasOffsetBytes,load64] {
+    [row,p,canvasOffsetBytes,load64] return row+canvasOffsetBytes(load64(row+205664))+p*19456;
 }
 
 // Deleting or flattening the protected layer detaches its raw source.
 // Paint history retains it only while a saved stack can restore it in
 // this extent. Other extents own their sources at row+24 independently.
 unverified proc historyDeepBytes() uses [stackInfo,deepSource,msg] {
-    [stackInfo,deepSource,msg] return !stackInfo[1202] && deepSource[0] ? msg(deepSource[0],"length") : 0;
+    [stackInfo,deepSource,msg] return !stackInfo[2] && deepSource[0] ? msg(deepSource[0],"length") : 0;
 }
 
 // The caller has already checked the retained undo and redo records.
 unverified proc historyDropDeep() uses [stackInfo,deepSource,deepReset] {
-    [stackInfo,deepSource] if (stackInfo[1202] || !deepSource[0]) { [] return 0; }
+    [stackInfo,deepSource] if (stackInfo[2] || !deepSource[0]) { [] return 0; }
     [deepReset] return deepReset();
 }
 
 // Only the exchanged side belongs to history. A resize can change the
 // tile count, RGBA16 source length and selection coverage on every swap.
 // Shared opacity masks are accounted for once by the paint history.
-unverified proc canvasMeasure(row) uses [tileTally,canvasDirectory,load64,store64,msg] {
-    [tileTally,canvasDirectory,row] var count = tileTally(canvasDirectory(row,0),29184);
-    [count] var bytes = 442368+count*16384;
+unverified proc canvasMeasure(row) uses [tileTally,canvasDirectory,load64,store64,msg,canvasBytes] {
+    [tileTally,canvasDirectory,row,load64] var count = tileTally(canvasDirectory(row,0),2432*load64(row+205664));
+    [count,canvasBytes,load64,row] var bytes = canvasBytes(load64(row+205664))+count*16384;
     [load64,row] var source = load64(row+24);
     [source] if (source) { [bytes,msg,source] bytes = bytes+msg(source,"length"); }
     [load64,row] if (load64(row+205552)) {
@@ -77,9 +82,9 @@ unverified proc freeCanvasSlot(slot) uses [canvasBook,load64,msg,memFree,freeMov
     // A failed transform may have populated only part of a directory.
     // Every untouched pointer is zero, including those of inactive slots.
     [] var i = 0;
-    [i] while (i<12) {
+    [i,load64,row] while (i<load64(row+205664)) {
         [tileFreePlane,canvasDirectory,row,i] tileFreePlane(canvasDirectory(row,i));
-        [slot] if (slot==100) { [memFree,load64,row,i] memFree(load64(row+205560+8*i)); }
+        [slot] if (slot==100) { [memFree,load64,row,i] memFree(load64(row+205672+8*i)); }
         [i] i = i+1;
     }
     [memFree,row] memFree(row);

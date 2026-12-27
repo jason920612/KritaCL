@@ -44,7 +44,7 @@ unverified proc shapeSamples(kind,dx,dy,w,h,radius) uses [ellipseSamples] {
     [outer,ellipseSamples,dx,dy,w,h,thick] return outer-ellipseSamples(dx,dy,w-thick,h-thick);
 }
 
-unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,selectionLeft,selectionRight,editBegin,planes,stackInfo,shapeSamples,load32,toolColor,selectedWrite,editCommit,docWidth,docHeight] {
+unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,editablePlane,selection,selectionLeft,selectionRight,editBegin,shapeSamples,load32,toolColor,selectedWrite,editCommit,docWidth,docHeight,planeAt,slotLock] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [kind,x0,x1,y0,y1,radius,rgb,opacity,width,height] if (kind<7 || kind>9 || x0<0 || x0>=width || x1<0 || x1>=width ||
@@ -75,8 +75,8 @@ unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,e
     [left,right,top,bottom] if (left>right || top>bottom) { [] return 0; }
 
     [editBegin,p] editBegin(p);
-    [planes,p] var pixels = planes[p];
-    [stackInfo,p] var locked = stackInfo[3014+p];
+    [p,planeAt] var pixels = planeAt(p);
+    [p,slotLock] var locked = slotLock(p);
     [rgb] var ink = 4278190080+rgb;
     [] var changed = 0;
     [top] var y = top;

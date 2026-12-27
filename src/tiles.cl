@@ -9,26 +9,27 @@
 // 9 records the last rejected edit. No reachable history is pruned until
 // all payloads for an edit have been acquired.
 buffer tileState[10];
-buffer tileSize[12];       // physical slot width*8192 + height
 buffer tilePriorSize[100];  // may differ for an inactive slot after resize
-buffer tileResident[12];   // 0 cold, 1 borrowed, 2 writable external alias
-buffer tileHome[12];
 buffer tileSaved[100];     // positive tile payloads per history entry
 
 // Reserve stable virtual addresses for native row-major operations, not
 // a dense before-image for every history slot. Private anonymous pages
 // stay demand-zero until written. All window boundaries are page aligned.
-unverified proc tileInit() uses [abiCall,symbol,load32,tileState,memAlloc,memFree] {
-    [memAlloc] var dirs = memAlloc(15*19456);
+unverified proc tileInit() uses [abiCall,symbol,load32,tileState,memAlloc,memFree,layerReserve] {
+    [memAlloc] var dirs = memAlloc(3*19456);
     [dirs] if (!dirs) { [] return 0; }
     // Reserve 100 independent, page-aligned undo rows after the native windows.
-    [abiCall,symbol] var base = abiCall(symbol("mmap"),0,16*37748736+100*65536,3,4098,-1,0,0);
+    [abiCall,symbol] var base = abiCall(symbol("mmap"),0,4*37748736+100*65536,3,4098,-1,0,0);
     [base] if (base<=0) { [memFree,dirs] memFree(dirs); [] return 0; }
-    [tileState,dirs] tileState[0] = dirs;
-    [tileState,base] tileState[1] = base+16*37748736;
-    [tileState,dirs] tileState[2] = dirs+12*19456;
-    [tileState,dirs] tileState[3] = dirs+13*19456;
-    [tileState,dirs] tileState[8] = dirs+14*19456;
+    [layerReserve] if (!layerReserve(1)) {
+        [abiCall,symbol,base] abiCall(symbol("munmap"),base,4*37748736+100*65536,0,0,0,0,0);
+        [memFree,dirs] memFree(dirs);
+        [] return 0;
+    }
+    [tileState,base] tileState[1] = base+4*37748736;
+    [tileState,dirs] tileState[2] = dirs;
+    [tileState,dirs] tileState[3] = dirs+19456;
+    [tileState,dirs] tileState[8] = dirs+2*19456;
     [tileState,load32,symbol] tileState[4] = load32(symbol("mach_task_self_"),0);
     [tileState,symbol] tileState[5] = symbol("mach_vm_copy");
     [tileState,symbol] tileState[6] = symbol("memcmp");
@@ -74,8 +75,8 @@ unverified proc tileTally(dir,n) uses [load64] {
     }
     [total] return total;
 }
-unverified proc tileCount() uses [tileTally,tileState] {
-    [tileTally,tileState] return tileState[0] ? tileTally(tileState[0],29184) : 0;
+unverified proc tileCount() uses [tileTally,tileState,layerCapacity] {
+    [tileTally,tileState,layerCapacity] return tileState[0] ? tileTally(tileState[0],2432*layerCapacity()) : 0;
 }
 unverified proc tileHistoryCount() uses [tileSaved] {
     [] var sum = 0;
@@ -143,11 +144,11 @@ unverified proc tilePackPlane(dir,src,w,h) uses [validExtent,tileGather,store64]
     [] return 1;
 }
 
-unverified proc tileUnpack(p) uses [tileSize,tileHome,tileState,load64,tileScatter,tileClone,blankPlanes] {
-    [tileHome,p] var dst = tileHome[p];
+unverified proc tileUnpack(p) uses [tileState,load64,tileScatter,tileClone,blankPlanes,planeHome,planeExtent] {
+    [p,planeHome] var dst = planeHome(p);
     [tileClone,dst,blankPlanes] tileClone(dst,blankPlanes[0]);
-    [tileSize,p] var w = tileSize[p]/8192;
-    [tileSize,p] var h = tileSize[p]%8192;
+    [p,planeExtent] var w = planeExtent(p)/8192;
+    [p,planeExtent] var h = planeExtent(p)%8192;
     [w,h] var n = ((w+63)/64)*((h+63)/64);
     [tileState,p] var cells = tileState[0]+19456*p;
     [] var t = 0;
@@ -159,30 +160,30 @@ unverified proc tileUnpack(p) uses [tileSize,tileHome,tileState,load64,tileScatt
     [dst] return dst;
 }
 
-unverified proc tileView(p) uses [planes,tileHome,tileResident,tileUnpack] {
-    [p] if (p<0 || p>=12) { [] return 0; }
-    [tileResident,p,planes,tileHome] if (!tileResident[p] && planes[p]==tileHome[p]) {
+unverified proc tileView(p) uses [tileUnpack,layerCapacity,planeState,planeAt,planeHome,putPlaneState] {
+    [p,layerCapacity] if (p<0 || p>=layerCapacity()) { [] return 0; }
+    [p,planeState,planeAt,planeHome] if (!planeState(p) && planeAt(p)==planeHome(p)) {
         [tileUnpack,p] tileUnpack(p);
-        [tileResident,p] tileResident[p] = 1;
+        [p,putPlaneState] putPlaneState(p,1);
     }
-    [planes,p] return planes[p];
+    [p,planeAt] return planeAt(p);
 }
 // layerPointer exposes a long-lived, mutable pointer to legacy clients.
 // A pinned view cannot be evicted until its document is replaced.
-unverified proc tilePin(p) uses [tileView,tileResident,planes,tileHome] {
+unverified proc tilePin(p) uses [tileView,planeAt,planeHome,putPlaneState] {
     [tileView,p] var ptr = tileView(p);
-    [ptr,planes,p,tileHome] if (ptr && planes[p]==tileHome[p]) { [tileResident,p] tileResident[p] = 2; }
+    [ptr,p,planeAt,planeHome] if (ptr && planeAt(p)==planeHome(p)) { [p,putPlaneState] putPlaneState(p,2); }
     [ptr] return ptr;
 }
-unverified proc tilePark(p) uses [tileResident,tileClone,tileHome,blankPlanes] {
-    [tileResident,p] if (tileResident[p]!=1) { [] return 0; }
-    [tileClone,tileHome,p,blankPlanes] tileClone(tileHome[p],blankPlanes[0]);
-    [tileResident,p] tileResident[p] = 0;
+unverified proc tilePark(p) uses [tileClone,blankPlanes,planeState,planeHome,putPlaneState] {
+    [p,planeState] if (planeState(p)!=1) { [] return 0; }
+    [tileClone,p,blankPlanes,planeHome] tileClone(planeHome(p),blankPlanes[0]);
+    [p,putPlaneState] putPlaneState(p,0);
     [] return 1;
 }
 
 // Swap ownership at a canvas boundary. This cannot fail or allocate.
-unverified proc tileSwapPlane(p,dir,w,h) uses [tileState,tileSize,tileResident,tilePark,tileUnpack,load64,store64] {
+unverified proc tileSwapPlane(p,dir,w,h) uses [tileState,tilePark,tileUnpack,load64,store64,putPlaneExtent,planeState] {
     [tileState,p] var live = tileState[0]+19456*p;
     [] var i = 0;
     [i] while (i<19456) {
@@ -191,16 +192,16 @@ unverified proc tileSwapPlane(p,dir,w,h) uses [tileState,tileSize,tileResident,t
         [store64,live,i,ptr] store64(live+i,ptr);
         [i] i = i+8;
     }
-    [tileSize,p,w,h] tileSize[p] = w*8192+h;
-    [tileResident,p] if (tileResident[p]==2) { [tileUnpack,p] tileUnpack(p); }
+    [p,w,h,putPlaneExtent] putPlaneExtent(p,w*8192+h);
+    [p,planeState] if (planeState(p)==2) { [tileUnpack,p] tileUnpack(p); }
     else { [tilePark,p] tilePark(p); }
     [] return 1;
 }
 
-unverified proc tileSyncPin(p) uses [tileResident,tileState,tilePackPlane,planes,docWidth,docHeight,tileFreePlane,copyMem,abiCall,symbol,tileSize,load64,store64,swapState,swapMapped,memFree] {
-    [tileResident,p] if (tileResident[p]!=2) { [] return 1; }
+unverified proc tileSyncPin(p) uses [tileState,tilePackPlane,docWidth,docHeight,tileFreePlane,copyMem,abiCall,symbol,load64,store64,swapState,swapMapped,memFree,planeState,planeAt,putPlaneExtent] {
+    [p,planeState] if (planeState(p)!=2) { [] return 1; }
     [tileState] var scratch = tileState[8];
-    [tilePackPlane,scratch,planes,p,docWidth,docHeight] if (!tilePackPlane(scratch,planes[p],docWidth(),docHeight())) {
+    [tilePackPlane,scratch,p,docWidth,docHeight,planeAt] if (!tilePackPlane(scratch,planeAt(p),docWidth(),docHeight())) {
         [tileFreePlane,scratch] tileFreePlane(scratch);
         [] return 0;
     }
@@ -225,37 +226,37 @@ unverified proc tileSyncPin(p) uses [tileResident,tileState,tilePackPlane,planes
     [tileFreePlane,live] tileFreePlane(live);
     [copyMem,live,scratch] copyMem(live,scratch,19456);
     [abiCall,symbol,scratch] abiCall(symbol("memset"),scratch,0,19456,0,0,0,0);
-    [tileSize,p,docWidth,docHeight] tileSize[p] = docWidth()*8192+docHeight();
+    [p,docWidth,docHeight,putPlaneExtent] putPlaneExtent(p,docWidth()*8192+docHeight());
     [] return 1;
 }
 
 // Physical slots outlive a merge or flatten. Reuse must preserve their
 // original extent until undo reaches the older stack, even across a crop.
 buffer tileReset[1];
-unverified proc tileBegin(p) uses [tileClone,original,tileView,tileSize,docWidth,docHeight,tileReset,tileState] {
+unverified proc tileBegin(p) uses [tileClone,original,tileView,docWidth,docHeight,tileReset,tileState,planeExtent,putPlaneExtent] {
     [tileReset] tileReset[0] = 0;
     [tileState] tileState[9] = 0;
     [p] if (p<0) { [] return 1; }
-    [tileSize,p] if (!tileSize[p]) { [tileSize,p,docWidth,docHeight] tileSize[p] = docWidth()*8192+docHeight(); }
+    [p,planeExtent] if (!planeExtent(p)) { [p,docWidth,docHeight,putPlaneExtent] putPlaneExtent(p,docWidth()*8192+docHeight()); }
     [tileClone,original,tileView,p] return tileClone(original[0],tileView(p));
 }
 
 // Prepare an entire transaction before the first ownership change.
 // An ordinary stroke visits only its dirty tiles. The longer lifetime
 // of a mutable alias requires collecting its actual pre-edit bytes.
-unverified proc tilePrepare(p) uses [docWidth,docHeight,tileState,tileSize,editTiles,tileReset,tileResident,tileGather,planes,original,load64,store64,tileFreePlane,swapBeforeEdit] {
+unverified proc tilePrepare(p) uses [docWidth,docHeight,tileState,editTiles,tileReset,tileGather,original,load64,store64,tileFreePlane,swapBeforeEdit,planeExtent,planeState,planeAt] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [tileSize,p] var old = tileSize[p];
+    [p,planeExtent] var old = planeExtent(p);
     [tileState,p] var live = tileState[0]+19456*p;
     [tileState] var incoming = tileState[2];
     [tileState] var prior = tileState[3];
-    [tileResident,p] var pinned = tileResident[p]==2;
+    [p,planeState] var pinned = planeState(p)==2;
     [] var t = 0;
     [t] while (t<2432) {
         [t] var at = 8*t;
         [editTiles,t,tileReset,pinned,load64,live,at] if (editTiles[t] || (tileReset[0] && (pinned || load64(live+at)))) {
-            [tileGather,planes,p,w,h,t] var after = tileGather(planes[p],w,h,t);
+            [tileGather,p,w,h,t,planeAt] var after = tileGather(planeAt(p),w,h,t);
             [pinned,tileGather,original,old,t] var before = pinned ? tileGather(original[0],old/8192,old%8192,t) : 0;
             [store64,incoming,at,after] store64(incoming+at,after ? after : -1);
             [store64,prior,at,before] store64(prior+at,before);
@@ -275,20 +276,20 @@ unverified proc tilePrepare(p) uses [docWidth,docHeight,tileState,tileSize,editT
     [] return 1;
 }
 
-unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tileResident,tilePriorSize,tileSize,docWidth,docHeight,swapRelease,store64,load64] {
+unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tilePriorSize,docWidth,docHeight,swapRelease,store64,load64,planeExtent,putPlaneExtent,planeState] {
     [tileState,p] var live = tileState[0]+19456*p;
     [tileState,slot] var history = tileState[1]+65536*slot;
     [tileSaved,slot] tileSaved[slot] = 0;
     [tileState] var incoming = tileState[2];
     [tileState] var prior = tileState[3];
-    [tilePriorSize,slot,tileSize,p] tilePriorSize[slot] = tileSize[p];
-    [tileSize,p,docWidth,docHeight] tileSize[p] = docWidth()*8192+docHeight();
+    [tilePriorSize,slot,p,planeExtent] tilePriorSize[slot] = planeExtent(p);
+    [p,docWidth,docHeight,putPlaneExtent] putPlaneExtent(p,docWidth()*8192+docHeight());
     [] var at = 0;
     [at] while (at<19456) {
         [load64,incoming,at] var after = load64(incoming+at);
         [after] if (after) {
             [load64,live,at] var before = load64(live+at);
-            [tileResident,p] if (tileResident[p]==2) {
+            [p,planeState] if (planeState(p)==2) {
                 [swapRelease,before] swapRelease(before);
                 [load64,prior,at] before = load64(prior+at);
                 [store64,prior,at] store64(prior+at,0);
@@ -305,13 +306,13 @@ unverified proc tileCommit(p,slot) uses [tileSaved,tileState,tileResident,tilePr
 
 // Exchange saved blocks in-place. Hot views only need dirty rows.
 // Disk validation and any promotion finish before this exchange.
-unverified proc tileExchange(p,slot) uses [tileSaved,tileState,tileSize,tilePriorSize,tileResident,tileHome,tileScatter,tileUnpack,store64,load64] {
+unverified proc tileExchange(p,slot) uses [tileSaved,tileState,tilePriorSize,tileScatter,tileUnpack,store64,load64,planeExtent,putPlaneExtent,planeState,planeHome] {
     [tileState,p] var live = tileState[0]+19456*p;
     [tileState,slot] var history = tileState[1]+65536*slot;
     [tileSaved,slot] tileSaved[slot] = 0;
-    [tileSize,p] var old = tileSize[p];
+    [p,planeExtent] var old = planeExtent(p);
     [tilePriorSize,slot] var size = tilePriorSize[slot];
-    [tileSize,p,size] tileSize[p] = size;
+    [p,size,putPlaneExtent] putPlaneExtent(p,size);
     [tilePriorSize,slot,old] tilePriorSize[slot] = old;
     [] var at = 0;
     [at] while (at<19456) {
@@ -322,13 +323,13 @@ unverified proc tileExchange(p,slot) uses [tileSaved,tileState,tileSize,tilePrio
             [store64,history,at,current] store64(history+at,current ? current : -1);
             [ptr] if (ptr<0) { [] ptr = 0; }
             [store64,live,at,ptr] store64(live+at,ptr);
-            [tileResident,p,old,size] if (tileResident[p] && old==size) {
-                [tileScatter,tileHome,p,ptr,size,at] tileScatter(tileHome[p],ptr,size/8192,size%8192,at/8);
+            [p,old,size,planeState] if (planeState(p) && old==size) {
+                [tileScatter,p,ptr,size,at,planeHome] tileScatter(planeHome(p),ptr,size/8192,size%8192,at/8);
             }
         }
         [at] at = at+8;
     }
-    [tileResident,p,old,size] if (tileResident[p] && old!=size) { [tileUnpack,p] tileUnpack(p); }
+    [p,old,size,planeState] if (planeState(p) && old!=size) { [tileUnpack,p] tileUnpack(p); }
     [] return 1;
 }
 
@@ -344,11 +345,10 @@ unverified proc tileEvictHistory(slot) uses [tileState,tileSaved,tileFreePlane,b
     [] return 1;
 }
 
-unverified proc tileRollback(p) uses [tileClone,planes,original,tileState,editStack,stackInfo,docTiles,editTiles,layerTile,opacityCollect] {
-    [tileClone,planes,p,original] tileClone(planes[p],original[0]);
+unverified proc tileRollback(p) uses [tileClone,original,tileState,docTiles,editTiles,layerTile,opacityCollect,planeAt,snapshotStack] {
+    [tileClone,p,original,planeAt] tileClone(planeAt(p),original[0]);
     [] var i = 0;
-    [i] while (i<32234) { [stackInfo,editStack,i] stackInfo[i] = editStack[i]; [i] i = i+1; }
-    [] i = 0;
+    [snapshotStack] snapshotStack(1);
     [i,docTiles] while (i<docTiles()) {
         [editTiles,i] if (editTiles[i]) { [layerTile,i] layerTile(i); }
         [i] i = i+1;
@@ -360,10 +360,17 @@ unverified proc tileRollback(p) uses [tileClone,planes,original,tileState,editSt
 
 // Stage all incoming directories before dropping any old document data.
 // The decoder owns pixels. A zero source is reserved for New Canvas.
-unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,docWidth,docHeight,docBytes,tileState,tileSize,tileResident,tilePark,tileFreePlane,copyMem,blankPlanes,original,tileClone,swapStageDocument] {
-    [memAlloc] var dirs = memAlloc(12*19456);
+unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,docWidth,docHeight,docBytes,tileState,tilePark,tileFreePlane,copyMem,blankPlanes,original,tileClone,swapStageDocument,layerCapacity,putPlaneState,putPlaneExtent,abiCall,symbol] {
+    [memAlloc,layerCapacity] var dirs = memAlloc(layerCapacity()*19456);
     [dirs] if (!dirs) { [] return 0; }
     [] var p = 0;
+    // A negative token transfers a decoder's already packed directories.
+    // Clear the source immediately so every failure has a single owner.
+    [pixels] if (pixels<0) {
+        [copyMem,dirs,pixels,count] copyMem(dirs,-pixels,19456*count);
+        [abiCall,symbol,pixels,count] abiCall(symbol("memset"),-pixels,0,19456*count,0,0,0,0);
+        [count] p = count;
+    }
     [p,count,pixels,blankPlanes] while (p<count && pixels!=blankPlanes[0]) {
         [tilePackPlane,dirs,p,pixels,docBytes,docWidth,docHeight] if (!tilePackPlane(dirs+19456*p,pixels+p*docBytes(),docWidth(),docHeight())) {
             [p] while (p>=0) { [tileFreePlane,dirs,p] tileFreePlane(dirs+19456*p); [p] p = p-1; }
@@ -378,14 +385,14 @@ unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,
         [] return 0;
     }
     [] p = 0;
-    [p] while (p<12) {
+    [p,layerCapacity] while (p<layerCapacity()) {
         [tileFreePlane,tileState,p] tileFreePlane(tileState[0]+19456*p);
-        [tileResident,p] tileResident[p] = 1;
+        [p,putPlaneState] putPlaneState(p,1);
         [tilePark,p] tilePark(p);
-        [tileSize,p,count,docWidth,docHeight] tileSize[p] = p<count ? docWidth()*8192+docHeight() : 0;
+        [p,count,docWidth,docHeight,putPlaneExtent] putPlaneExtent(p,p<count ? docWidth()*8192+docHeight() : 0);
         [p] p = p+1;
     }
-    [copyMem,tileState,dirs] copyMem(tileState[0],dirs,12*19456);
+    [copyMem,tileState,dirs,layerCapacity] copyMem(tileState[0],dirs,layerCapacity()*19456);
     [memFree,dirs] memFree(dirs);
     [tileClone,original,blankPlanes] tileClone(original[0],blankPlanes[0]);
     [] return 1;
@@ -393,9 +400,9 @@ unverified proc tileDocument(count,pixels) uses [memAlloc,memFree,tilePackPlane,
 
 // Resolve a packed pixel without reconstructing a native plane. During
 // an edit the drawing window has precedence, as do preview overrides.
-unverified proc tilePixel(p,pos) uses [tileResident,planes,tileHome,load32,docWidth,docColumns,tileState,load64] {
-    [tileResident,p,planes,tileHome] if (tileResident[p] || planes[p]!=tileHome[p]) {
-        [load32,planes,p,pos] return load32(planes[p],pos);
+unverified proc tilePixel(p,pos) uses [load32,docWidth,docColumns,tileState,load64,planeState,planeAt,planeHome] {
+    [p,planeState,planeAt,planeHome] if (planeState(p) || planeAt(p)!=planeHome(p)) {
+        [load32,p,pos,planeAt] return load32(planeAt(p),pos);
     }
     [docWidth] var w = docWidth();
     [pos,w] var x = pos/4%w;
@@ -411,9 +418,9 @@ unverified proc tileCoverage(link,map,pos) uses [tilePixel,load32] {
 
 // Native windows are cheap to keep until an edit, frame or load
 // completes. The brush can reuse a single warm image across strokes.
-unverified proc tileReleaseViews(keep) uses [tilePark] {
+unverified proc tileReleaseViews(keep) uses [tilePark,layerCapacity] {
     [] var p = 0;
-    [p] while (p<12) {
+    [p,layerCapacity] while (p<layerCapacity()) {
         [p,keep] if (p!=keep) { [tilePark,p] tilePark(p); }
         [p] p = p+1;
     }

@@ -1,4 +1,4 @@
-// A stable BGRA8 composite over white or transparency, twelve paint
+// A stable BGRA8 composite over white or transparency, dynamic paint
 // views over sparse tile directories, a temporary copy-on-write snapshot
 // and two blank templates. Track repainting separately in 64 x 64 tiles.
 buffer paper[1];
@@ -15,7 +15,6 @@ buffer alternate[7];
 // Ordinary transactions modify at most one physical plane. Whole-canvas
 // transactions supply their own plane snapshots in canvas_history.cl.
 buffer editPlane[1];
-buffer editStack[32234];
 buffer editTiles[2432];
 buffer historyPlane[100];
 
@@ -59,9 +58,9 @@ unverified proc brushTile(x,y) uses [canvasTile,docColumns] {
     [canvasTile,x,y,docColumns] return canvasTile(x,y,docColumns());
 }
 
-// Twelve reusable native windows, composite, working image and templates.
+// Reusable native windows, composite, working image and templates.
 // Both ordinary and whole-canvas history own sparse tile payloads.
-unverified proc paintInit() uses [memAlloc,memFree,paper,original,coverageStamp,copyMem,planes,blankPlanes,stackInfo,abiCall,symbol,docBytes,tileInit,tileHome] {
+unverified proc paintInit() uses [memAlloc,memFree,paper,original,coverageStamp,copyMem,blankPlanes,stackInfo,abiCall,symbol,docBytes,tileInit,putSlotVisible,putSlotOpacity] {
     [paper] if (paper[0]) { [paper] return paper[0]; }
     [memAlloc] var stamp = memAlloc(75497472);
     [stamp] if (!stamp) { [] return 0; }
@@ -70,34 +69,23 @@ unverified proc paintInit() uses [memAlloc,memFree,paper,original,coverageStamp,
     [coverageStamp,stamp] coverageStamp[0] = stamp;
     [paper,start] paper[0] = start;
     [original,start] original[0] = start+37748736;
-    [] var i = 0;
-    [i] while (i<12) {
-        [planes,i,start] planes[i] = start+(i+2)*37748736;
-        [tileHome,i,planes] tileHome[i] = planes[i];
-        [stackInfo,i] stackInfo[2+i] = i;
-        [i] i = i+1;
-    }
     [stackInfo] stackInfo[0] = 1;
-    [stackInfo] stackInfo[14] = 1;
-    [stackInfo] stackInfo[26] = 100;
-    [blankPlanes,start] blankPlanes[0] = start+14*37748736;
-    [blankPlanes,start] blankPlanes[1] = start+15*37748736;
+    [putSlotVisible] putSlotVisible(0,1);
+    [putSlotOpacity] putSlotOpacity(0,100);
+    [blankPlanes,start] blankPlanes[0] = start+2*37748736;
+    [blankPlanes,start] blankPlanes[1] = start+3*37748736;
     [abiCall,symbol,blankPlanes] abiCall(symbol("memset"),blankPlanes[1],255,37748736,0,0,0,0);
     [copyMem,blankPlanes,start,docBytes] copyMem(start,blankPlanes[1],docBytes());
     [start] return start;
 }
 
-unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,tileBegin,historyStartSize,docBytes,historyMove] {
+unverified proc editBegin(p) uses [editPlane,editTiles,tileBegin,historyStartSize,docBytes,historyMove,snapshotStack] {
     [historyStartSize,docBytes] historyStartSize[0] = docBytes()/4+4;
     [historyMove] historyMove[0] = 0;
     [editPlane,p] editPlane[0] = p;
     [tileBegin,p] tileBegin(p);
     [] var i = 0;
-    [i] while (i<32234) {
-        [editStack,i,stackInfo] editStack[i] = stackInfo[i];
-        [i] i = i+1;
-    }
-    [] i = 0;
+    [snapshotStack] snapshotStack(0);
     [i] while (i<2432) {
         [editTiles,i] editTiles[i] = 0;
         [i] i = i+1;
@@ -183,7 +171,7 @@ unverified proc paintSaved() uses [finishStroke,revision] {
 // The physical slot identifies the only visibility bit that may differ.
 unverified proc alternateMatches(current) uses [alternate,docWidth,docHeight,stackInfo] {
     [alternate,current,docWidth,docHeight,stackInfo] return alternate[3] && alternate[1]==current &&
-        alternate[4]==docWidth() && alternate[5]==docHeight() && alternate[6]==stackInfo[1206];
+        alternate[4]==docWidth() && alternate[5]==docHeight() && alternate[6]==stackInfo[6];
 }
 
 // Only called for a metadata edit. The working plane is spare and never
@@ -226,7 +214,7 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
     [alternate,p] alternate[3] = p+1;
     [alternate,docWidth] alternate[4] = docWidth();
     [alternate,docHeight] alternate[5] = docHeight();
-    [alternate,stackInfo] alternate[6] = stackInfo[1206];
+    [alternate,stackInfo] alternate[6] = stackInfo[6];
     [result] return result;
 }
 
@@ -295,7 +283,7 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,sel
 // Mask a whole stroke once against its pre-stroke snapshot. Dabs can
 // increase brush coverage without repeatedly painting over the feather.
 // Smudge also needs the unmasked evolving pixel for the next contact.
-unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByte,rasterOffset,selection,selectionWeight,pen,coverageStamp,store64,brushMix,original,load32,store32,brushTile,editTiles,stackInfo,layerPixel] {
+unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByte,rasterOffset,selection,selectionWeight,pen,coverageStamp,store64,brushMix,original,load32,store32,brushTile,editTiles,layerPixel,putSlotTag] {
     [rasterOffset,x,y] var pos = rasterOffset(x,y);
     [pen,selection] if (pen[0] && selection[5]==2) {
         [selectionWeight,x,y] var weight = selectionWeight(x,y);
@@ -316,7 +304,7 @@ unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByt
     [editTiles,tile] editTiles[tile] = 1;
     [opacityState] if (opacityState[1]) {
         [maskByte,opacityState,pos,color] maskByte(opacityState[1],pos/4,color%256);
-    } else { [stackInfo,p,tile] stackInfo[3050+p*2432+tile] = 1; }
+    } else { [p,tile,putSlotTag] putSlotTag(p,tile,1); }
     [layerPixel,pos,tile] layerPixel(pos,tile);
     [] return 1;
 }
@@ -324,10 +312,10 @@ unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByt
 // Rasterize the exact swept circle (capsule) between successive samples.
 // Its continuous footprint cannot leave gaps even on sparse input. Compute
 // squared distance to the segment in quarter-pixel-squared units.
-unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,pencilAlpha,brushCoverage,brushSurface,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight,prepareTip,tipStamp] {
+unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,pencilAlpha,brushCoverage,brushSurface,editPlane,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight,prepareTip,tipStamp,slotLock] {
     [editPlane] var p = editPlane[0];
     [brushSurface,p] var dst = brushSurface(p);
-    [stackInfo,p] var locked = stackInfo[3014+p];
+    [p,slotLock] var locked = slotLock(p);
     [r0,r1] var r = r0>r1 ? r0 : r1;
     [pen] var ink = pen[5];
     [pen] var opacity = pen[6];
@@ -461,13 +449,13 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,tileResident,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [opacityEditing] var masking = opacityEditing();
-    [stackInfo,p,erase,folderContribution,masking] if (p<0 || !folderContribution(p,-1) || (!masking && (stackInfo[2492+p] || stackInfo[1202]==p+1 || (erase && stackInfo[3014+p])))) { [] return 0; }
-    [masking,tileResident,p,swapCheckPlane] if (!masking && !tileResident[p] && !swapCheckPlane(p,0)) { [] return 0; }
+    [stackInfo,p,erase,folderContribution,masking,slotFilter,slotLock] if (p<0 || !folderContribution(p,-1) || (!masking && (slotFilter(p) || stackInfo[2]==p+1 || (erase && slotLock(p))))) { [] return 0; }
+    [masking,p,swapCheckPlane,planeState] if (!masking && !planeState(p) && !swapCheckPlane(p,0)) { [] return 0; }
     [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }
     [masking] if (masking) {
         [opacityDown,p] if (!opacityDown(p)) { [] return 0; }

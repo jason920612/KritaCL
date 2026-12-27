@@ -53,11 +53,11 @@ unverified proc twilightArt(resource) uses [haloArt,memAlloc,memFree,docBytes,co
 
 // Publish the same work in two editable interchange formats. Reopen it and
 // compare the sky, its coverage and the complete canvas byte for byte.
-unverified proc twilightCopy(psd) uses [savePSD,loadPSD,msg1,classOf,ns,loadORA,layerCount,layerActive,stackInfo,layerSlot,docBytes,msg2,layerPointer,paper,saveKRA,loadKRA,symbol,abiCall,msg] {
+unverified proc twilightCopy(psd) uses [savePSD,loadPSD,msg1,classOf,ns,loadORA,layerCount,layerActive,layerSlot,docBytes,msg2,layerPointer,paper,saveKRA,loadKRA,symbol,abiCall,msg,slotMap] {
     [msg1,classOf,ns] var src = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/twilight.ora"));
     [msg1,classOf,ns,psd] var dst = msg1(classOf("NSURL"),"fileURLWithPath:",ns(psd ? "build/twilight.psd" : "build/twilight.kra"));
     [loadORA,src,layerCount,layerActive] if (!loadORA(src) || layerCount()!=8 || layerActive()!=1) { [] return 0; }
-    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
+    [layerSlot,slotMap] var map = slotMap(layerSlot(1));
     [map] if (!map) { [] return 0; }
     [docBytes] var n = docBytes();
     [msg2,classOf,map,n] var coverage = msg2(classOf("NSData"),"dataWithBytes:length:",map,n/4);
@@ -66,7 +66,7 @@ unverified proc twilightCopy(psd) uses [savePSD,loadPSD,msg1,classOf,ns,loadORA,
     [psd,savePSD,loadPSD,saveKRA,dst,loadKRA] var reopened = psd ?
         savePSD(dst) && loadPSD(dst,0) : saveKRA(dst) && loadKRA(dst);
     [reopened,layerCount,layerActive,n,docBytes] if (!reopened || layerCount()!=8 || layerActive()!=1 || n!=docBytes()) { [] return 0; }
-    [stackInfo,layerSlot] map = stackInfo[2468+layerSlot(1)];
+    [layerSlot,slotMap] map = slotMap(layerSlot(1));
     [symbol] var compare = symbol("memcmp");
     [map,coverage,sky,merged,abiCall,compare,n,msg,layerPointer,paper] return map && coverage && sky && merged &&
         !abiCall(compare,map,msg(coverage,"bytes"),n/4,0,0,0,0) &&

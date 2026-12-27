@@ -3,7 +3,7 @@
 // hidden ones, so a matching composite alone cannot hide a lost layer.
 buffer mixedFrames[101];
 
-unverified proc mixedFrame(i,record) uses [docWidth,docHeight,docXRes,docYRes,layerCount,layerActive,memAlloc,memFree,store64,load64,revision,selection,selectMap,tileReleaseViews,layerSlot,layerRead,stackInfo,paper,copyMem,mixedFrames,abiCall,symbol] {
+unverified proc mixedFrame(i,record) uses [docWidth,docHeight,docXRes,docYRes,layerCount,layerActive,memAlloc,memFree,store64,load64,revision,selection,selectMap,tileReleaseViews,layerSlot,layerRead,paper,copyMem,mixedFrames,abiCall,symbol,slotMap,slotVisible,slotOpacity,slotMode,slotLock,slotDisabled] {
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [w,h] var n = w*h;
@@ -41,14 +41,14 @@ unverified proc mixedFrame(i,record) uses [docWidth,docHeight,docXRes,docYRes,la
         [p,src] if (p<0 || !src) { [memFree,frame] memFree(frame); [] return 0; }
         [frame,j] var cell = frame+112+64*j;
         [frame,n,j] var pixels = frame+320+5*n*(j+1);
-        [stackInfo,p] var map = stackInfo[2468+p];
+        [p,slotMap] var map = slotMap(p);
         [store64,cell,p] store64(cell,p);
-        [store64,cell,stackInfo,p] store64(cell+8,stackInfo[14+p]);
-        [store64,cell,stackInfo,p] store64(cell+16,stackInfo[26+p]);
-        [store64,cell,stackInfo,p] store64(cell+24,stackInfo[3002+p]);
-        [store64,cell,stackInfo,p] store64(cell+32,stackInfo[3014+p]);
+        [store64,cell,p,slotVisible] store64(cell+8,slotVisible(p));
+        [store64,cell,p,slotOpacity] store64(cell+16,slotOpacity(p));
+        [store64,cell,p,slotMode] store64(cell+24,slotMode(p));
+        [store64,cell,p,slotLock] store64(cell+32,slotLock(p));
         [store64,cell,map] store64(cell+40,map!=0);
-        [store64,cell,stackInfo,p] store64(cell+48,stackInfo[2480+p]);
+        [store64,cell,p,slotDisabled] store64(cell+48,slotDisabled(p));
         [copyMem,pixels,src,n] copyMem(pixels,src,4*n);
         [map] if (map) { [copyMem,pixels,n,map] copyMem(pixels+4*n,map,n); }
         [j] j = j+1;
@@ -203,11 +203,11 @@ unverified proc mixedRun(limit,top,saved) uses [historyConfigure,historySteps,hi
 
 // Twelve independent, one-pixel apertures make both stale and prematurely
 // released mask pointers observable. The canvas flip mirrors all twelve.
-unverified proc mixedMasksMatch(mirror) uses [layerCount,layerActive,layerSlot,stackInfo,load32,paper] {
+unverified proc mixedMasksMatch(mirror) uses [layerCount,layerActive,layerSlot,load32,paper,slotMap] {
     [layerCount,layerActive] if (layerCount()!=12 || layerActive()!=11) { [] return 0; }
     [] var i = 0;
     [i] while (i<12) {
-        [stackInfo,layerSlot,i] var ptr = stackInfo[2468+layerSlot(i)];
+        [layerSlot,i,slotMap] var ptr = slotMap(layerSlot(i));
         [ptr] if (!ptr) { [] return 0; }
         [mirror,i] var x = mirror ? 29-i : 1+i;
         [] var j = 0;

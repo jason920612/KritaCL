@@ -11,11 +11,11 @@ unverified proc tileReferencePlane(i,n,expected) uses [layerSlot,oraSelectionCRC
 }
 
 // A CRC of -1 denotes an absent layer or mask.
-unverified proc tileReference(w,h,active,base,upper,alpha,pick,merged) uses [docWidth,docHeight,layerActive,layerCount,layerSlot,stackInfo,tileReferencePlane,oraSelectionCRC,paper,selectMap,selection] {
+unverified proc tileReference(w,h,active,base,upper,alpha,pick,merged) uses [docWidth,docHeight,layerActive,layerCount,layerSlot,tileReferencePlane,oraSelectionCRC,paper,selectMap,selection,slotMap] {
     [w,h,docWidth,docHeight,layerActive,active,layerCount,upper] if (docWidth()!=w || docHeight()!=h ||
         layerActive()!=active || layerCount()!=1+(upper>=0)) { [] return 0; }
     [w,h] var n = w*h;
-    [stackInfo,layerSlot,active] var map = stackInfo[2468+layerSlot(active)];
+    [layerSlot,active,slotMap] var map = slotMap(layerSlot(active));
     [selection] if (selection[0] && selection[5]!=2) { [] return 0; }
     [selection,selectMap] var weights = selection[0] ? selectMap[0] : 0;
     [map,alpha,weights,pick] if ((map!=0)!=(alpha>=0) || (weights!=0)!=(pick>=0)) { [] return 0; }
@@ -27,7 +27,7 @@ unverified proc tileReference(w,h,active,base,upper,alpha,pick,merged) uses [doc
 
 // Failure after staging either a joint paint+mask move or a paint+selection
 // move must leave the preview reusable and transfer no selection ownership.
-unverified proc tileRetryWarp(selected) uses [createCanvas,bucket,selectBox,opacityCommand,opacityExit,deselect,selectFeather,paintSaved,layerSetOpacity,paintUndo,paintRedo,paintDirty,revision,warpBegin,warp,warpJob,warpPreview,warpApply,tileFailAfter,oraSelectionCRC,docBytes,layerPointer,paper,stackInfo,layerSlot,selectMap,opacityState,historyCursor] {
+unverified proc tileRetryWarp(selected) uses [createCanvas,bucket,selectBox,opacityCommand,opacityExit,deselect,selectFeather,paintSaved,layerSetOpacity,paintUndo,paintRedo,paintDirty,revision,warpBegin,warp,warpJob,warpPreview,warpApply,tileFailAfter,oraSelectionCRC,docBytes,layerPointer,paper,layerSlot,selectMap,opacityState,historyCursor,slotMap] {
     [createCanvas,bucket,selectBox,opacityCommand,opacityExit] if (createCanvas(137,69,1)!=1 ||
         !bucket(0,0,16711680,100) || !selectBox(4,1,69,62) || !opacityCommand(2) || !opacityExit()) { [] return 3521; }
     [selected,selectFeather,deselect] if (!(selected ? selectFeather(2) : deselect())) { [] return 3522; }
@@ -40,7 +40,7 @@ unverified proc tileRetryWarp(selected) uses [createCanvas,bucket,selectBox,opac
     [oraSelectionCRC,paper,n] var before = oraSelectionCRC(paper[0],n);
     [oraSelectionCRC,warpJob,n] var preview = oraSelectionCRC(warpJob[6],n);
     [layerSlot] var slot = layerSlot(0);
-    [stackInfo,slot] var map = stackInfo[2468+slot];
+    [slot,slotMap] var map = slotMap(slot);
     [selectMap] var old = selectMap[0];
     [warpJob] var pending = warpJob[7];
     [oraSelectionCRC,n,selected,pending,warpJob] var moved = oraSelectionCRC(selected ? pending : warpJob[9],n/4);
@@ -52,15 +52,15 @@ unverified proc tileRetryWarp(selected) uses [createCanvas,bucket,selectBox,opac
     [applied,warp,warpJob,paintDirty,revision,version,historyCursor,opacityState,held] if (
         applied || !warp[0] || warpJob[13] || paintDirty() || revision[0]!=version ||
         historyCursor[2]!=1 || opacityState[4]!=held) { [] return 3525; }
-    [oraSelectionCRC,layerPointer,n,base,paper,before,stackInfo,slot,map,selectMap,old,warpJob,pending] if (
+    [oraSelectionCRC,layerPointer,n,base,paper,before,slot,map,selectMap,old,warpJob,pending,slotMap] if (
         oraSelectionCRC(layerPointer(0),n)!=base || oraSelectionCRC(paper[0],n)!=before ||
-        stackInfo[2468+slot]!=map || selectMap[0]!=old || warpJob[7]!=pending) { [] return 3526; }
+        slotMap(slot)!=map || selectMap[0]!=old || warpJob[7]!=pending) { [] return 3526; }
     [warpPreview,warpApply,warp,paintDirty,paintRedo] if (!warpPreview() || !warpApply() ||
         warp[0] || !paintDirty() || paintRedo()) { [] return 3527; }
-    [selected,selectMap,stackInfo,slot] var next = selected ? selectMap[0] : stackInfo[2468+slot];
-    [next,oraSelectionCRC,n,moved,paper,preview,paintUndo,paintDirty,selectMap,old,stackInfo,slot,map,paintRedo] if (
+    [selected,selectMap,slot,slotMap] var next = selected ? selectMap[0] : slotMap(slot);
+    [next,oraSelectionCRC,n,moved,paper,preview,paintUndo,paintDirty,selectMap,old,slot,map,paintRedo,slotMap] if (
         !next || oraSelectionCRC(next,n/4)!=moved || oraSelectionCRC(paper[0],n)!=preview ||
-        !paintUndo() || paintDirty() || selectMap[0]!=old || stackInfo[2468+slot]!=map ||
+        !paintUndo() || paintDirty() || selectMap[0]!=old || slotMap(slot)!=map ||
         !paintRedo() || oraSelectionCRC(paper[0],n)!=preview) { [] return 3528; }
     [] return 0;
 }

@@ -1,28 +1,24 @@
 // A group is isolated from its backdrop. Children paint onto transparent
 // black, then the completed group is blended exactly once into its parent.
-// Compile at most 12 paint or filter leaves and 12 group composites.
+// Reserve six words each for at most one leaf and one group per slot.
 // The same sequence drives the screen, live brush strokes and 16-bit output.
 //
-// Each step: slot + 1 for paint, -(slot + 1) for a filter, 13..24 for a
+// Each step: slot + 1 for paint, -(slot + 1) for a filter, capacity + ID for a
 // completed group. Subsequent fields are the destination ID
 // (zero for paper), opacity, blend mode, physical mask slot + 1,
 // and the enabled byte map. Group results have no attached byte map.
-buffer folderOps[144];
-buffer folderStop[13];
-buffer folderKeep[12];
-buffer folderInk[13];
 buffer folderStroke[3]; // cached pen epoch, tile, instruction limit
 
-unverified proc folderContribution(p,tile) uses [stackInfo] {
-    [stackInfo,p,tile] if (!stackInfo[14+p] || !stackInfo[26+p] ||
-        (tile>=0 && !stackInfo[2492+p] && !stackInfo[3050+2432*p+tile])) { [] return 0; }
-    [stackInfo,p] var id = stackInfo[1220+p];
+unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord] {
+    [p,tile,slotVisible,slotOpacity,slotFilter,slotTag] if (!slotVisible(p) || !slotOpacity(p) ||
+        (tile>=0 && !slotFilter(p) && !slotTag(p,tile))) { [] return 0; }
+    [p,slotParent] var id = slotParent(p);
     [] var hops = 0;
     [id] while (id) {
-        [id,hops] if (id<1 || id>12 || hops>=12) { [] return 0; }
-        [id] var base = 1232+6*(id-1);
-        [stackInfo,base] if (!stackInfo[base] || !stackInfo[base+2] || !stackInfo[base+3]) { [] return 0; }
-        [stackInfo,base] id = stackInfo[base+1];
+        [id,hops,layerCapacity] if (id<1 || id>layerCapacity() || hops>=layerCapacity()) { [] return 0; }
+        [id] var base = 224*(id-1)+114;
+        [base,recordWord] if (!recordWord(base) || !recordWord(base+2) || !recordWord(base+3)) { [] return 0; }
+        [base,recordWord] id = recordWord(base+1);
         [hops] hops = hops+1;
     }
     [] return 1;
@@ -31,17 +27,17 @@ unverified proc folderContribution(p,tile) uses [stackInfo] {
 // A skipped leaf cannot keep a group open. Close immediately after the
 // highest contributing leaf, including any ancestors ending at that leaf.
 // Tile -1 includes the whole image and never relies on 8-bit occupancy.
-unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep,folderContribution,folderStroke,renderMaskMap] {
+unverified proc folderPlan(tile) uses [stackInfo,folderContribution,folderStroke,renderMaskMap,orderSlot,putRenderKeep,renderKeep,slotParent,putRenderStop,recordWord,putRenderOp,slotFilter,slotOpacity,slotMode,slotLink,renderStop,layerCapacity] {
     [folderStroke] folderStroke[0] = 0;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
-        [stackInfo,i] var slot = stackInfo[2+i];
-        [folderKeep,i,folderContribution,slot,tile] folderKeep[i] = folderContribution(slot,tile);
-        [folderKeep,i] if (folderKeep[i]) {
-            [stackInfo,slot] var group = stackInfo[1220+slot];
+        [i,orderSlot] var slot = orderSlot(i);
+        [i,folderContribution,slot,tile,putRenderKeep] putRenderKeep(i,folderContribution(slot,tile));
+        [i,renderKeep] if (renderKeep(i)) {
+            [slot,slotParent] var group = slotParent(slot);
             [group] while (group) {
-                [folderStop,group,i] folderStop[group] = i;
-                [stackInfo,group] group = stackInfo[1233+6*(group-1)];
+                [group,i,putRenderStop] putRenderStop(group,i);
+                [group,recordWord] group = recordWord(224*(group-1)+115);
             }
         }
         [i] i = i+1;
@@ -49,26 +45,26 @@ unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep
     [] var end = 0;
     [] i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
-        [folderKeep,i] if (folderKeep[i]) {
-            [stackInfo,i] var p = stackInfo[2+i];
-            [stackInfo,p] var id = stackInfo[1220+p];
-            [folderOps,end,p,stackInfo] folderOps[end] = stackInfo[2492+p] ? -1-p : p+1;
-            [folderOps,end,id] folderOps[end+1] = id;
-            [folderOps,end,stackInfo,p] folderOps[end+2] = stackInfo[26+p];
-            [folderOps,end,stackInfo,p] folderOps[end+3] = stackInfo[3002+p];
-            [folderOps,end,stackInfo,p] folderOps[end+4] = stackInfo[3026+p];
-            [folderOps,end,renderMaskMap,p] folderOps[end+5] = renderMaskMap(p);
+        [i,renderKeep] if (renderKeep(i)) {
+            [i,orderSlot] var p = orderSlot(i);
+            [p,slotParent] var id = slotParent(p);
+            [end,p,putRenderOp,slotFilter] putRenderOp(end,slotFilter(p) ? -1-p : p+1);
+            [end,id,putRenderOp] putRenderOp(end+1,id);
+            [end,p,putRenderOp,slotOpacity] putRenderOp(end+2,slotOpacity(p));
+            [end,p,putRenderOp,slotMode] putRenderOp(end+3,slotMode(p));
+            [end,p,putRenderOp,slotLink] putRenderOp(end+4,slotLink(p));
+            [end,renderMaskMap,p,putRenderOp] putRenderOp(end+5,renderMaskMap(p));
             [end] end = end+6;
-            [id,folderStop,i] while (id && folderStop[id]==i) {
-                [id] var base = 1232+6*(id-1);
-                [folderOps,end,id] folderOps[end] = 12+id;
-                [folderOps,end,stackInfo,base] folderOps[end+1] = stackInfo[base+1];
-                [folderOps,end,stackInfo,base] folderOps[end+2] = stackInfo[base+2];
-                [folderOps,end,stackInfo,base] folderOps[end+3] = stackInfo[base+4];
-                [folderOps,end,stackInfo,base] folderOps[end+4] = stackInfo[base+5];
-                [folderOps,end] folderOps[end+5] = 0;
+            [id,i,renderStop] while (id && renderStop(id)==i) {
+                [id] var base = 224*(id-1)+114;
+                [end,id,putRenderOp,layerCapacity] putRenderOp(end,layerCapacity()+id);
+                [end,base,putRenderOp,recordWord] putRenderOp(end+1,recordWord(base+1));
+                [end,base,putRenderOp,recordWord] putRenderOp(end+2,recordWord(base+2));
+                [end,base,putRenderOp,recordWord] putRenderOp(end+3,recordWord(base+4));
+                [end,base,putRenderOp,recordWord] putRenderOp(end+4,recordWord(base+5));
+                [end,putRenderOp] putRenderOp(end+5,0);
                 [end] end = end+6;
-                [stackInfo,base] id = stackInfo[base+1];
+                [base,recordWord] id = recordWord(base+1);
             }
         }
         [i] i = i+1;
@@ -77,46 +73,46 @@ unverified proc folderPlan(tile) uses [stackInfo,folderOps,folderStop,folderKeep
 }
 
 // A filter has no paint tiles. It affects only the immediate parent.
-unverified proc folderAdjust(pos,i,key) uses [folderOps,tileView,folderInk,adjustSample] {
-    [folderOps,i] var id = folderOps[i+1];
-    [folderInk,id] if (!folderInk[id]) { [] return 0; }
-    [folderOps,i] var source = folderOps[i+4];
-    [folderInk,id,adjustSample,key,pos,folderOps,i,source,tileView]
-        folderInk[id] = adjustSample(-key-1,folderInk[id],pos,folderOps[i+2],source ? tileView(source-1) : 0,folderOps[i+5]);
+unverified proc folderAdjust(pos,i,key) uses [tileView,adjustSample,renderOp,renderInk,putRenderInk] {
+    [i,renderOp] var id = renderOp(i+1);
+    [id,renderInk] if (!renderInk(id)) { [] return 0; }
+    [i,renderOp] var source = renderOp(i+4);
+    [id,adjustSample,key,pos,i,source,tileView,putRenderInk,renderInk,renderOp]
+        putRenderInk(id,adjustSample(-key-1,renderInk(id),pos,renderOp(i+2),source ? tileView(source-1) : 0,renderOp(i+5)));
     [] return 1;
 }
 
-unverified proc folderSample(pos,end) uses [stackInfo,folderOps,folderInk,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust] {
-    [folderInk,stackInfo] folderInk[0] = stackInfo[1206] ? 0 : 4294967295;
+unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust,putRenderInk,renderOp,layerCapacity,renderInk] {
+    [stackInfo,putRenderInk] putRenderInk(0,stackInfo[6] ? 0 : 4294967295);
     [] var i = 0;
     [i,end] while (i<end) {
-        [folderOps,i] var key = folderOps[i];
+        [i,renderOp] var key = renderOp(i);
         [key] if (key<0) {
             [folderAdjust,pos,i,key] folderAdjust(pos,i,key);
         } else {
             // Each touched group is consumed once, leaving a zero accumulator
             // ready for the next pixel, even if every child was transparent.
-            [key,tilePixel,pos,folderInk] var fg = key<=12 ? tilePixel(key-1,pos) : folderInk[key-12];
-            [key] if (key>12) { [folderInk,key] folderInk[key-12] = 0; }
+            [key,tilePixel,pos,layerCapacity,renderInk] var fg = key<=layerCapacity() ? tilePixel(key-1,pos) : renderInk(key-layerCapacity());
+            [key,layerCapacity] if (key>layerCapacity()) { [key,putRenderInk,layerCapacity] putRenderInk(key-layerCapacity(),0); }
             [fg] if (fg) {
-                [folderOps,i] var id = folderOps[i+1];
-                [folderOps,i] var pct = folderOps[i+2];
-                [folderOps,i] var mode = folderOps[i+3];
-                [folderOps,i] var source = folderOps[i+4];
-                [folderOps,i] var map = folderOps[i+5];
+                [i,renderOp] var id = renderOp(i+1);
+                [i,renderOp] var pct = renderOp(i+2);
+                [i,renderOp] var mode = renderOp(i+3);
+                [i,renderOp] var source = renderOp(i+4);
+                [i,renderOp] var map = renderOp(i+5);
                 [source,map,tileCoverage,pos] var coverage = source || map ? tileCoverage(source,map,pos) : 255;
                 [id] if (id) {
-                    [folderInk,id,transparentOver,fg,pct,coverage,mode]
-                        folderInk[id] = transparentOver(folderInk[id],fg,pct*coverage,mode);
+                    [id,transparentOver,fg,pct,coverage,mode,putRenderInk,renderInk]
+                        putRenderInk(id,transparentOver(renderInk(id),fg,pct*coverage,mode));
                 } else {
-                    [folderInk,layerBlend,fg,pct,mode,coverage]
-                        folderInk[0] = layerBlend(folderInk[0],fg,pct,mode,coverage);
+                    [layerBlend,fg,pct,mode,coverage,putRenderInk,renderInk]
+                        putRenderInk(0,layerBlend(renderInk(0),fg,pct,mode,coverage));
                 }
             }
         }
         [i] i = i+6;
     }
-    [folderInk] return folderInk[0];
+    [renderInk] return renderInk(0);
 }
 
 // Metadata stays fixed while the pen is down. The brush sets occupancy
@@ -138,7 +134,7 @@ unverified proc folderTile(tile) uses [folderPlan,docColumns,docWidth,docHeight,
     [tileEnd,left,width] var right = tileEnd(left,width);
     [tileEnd,y,docHeight] var bottom = tileEnd(y,docHeight());
     [paper] var dst = paper[0];
-    [blankPlanes,stackInfo] var base = blankPlanes[1-stackInfo[1206]];
+    [blankPlanes,stackInfo] var base = blankPlanes[1-stackInfo[6]];
     [y,bottom] while (y<bottom) {
         [y,width,left] var pos = (y*width+left)*4;
         [y,width,right] var limit = (y*width+right)*4;

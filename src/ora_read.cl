@@ -42,7 +42,7 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
         [legacy,nativeMask,kra,size] if (legacy || (nativeMask && (kra==2 || size<=10485760))) {
             [legacy] if (legacy) {
                 [masks] masks = masks+1;
-                [masks,size] if (masks>12 || size<29 || size>47185948) { [] return 0; }
+                [kra,masks,size] if ((kra && masks>12) || size<29 || size>47185948) { [] return 0; }
             } else {
                 [selections] selections = selections+1;
                 [kra,selections,size] if (kra==2 && (selections>12 || size<1 || size>10485760)) { [] return 0; }
@@ -75,11 +75,13 @@ unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [i,n,load32,p] while (i>=54 && n-i<=65557 && load32(p,i)!=101010256) { [i] i = i-1; }
     [i,n,p,load32] if (i<54 || n-i>65557 || load32(p,i+4) || load32(p,i+18)/65536!=n-i-22) { [] return 0; }
     [load32,p,i] var count = load32(p,i+8)%65536;
-    [count,p,load32,i,oraCentral,kra,n] return count>=3 && count<=(kra==1 ? 1024 : kra==2 ? 72 : 32) && load32(p,i+8)==count*65537 &&
+    // ORA can use the whole ZIP32 directory below the ZIP64 sentinel.
+    // The narrower KRA readers retain their format-specific limits.
+    [count,p,load32,i,oraCentral,kra,n] return count>=3 && count<=(kra==1 ? 1024 : kra==2 ? 72 : 65534) && load32(p,i+8)==count*65537 &&
         load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra,n) ? count : 0;
 }
 
-unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbol,msg1,classOf,msg,ns,msg2] {
+unverified proc oraZipMember(reader,entry,members,total,kra) uses [oraStackLimit,abiCall,symbol,msg1,classOf,msg,ns,msg2] {
     [abiCall,symbol,entry] if (abiCall(symbol("archive_entry_is_encrypted"),entry,0,0,0,0,0,0)) { [] return -1; }
     [abiCall,symbol,entry] var kind = abiCall(symbol("archive_entry_filetype"),entry,0,0,0,0,0,0);
     [kind] if (kind==16384) { [total] return total; }
@@ -103,7 +105,9 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbo
     // Only mode 2 can verify them independently using the native DOC.
     [kra,msg1,key,ns] var optional = kra==2 && (msg1(key,"isEqualToString:",ns("mimetype")) ||
         msg1(key,"isEqualToString:",ns("preview.png")));
-    [merged,kra,key,msg1,ns] var limit = merged ? 100663296 : !kra && msg1(key,"isEqualToString:",ns("KritaCL/source.rgba16")) ?
+    [merged,kra,key,msg1,ns,oraStackLimit] var limit = merged ? 100663296 :
+        !kra && msg1(key,"isEqualToString:",ns("stack.xml")) ? oraStackLimit() :
+        !kra && msg1(key,"isEqualToString:",ns("KritaCL/source.rgba16")) ?
         75497472 : msg1(key,"hasPrefix:",ns("KritaCL/opacity/")) ? 47185948 : 41943040;
     [bytes,total,limit,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>limit ||
         total+bytes>(kra==1 ? 109051904 : 335544320)) { [] return -1; }
@@ -172,9 +176,9 @@ unverified proc oraIs(s,text) uses [msg1,ns] {
 // Decode UTF-8 ourselves, remove the XML declaration, reject declarations,
 // processing instructions and NULs before invoking the XML parser. Also
 // disable all external entities (NSXMLNodeLoadExternalEntitiesNever).
-unverified proc oraXML(data) uses [msg,msg1,msg2,msg3,classOf,ns,abiCall,symbol,oraIs] {
+unverified proc oraXML(data) uses [oraStackLimit,msg,msg1,msg2,msg3,classOf,ns,abiCall,symbol,oraIs] {
     [msg,data] var bytes = msg(data,"length");
-    [bytes] if (bytes<1 || bytes>32768) { [] return 0; }
+    [bytes,oraStackLimit] if (bytes<1 || bytes>oraStackLimit()) { [] return 0; }
     [msg2,msg,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
     [text] if (!text) { [] return 0; }
     [msg,text] msg(text,"autorelease");
@@ -196,7 +200,15 @@ unverified proc oraXML(data) uses [msg,msg1,msg2,msg3,classOf,ns,abiCall,symbol,
 
 // Parse nonnegative decimal attributes exactly. For opacity accept extra
 // trailing zeroes, but refuse precision that cannot round-trip in percent.
-unverified proc oraNumber(text,opacity) uses [msg,msg1] {
+unverified proc oraNumber(text,opacity) uses [oraReadNumber] {
+    [oraReadNumber,text,opacity] return oraReadNumber(text,opacity,4096);
+}
+// File references are one-based logical layer indices. Their bound is
+// independent of pixel dimensions and the KRA numeric grammar.
+unverified proc oraLayerIndex(text) uses [oraReadNumber] {
+    [oraReadNumber,text] return oraReadNumber(text,0,65534);
+}
+unverified proc oraReadNumber(text,opacity,limit) uses [msg,msg1] {
     [msg,text] var n = msg(text,"length");
     [n] if (n<1 || n>18) { [] return -1; }
     [] var i = 0;
@@ -210,7 +222,7 @@ unverified proc oraNumber(text,opacity) uses [msg,msg1] {
             [c] if (c<48 || c>57) { [] return -1; }
             [fraction] if (fraction<3) { [v,c] v = v*10+c-48; }
             else { [c] if (c!=48) { [] return -1; } }
-            [v] if (v>4096) { [] return -1; }
+            [v,limit] if (v>limit) { [] return -1; }
             [fraction] if (fraction) { [fraction] fraction = fraction+1; }
         }
         [i] i = i+1;
@@ -302,15 +314,14 @@ unverified proc oraDrawLayer(image,dst,x,y) uses [abiCall,symbol,newBitmap,abiVe
 }
 
 // Return -1 for unsupported data or a Boolean selected flag on success.
-unverified proc oraDecodeLayer(node,members,dst,record) uses [oraOpacity,oraIs,msg,msg1,oraAttr,oraMode,oraNumber,oraDecodePNG,oraDrawLayer,releaseImage,store32] {
+unverified proc oraLayerFields(node,record) uses [oraOpacity,oraIs,msg,oraAttr,oraMode,oraNumber,oraLayerIndex,store32] {
     [oraIs,msg,node] if (!oraIs(msg(node,"name"),"layer") || msg(node,"childCount")) { [] return -1; }
-    [oraAttr,node] var source = oraAttr(node,"src","");
     [oraAttr,node] var visible = oraAttr(node,"visibility","visible");
     [oraAttr,node] var selected = oraAttr(node,"selected","false");
     [oraAttr,node] var locked = oraAttr(node,"kritacl:alpha-locked","false");
-    [oraNumber,oraAttr,node] var mask = oraNumber(oraAttr(node,"kritacl:mask","0"),0);
+    [oraLayerIndex,oraAttr,node] var mask = oraLayerIndex(oraAttr(node,"kritacl:mask","0"));
     [oraNumber,oraAttr,node] var group = oraNumber(oraAttr(node,"kritacl:group","0"),0);
-    [mask,group] if (mask<0 || mask>12 || group<0 || group>3) { [] return -1; }
+    [mask,group] if (mask<0 || group<0 || group>3) { [] return -1; }
     [oraMode,node] var mode = oraMode(node);
     [oraOpacity,node] var opacity = oraOpacity(node);
     [mode,opacity,oraIs,visible,selected,locked,oraAttr,node] if (mode<0 || opacity<0 || opacity>100 ||
@@ -318,13 +329,6 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraOpacity,oraIs,m
         (!oraIs(locked,"false") && !oraIs(locked,"true")) ||
         (!oraIs(selected,"false") && !oraIs(selected,"true")) ||
         !oraIs(oraAttr(node,"edit-locked","false"),"false")) { [] return -1; }
-    [oraNumber,oraAttr,node] var x = oraNumber(oraAttr(node,"x","0"),0);
-    [oraNumber,oraAttr,node] var y = oraNumber(oraAttr(node,"y","0"),0);
-    [oraDecodePNG,msg1,members,source] var image = oraDecodePNG(msg1(members,"objectForKey:",source));
-    [image] if (!image) { [] return -1; }
-    [oraDrawLayer,image,dst,x,y] var ok = oraDrawLayer(image,dst,x,y);
-    [releaseImage,image] releaseImage(image);
-    [ok] if (!ok) { [] return -1; }
     [store32,record,oraIs,visible] store32(record,0,oraIs(visible,"visible"));
     [store32,record,opacity] store32(record,4,opacity);
     [store32,record,mode] store32(record,8,mode);
@@ -332,12 +336,27 @@ unverified proc oraDecodeLayer(node,members,dst,record) uses [oraOpacity,oraIs,m
     [oraIs,selected] return oraIs(selected,"true");
 }
 
+// The same cleared plane is reused for every PNG, including partial
+// layers. An offset image must never inherit pixels from the last one.
+unverified proc oraLayerPixels(node,members,dst) uses [oraAttr,oraNumber,oraDecodePNG,msg1,abiCall,symbol,docBytes,oraDrawLayer,releaseImage] {
+    [oraAttr,node] var source = oraAttr(node,"src","");
+    [oraNumber,oraAttr,node] var x = oraNumber(oraAttr(node,"x","0"),0);
+    [oraNumber,oraAttr,node] var y = oraNumber(oraAttr(node,"y","0"),0);
+    [oraDecodePNG,msg1,members,source] var image = oraDecodePNG(msg1(members,"objectForKey:",source));
+    [image] if (!image) { [] return 0; }
+    [abiCall,symbol,dst,docBytes] abiCall(symbol("memset"),dst,0,docBytes(),0,0,0,0);
+    [oraDrawLayer,image,dst,x,y] var ok = oraDrawLayer(image,dst,x,y);
+    [releaseImage,image] releaseImage(image);
+    [ok] return ok;
+}
+
 // Check both metadata and pixel content before removing a white sheet.
-unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraAdjustRef,oraMaskRef,oraIs,oraAttr,oraDecodeLayer,load32,abiCall,symbol,docBytes,oraNumber] {
+unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraAdjustRef,oraMaskRef,oraIs,oraAttr,oraLayerFields,oraLayerPixels,load32,abiCall,symbol,docBytes,oraNumber] {
     [oraMaskRef,node,oraAdjustRef] if (oraMaskRef(node) || oraAdjustRef(node,0) || oraAdjustRef(node,1)) { [] return 0; }
     [oraIs,oraAttr,node,oraNumber] if (!oraIs(oraAttr(node,"src",""),"data/paper.png") ||
         oraNumber(oraAttr(node,"opacity","1"),1)!=100 || oraNumber(oraAttr(node,"kritacl:hold","1"),0)!=1) { [] return 0; }
-    [oraDecodeLayer,node,members,pixels,metadata] if (oraDecodeLayer(node,members,pixels,metadata)!=0) { [] return 0; }
+    [oraLayerFields,node,metadata,oraLayerPixels,members,pixels] if (oraLayerFields(node,metadata)!=0 ||
+        !oraLayerPixels(node,members,pixels)) { [] return 0; }
     [load32,metadata,hidden] if (load32(metadata,0)!=1-hidden || load32(metadata,4)!=100 ||
         load32(metadata,8) || load32(metadata,12)) { [] return 0; }
     // Adjacent words must all equal the first one.
@@ -365,8 +384,8 @@ unverified proc oraLegacyStack(stack,count) uses [msg1,oraIs,oraAttr,ns,oraPath]
 // Both external formats list layers from top to bottom. Apply their
 // names only after the complete staged stack has replaced the document.
 // A verified synthetic paper node, if any, follows the count real layers.
-unverified proc installStackRecords(stack,count,active,pixels,metadata,transparent,grouped,stage) uses [oraMaskAdopt,replaceDocument,msg1,oraAttr,installLayerName,folderStageCommit,setPaperTransparent] {
-    [replaceDocument,count,active,pixels,metadata] if (!replaceDocument(count,active,pixels,metadata)) { [] return 0; }
+unverified proc installStackRecords(stack,count,active,pixels,metadata,transparent,grouped,stage) uses [oraMaskAdopt,msg1,oraAttr,installLayerName,folderStageCommit,setPaperTransparent,replaceGrouped] {
+    [count,active,pixels,metadata,replaceGrouped,grouped] if (!replaceGrouped(count,active,pixels,metadata,grouped)) { [] return 0; }
     [grouped] if (grouped) { [folderStageCommit,count] folderStageCommit(count); }
     [stage] if (stage) { [oraMaskAdopt,stage,count] oraMaskAdopt(stage,count); }
     [setPaperTransparent,transparent] setPaperTransparent(transparent);
@@ -379,25 +398,80 @@ unverified proc installStackRecords(stack,count,active,pixels,metadata,transpare
     [] return 1;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,oraAdjustInstall,folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,installMaskedStack,docBytes,store32,load32,installCelHold] {
+// Validate each visible preview, restore the original masked pixels and
+// pack immediately. No full-size plane survives the next iteration.
+unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,deep) uses [oraMaskMembers,oraTileBudget,docTiles,msg,msg1,classOf,oraLayerPixels,oraMaskOne,load32,oraAdjustBlank,memAlloc,docBytes,deepPreviewMatches,memFree,tilePackPlane,docWidth,docHeight,tileTally] {
+    [oraMaskMembers,members] var pending = oraMaskMembers(members);
+    [pending,count] if (pending>count) { [] return 0; }
+    [oraTileBudget,count] var budget = oraTileBudget(count);
+    [docTiles] var tiles = docTiles();
+    [] var i = 0;
+    [i,count] while (i<count) {
+        [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [oraLayerPixels,node,members,pixels,oraMaskOne,i,masks] var hit =
+            oraLayerPixels(node,members,pixels) ? oraMaskOne(node,i,pixels,members,0,masks+16*i) : -1;
+        [msg,pool] msg(pool,"drain");
+        [hit] if (hit<0) { [] return 0; }
+        [pending,hit] pending = pending-hit;
+        [load32,metadata,count,i,oraAdjustBlank,pixels] if (load32(metadata,16*(count+i)) &&
+            !oraAdjustBlank(pixels)) { [] return 0; }
+        [deep,i] if (deep==i+1) {
+            [memAlloc,docBytes] var scratch = memAlloc(docBytes());
+            [scratch,deepPreviewMatches,stack,count,pixels] var ok = scratch && deepPreviewMatches(stack,count,pixels,scratch);
+            [memFree,scratch] memFree(scratch);
+            [ok] if (!ok) { [] return 0; }
+        }
+        [dirs,i] var dir = dirs+19456*i;
+        [tilePackPlane,dir,pixels,docWidth,docHeight] if (!tilePackPlane(dir,pixels,docWidth(),docHeight())) { [] return 0; }
+        [budget,count,i,tiles] if (budget<(count-i)*tiles) {
+            [budget,tileTally,dir,tiles] budget = budget-tileTally(dir,tiles);
+            [budget] if (budget<0) { [] return 0; }
+        }
+        [i] i = i+1;
+    }
+    [pending] return pending==0;
+}
+
+// A negative pixel argument transfers packed directories. tileDocument
+// clears every moved entry. On failure any remaining tiles still belong
+// to this staging allocation. The mask commit owns the mask array.
+unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members,deep) uses [memAlloc,memFree,oraPackLayers,commitMaskedStack,tileFreePlane] {
+    [memAlloc,count] var dirs = memAlloc(count*19456);
+    [dirs,memAlloc,count] var masks = dirs ? memAlloc(count*16) : 0;
+    [masks] if (!masks) { [memFree,dirs] memFree(dirs); [] return 0; }
+    [oraPackLayers,stack,count,members,pixels,metadata,dirs,masks,deep] var valid =
+        oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,deep);
+    [commitMaskedStack,stack,count,active,dirs,metadata,transparent,masks,valid] var ok =
+        commitMaskedStack(stack,count,active,-dirs,metadata,transparent,masks,valid);
+    [ok] if (!ok) {
+        [count] while (count>0) {
+            [count] count = count-1;
+            [tileFreePlane,dirs,count] tileFreePlane(dirs+19456*count);
+        }
+    }
+    [memFree,dirs] memFree(dirs);
+    [ok] return ok;
+}
+
+unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,oraAdjustInstall,folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraLayerFields,installMaskedStack,oraTileBudget,oraLayerIndex,store32,load32,installCelHold] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
         oraNumber(oraAttr(stack,"opacity","1"),1)!=100 ||
         !oraIs(oraAttr(stack,"x","0"),"0") || !oraIs(oraAttr(stack,"y","0"),"0")) { [] return 0; }
     [msg,stack] var count = msg(stack,"childCount");
-    [count] if (count<1 || count>13) { [] return 0; }
+    [count] if (count<1) { [] return 0; }
     [oraAttr,root] var marker = oraAttr(root,"kritacl:paper","");
     [oraIs,marker] var hidden = oraIs(marker,"transparent");
     [oraIs,marker,hidden] var declared = hidden || oraIs(marker,"white");
-    [docBytes] var stride = docBytes();
     // An external stack has no implicit backdrop. A declared synthetic
     // plane must match the marker before interpreting bottom-up indices.
     [] var transparent = 1;
     [] var paperFlag = 0;
     [declared,xmlFolders,oraIs,marker,oraLegacyStack,stack,count] if (declared || (!xmlFolders[0] && oraIs(marker,"") && oraLegacyStack(stack,count))) {
-        [oraIsPaper,msg1,stack,count,members,pixels,stride,metadata,hidden] var verified =
-            oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels+12*stride,metadata+192,hidden);
+        [oraIsPaper,msg1,stack,count,members,pixels,metadata,hidden] var verified =
+            oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels,metadata,hidden);
         [declared,verified] if (declared && !verified) { [] return 0; }
         [verified] if (verified) {
             [] paperFlag = 1;
@@ -405,8 +479,9 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,or
             [count] count = count-1;
         }
     }
-    [folderStageCheck,count,paperFlag] if (!folderStageCheck(count,paperFlag)) { [] return 0; }
-    [metadata] var holds = metadata+13*16;
+    [folderStageCheck,count,paperFlag,oraTileBudget] if (!folderStageCheck(count,paperFlag) || oraTileBudget(count)<0) { [] return 0; }
+    // One 16-byte descriptor and four filter words per layer, then holds.
+    [metadata,count] var holds = metadata+32*count;
     [] var active = -1;
     [] var i = 0;
     [i,count] while (i<count) {
@@ -414,15 +489,17 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,or
         [oraNumber,oraAttr,node] var duration = oraNumber(oraAttr(node,"kritacl:hold","1"),0);
         [duration] if (duration<1 || duration>240) { [] return 0; }
         [store32,holds,i,duration] store32(holds,4*i,duration);
-        [oraDecodeLayer,node,members,pixels,i,metadata,stride] var selected = oraDecodeLayer(node,members,pixels+i*stride,metadata+i*16);
-        [selected,active] if (selected<0 || (selected && active>=0)) { [] return 0; }
+        [oraLayerFields,node,i,metadata] var selected = oraLayerFields(node,metadata+i*16);
+        [load32,metadata,i] var link = load32(metadata,i*16+12)/8;
+        [selected,active,link,count,i] if (selected<0 || (selected && active>=0) || link>count || link==i+1) { [] return 0; }
         [selected] if (selected) { [i] active = i; }
         [i] i = i+1;
     }
     [oraAdjustStage,root,stack,count,members,metadata] if (!oraAdjustStage(root,stack,count,members,metadata)) { [] return 0; }
-    [installMaskedStack,stack,count,active,pixels,metadata,transparent,members] if (
-        !installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members)) { [] return 0; }
-    [oraAdjustInstall,count,transparent] oraAdjustInstall(count,transparent);
+    [oraLayerIndex,oraAttr,root] var deep = oraLayerIndex(oraAttr(root,"kritacl:rgba16","0"));
+    [deep,count,installMaskedStack,stack,active,pixels,metadata,transparent,members] if (deep<0 || deep>count ||
+        !installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members,deep)) { [] return 0; }
+    [oraAdjustInstall,count,transparent,metadata] oraAdjustInstall(count,transparent,metadata+16*count);
     [] i = 0;
     [i,count] while (i<count) {
         [installCelHold,i,load32,holds] installCelHold(i,load32(holds,4*i));
@@ -431,22 +508,17 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,or
     [] return 1;
 }
 
-unverified proc oraStage(root,members) uses [parseResolution,oraAttr,setResolution,oraFlatRoot,memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes,oraSelectionStage,oraSelectionFinish] {
+unverified proc oraStageFlat(root,members) uses [parseResolution,oraAttr,setResolution,memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes,oraSelectionStage,oraSelectionFinish,xmlLeaves] {
     [parseResolution,oraAttr,root] var dx = parseResolution(oraAttr(root,"xres","72"));
     [parseResolution,oraAttr,root] var dy = parseResolution(oraAttr(root,"yres","72"));
     [dx,dy] if (!dx || !dy) { [] return 0; }
-    [oraFlatRoot,root] root = oraFlatRoot(root);
-    [root] if (!root) { [] return 0; }
     [projectStage,root,members] var pending = projectStage(root,members);
     [pending] if (!pending) { [] return 0; }
-    // Stage the two selection pointers before reserving the large raster
-    // buffer. Release all planes before installing the deep source.
-    [memAlloc] var stage = memAlloc(16);
+    [memAlloc,xmlLeaves] var stage = memAlloc(16+36*xmlLeaves[0]);
     [stage] if (!stage) { [] return 0; }
-    [docBytes] var bytes = 13*docBytes();
-    [oraSelectionStage,root,members,stage,memAlloc,bytes] var pixels =
-        oraSelectionStage(root,members,stage) ? memAlloc(bytes+13*16+12*4) : 0;
-    [pixels,oraInstall,root,members,bytes] var ok = pixels && oraInstall(root,members,pixels,pixels+bytes);
+    [oraSelectionStage,root,members,stage,memAlloc,docBytes] var pixels =
+        oraSelectionStage(root,members,stage) ? memAlloc(docBytes()) : 0;
+    [pixels,oraInstall,root,members,stage] var ok = pixels && oraInstall(root,members,pixels,stage+16);
     [memFree,pixels] memFree(pixels);
     [ok] if (ok) {
         [projectInstall,pending] projectInstall(pending);
@@ -454,6 +526,12 @@ unverified proc oraStage(root,members) uses [parseResolution,oraAttr,setResoluti
     }
     [oraSelectionFinish,stage,ok] oraSelectionFinish(stage,ok);
     [memFree,stage] memFree(stage);
+    [ok] return ok;
+}
+unverified proc oraStage(root,members) uses [oraFlatRoot,oraStageFlat,folderStageReset] {
+    [oraFlatRoot,root] var flat = oraFlatRoot(root);
+    [flat,oraStageFlat,members] var ok = flat && oraStageFlat(flat,members);
+    [folderStageReset] folderStageReset();
     [ok] return ok;
 }
 
@@ -480,8 +558,8 @@ unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA,tr] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "開啟 OpenRaster 檔案。繪圖與濾鏡圖層合計最多 12 層，另可有 12 個隔離群組。每邊上限 4096 像素，總像素上限 9,437,184。",
-        "Open an OpenRaster file with up to 12 paint or filter layers and 12 isolated groups. The image can be up to 4,096 px per side and 9,437,184 pixels in total.")));
+        "開啟 OpenRaster 檔案。開檔時圖塊與目錄合計上限 1 GiB。每邊上限 4096 像素，總像素上限 9,437,184。",
+        "Open an OpenRaster file. Decoded tiles and their directories may use up to 1 GiB. The image can be up to 4,096 px per side and 9,437,184 pixels in total.")));
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
     [ora] if (ora) {
         [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));

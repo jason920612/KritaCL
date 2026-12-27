@@ -69,37 +69,37 @@ unverified proc maskDocFile(files,url,mode) uses [msg,classOf,zipEntry,maskDocXM
 
 // Confirm the original layers remain editable after loading. Changing
 // mask state and undoing it must not alter the imported color pixels.
-unverified proc maskDocCheck(fallback) uses [docWidth,docHeight,layerCount,layerActive,transparentPaper,layerSlot,stackInfo,load32,layerPointer,opacityCommand,paintUndo,paper,projectDirty] {
+unverified proc maskDocCheck(fallback) uses [docWidth,docHeight,layerCount,layerActive,transparentPaper,layerSlot,load32,layerPointer,opacityCommand,paintUndo,paper,projectDirty,slotMap,slotDisabled] {
     [docWidth,docHeight,layerCount,layerActive,transparentPaper,projectDirty] if (
         docWidth()!=4 || docHeight()!=3 || layerCount()!=2 || layerActive()!=1 ||
         !transparentPaper() || projectDirty()) { [] return 1852; }
     [layerSlot] var red = layerSlot(1);
     [layerSlot] var blue = layerSlot(0);
-    [stackInfo,red] var map = stackInfo[2468+red];
-    [stackInfo,red,blue,map] if (!map || !stackInfo[2468+blue] || stackInfo[2480+red] ||
-        !stackInfo[2480+blue]) { [] return 1853; }
+    [red,slotMap] var map = slotMap(red);
+    [red,blue,map,slotMap,slotDisabled] if (!map || !slotMap(blue) || slotDisabled(red) ||
+        !slotDisabled(blue)) { [] return 1853; }
     [] var j = 0;
     [j] while (j<12) {
         [j,fallback] var coverage = j<4 ? fallback : j%4==3 ? 255 : (j-3)*23;
-        [load32,map,j,coverage,stackInfo,blue,layerPointer] if (load32(map,j)%256!=coverage ||
-            load32(stackInfo[2468+blue],j)%256 || load32(layerPointer(0),4*j)!=4278190335 ||
+        [load32,map,j,coverage,blue,layerPointer,slotMap] if (load32(map,j)%256!=coverage ||
+            load32(slotMap(blue),j)%256 || load32(layerPointer(0),4*j)!=4278190335 ||
             load32(layerPointer(1),4*j)!=4294901760) { [] return 1854; }
         [j] j = j+1;
     }
     [load32,paper] var mixed = load32(paper[0],16);
-    [mixed,opacityCommand,load32,paper,paintUndo,stackInfo,red,map] if (mixed==4294901760 || mixed==4278190335 ||
+    [mixed,opacityCommand,load32,paper,paintUndo,red,map,slotMap] if (mixed==4294901760 || mixed==4278190335 ||
         !opacityCommand(4) || load32(paper[0],16)!=4294901760 || !paintUndo() ||
-        load32(paper[0],16)!=mixed || stackInfo[2468+red]!=map) { [] return 1855; }
+        load32(paper[0],16)!=mixed || slotMap(red)!=map) { [] return 1855; }
     [] return 0;
 }
 
-unverified proc maskDocTrials(url) uses [createCanvas,bucket,opacityCommand,opacityExit,layerAdd,layerSlot,stackInfo,maskByte,kraArchivePass,unpackRasterZip,maskDocFile,loadKRA,maskDocCheck,saveKRA,selectBox,selectFeather,selectMap,layerCount,docWidth,docHeight,opacityEditing,load32,layerPointer,projectDirty,paintUndo,paintRedo] {
+unverified proc maskDocTrials(url) uses [createCanvas,bucket,opacityCommand,opacityExit,layerAdd,layerSlot,maskByte,kraArchivePass,unpackRasterZip,maskDocFile,loadKRA,maskDocCheck,saveKRA,selectBox,selectFeather,selectMap,layerCount,docWidth,docHeight,opacityEditing,load32,layerPointer,projectDirty,paintUndo,paintRedo,slotMap] {
     [createCanvas,bucket,opacityCommand,opacityExit,layerAdd] if (createCanvas(4,3,1)!=1 ||
         !bucket(0,0,255,100) || !opacityCommand(1) || !opacityExit() || !layerAdd() ||
         !bucket(0,0,16711680,100) || !opacityCommand(0) || !opacityExit()) { [] return 1850; }
     [] var i = 0;
     [i] while (i<12) {
-        [maskByte,stackInfo,layerSlot,i] maskByte(stackInfo[2468+layerSlot(1)],i,i*23);
+        [maskByte,layerSlot,i,slotMap] maskByte(slotMap(layerSlot(1)),i,i*23);
         [i] i = i+1;
     }
     [unpackRasterZip,kraArchivePass] var files = unpackRasterZip(kraArchivePass(2),2);
@@ -113,18 +113,18 @@ unverified proc maskDocTrials(url) uses [createCanvas,bucket,opacityCommand,opac
     // All late failures must preserve the editor's current document.
     [createCanvas,bucket,selectBox,selectFeather,opacityCommand] if (createCanvas(9,5,1)!=1 ||
         !bucket(0,0,255,100) || !selectBox(1,1,6,3) || !selectFeather(1) || !opacityCommand(2)) { [] return 1858; }
-    [stackInfo] var old = stackInfo[2468];
+    [slotMap] var old = slotMap(0);
     [selectMap] var saved = selectMap[0];
     [] i = 1;
     [i] while (i<=15) {
         [maskDocFile,files,url,i,loadKRA] if (!maskDocFile(files,url,i) || loadKRA(url)) { [i] return 1860+i; }
-        [layerCount,docWidth,docHeight,opacityEditing,stackInfo,old,selectMap,saved,load32,layerPointer,projectDirty] if (
-            layerCount()!=1 || docWidth()!=9 || docHeight()!=5 || !opacityEditing() || stackInfo[2468]!=old ||
+        [layerCount,docWidth,docHeight,opacityEditing,old,selectMap,saved,load32,layerPointer,projectDirty,slotMap] if (
+            layerCount()!=1 || docWidth()!=9 || docHeight()!=5 || !opacityEditing() || slotMap(0)!=old ||
             selectMap[0]!=saved || load32(layerPointer(0),0)!=4278190335 || !projectDirty()) { [] return 1876; }
         [i] i = i+1;
     }
-    [paintUndo,stackInfo,paintRedo,old] return paintUndo() && !stackInfo[2468] &&
-        paintRedo() && stackInfo[2468]==old ? 0 : 1877;
+    [paintUndo,paintRedo,old,slotMap] return paintUndo() && !slotMap(0) &&
+        paintRedo() && slotMap(0)==old ? 0 : 1877;
 }
 
 unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,msg1,msg2,ns,maskDocTrials,testKraMaskPixels,put,num] {

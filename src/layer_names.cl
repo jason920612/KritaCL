@@ -55,8 +55,8 @@ unverified proc fitLayerName(text) uses [msg,msg1,ns] {
     [ns] return ns("");
 }
 
-unverified proc writeLayerName(slot,title,record) uses [msg,msg1,msg3,setLayerNameBytes,memAlloc,memFree] {
-    [slot,title] if (slot<0 || slot>=12 || !title) { [] return 0; }
+unverified proc writeLayerName(slot,title,record) uses [msg,msg1,msg3,setLayerNameBytes,memAlloc,memFree,layerCapacity] {
+    [slot,title,layerCapacity] if (slot<0 || slot>=layerCapacity() || !title) { [] return 0; }
     // An explicit name can look exactly like an automatically numbered
     // label. Keep its bytes, including across language changes and undo.
     [msg,title] if (!msg(title,"length")) {

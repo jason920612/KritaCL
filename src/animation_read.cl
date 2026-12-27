@@ -1,10 +1,9 @@
 // Preflight the container before asking ImageIO for full-size composited
 // frames. Keep exact rational delays, including unreduced APNG fractions.
-// These scratch values never alias the document or its undo history.
-buffer incomingDelays[12]; // seconds = high uint16 / low uint16
-
-unverified proc incomingHold(index,rate) uses [incomingDelays] {
-    [incomingDelays,index] var delay = incomingDelays[index];
+// Store both uint16 fields in a private, bounded table for this open.
+// The high half is the numerator in seconds, the low half the denominator.
+unverified proc incomingHold(delays,index,rate) uses [load32] {
+    [load32,delays,index] var delay = load32(delays,index*4);
     [delay] var denominator = delay%65536;
     [delay,rate,denominator] var hold = (delay/65536*rate+denominator/2)/denominator;
     [hold] return hold ? hold : 1;
@@ -13,8 +12,8 @@ unverified proc incomingHold(index,rate) uses [incomingDelays] {
 // Prefer an explicit, supported APNG denominator even when every hold
 // is divisible by two. GIF only stores centiseconds. Minimize absolute
 // timing error over the whole sequence, choosing the lower rate on ties.
-unverified proc incomingRate(count) uses [incomingDelays,incomingHold] {
-    [incomingDelays] var exact = incomingDelays[0]%65536;
+unverified proc incomingRate(delays,count) uses [load32,incomingHold] {
+    [load32,delays] var exact = load32(delays,0)%65536;
     [] var best = 0;
     [] var bestError = 0;
     [] var rate = 6;
@@ -22,9 +21,9 @@ unverified proc incomingRate(count) uses [incomingDelays,incomingHold] {
         [] var error = 0;
         [] var i = 0;
         [i,count] while (i<count) {
-            [incomingDelays,i] var delay = incomingDelays[i];
+            [load32,delays,i] var delay = load32(delays,i*4);
             [delay,exact] if (delay%65536!=exact) { [] exact = 0; }
-            [incomingHold,i,rate] var hold = incomingHold(i,rate);
+            [incomingHold,delays,i,rate] var hold = incomingHold(delays,i,rate);
             [hold] if (hold>240) { [count] i = count; }
             else {
                 [delay] var den = delay%65536;
@@ -63,8 +62,8 @@ unverified proc gifTableSize(flags) uses [] {
 
 // A complete trailer and every declared image must be present. A decoder
 // returning only a readable prefix of a truncated animation is not enough.
-unverified proc scanGIF(p,n,w,h) uses [load32,gifByte,gifTableSize,incomingDelays,validExtent] {
-    [n,validExtent,w,h] if (n<14 || !validExtent(w,h)) { [] return -1; }
+unverified proc scanGIF(p,n,w,h,delays,limit) uses [load32,gifByte,gifTableSize,store32,validExtent] {
+    [n,delays,validExtent,w,h] if (n<14 || !delays || !validExtent(w,h)) { [] return -1; }
     [load32,p] var version = load32(p,4)%65536;
     [version] if (version!=24887 && version!=24889) { [] return -1; }
     [gifTableSize,gifByte,p] var at = 13+gifTableSize(gifByte(p,10));
@@ -89,7 +88,7 @@ unverified proc scanGIF(p,n,w,h) uses [load32,gifByte,gifTableSize,incomingDelay
             }
             [at] at = at+2;
         } else {
-            [kind,at,n,count] if (kind!=44 || at+11>n || count>=12) { [] return -1; }
+            [kind,at,n,count,limit] if (kind!=44 || at+11>n || count>=limit) { [] return -1; }
             [load32,p,at] var origin = load32(p,at+1);
             [load32,p,at] var size = load32(p,at+5);
             [origin,size,w,h] if (!size || size%65536<1 || size/65536<1 ||
@@ -98,7 +97,7 @@ unverified proc scanGIF(p,n,w,h) uses [load32,gifByte,gifTableSize,incomingDelay
             [at,n,gifByte,p] if (at+2>n || gifByte(p,at)<2 || gifByte(p,at)>8 ||
                 !gifByte(p,at+1)) { [] return -1; }
             [at] at = at+1;
-            [incomingDelays,count,delay] incomingDelays[count] = (delay<0 ? 10 : delay)*65536+100;
+            [store32,delays,count,delay] store32(delays,4*count,(delay<0 ? 10 : delay)*65536+100);
             [count] count = count+1;
             [] delay = -1;
         }
@@ -150,7 +149,7 @@ unverified proc animationBits(p) uses [load32] {
 
 // For APNG require the default image to be frame zero. A separate poster
 // would otherwise be silently lost. A still PNG keeps its original path.
-unverified proc scanAPNG(p,n,w,h) uses [load32,exportSwap,abiCall,symbol,library,incomingDelays,validExtent,animationBits,msg,msg1,msg2,classOf,validAnimationStream,apngFrameLimit] {
+unverified proc scanAPNG(p,n,w,h,delays,limit) uses [load32,exportSwap,abiCall,symbol,library,store32,validExtent,animationBits,msg,msg1,msg2,classOf,validAnimationStream,apngFrameLimit] {
     [] var count = 0;
     [] var frames = 0;
     [] var sequence = 0;
@@ -170,7 +169,7 @@ unverified proc scanAPNG(p,n,w,h) uses [load32,exportSwap,abiCall,symbol,library
             [count,frames,still,bits,size,validExtent,w,h,library] if (count || frames || still || !bits || size!=8 ||
                 !validExtent(w,h) || !library("/usr/lib/libz.1.dylib")) { [] return -1; }
             [exportSwap,load32,p,at] count = exportSwap(load32(p,at+8));
-            [count] if (count<1 || count>12) { [] return -1; }
+            [count,limit,delays] if (count<1 || count>limit || !delays) { [] return -1; }
             [symbol] crc = symbol("crc32");
             [abiCall,crc,p,exportSwap,load32] if (abiCall(crc,0,p+12,17,0,0,0,0)!=exportSwap(load32(p,29))) { [] return -1; }
             [msg,classOf] stream = msg(classOf("NSMutableData"),"data");
@@ -192,7 +191,7 @@ unverified proc scanAPNG(p,n,w,h) uses [load32,exportSwap,abiCall,symbol,library
             [width,bits] row = 1+(width*bits+7)/8;
             [height] rows = height;
             [exportSwap,load32,p,at] var delay = exportSwap(load32(p,at+28));
-            [incomingDelays,frames,delay] incomingDelays[frames] = delay%65536 ? delay : delay+100;
+            [store32,delays,frames,delay] store32(delays,4*frames,delay%65536 ? delay : delay+100);
             [frames] frames = frames+1;
             [sequence] sequence = sequence+1;
             [] payload = 0;
@@ -238,12 +237,15 @@ unverified proc decodeIncoming(source,index,dst,w,h) uses [abiCall,symbol,newBit
     [ctx,abiCall,symbol,source,index] return ctx && !abiCall(symbol("CGImageSourceGetStatusAtIndex"),source,index,0,0,0,0,0);
 }
 
-unverified proc stageIncoming(source,count,w,h,raw,rate) uses [decodeIncoming,store32,finishStroke,setExtent,replaceDocument,restoreExtent,hasTransparency,setPaperTransparent,installCelHold,incomingHold,timeline] {
+unverified proc stageIncoming(source,count,w,h,raw,rate,delays) uses [msg,classOf,decodeIncoming,store32,finishStroke,setExtent,replaceDocument,restoreExtent,hasTransparency,setPaperTransparent,installCelHold,incomingHold,timeline] {
     [w,h] var stride = w*h*4;
     [raw,count] var pixels = raw+count*16;
     [] var i = 0;
     [i,count] while (i<count) {
-        [decodeIncoming,source,i,pixels,stride,w,h] if (!decodeIncoming(source,i,pixels+stride*i,w,h)) { [] return 0; }
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [decodeIncoming,source,i,pixels,stride,w,h] var decoded = decodeIncoming(source,i,pixels+stride*i,w,h);
+        [msg,pool] msg(pool,"drain");
+        [decoded] if (!decoded) { [] return 0; }
         [store32,raw,i] store32(raw,i*16,1);
         [store32,raw,i] store32(raw,i*16+4,100);
         [i] i = i+1;
@@ -260,7 +262,7 @@ unverified proc stageIncoming(source,count,w,h,raw,rate) uses [decodeIncoming,st
     [] var alpha = 0;
     [] i = 0;
     [i,count] while (i<count) {
-        [installCelHold,i,incomingHold,rate] installCelHold(i,incomingHold(i,rate));
+        [installCelHold,i,incomingHold,delays,rate] installCelHold(i,incomingHold(delays,i,rate));
         [alpha,hasTransparency,pixels,stride,i] if (!alpha && hasTransparency(pixels+stride*i)) { [] alpha = 1; }
         [i] i = i+1;
     }
@@ -270,7 +272,7 @@ unverified proc stageIncoming(source,count,w,h,raw,rate) uses [decodeIncoming,st
 }
 
 // 1 opened, 0 still image or unrelated format, -1 invalid animation.
-unverified proc openAnimation(data) uses [msg,load32,exportSwap,scanGIF,scanAPNG,incomingRate,abiCall,symbol,memAlloc,memFree,stageIncoming] {
+unverified proc openAnimation(data) uses [msg,load32,exportSwap,scanGIF,scanAPNG,animationCapacity,memAlloc,memFree,decodeSequence] {
     [msg,data] var n = msg(data,"length");
     [n] if (n<4) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
@@ -282,16 +284,27 @@ unverified proc openAnimation(data) uses [msg,load32,exportSwap,scanGIF,scanAPNG
         exportSwap(load32(p,8))!=13 || load32(p,12)!=1380206665)) { [] return -1; }
     [gif,load32,p,exportSwap] var w = gif ? load32(p,6)%65536 : exportSwap(load32(p,16));
     [gif,load32,p,exportSwap] var h = gif ? load32(p,6)/65536 : exportSwap(load32(p,20));
-    [gif,scanGIF,scanAPNG,p,n,w,h] var count = gif ? scanGIF(p,n,w,h) : scanAPNG(p,n,w,h);
-    [count] if (count<2) { [count] return count<0 ? -1 : 0; }
-    [incomingRate,count] var rate = incomingRate(count);
+    // Never trust acTL or a frame count from ImageIO as an allocation
+    // size. A still PNG outside the animation limits keeps its own path.
+    [animationCapacity,w,h] var limit = animationCapacity(w,h);
+    [limit,memAlloc] var delays = limit ? memAlloc(4*limit) : 0;
+    [gif,scanGIF,scanAPNG,p,n,w,h,delays,limit] var count = gif ?
+        scanGIF(p,n,w,h,delays,limit) : scanAPNG(p,n,w,h,delays,limit);
+    [count,decodeSequence,data,w,h,delays] var result = count<0 ? -1 : count<2 ? 0 : decodeSequence(data,count,w,h,delays);
+    [delays] if (delays) { [memFree,delays] memFree(delays); }
+    [result] return result;
+}
+
+unverified proc decodeSequence(data,count,w,h,delays) uses [incomingRate,abiCall,symbol,memAlloc,memFree,stageIncoming] {
+    [incomingRate,delays,count] var rate = incomingRate(delays,count);
+    // A rate is accepted only when every exposure fits the editor.
     [rate] if (!rate) { [] return -1; }
     [abiCall,symbol,data] var source = abiCall(symbol("CGImageSourceCreateWithData"),data,0,0,0,0,0,0);
     [source] if (!source) { [] return -1; }
     [abiCall,symbol,source,count] var complete = !abiCall(symbol("CGImageSourceGetStatus"),source,0,0,0,0,0,0) &&
         abiCall(symbol("CGImageSourceGetCount"),source,0,0,0,0,0,0)==count;
     [complete,memAlloc,w,h,count] var raw = complete ? memAlloc((w*h*4+16)*count) : 0;
-    [raw,stageIncoming,source,count,w,h,rate] var opened = raw && stageIncoming(source,count,w,h,raw,rate);
+    [raw,stageIncoming,source,count,w,h,rate,delays] var opened = raw && stageIncoming(source,count,w,h,raw,rate,delays);
     [abiCall,symbol,source] abiCall(symbol("CFRelease"),source,0,0,0,0,0,0);
     [raw] if (raw) { [memFree,raw] memFree(raw); }
     [opened] return opened ? 1 : -1;

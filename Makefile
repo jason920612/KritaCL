@@ -16,10 +16,17 @@ build/KritaCL.icns: build/clself icon.clproj examples/icon.cl src/native.cl src/
 	build/icon; \
 	iconutil -c icns build/KritaCL.iconset -o $@
 
-build/example: build/clself example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/landscape.cl examples/halo.cl examples/twilight.cl examples/crane.cl examples/aurora.cl examples/aurora_print.cl
+build/example: build/clself example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/landscape.cl examples/halo.cl examples/twilight.cl examples/crane.cl examples/aurora.cl examples/aurora_print.cl examples/fireflies.cl
 	@set -eu; \
 	$(CL) build example.clproj example --allow-procedures -o build/example-$$$$; \
 	mv build/example-$$$$ $@
+
+.PHONY: example-layers
+example-layers: build/clself
+	@set -eu; \
+	$(CL) build example.clproj firefliesExample --allow-procedures -o build/fireflies-$$$$; \
+	mv build/fireflies-$$$$ build/fireflies; \
+	build/fireflies
 
 build/aurora.ora: build/example
 	build/example --aurora
@@ -159,7 +166,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -187,6 +194,7 @@ check: build/clself
 	    if test "$$name" = tiles; then entry=testTiles; fi; \
 	    if test "$$name" = history; then entry=testHistory; fi; \
 	    if test "$$name" = swap; then entry=testSwap; fi; \
+	    if test "$$name" = layers; then entry=testManyLayers; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \

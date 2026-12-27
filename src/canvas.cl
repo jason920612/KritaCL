@@ -1,8 +1,8 @@
 // Whole-document operations. All raster samples are generated in private
 // memory before the first live plane changes. The staging allocation then
 // becomes the inverse operation in the paint history ring.
-unverified proc canvasValid(nw,nh,op,param) uses [docWidth,docHeight,layerCount,canvasVectors] {
-    [layerCount] if (layerCount()<1 || layerCount()>12) { [] return 0; }
+unverified proc canvasValid(nw,nh,op,param) uses [docWidth,docHeight,layerCount,canvasVectors,layerCapacity] {
+    [layerCount,layerCapacity] if (layerCount()<1 || layerCount()>layerCapacity()) { [] return 0; }
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [op,nw,w,nh,h] if (op<3 && nw==w && nh==h) { [] return 0; }
@@ -25,7 +25,7 @@ unverified proc canvasDeep(row,dst,nw,nh,op,param) uses [deepSource,msg,msg1,cla
     [canvasPlane,msg,deepSource,pixels,docWidth,docHeight,nw,nh,op,param] if (!canvasPlane(
         msg(deepSource[0],"bytes"),pixels,docWidth(),docHeight(),nw,nh,op+8,param)) { [] return 0; }
     [setExtent,nw,nh] var token = setExtent(nw,nh);
-    [toneRender,pixels,dst,stackInfo] toneRender(pixels,0,dst,stackInfo[1203],stackInfo[1204],stackInfo[1205]);
+    [toneRender,pixels,dst,stackInfo] toneRender(pixels,0,dst,stackInfo[3],stackInfo[4],stackInfo[5]);
     [restoreExtent,token] restoreExtent(token);
     [] return 1;
 }
@@ -33,14 +33,14 @@ unverified proc canvasDeep(row,dst,nw,nh,op,param) uses [deepSource,msg,msg1,cla
 // Reserve a private map for each attached mask before touching the live
 // stack. Expansion outside the old canvas starts white, so new paint in
 // the exposed margin is visible. The new raster itself starts transparent.
-unverified proc canvasMaskStage(row,p,nw,nh,op,param) uses [stackInfo,docWidth,docHeight,memAlloc,store64,abiCall,symbol,shiftCanvasPlane,turnCanvasPlane,nearestCanvasPlane,linearCanvasPlane] {
-    [stackInfo,p] var src = stackInfo[2468+p];
+unverified proc canvasMaskStage(row,p,nw,nh,op,param) uses [docWidth,docHeight,memAlloc,store64,abiCall,symbol,shiftCanvasPlane,turnCanvasPlane,nearestCanvasPlane,linearCanvasPlane,slotMap] {
+    [p,slotMap] var src = slotMap(p);
     [src] if (!src) { [] return 1; }
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [memAlloc,nw,nh] var dst = memAlloc(nw*nh+4);
     [dst] if (!dst) { [] return 0; }
-    [store64,row,p,dst] store64(row+205560+8*p,dst);
+    [store64,row,p,dst] store64(row+205672+8*p,dst);
     [op] if (op==0) {
         [abiCall,symbol,nw,nh,dst] abiCall(symbol("memset"),dst,255,nw*nh,0,0,0,0);
         [shiftCanvasPlane,src,dst,w,h,nw,nh,param] return shiftCanvasPlane(src,dst,w,h,nw,nh,1,param);
@@ -51,13 +51,13 @@ unverified proc canvasMaskStage(row,p,nw,nh,op,param) uses [stackInfo,docWidth,d
 }
 
 // Old and new maps move between the two metadata snapshots automatically.
-unverified proc canvasMaskInstall(row) uses [load64,store64,opacityAdopt,stackInfo] {
+unverified proc canvasMaskInstall(row) uses [load64,store64,opacityAdopt,layerCapacity,slotDisabled] {
     [] var p = 0;
-    [p] while (p<12) {
-        [row,p] var cell = row+205560+8*p;
+    [p,layerCapacity] while (p<layerCapacity()) {
+        [row,p] var cell = row+205672+8*p;
         [load64,cell] var ptr = load64(cell);
         [ptr] if (ptr) {
-            [opacityAdopt,p,ptr,stackInfo] opacityAdopt(p,ptr,stackInfo[2480+p]);
+            [opacityAdopt,p,ptr,slotDisabled] opacityAdopt(p,ptr,slotDisabled(p));
             [store64,cell] store64(cell,0);
         }
         [p] p = p+1;
@@ -68,7 +68,7 @@ unverified proc canvasMaskInstall(row) uses [load64,store64,opacityAdopt,stackIn
 // Transform one layer at a time. Only the nonempty 64 x 64 tiles enter
 // the private history row. In particular, a shifted plane must not
 // inherit the previous layer's pixels outside the overlap.
-unverified proc canvasStageLayers(row,dst,nw,nh,op,param) uses [canvasMaskStage,layerCount,stackInfo,layerSlot,layerMask,canvasDeep,canvasPlane,docWidth,docHeight,abiCall,symbol,tileSyncPin,tileView,tilePark,tilePackPlane,canvasDirectory] {
+unverified proc canvasStageLayers(row,dst,nw,nh,op,param) uses [canvasMaskStage,layerCount,stackInfo,layerSlot,layerMask,canvasDeep,canvasPlane,docWidth,docHeight,abiCall,symbol,tileSyncPin,tileView,tilePark,tilePackPlane,canvasDirectory,layerCapacity,slotLink] {
     [] var i = 0;
     [] var found = 0;
     [i,layerCount] while (i<layerCount()) {
@@ -79,11 +79,11 @@ unverified proc canvasStageLayers(row,dst,nw,nh,op,param) uses [canvasMaskStage,
             [prior] prior = prior-1;
             [layerSlot,prior,slot] if (layerSlot(prior)==slot) { [] return 0; }
         }
-        [slot,tileSyncPin] if (slot<0 || slot>=12 || !tileSyncPin(slot)) { [] return 0; }
-        [stackInfo,slot,layerMask,i] if (stackInfo[3026+slot] && (!layerMask(i) || layerMask(i)==i+1)) { [] return 0; }
+        [slot,tileSyncPin,layerCapacity] if (slot<0 || slot>=layerCapacity() || !tileSyncPin(slot)) { [] return 0; }
+        [slot,layerMask,i,slotLink] if (slotLink(slot) && (!layerMask(i) || layerMask(i)==i+1)) { [] return 0; }
         [canvasMaskStage,row,slot,nw,nh,op,param] if (!canvasMaskStage(row,slot,nw,nh,op,param)) { [] return 0; }
         [i] if (i) { [abiCall,symbol,dst,nw,nh] abiCall(symbol("memset"),dst,0,nw*nh*4,0,0,0,0); }
-        [stackInfo,slot] if (stackInfo[1202]==slot+1) {
+        [stackInfo,slot] if (stackInfo[2]==slot+1) {
             [canvasDeep,row,dst,nw,nh,op,param] if (!canvasDeep(row,dst,nw,nh,op,param)) { [] return 0; }
             [slot] found = slot+1;
         } else {
@@ -95,14 +95,15 @@ unverified proc canvasStageLayers(row,dst,nw,nh,op,param) uses [canvasMaskStage,
         [tilePackPlane,canvasDirectory,row,slot,dst,nw,nh] if (!tilePackPlane(canvasDirectory(row,slot),dst,nw,nh)) { [] return 0; }
         [i] i = i+1;
     }
-    [found,stackInfo] return found==stackInfo[1202];
+    [found,stackInfo] return found==stackInfo[2];
 }
 
-unverified proc canvasStage(nw,nh,op,param) uses [canvasPathReserve,opacityState,memAlloc,memFree,canvasBook,store64,canvasStageLayers] {
-    // Keep room for all twelve staged masks until the old branch is retired.
-    [opacityState] if (opacityState[4]>1212) { [] return 0; }
-    [memAlloc] var row = memAlloc(442368);
+unverified proc canvasStage(nw,nh,op,param) uses [canvasPathReserve,opacityState,memAlloc,memFree,canvasBook,store64,canvasStageLayers,layerCapacity,canvasBytes] {
+    // Keep room for all staged masks until the old branch is retired.
+    [opacityState,layerCapacity] if (opacityState[4]>101*layerCapacity()) { [] return 0; }
+    [memAlloc,canvasBytes,layerCapacity] var row = memAlloc(canvasBytes(layerCapacity()));
     [row] if (!row) { [] return 0; }
+    [store64,row,layerCapacity] store64(row+205664,layerCapacity());
     [canvasBook,row] canvasBook[100] = row;
     [store64,row,nw] store64(row,nw);
     [store64,row,nh] store64(row+8,nh);
@@ -113,16 +114,15 @@ unverified proc canvasStage(nw,nh,op,param) uses [canvasPathReserve,opacityState
     [ok,canvasPathReserve,row] return ok && canvasPathReserve(row);
 }
 
-unverified proc canvasRetag() uses [layerCount,layerSlot,tileView,tilePark,docTiles,stackInfo,flattenedTag] {
+unverified proc canvasRetag() uses [layerCount,layerSlot,tileView,tilePark,docTiles,flattenedTag,putSlotTag] {
     [] var i = 0;
     [docTiles] var count = docTiles();
     [i,layerCount] while (i<layerCount()) {
         [layerSlot,i] var p = layerSlot(i);
-        [p] var index = 3050+p*2432;
         [tileView,p] var ptr = tileView(p);
         [] var t = 0;
         [t,count] while (t<count) {
-            [stackInfo,index,t,flattenedTag,ptr] stackInfo[index+t] = flattenedTag(ptr,t);
+            [t,flattenedTag,ptr,putSlotTag,p] putSlotTag(p,t,flattenedTag(ptr,t));
             [t] t = t+1;
         }
         [tilePark,p] tilePark(p);
@@ -131,10 +131,10 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,tileView,tilePark,docTi
     [] return 1;
 }
 
-unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tileState,canvasSwapDir,docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,finishStroke,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
+unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tileState,canvasSwapDir,docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,finishStroke,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit,layerCapacity] {
     [canvasBook,canvasValid,nw,nh,op,param] if (canvasBook[100] || !canvasValid(nw,nh,op,param)) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
-    [swapFetch,tileState] if (!swapFetch(tileState[0],29184)) { [] return 0; }
+    [swapFetch,tileState,layerCapacity] if (!swapFetch(tileState[0],2432*layerCapacity())) { [] return 0; }
     [canvasStage,nw,nh,op,param,swapBeforeEdit,canvasSwapDir] if (!canvasStage(nw,nh,op,param) ||
         !swapBeforeEdit(-2,canvasSwapDir(100))) {
         [freeCanvasSlot] freeCanvasSlot(100);

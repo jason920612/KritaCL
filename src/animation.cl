@@ -2,10 +2,11 @@
 // the editable layer and its saved hold. Playback phases, timeline cards
 // and animation file records use dense zero-based cel ordinals.
 unverified proc celCount() uses [stackInfo] {
-    [stackInfo] return stackInfo[0]-stackInfo[2540];
+    [stackInfo] return stackInfo[0]-stackInfo[8];
 }
 unverified proc celLayer(ordinal) uses [celCount,layerCount,adjustKind] {
     [ordinal,celCount] if (ordinal<0 || ordinal>=celCount()) { [] return -1; }
+    [layerCount,celCount] if (layerCount()==celCount()) { [ordinal] return ordinal; }
     [] var i = 0;
     [i,layerCount] while (i<layerCount()) {
         [adjustKind,i] if (!adjustKind(i)) {
@@ -16,8 +17,9 @@ unverified proc celLayer(ordinal) uses [celCount,layerCount,adjustKind] {
     }
     [] return -1;
 }
-unverified proc celOrdinal(index) uses [layerCount,adjustKind] {
+unverified proc celOrdinal(index) uses [layerCount,adjustKind,celCount] {
     [index,layerCount,adjustKind] if (index<0 || index>=layerCount() || adjustKind(index)) { [] return -1; }
+    [layerCount,celCount] if (layerCount()==celCount()) { [index] return index; }
     [] var rank = 0;
     [index] while (index) {
         [index] index = index-1;
@@ -34,14 +36,14 @@ unverified proc celLinked(index) uses [celOrdinal,celLayer,layerMask] {
 // A hold is measured in frames, rather than milliseconds, so changing
 // project FPS retimes the whole sequence. Holds follow their physical
 // layers through reordering, duplication, deletion and history swaps.
-unverified proc celHold(index) uses [layerSlot,stackInfo] {
+unverified proc celHold(index) uses [layerSlot,slotHold] {
     [layerSlot,index] var slot = layerSlot(index);
-    [slot,stackInfo] return slot>=0 && stackInfo[1207+slot] ? stackInfo[1207+slot] : 1;
+    [slot,slotHold] return slot>=0 && slotHold(slot) ? slotHold(slot) : 1;
 }
-unverified proc installCelHold(index,hold) uses [layerSlot,stackInfo,adjustKind] {
+unverified proc installCelHold(index,hold) uses [layerSlot,adjustKind,putSlotHold] {
     [layerSlot,index] var slot = layerSlot(index);
     [slot,hold,adjustKind,index] if (slot<0 || hold<1 || hold>240 || adjustKind(index)) { [] return 0; }
-    [slot,hold,stackInfo] stackInfo[1207+slot] = hold==1 ? 0 : hold;
+    [slot,hold,putSlotHold] putSlotHold(slot,hold==1 ? 0 : hold);
     [] return 1;
 }
 unverified proc changeCelHold(hold) uses [paintUp,layerActive,adjustKind,celHold,editBegin,installCelHold,editCommit] {
@@ -65,20 +67,19 @@ buffer onionCache[6]; // pixels, revision, index, width, height, paper
 // layer. Apply visible filters above them in the same group or an ancestor.
 // An adjustment changes color only, never the silhouette used by onion skin.
 // Per step: physical filter slot, opacity, linked alpha pointer, attached mask.
-buffer celEffects[48];
-unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContains,folderOf,folderContribution,celEffects,tileView,renderMaskMap] {
-    [stackInfo] if (!stackInfo[2540]) { [] return 0; }
+unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContains,folderOf,folderContribution,tileView,renderMaskMap,slotFilter,slotLink,putCelStep,slotOpacity] {
+    [stackInfo] if (!stackInfo[8]) { [] return 0; }
     [] var n = 0;
     [index] var i = index+1;
     [i,layerCount] while (i<layerCount()) {
         [layerSlot,i] var p = layerSlot(i);
-        [stackInfo,p,folderContribution,folderContains,folderOf,i,index] if (stackInfo[2492+p] &&
+        [p,folderContribution,folderContains,folderOf,i,index,slotFilter] if (slotFilter(p) &&
             folderContribution(p,-1) && folderContains(folderOf(i),index)) {
-            [stackInfo,p] var source = stackInfo[3026+p];
-            [celEffects,n,p] celEffects[n] = p;
-            [celEffects,n,stackInfo,p] celEffects[n+1] = stackInfo[26+p];
-            [celEffects,n,source,tileView] celEffects[n+2] = source ? tileView(source-1) : 0;
-            [celEffects,n,renderMaskMap,p] celEffects[n+3] = renderMaskMap(p);
+            [p,slotLink] var source = slotLink(p);
+            [n,p,putCelStep] putCelStep(n,p);
+            [n,p,putCelStep,slotOpacity] putCelStep(n+1,slotOpacity(p));
+            [n,source,tileView,putCelStep] putCelStep(n+2,source ? tileView(source-1) : 0);
+            [n,renderMaskMap,p,putCelStep] putCelStep(n+3,renderMaskMap(p));
             [n] n = n+4;
         }
         [i] i = i+1;
@@ -89,12 +90,12 @@ unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContai
 // Frame preview, ghosts and both animation encoders consume the same
 // premultiplied image. A temporary bitmap owns the masked copy, leaving
 // the plane and the current frame preview untouched on export.
-unverified proc celImage(index) uses [layerSlot,tileView,stackInfo,renderMaskMap,celPlan,celEffects,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix] {
+unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix,slotFilter,slotLink,celStep] {
     [layerSlot,index] var p = layerSlot(index);
-    [p,stackInfo] if (p<0 || stackInfo[2492+p]) { [] return 0; }
+    [p,slotFilter] if (p<0 || slotFilter(p)) { [] return 0; }
     [celPlan,index] var end = celPlan(index);
     [tileView,p] var src = tileView(p);
-    [stackInfo,p,tileView] var link = stackInfo[3026+p] ? tileView(stackInfo[3026+p]-1) : 0;
+    [p,tileView,slotLink] var link = slotLink(p) ? tileView(slotLink(p)-1) : 0;
     [renderMaskMap,p] var map = renderMaskMap(p);
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
@@ -113,8 +114,8 @@ unverified proc celImage(index) uses [layerSlot,tileView,stackInfo,renderMaskMap
                 [weight] if (weight<255) { [weight,brushMix,color] color = weight ? brushMix(0,color,weight) : 0; }
                 [] var j = 0;
                 [j,end,color] while (j<end && color) {
-                    [adjustSample,celEffects,j,color,pos] color = adjustSample(celEffects[j],color,pos,celEffects[j+1],
-                        celEffects[j+2],celEffects[j+3]);
+                    [adjustSample,j,color,pos,celStep] color = adjustSample(celStep(j),color,pos,celStep(j+1),
+                        celStep(j+2),celStep(j+3));
                     [j] j = j+4;
                 }
             }
@@ -231,19 +232,58 @@ unverified proc playbackStep(count,mode,once,phase,steps) uses [playbackPeriod] 
     [phase,steps,period] return (phase+steps)%period;
 }
 
+// Treat each decoded cel as a complete RGBA8 canvas, even for a tiny
+// GIF patch. Keep the old worst case of 432 MiB of staged pixel data.
+// A second, 512 MiB allowance charges full 64x64 tiles and 320 KiB per
+// slot for the layer directory, records and history pages. This also
+// bounds the number of 1x1 frames before allocating any timing records.
+unverified proc animationCapacity(w,h) uses [validExtent] {
+    [validExtent,w,h] if (!validExtent(w,h)) { [] return 0; }
+    [w,h] var raw = 452984832/(w*h*4);
+    [w,h] var tiles = ((w+63)/64)*((h+63)/64);
+    [tiles] var staged = 536870912/(tiles*16384+327680);
+    [raw,staged] return raw<staged ? raw : staged;
+}
+unverified proc celCapacity() uses [animationCapacity,docWidth,docHeight] {
+    [animationCapacity,docWidth,docHeight] return animationCapacity(docWidth(),docHeight());
+}
+
+// Both encoders use the same limit as the decoder, so a re-open never
+// needs to discard trailing frames. Warn before choosing a destination.
+unverified proc animationLimitAlert() uses [celCount,celCapacity,msg,classOf,msg1,ns,tr,capture,put,num,finish] {
+    [celCount] var count = celCount();
+    [celCapacity] var limit = celCapacity();
+    [count,limit] if (count<=limit) { [] return 0; }
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("動畫超出此尺寸的畫格上限","Too many frames for this canvas size")));
+    [capture] capture();
+    [put,tr] put(tr("作品有 ","This project has "));
+    [num,count] num(count);
+    [put,tr] put(tr(" 格。以目前尺寸匯出及讀回 GIF 或 APNG，最多可處理 "," frames. At this size KritaCL can export and reopen up to "));
+    [num,limit] num(limit);
+    [put,tr] put(tr(" 格。請先儲存完整 ORA，再縮小畫布或將動畫分段。"," frames in a GIF or APNG. Save the full ORA, then resize the canvas or split the animation."));
+    [msg1,alert,ns,finish] msg1(alert,"setInformativeText:",ns(finish()));
+    [msg,alert] msg(alert,"runModal");
+    [] return 1;
+}
+
 // GIF delays are whole centiseconds. Round cumulative timestamps so a
 // 12 fps loop of 12 cels lasts one second. Some viewers stretch a delay
 // below 2 cs to 100 ms, so the exported rate tops out at 50 fps.
-unverified proc gifTicks(i,fps) uses [celHold,celLayer,celCount] {
-    [fps,i,celCount] if (fps<1 || fps>60 || i<0 || i>=celCount()) { [] return 0; }
+unverified proc gifDelay(first,hold,fps) uses [] {
+    [hold,fps] if (hold<1 || hold>240 || fps<1 || fps>60) { [] return 0; }
     [fps] if (fps>50) { [] fps = 50; }
+    [first,hold,fps] return ((first+hold)*100+fps/2)/fps-(first*100+fps/2)/fps;
+}
+unverified proc gifTicks(i,fps) uses [celHold,celLayer,celCount,gifDelay] {
+    [fps,i,celCount] if (fps<1 || fps>60 || i<0 || i>=celCount()) { [] return 0; }
     [] var first = 0;
     [] var j = 0;
     [j,i] while (j<i) {
         [first,celHold,celLayer,j] first = first+celHold(celLayer(j));
         [j] j = j+1;
     }
-    [first,i,fps,celHold,celLayer] return ((first+celHold(celLayer(i)))*100+fps/2)/fps-(first*100+fps/2)/fps;
+    [gifDelay,first,celHold,celLayer,i,fps] return gifDelay(first,celHold(celLayer(i)),fps);
 }
 
 unverified proc gifProperties(key,value) uses [msg2,classOf,load64,symbol] {
@@ -251,21 +291,21 @@ unverified proc gifProperties(key,value) uses [msg2,classOf,load64,symbol] {
     [msg2,classOf,gif,load64,symbol] return msg2(classOf("NSDictionary"),"dictionaryWithObject:forKey:",gif,load64(symbol("kCGImagePropertyGIFDictionary")));
 }
 
-unverified proc gifAdd(destination,scratch,index,fps) uses [composeFrame,celLayer,snapshot,msg3,classOf,gifTicks,gifProperties,load64,symbol,abiCall,releaseImage,docWidth,docHeight] {
-    [composeFrame,celLayer,index,scratch] if (!composeFrame(celLayer(index),scratch)) { [] return 0; }
+unverified proc gifAdd(destination,scratch,index,ticks) uses [composeFrame,snapshot,msg3,classOf,gifProperties,load64,symbol,abiCall,releaseImage,docWidth,docHeight] {
+    [ticks,composeFrame,index,scratch] if (!ticks || !composeFrame(index,scratch)) { [] return 0; }
     [snapshot,scratch,docWidth,docHeight] var frame = snapshot(scratch,docWidth(),docHeight());
     [frame] if (!frame) { [] return 0; }
-    [msg3,classOf,gifTicks,index,fps] var delay = msg3(classOf("NSDecimalNumber"),"decimalNumberWithMantissa:exponent:isNegative:",gifTicks(index,fps),-2,0);
+    [msg3,classOf,ticks] var delay = msg3(classOf("NSDecimalNumber"),"decimalNumberWithMantissa:exponent:isNegative:",ticks,-2,0);
     [gifProperties,load64,symbol,delay] var options = gifProperties(load64(symbol("kCGImagePropertyGIFDelayTime")),delay);
     [abiCall,symbol,destination,frame,options] abiCall(symbol("CGImageDestinationAddImage"),destination,frame,options,0,0,0,0);
     [releaseImage,frame] releaseImage(frame);
     [] return 1;
 }
 
-unverified proc saveGIF(url,fps) uses [swapVerifyLayers,celCount,msg,classOf,gifTicks,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
-    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
+unverified proc saveGIF(url,fps) uses [swapVerifyLayers,celCount,celCapacity,msg,classOf,gifDelay,celLayer,celHold,abiCall,symbol,ns,msg1,gifProperties,load64,memAlloc,gifAdd,memFree,msg2,docBytes] {
     [celCount] var count = celCount();
-    [url,msg,count,gifTicks,fps] if (!url || !msg(url,"isFileURL") || !gifTicks(count-1,fps)) { [] return 0; }
+    [url,msg,count,celCapacity,fps] if (!url || !msg(url,"isFileURL") || fps<1 || fps>60 || count<1 || count>celCapacity()) { [] return 0; }
+    [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     // ImageIO completes encoding in memory before the atomic file replace.
     [msg,classOf] var data = msg(classOf("NSMutableData"),"data");
     [data] if (!data) { [] return 0; }
@@ -276,23 +316,43 @@ unverified proc saveGIF(url,fps) uses [swapVerifyLayers,celCount,msg,classOf,gif
     [abiCall,symbol,destination,options] abiCall(symbol("CGImageDestinationSetProperties"),destination,options,0,0,0,0,0);
     [memAlloc,docBytes] var scratch = memAlloc(docBytes());
     [] var i = 0;
-    [i,count,gifAdd,destination,scratch,fps] while (i<count && gifAdd(destination,scratch,i,fps)) {
+    // Keep one running exposure sum. Rescanning every previous hold
+    // for each cel made long animations unnecessarily expensive.
+    [] var elapsed = 0;
+    [scratch] var ok = scratch!=0;
+    [i,count,ok] while (i<count && ok) {
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [celLayer,i] var layer = celLayer(i);
+        [celHold,layer] var hold = celHold(layer);
+        [gifAdd,destination,scratch,layer,gifDelay,elapsed,hold,fps] ok = gifAdd(destination,scratch,layer,gifDelay(elapsed,hold,fps));
+        [msg,pool] msg(pool,"drain");
+        [elapsed,hold] elapsed = elapsed+hold;
         [i] i = i+1;
     }
-    [i,count,abiCall,symbol,destination] var ok = i==count && abiCall(symbol("CGImageDestinationFinalize"),destination,0,0,0,0,0,0);
+    [ok,abiCall,symbol,destination] ok = ok && abiCall(symbol("CGImageDestinationFinalize"),destination,0,0,0,0,0,0);
     [abiCall,symbol,destination] abiCall(symbol("CFRelease"),destination,0,0,0,0,0,0);
     [memFree,scratch] memFree(scratch);
-    [ok,msg,data,msg2,url] return ok && msg(data,"length") && msg2(data,"writeToURL:atomically:",url,1) ? 1 : 0;
+    [msg,data] var bytes = msg(data,"length");
+    [ok,bytes] if (!ok || !bytes || bytes>268435456) { [] return 0; }
+    // ImageIO's AddImage call has no return value. Check the finished
+    // container before replacing an existing animation.
+    [abiCall,symbol,data] var source = abiCall(symbol("CGImageSourceCreateWithData"),data,0,0,0,0,0,0);
+    [source] if (!source) { [] return 0; }
+    [abiCall,symbol,source,count] ok = !abiCall(symbol("CGImageSourceGetStatus"),source,0,0,0,0,0,0) &&
+        abiCall(symbol("CGImageSourceGetCount"),source,0,0,0,0,0,0)==count;
+    [abiCall,symbol,source] abiCall(symbol("CFRelease"),source,0,0,0,0,0,0);
+    [ok,msg2,data,url] return ok && msg2(data,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
 // Match the other export panels: 1 saved, 0 cancelled, -1 error.
-unverified proc saveGIFPanel(fps) uses [gifTicks,classOf,msg,msg1,ns,saveGIF,tr] {
+unverified proc saveGIFPanel(fps) uses [gifTicks,animationLimitAlert,classOf,msg,msg1,ns,saveGIF,tr] {
     [gifTicks,fps] if (!gifTicks(0,fps)) { [] return -1; }
+    [animationLimitAlert] if (animationLimitAlert()) { [] return 0; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "依停留時間由下往上輸出繪圖層，包含隱藏層。使用白底，套用遮罩與可見濾鏡圖層，略過繪圖層混合模式與群組效果。",
-        "Export paint layers including hidden ones, bottom to top on white, with frame timing, masks and visible filter layers. Paint blend modes and group effects are skipped.")));
+        "依停留時間由下往上輸出繪圖層，包含隱藏層。使用白底，套用遮罩與可見濾鏡圖層，略過繪圖層混合模式與群組效果。檔案上限 256 MiB。",
+        "Export paint layers including hidden ones, bottom to top on white, with frame timing, masks and visible filter layers. Paint blend modes and group effects are skipped. File limit 256 MiB.")));
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.gif","Untitled.gif")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出動畫","Export Animation")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

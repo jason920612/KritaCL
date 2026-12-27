@@ -7,30 +7,30 @@ unverified proc oraAdjustBlank(ptr) uses [load32,abiCall,symbol,docBytes] {
     [ptr,load32,abiCall,symbol,docBytes] return ptr && !load32(ptr,0) &&
         !abiCall(symbol("memcmp"),ptr,ptr+4,docBytes()-4,0,0,0,0);
 }
-unverified proc oraAdjustRoot(total) uses [celHold,stackInfo,layerSlot,layerRead,oraAdjustBlank,adjustValid,layerLock,layerMask,folderMask,put,num] {
+unverified proc oraAdjustRoot(total) uses [layerCapacity,celHold,stackInfo,layerSlot,layerRead,oraAdjustBlank,adjustValid,layerLock,layerMask,folderMask,put,num,slotFilter,slotFirst,slotSecond,slotThird] {
     [] var seen = 0;
     [] var i = 0;
     [i,total] while (i<total) {
         [layerSlot,i] var p = layerSlot(i);
-        [p] if (p<0 || p>=12) { [] return 0; }
-        [stackInfo,p] var kind = stackInfo[2492+p];
+        [p,layerCapacity] if (p<0 || p>=layerCapacity()) { [] return 0; }
+        [p,slotFilter] var kind = slotFilter(p);
         [kind] if (kind) {
-            [adjustValid,kind,stackInfo,p,layerLock,i,celHold,oraAdjustBlank,layerRead] if (
-                !adjustValid(kind,stackInfo[2504+p],stackInfo[2516+p],stackInfo[2528+p]) ||
-                stackInfo[1202]==p+1 || layerLock(i) || celHold(i)!=1 || !oraAdjustBlank(layerRead(i))) { [] return 0; }
+            [adjustValid,kind,stackInfo,p,layerLock,i,celHold,oraAdjustBlank,layerRead,slotFirst,slotSecond,slotThird] if (
+                !adjustValid(kind,slotFirst(p),slotSecond(p),slotThird(p)) ||
+                stackInfo[2]==p+1 || layerLock(i) || celHold(i)!=1 || !oraAdjustBlank(layerRead(i))) { [] return 0; }
             [seen] seen = seen+1;
         }
         [i] i = i+1;
     }
-    [seen,stackInfo] if (seen!=stackInfo[2540]) { [] return 0; }
+    [seen,stackInfo] if (seen!=stackInfo[8]) { [] return 0; }
     [seen] if (seen) {
         [] i = 0;
-        [i] while (i<12) {
+        [i,layerCapacity] while (i<layerCapacity()) {
             [i,total,layerMask] var link = i<total ? layerMask(i) : 0;
             [folderMask,i] var group = folderMask(i+1);
-            [link,total,group,stackInfo,layerSlot] if (link>total || group>total ||
-                (link && stackInfo[2492+layerSlot(link-1)]) ||
-                (group && stackInfo[2492+layerSlot(group-1)])) { [] return 0; }
+            [link,total,group,layerSlot,slotFilter] if (link>total || group>total ||
+                (link && slotFilter(layerSlot(link-1))) ||
+                (group && slotFilter(layerSlot(group-1)))) { [] return 0; }
             [i] i = i+1;
         }
         [put] put(" kritacl:adjustments='");
@@ -39,24 +39,23 @@ unverified proc oraAdjustRoot(total) uses [celHold,stackInfo,layerSlot,layerRead
     }
     [] return 1;
 }
-unverified proc oraAdjustAttribute(i) uses [layerSlot,stackInfo,put,num] {
+unverified proc oraAdjustAttribute(i) uses [layerSlot,put,num,slotFilter,slotFirst,slotSecond,slotThird] {
     [layerSlot,i] var p = layerSlot(i);
-    [stackInfo,p] if (!stackInfo[2492+p]) { [] return 0; }
+    [p,slotFilter] if (!slotFilter(p)) { [] return 0; }
     [put] put(" kritacl:adjustment='");
-    [num,stackInfo,p] num(stackInfo[2492+p]);
+    [num,p,slotFilter] num(slotFilter(p));
     [put] put(",");
-    [num,stackInfo,p] num(stackInfo[2504+p]);
+    [num,p,slotFirst] num(slotFirst(p));
     [put] put(",");
-    [num,stackInfo,p] num(stackInfo[2516+p]);
+    [num,p,slotSecond] num(slotSecond(p));
     [put] put(",");
-    [num,stackInfo,p] num(stackInfo[2528+p]);
+    [num,p,slotThird] num(slotThird(p));
     [put] put("'");
     [] return 1;
 }
 
-// Stage by logical bottom-up index. Each of the twelve records consists
-// of a type and three parameters. Slot 48 holds the expected total.
-buffer oraAdjustPending[49];
+// Four 32-bit values per layer, immediately following the layer metadata.
+// The decoder owns this table up to the atomic document replacement.
 unverified proc oraAdjustRef(node,root) uses [msg1,ns] {
     [msg1,node,ns,root] return msg1(node,"attributeForName:",ns(root ? "kritacl:adjustments" : "kritacl:adjustment"));
 }
@@ -78,7 +77,7 @@ unverified proc oraAdjustNumber(s) uses [msg,msg1] {
     }
     [value] return value;
 }
-unverified proc oraAdjustParse(s,base) uses [msg,msg1,ns,oraAdjustNumber,oraAdjustPending,adjustValid] {
+unverified proc oraAdjustParse(s,base) uses [msg,msg1,ns,oraAdjustNumber,store32,load32,adjustValid] {
     [s,msg] if (!s || msg(s,"length")>28) { [] return 0; }
     [msg1,s,ns] var fields = msg1(s,"componentsSeparatedByString:",ns(","));
     [msg,fields] if (msg(fields,"count")!=4) { [] return 0; }
@@ -86,36 +85,35 @@ unverified proc oraAdjustParse(s,base) uses [msg,msg1,ns,oraAdjustNumber,oraAdju
     [j] while (j<4) {
         [oraAdjustNumber,msg1,fields,j] var value = oraAdjustNumber(msg1(fields,"objectAtIndex:",j));
         [value] if (value<0) { [] return 0; }
-        [oraAdjustPending,base,j,value] oraAdjustPending[base+j] = value;
+        [store32,base,j,value] store32(base,j*4,value);
         [j] j = j+1;
     }
-    [adjustValid,oraAdjustPending,base] return adjustValid(oraAdjustPending[base],oraAdjustPending[base+1],
-        oraAdjustPending[base+2],oraAdjustPending[base+3]);
+    [adjustValid,load32,base] return adjustValid(load32(base,0),load32(base,4),load32(base,8),load32(base,12));
 }
-unverified proc oraAdjustStage(root,stack,count,members,metadata) uses [oraAdjustRef,oraAdjustText,oraAdjustNumber,oraAdjustPending,oraNumber,oraAttr,msg,msg1,oraIs,oraPath,oraAdjustParse,load32,oraDimension,docWidth,docHeight,xmlFolders] {
+unverified proc oraAdjustStage(root,stack,count,members,metadata) uses [oraAdjustRef,oraAdjustText,oraAdjustNumber,folderStageField,oraLayerIndex,oraAttr,msg,msg1,oraIs,oraPath,oraAdjustParse,load32,oraDimension,docWidth,docHeight,xmlFolders] {
     [oraAdjustRef,root] var marker = oraAdjustRef(root,1);
     [marker,oraAdjustNumber,oraAdjustText] var expected = marker ? oraAdjustNumber(oraAdjustText(marker)) : 0;
     [marker,expected,count,msg,stack] if (marker && (expected<1 || expected>count || msg(stack,"childCount")!=count+1)) { [] return 0; }
-    [oraAdjustPending,expected] oraAdjustPending[48] = expected;
-    [oraNumber,oraAttr,root] var deep = oraNumber(oraAttr(root,"kritacl:rgba16","0"),0);
+    [metadata,count] var pending = metadata+16*count;
+    [oraLayerIndex,oraAttr,root] var deep = oraLayerIndex(oraAttr(root,"kritacl:rgba16","0"));
     [] var seen = 0;
     [] var i = 0;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
         [oraAdjustRef,node] if (oraAdjustRef(node,1)) { [] return 0; }
         [oraAdjustRef,node] var attr = oraAdjustRef(node,0);
-        [oraAdjustPending,i] oraAdjustPending[4*i] = 0;
         [oraAttr,node] var path = oraAttr(node,"src","");
         [expected,oraIs,path,oraPath,i] if (expected && !oraIs(path,oraPath(i))) { [] return 0; }
         [attr] if (attr) {
-            [seen,expected,deep,i,load32,metadata,oraIs,oraAttr,node,oraAdjustParse,oraAdjustText,attr] if (
+            [seen,expected,deep,i,load32,metadata,oraIs,oraAttr,node,oraAdjustParse,oraAdjustText,attr,pending] if (
                 seen>=expected || deep==i+1 || load32(metadata,i*16+12)%2 ||
                 !oraIs(oraAttr(node,"kritacl:hold","1"),"1") ||
                 !oraIs(oraAttr(node,"x","0"),"0") || !oraIs(oraAttr(node,"y","0"),"0") ||
-                !oraAdjustParse(oraAdjustText(attr),4*i)) { [] return 0; }
-            // The decoded layer has already passed PNG header validation.
-            [msg,msg1,members,path] var png = msg(msg1(members,"objectForKey:",path),"bytes");
-            [png,oraDimension,load32,docWidth,docHeight] if (!png ||
+                !oraAdjustParse(oraAdjustText(attr),pending+16*i)) { [] return 0; }
+            // Full PNG decoding follows this metadata pass.
+            [msg1,members,path] var data = msg1(members,"objectForKey:",path);
+            [msg,data] var png = msg(data,"bytes");
+            [png,msg,data,oraDimension,load32,docWidth,docHeight] if (!png || msg(data,"length")<24 ||
                 oraDimension(load32(png,16))!=docWidth() || oraDimension(load32(png,20))!=docHeight()) { [] return 0; }
             [seen] seen = seen+1;
         }
@@ -127,41 +125,33 @@ unverified proc oraAdjustStage(root,stack,count,members,metadata) uses [oraAdjus
     [] i = 0;
     [i,count,xmlFolders] while (i<count || i<xmlFolders[0]) {
         [i,count,load32,metadata] var link = i<count ? load32(metadata,i*16+12)/8 : 0;
-        [i,xmlFolders] var group = i<xmlFolders[0] ? xmlFolders[6*(i+1)+4] : 0;
-        [link,count,group,oraAdjustPending] if (link>count || group>count ||
-            (link && oraAdjustPending[4*(link-1)]) || (group && oraAdjustPending[4*(group-1)])) { [] return 0; }
+        [i,xmlFolders,folderStageField] var group = i<xmlFolders[0] ? folderStageField(i+1,4) : 0;
+        [link,count,group,load32,pending] if (link>count || group>count ||
+            (link && load32(pending,16*(link-1))) || (group && load32(pending,16*(group-1)))) { [] return 0; }
         [i] i = i+1;
     }
     [] return 1;
 }
-// Check the actual pixels after recovering any masked originals. For
-// baked devices oraMaskRecover already matched the preview byte by byte.
-unverified proc oraAdjustPixels(pixels,count) uses [oraAdjustPending,oraAdjustBlank,docBytes] {
-    [count] while (count) {
-        [count] count = count-1;
-        [oraAdjustPending,count,oraAdjustBlank,pixels,docBytes] if (oraAdjustPending[4*count] &&
-            !oraAdjustBlank(pixels+count*docBytes())) { [] return 0; }
-    }
-    [] return 1;
-}
-unverified proc oraAdjustInstall(count,transparent) uses [oraAdjustPending,stackInfo,layerSlot,docTiles,setPaperTransparent] {
-    [oraAdjustPending] if (!oraAdjustPending[48]) { [] return 1; }
-    [stackInfo,oraAdjustPending] stackInfo[2540] = oraAdjustPending[48];
+unverified proc oraAdjustInstall(count,transparent,pending) uses [load32,stackInfo,layerSlot,docTiles,setPaperTransparent,putSlotFilter,putSlotFirst,putSlotSecond,putSlotThird,putSlotTag] {
     [] var i = 0;
+    [] var seen = 0;
     [i,count] while (i<count) {
-        [oraAdjustPending,i] if (oraAdjustPending[4*i]) {
+        [load32,pending,i] if (load32(pending,16*i)) {
             [layerSlot,i] var p = layerSlot(i);
-            [stackInfo,p,oraAdjustPending,i] stackInfo[2492+p] = oraAdjustPending[4*i];
-            [stackInfo,p,oraAdjustPending,i] stackInfo[2504+p] = oraAdjustPending[4*i+1];
-            [stackInfo,p,oraAdjustPending,i] stackInfo[2516+p] = oraAdjustPending[4*i+2];
-            [stackInfo,p,oraAdjustPending,i] stackInfo[2528+p] = oraAdjustPending[4*i+3];
+            [p,load32,pending,i,putSlotFilter] putSlotFilter(p,load32(pending,16*i));
+            [p,load32,pending,i,putSlotFirst] putSlotFirst(p,load32(pending,16*i+4));
+            [p,load32,pending,i,putSlotSecond] putSlotSecond(p,load32(pending,16*i+8));
+            [p,load32,pending,i,putSlotThird] putSlotThird(p,load32(pending,16*i+12));
             [] var t = 0;
             [t,docTiles] while (t<docTiles()) {
-                [stackInfo,p,t] stackInfo[3050+2432*p+t] = 0;
+                [p,t,putSlotTag] putSlotTag(p,t,0);
                 [t] t = t+1;
             }
+            [seen] seen = seen+1;
         }
         [i] i = i+1;
     }
+    [seen] if (!seen) { [] return 1; }
+    [stackInfo,seen] stackInfo[8] = seen;
     [setPaperTransparent,transparent] return setPaperTransparent(transparent);
 }

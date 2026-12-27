@@ -19,7 +19,7 @@ unverified proc swapBenchBytes(ptr,n) uses [swapTrace,abiCall,symbol] {
 // Compare the whole composited image, original pixels (including hidden
 // layers), mask bytes and stack metadata. Replace mask addresses with
 // presence flags so the trace is independent of the process address space.
-unverified proc swapBenchFrame() uses [swapTrace,store64,docWidth,docHeight,revision,historyCursor,historyBytes,projectDirty,state,stackInfo,swapBenchBytes,paper,docBytes,layerCount,layerRead,layerSlot,tileReleaseViews,swapError] {
+unverified proc swapBenchFrame() uses [swapTrace,store64,docWidth,docHeight,revision,historyCursor,historyBytes,projectDirty,state,stackInfo,swapBenchBytes,paper,docBytes,layerCount,layerRead,layerSlot,tileReleaseViews,swapError,slotMap,layerCapacity,recordWord] {
     [swapTrace] var meta = swapTrace[3];
     [store64,meta,docWidth] store64(meta,docWidth());
     [store64,meta,docHeight] store64(meta+8,docHeight());
@@ -37,18 +37,19 @@ unverified proc swapBenchFrame() uses [swapTrace,store64,docWidth,docHeight,revi
         [i] i = i+1;
     }
     [] i = 0;
-    [i] while (i<32234) {
-        [stackInfo,i] var value = stackInfo[i];
-        [i] if (i>=2468 && i<2480) { [value] value = value!=0; }
+    [layerCapacity] var words = 11+1440*layerCapacity();
+    [i,words] while (i<words) {
+        [stackInfo,i,recordWord] var value = i<11 ? stackInfo[i] : recordWord(i-11);
+        [i,layerCapacity] if (i>=11 && i<11+224*layerCapacity() && (i-11)%224==5) { [value] value = value!=0; }
         [store64,meta,i,value] store64(meta+120+8*i,value);
         [i] i = i+1;
     }
-    [swapBenchBytes,meta,paper,docBytes] if (!swapBenchBytes(meta,120+8*32234) ||
+    [swapBenchBytes,meta,paper,docBytes,words] if (!swapBenchBytes(meta,120+8*words) ||
         !swapBenchBytes(paper[0],docBytes())) { [] return 0; }
     [tileReleaseViews] tileReleaseViews(-1);
     [] i = 0;
     [i,layerCount] while (i<layerCount()) {
-        [stackInfo,layerSlot,i] var map = stackInfo[2468+layerSlot(i)];
+        [layerSlot,i,slotMap] var map = slotMap(layerSlot(i));
         [swapBenchBytes,layerRead,i,docBytes,map] if (!swapBenchBytes(layerRead(i),docBytes()) ||
             (map && !swapBenchBytes(map,docBytes()/4))) { [] return 0; }
         [i] i = i+1;
@@ -178,7 +179,7 @@ unverified proc swapBenchRun(ram) uses [swapBenchSeed,swapBenchPeak,swapBenchFra
     [swapPeaks,swapWritten,swapRead] return swapPeaks[2] && swapWritten() && swapRead() ? 0 : 22;
 }
 
-unverified proc runSwapBench() uses [nargs,arg,cocoaInit,msg,classOf,host,graphicsInit,paintInit,controlInit,swapTrace,abiCall,symbol,utf,memAlloc,swapBenchRun,swapShutdown,memFree,swapError,put,num] {
+unverified proc runSwapBench() uses [nargs,arg,cocoaInit,msg,classOf,host,graphicsInit,paintInit,controlInit,swapTrace,abiCall,symbol,utf,memAlloc,swapBenchRun,swapShutdown,memFree,swapError,put,num,layerCapacity] {
     [nargs,cocoaInit] if (nargs()!=2 || !cocoaInit()) { [] return 1; }
     [arg] var ram = arg(1)=="--reference" ? 256 : arg(1)=="--medium" ? 4 : arg(1)=="--low" ? 1 : 0;
     [ram] if (!ram) { [] return 2; }
@@ -190,7 +191,7 @@ unverified proc runSwapBench() uses [nargs,arg,cocoaInit,msg,classOf,host,graphi
     [swapTrace,abiCall,symbol,utf,ram] swapTrace[0] = abiCall(symbol("fopen"),utf("trace.bin"),
         utf(ram==256 ? "wbx" : "rb"),0,0,0,0,0);
     [swapTrace,memAlloc] swapTrace[2] = memAlloc(513*385*4);
-    [swapTrace,memAlloc] swapTrace[3] = memAlloc(120+8*32234);
+    [swapTrace,memAlloc,layerCapacity] swapTrace[3] = memAlloc(120+8*(11+1440*layerCapacity()));
     [swapTrace,symbol] swapTrace[4] = symbol("clock_gettime_nsec_np");
     // Touch the comparison buffer in the writer too. Otherwise only
     // the readbacks would include it in their process footprint.

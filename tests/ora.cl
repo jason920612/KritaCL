@@ -113,22 +113,24 @@ unverified proc verifyMembers(reader,data,cell) uses [abiCall,symbol,msg,msg1,cl
     [abiCall,symbol,reader,cell] return abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)==1 ? 0 : 17;
 }
 
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,installs,docBytes,abiCall,symbol,sampleLayers] {
+unverified proc replaceGrouped(count,active,pixels,metadata,grouped) uses [load32,installs,docBytes,abiCall,symbol,sampleLayers,fixtureLayerData] {
     [installs] installs[0] = installs[0]+1;
+    [fixtureLayerData,pixels] var lower = fixtureLayerData(pixels,0);
+    [count,fixtureLayerData,pixels] var upper = count==2 ? fixtureLayerData(pixels,1) : 0;
     [installs] if (installs[1]==2) {
         [docBytes] var stride = docBytes();
-        [count,active,abiCall,symbol,pixels,sampleLayers,stride] return count==2 && active==1 &&
-            !abiCall(symbol("memcmp"),pixels,sampleLayers[0],stride,0,0,0,0) &&
-            !abiCall(symbol("memcmp"),pixels+stride,sampleLayers[1],stride,0,0,0,0);
+        [count,active,abiCall,symbol,lower,upper,sampleLayers,stride] return count==2 && active==1 &&
+            !abiCall(symbol("memcmp"),lower,sampleLayers[0],stride,0,0,0,0) &&
+            !abiCall(symbol("memcmp"),upper,sampleLayers[1],stride,0,0,0,0);
     }
     [installs] if (installs[1]) {
-        [count,active,load32,pixels,metadata] return count==1 && active==0 &&
-            load32(pixels,0)==2155872256 && load32(metadata,0)==1 &&
+        [count,active,load32,lower,metadata] return count==1 && active==0 &&
+            load32(lower,0)==2155872256 && load32(metadata,0)==1 &&
             load32(metadata,4)==100 && !load32(metadata,8) && !load32(metadata,12);
     }
-    [count,active,load32,pixels,metadata] return count==2 && active==1 &&
-        load32(pixels,0)==2155872256 && !load32(pixels,12) &&
-        !load32(pixels,3840000) && load32(pixels,3840012)==4278255360 &&
+    [count,active,load32,lower,upper,metadata] return count==2 && active==1 &&
+        load32(lower,0)==2155872256 && !load32(lower,12) &&
+        !load32(upper,0) && load32(upper,12)==4278255360 &&
         load32(metadata,0)==1 && load32(metadata,4)==100 && !load32(metadata,8) && !load32(metadata,12) &&
         !load32(metadata,16) && load32(metadata,20)==5 && load32(metadata,24)==1 && load32(metadata,28)==1;
 }
@@ -300,6 +302,99 @@ unverified proc testZipMethods() uses [msg,msg1,classOf,ns,store32,load32,zipEnt
     [oraUnpack,data] return !oraUnpack(data);
 }
 
+// Exercise the archive independently of the two-layer test document.
+// Generate paths inside XML and as separate ZIP names. Each mask carries
+// its own layer number and coverage so collisions cannot pass unnoticed.
+unverified proc manyOraXML(count) uses [capture,put,num,putOraPath,putOraMaskPath,msg1,ns,finish] {
+    [capture] capture();
+    [put] put("<image w='1' h='1' xmlns:kritacl='urn:kritacl:document:1'><stack>");
+    [count] while (count>0) {
+        [count] count = count-1;
+        [put] put("<layer name='Repeated &amp; escaped &amp; long &amp; names &amp; with &amp; alpha &amp; coverage &amp; distinct &amp; indices &amp; ");
+        [num,count] num(count);
+        [put] put("' x='0' y='0' composite-op='svg:src-over' opacity='1.00' visibility='visible' src='");
+        [putOraPath,count] putOraPath(count);
+        [put] put("' kritacl:opacity-mask='");
+        [putOraMaskPath,count] putOraMaskPath(count);
+        [put] put("'/>");
+    }
+    [put] put("</stack></image>");
+    [msg1,ns,finish] return msg1(ns(finish()),"dataUsingEncoding:",4);
+}
+
+unverified proc manyOraEntries(archive,dir,png) uses [msg1,classOf,msg,store32,oraSelectionCRC,zipEntry,oraPath,oraMaskPath] {
+    [msg1,classOf] var mask = msg1(classOf("NSMutableData"),"dataWithLength:",29);
+    [msg,mask] var p = msg(mask,"mutableBytes");
+    [p] if (!p) { [] return 0; }
+    [store32,p] store32(p,0,827147083);
+    [store32,p] store32(p,4,1);
+    [store32,p] store32(p,8,1);
+    [store32,p,oraSelectionCRC,msg,png] store32(p,20,oraSelectionCRC(msg(png,"bytes"),msg(png,"length")));
+    [] var i = 0;
+    [i] while (i<128) {
+        [store32,p,i] store32(p,12,i);
+        [store32,p,i] store32(p,24,255-i);
+        [store32,p,oraSelectionCRC] store32(p,25,oraSelectionCRC(p,25));
+        [zipEntry,archive,dir,oraPath,i,png,oraMaskPath,mask] if (!zipEntry(archive,dir,oraPath(i),png) ||
+            !zipEntry(archive,dir,oraMaskPath(i),mask)) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc manyOraCheck(files,png) uses [msg,msg1,oraXML,ns,oraMaskMembers,oraAttribute,oraPath,oraMaskPath,load32] {
+    [oraXML,msg1,files,ns] var root = oraXML(msg1(files,"objectForKey:",ns("stack.xml")));
+    [msg1,root] var stack = msg1(root,"childAtIndex:",0);
+    [msg,files,stack,oraMaskMembers] if (msg(files,"count")!=258 || msg(stack,"childCount")!=128 ||
+        oraMaskMembers(files)!=128) { [] return 0; }
+    [oraPath,oraMaskPath] if (oraPath(12)!="data/layer12.png" || oraMaskPath(99)!="KritaCL/opacity/99.bin" ||
+        oraPath(100)!="data/layer100.png" || oraMaskPath(127)!="KritaCL/opacity/127.bin") { [] return 0; }
+    [] var i = 0;
+    [i] while (i<128) {
+        [msg1,stack,i] var node = msg1(stack,"childAtIndex:",127-i);
+        [oraAttribute,node,oraPath,i,oraMaskPath] if (!oraAttribute(node,"src",oraPath(i)) ||
+            !oraAttribute(node,"kritacl:opacity-mask",oraMaskPath(i))) { [] return 0; }
+        [msg1,files,ns,oraMaskPath,i] var mask = msg1(files,"objectForKey:",ns(oraMaskPath(i)));
+        [msg,mask] var p = msg(mask,"bytes");
+        [msg,mask,load32,p,i,msg1,png,files,ns,oraPath] if (msg(mask,"length")!=29 ||
+            load32(p,12)!=i || load32(p,24)%256!=255-i ||
+            !msg1(png,"isEqualToData:",msg1(files,"objectForKey:",ns(oraPath(i))))) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc testManyOra() uses [msg,msg1,classOf,ns,oraRender,manyOraXML,zipEntry,manyOraEntries,zipFinish,oraZipLayout,manyOraCheck,oraUnpack,oraPath] {
+    [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
+    [msg1,ns] var mime = msg1(ns("image/openraster"),"dataUsingEncoding:",4);
+    [oraRender] var png = oraRender(0,1,1);
+    [manyOraXML] var xml = manyOraXML(128);
+    [msg,xml,zipEntry,archive,dir,mime,manyOraEntries,png] if (msg(xml,"length")<=32768 ||
+        !zipEntry(archive,dir,"mimetype",mime) || !zipEntry(archive,dir,"stack.xml",xml) ||
+        !manyOraEntries(archive,dir,png)) { [] return 0; }
+    [msg1,classOf,archive] var duplicate = msg1(classOf("NSMutableData"),"dataWithData:",archive);
+    [zipFinish,archive,dir,oraZipLayout,manyOraCheck,oraUnpack,png] if (zipFinish(archive,dir,257) ||
+        !zipFinish(archive,dir,258) || oraZipLayout(archive,0)!=258 ||
+        oraZipLayout(archive,1) || oraZipLayout(archive,2) ||
+        !manyOraCheck(oraUnpack(archive),png)) { [] return 0; }
+    // Duplicate names still fail even when both declarations are late.
+    [zipEntry,duplicate,dir,oraPath,png,zipFinish,oraUnpack] return zipEntry(duplicate,dir,oraPath(100),png) &&
+        zipFinish(duplicate,dir,259) && !oraUnpack(duplicate);
+}
+
+// A syntactically valid manifest at the size boundary parses, but one
+// additional space prevents both writing and reading.
+unverified proc testOraXMLLimit() uses [msg1,msg3,ns,msg,classOf,oraXML,zipEntry] {
+    [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
+    [msg3,ns] var padded = msg3(ns("<image><stack/></image>"),"stringByPaddingToLength:withString:startingAtIndex:",2097152,ns(" "),0);
+    [msg1,padded] var data = msg1(padded,"dataUsingEncoding:",4);
+    [msg1,padded,ns] var excess = msg1(msg1(padded,"stringByAppendingString:",ns(" ")),"dataUsingEncoding:",4);
+    [oraXML,data,excess,zipEntry,archive,dir] return oraXML(data) && !oraXML(excess) &&
+        zipEntry(archive,dir,"stack.xml",data) && !zipEntry(archive,dir,"stack.xml",excess);
+}
+
 // Check literal interchange names, including our non-baseline Exclusion
 // extension. Do not conflate Source Over blending with Plus.
 unverified proc checkOraOperators() uses [fixtureMode,oraXML,oraStack,msg1,ns,oraAttribute,oraMode,oraArchive] {
@@ -328,7 +423,7 @@ unverified proc checkOraOperators() uses [fixtureMode,oraXML,oraStack,msg1,ns,or
     [rejected] return rejected;
 }
 
-unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods,checkOraTransparent,checkOraOperators] {
+unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods,testManyOra,testOraXMLLimit,checkOraTransparent,checkOraOperators] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -341,6 +436,8 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [testOraFile,url,ptr] var status = testOraFile(url,ptr);
     [status] if (!status) { [checkOraTransparent,url,ptr] status = checkOraTransparent(url,ptr); }
     [status,testZipMethods] if (!status && !testZipMethods()) { [] status = 45; }
+    [status,testManyOra] if (!status && !testManyOra()) { [] status = 47; }
+    [status,testOraXMLLimit] if (!status && !testOraXMLLimit()) { [] status = 48; }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,4096,7); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,4095); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,1,1); }
@@ -349,7 +446,7 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
-    [status] if (!status) { [put] put("OpenRaster variable sizes, rollback, XML, layers and preview OK\n"); }
+    [status] if (!status) { [put] put("OpenRaster 258-entry ZIP, XML limits, variable sizes, rollback, layers and preview OK\n"); }
     [status] return status;
 }
 

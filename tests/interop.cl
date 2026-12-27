@@ -50,14 +50,14 @@ unverified proc interopMaskFixture() uses [createCanvas,layerAdd,shapeDraw,insta
 
 // Verify the actual planes, mask bytes and composite independently. Pure
 // red and blue make the expected BGRA exact even at partial coverage.
-unverified proc checkInteropMasks(lowerOn,upperOn) uses [layerCount,layerSlot,layerPointer,stackInfo,interopCoverage,state,load32,put,num] {
+unverified proc checkInteropMasks(lowerOn,upperOn) uses [layerCount,layerSlot,layerPointer,interopCoverage,state,load32,put,num,slotMap,slotDisabled] {
     [layerCount] var first = layerCount()-2;
     [layerSlot,first] var a = layerSlot(first);
     [layerSlot,first] var b = layerSlot(first+1);
-    [stackInfo,a] var lower = stackInfo[2468+a];
-    [stackInfo,b] var upper = stackInfo[2468+b];
-    [lower,upper,stackInfo,a,b,lowerOn,upperOn] if (!lower || !upper || lower==upper ||
-        stackInfo[2480+a]!=1-lowerOn || stackInfo[2480+b]!=1-upperOn) {
+    [a,slotMap] var lower = slotMap(a);
+    [b,slotMap] var upper = slotMap(b);
+    [lower,upper,a,b,lowerOn,upperOn,slotDisabled] if (!lower || !upper || lower==upper ||
+        slotDisabled(a)!=1-lowerOn || slotDisabled(b)!=1-upperOn) {
         [put] put("Missing, shared or incorrectly enabled transparency mask\n");
         [] return 0;
     }
@@ -101,7 +101,7 @@ unverified proc verifyNativeMasks(url) uses [loadKRA,docWidth,docHeight,layerCou
     [] return 1;
 }
 
-unverified proc verifyNativePlanes(url,psd) uses [loadPSD,stackInfo,layerSlot,msg2,folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32] {
+unverified proc verifyNativePlanes(url,psd) uses [loadPSD,layerSlot,msg2,folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32,slotMap,slotDisabled] {
     [layerCount] var n = layerCount();
     [docBytes] var bytes = docBytes();
     [docWidth] var w = docWidth();
@@ -115,7 +115,7 @@ unverified proc verifyNativePlanes(url,psd) uses [loadPSD,stackInfo,layerSlot,ms
         [msg1,names,layerName,i] msg1(names,"addObject:",layerName(i));
         [i] i = i+1;
     }
-    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
+    [layerSlot,slotMap] var map = slotMap(layerSlot(1));
     [map,msg2,classOf,bytes] var coverage = map ? msg2(classOf("NSData"),"dataWithBytes:length:",map,bytes/4) : 0;
     // Krita drops private metadata. White paper becomes a paint layer.
     // Only PSD includes hidden paper on the transparent blend fixture.
@@ -138,8 +138,8 @@ unverified proc verifyNativePlanes(url,psd) uses [loadPSD,stackInfo,layerSlot,ms
         [i] i = i+1;
     }
     [n] if (n==8) {
-        [stackInfo,layerSlot] map = stackInfo[2468+layerSlot(2)];
-        [map,coverage,stackInfo,layerSlot,abiCall,symbol,msg,bytes] if (!map || !coverage || stackInfo[2480+layerSlot(2)] ||
+        [layerSlot,slotMap] map = slotMap(layerSlot(2));
+        [map,coverage,layerSlot,abiCall,symbol,msg,bytes,slotDisabled] if (!map || !coverage || slotDisabled(layerSlot(2)) ||
             abiCall(symbol("memcmp"),map,msg(coverage,"bytes"),bytes/4,0,0,0,0)) { [] return 0; }
         [put] put("Twilight sky mask preserved byte for byte\n");
     }

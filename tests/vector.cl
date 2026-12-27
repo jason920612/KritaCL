@@ -112,7 +112,7 @@ unverified proc vectorLimitCases(url) uses [vectorReset,vectorAdd,vectorCount,ve
     [i,vectorCount,saveSVG,url,loadSVG,vectorGet] if (i!=128 || vectorCount()!=128 || !saveSVG(url) ||
         !loadSVG(url) || vectorCount()!=128 || vectorGet(127,1)!=127) { [] return 44; }
     [layerCount] while (layerCount()<12) { [layerAdd] if (!layerAdd()) { [] return 45; } }
-    [vectorRasterize,vectorCount] if (vectorRasterize() || vectorCount()!=128) { [] return 46; }
+    [vectorRasterize,vectorCount,layerCount] if (!vectorRasterize() || vectorCount()!=128 || layerCount()!=13) { [] return 46; }
     [] return 0;
 }
 

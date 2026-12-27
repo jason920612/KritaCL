@@ -113,46 +113,46 @@ unverified proc adjustSpan(dst,p,pct,mask,rawMask,map,size) uses [load32,store32
     [] return 1;
 }
 
-unverified proc deepPlane(dst,p,raw,rawMask) uses [stackInfo,tileView,docBytes,deepSpan,renderMaskMap] {
-    [stackInfo,p] var key = stackInfo[3026+p];
+unverified proc deepPlane(dst,p,raw,rawMask) uses [tileView,docBytes,deepSpan,renderMaskMap,slotLink,slotOpacity,slotMode] {
+    [p,slotLink] var key = slotLink(p);
     [tileView,key] var mask = key ? tileView(key-1) : 0;
-    [deepSpan,dst,tileView,p,raw,stackInfo,mask,rawMask,renderMaskMap,docBytes] return deepSpan(dst,tileView(p),raw,
-        16*stackInfo[26+p]+stackInfo[3002+p],mask,rawMask,renderMaskMap(p),docBytes());
+    [deepSpan,dst,tileView,p,raw,mask,rawMask,renderMaskMap,docBytes,slotOpacity,slotMode] return deepSpan(dst,tileView(p),raw,
+        16*slotOpacity(p)+slotMode(p),mask,rawMask,renderMaskMap(p),docBytes());
 }
 
 // Composite in runs of up to 4096 pixels. Each folder uses a 32 KiB
 // transparent scratch span regardless of document size or nesting depth.
 // A deep source may be invisible yet supply the full 16-bit mask alpha.
-unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,tileView,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol] {
+unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol,layerCapacity,renderOp] {
     [folderPlan] var end = folderPlan(-1);
     [end] if (!end) { [] return 1; }
-    [memAlloc] var scratch = memAlloc(393216);
+    [memAlloc,layerCapacity] var scratch = memAlloc(32768*layerCapacity());
     [scratch] if (!scratch) { [] return 0; }
     [symbol] var clear = symbol("memset");
     [docBytes] var bytes = docBytes();
     [] var offset = 0;
     [offset,bytes] while (offset<bytes) {
         [offset,bytes] var size = bytes-offset<16384 ? bytes-offset : 16384;
-        [abiCall,clear,scratch] abiCall(clear,scratch,0,393216,0,0,0,0);
+        [abiCall,clear,scratch,layerCapacity] abiCall(clear,scratch,0,32768*layerCapacity(),0,0,0,0);
         [] var i = 0;
         [i,end] while (i<end) {
-            [folderOps,i] var key = folderOps[i];
-            [folderOps,i] var parent = folderOps[i+1];
-            [folderOps,i] var cover = folderOps[i+4];
+            [i,renderOp] var key = renderOp(i);
+            [i,renderOp] var parent = renderOp(i+1);
+            [i,renderOp] var cover = renderOp(i+4);
             [parent,scratch,dst,offset] var target = parent ? scratch+(parent-1)*32768 : dst+offset*2;
             [cover,source,raw,offset] var maskHi = cover && cover==source ? raw+offset*2 : 0;
             [cover,tileView,offset] var mask = cover ? tileView(cover-1)+offset : 0;
-            [folderOps,i] var map = folderOps[i+5];
+            [i,renderOp] var map = renderOp(i+5);
             [map] if (map) { [map,offset] map = map+offset/4; }
             [key] if (key<0) {
-                [adjustSpan,target,key,folderOps,i,mask,maskHi,map,size]
-                    adjustSpan(target,-key-1,folderOps[i+2],mask,maskHi,map,size);
+                [adjustSpan,target,key,i,mask,maskHi,map,size,renderOp]
+                    adjustSpan(target,-key-1,renderOp(i+2),mask,maskHi,map,size);
             } else {
-                [key,source,raw,offset,scratch] var hi = key>12 ? scratch+(key-13)*32768 :
+                [key,source,raw,offset,scratch,layerCapacity] var hi = key>layerCapacity() ? scratch+(key-layerCapacity()-1)*32768 :
                     key==source ? raw+offset*2 : 0;
                 [hi,tileView,key,offset] var lo = hi ? 0 : tileView(key-1)+offset;
-                [deepSpan,target,lo,hi,folderOps,i,mask,maskHi,map,size]
-                    deepSpan(target,lo,hi,16*folderOps[i+2]+folderOps[i+3],mask,maskHi,map,size);
+                [deepSpan,target,lo,hi,i,mask,maskHi,map,size,renderOp]
+                    deepSpan(target,lo,hi,16*renderOp(i+2)+renderOp(i+3),mask,maskHi,map,size);
             }
             [i] i = i+6;
         }
@@ -162,32 +162,32 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,folderOps,tileView,
     [] return 1;
 }
 
-unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,stackInfo,docBytes,toneRender,deepPlane,deepFolders,abiCall,symbol] {
-    [stackInfo] var source = stackInfo[1202];
+unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,stackInfo,docBytes,toneRender,deepPlane,deepFolders,abiCall,symbol,orderSlot,slotVisible,slotOpacity,slotLink] {
+    [stackInfo] var source = stackInfo[2];
     [docBytes] var bytes = docBytes()*2;
     [] var tmp = 0;
     [] var src = 0;
     [source] if (source) {
         [deepSource,msg,bytes] if (msg(deepSource[0],"length")!=bytes) { [] return 0; }
         [deepSource,msg] src = msg(deepSource[0],"bytes");
-        [stackInfo] if (stackInfo[1203]!=100 || stackInfo[1204]!=100 || stackInfo[1205]!=100) {
+        [stackInfo] if (stackInfo[3]!=100 || stackInfo[4]!=100 || stackInfo[5]!=100) {
             [memAlloc,bytes] tmp = memAlloc(bytes);
             [tmp] if (!tmp) { [] return 0; }
-            [toneRender,src,tmp,stackInfo] toneRender(src,tmp,0,stackInfo[1203],stackInfo[1204],stackInfo[1205]);
+            [toneRender,src,tmp,stackInfo] toneRender(src,tmp,0,stackInfo[3],stackInfo[4],stackInfo[5]);
             [tmp] src = tmp;
         }
     }
     [abiCall,symbol,dst,white,bytes] abiCall(symbol("memset"),dst,white ? 255 : 0,bytes,0,0,0,0);
-    [stackInfo] if (stackInfo[1219] || stackInfo[2540]) {
+    [stackInfo] if (stackInfo[7] || stackInfo[8]) {
         [deepFolders,dst,source,src] var ok = deepFolders(dst,source,src);
         [tmp] if (tmp) { [memFree,tmp] memFree(tmp); }
         [ok] return ok;
     }
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
-        [i,stackInfo] var p = stackInfo[2+i];
-        [stackInfo,p] if (stackInfo[14+p] && stackInfo[26+p]) {
-            [deepPlane,dst,p,source,src,stackInfo] deepPlane(dst,p,source==p+1 ? src : 0,source==stackInfo[3026+p] ? src : 0);
+        [i,orderSlot] var p = orderSlot(i);
+        [p,slotVisible,slotOpacity] if (slotVisible(p) && slotOpacity(p)) {
+            [deepPlane,dst,p,source,src,slotLink] deepPlane(dst,p,source==p+1 ? src : 0,source==slotLink(p) ? src : 0);
         }
         [i] i = i+1;
     }
