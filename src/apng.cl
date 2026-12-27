@@ -42,9 +42,13 @@ unverified proc apngControl(output,index,sequence,fps) uses [apngChunk,store32,e
     [apngFinish,frame] return apngFinish(frame,26);
 }
 
+// The largest RGBA8 cel occupies 36 MiB before scanline filters,
+// compression and framing. Keep the full animation limit at 256 MiB.
+unverified proc apngFrameLimit() uses [] { [] return 41943040; }
+
 // Return the next sequence number or zero on failure. fcTL and every
 // fdAT share a sequence. IDAT is the only frame payload without a number.
-unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,celLayer,snapshot,docWidth,docHeight,encodeBitmap,releaseImage,msg,completeRaster,load32,exportSwap,msg2,apngControl,apngChunk,store32,copyMem,apngFinish] {
+unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,celLayer,snapshot,docWidth,docHeight,encodeBitmap,releaseImage,msg,apngFrameLimit,completeRaster,load32,exportSwap,msg2,apngControl,apngChunk,store32,copyMem,apngFinish] {
     [animationPixels,celLayer,index] var pixels = animationPixels(celLayer(index),0);
     [pixels] if (!pixels) { [] return 0; }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
@@ -52,7 +56,7 @@ unverified proc apngFrame(output,index,sequence,fps) uses [animationPixels,celLa
     [encodeBitmap,image] var data = encodeBitmap(image,4);
     [releaseImage,image] releaseImage(image);
     [msg,data] var length = msg(data,"length");
-    [length,completeRaster,data] if (length<57 || length>33554432 || !completeRaster(data,length)) { [] return 0; }
+    [length,apngFrameLimit,completeRaster,data] if (length<57 || length>apngFrameLimit() || !completeRaster(data,length)) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
     // Each cel must use the same noninterlaced 8-bit RGBA layout.
     [load32,p,exportSwap,docWidth,docHeight] if (exportSwap(load32(p,8))!=13 ||

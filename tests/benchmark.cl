@@ -30,7 +30,7 @@ unverified proc seedBenchPlanes(w,h) uses [stackInfo,planes,store32,docTiles,set
         [stackInfo,p] stackInfo[26+p] = p==0 ? 100 : p==1 ? 85 : p==4 ? 72 : 100;
         [] var t = 0;
         [t,docTiles] while (t<docTiles()) {
-            [stackInfo,p,t] stackInfo[3050+p*1152+t] = p ? 1 : 2;
+            [stackInfo,p,t] stackInfo[3050+p*2432+t] = p ? 1 : 2;
             [t] t = t+1;
         }
         [p] p = p+1;

@@ -1,15 +1,16 @@
-// The 16,874 metadata cells are stored with each history snapshot.
+// The 32,234 metadata cells are stored with each history snapshot.
 // Count and active index [0..1], logical-to-physical slots [2..13],
 // visibility [14..25], opacity [26..37], UTF-8 names [38..1201],
 // 16-bit source and controls [1202..1205], transparent paper [1206],
 // animation holds [1207..1218] (zero means one frame), folders [1219..2467],
 // attached mask pointers [2468..2479], disabled flags [2480..2491],
-// filter type, three controls [2492..2539], count [2540], reserved [2541..3001],
+// filter type, three controls [2492..2539], count [2540], print resolution in milli-ppi [2541..2542],
+// reserved [2543..3001],
 // blend [3002..3013], alpha lock [3014..3025], mask source + 1 [3026..3037],
-// linked group number [3038..3049], tile tags [3050..16873]. Mask keys use physical slots.
+// linked group number [3038..3049], tile tags [3050..32233]. Mask keys use physical slots.
 // A tag of 0 means empty, 2 means fully opaque, 1 requires a pixel check.
 // A stroke can conservatively leave tag 1 on a completely erased tile.
-buffer stackInfo[16874];
+buffer stackInfo[32234];
 buffer planes[12];
 buffer blankPlanes[2]; // immutable transparent and opaque white templates
 
@@ -309,7 +310,7 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,renderCoverag
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,stackInfo] var p = stackInfo[2+i];
-        [stackInfo,p,tile] if (stackInfo[14+p] && stackInfo[26+p] && stackInfo[3050+p*1152+tile]) {
+        [stackInfo,p,tile] if (stackInfo[14+p] && stackInfo[26+p] && stackInfo[3050+p*2432+tile]) {
             [load32,planes,p,pos] var fg = load32(planes[p],pos);
             [fg] if (fg) {
                 [stackInfo,p,planes] var mask = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
@@ -337,7 +338,7 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,planes,paper,blankPla
     [i,floor] while (i && !floor) {
         [stackInfo,i] var slotId = stackInfo[1+i];
         [stackInfo,slotId,tile,renderMaskMap] if (stackInfo[14+slotId] && stackInfo[26+slotId]==100 && !stackInfo[3002+slotId] && !stackInfo[3026+slotId] &&
-            stackInfo[3050+1152*slotId+tile]==2 && !renderMaskMap(slotId)) {
+            stackInfo[3050+2432*slotId+tile]==2 && !renderMaskMap(slotId)) {
             [planes,slotId] base = planes[slotId];
             [i] floor = i;
         }
@@ -355,7 +356,7 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,planes,paper,blankPla
         [stackInfo,i] var p = stackInfo[2+i];
         [stackInfo,p] var pct = stackInfo[26+p];
         [stackInfo,p] var mode = stackInfo[3002+p];
-        [stackInfo,p,pct,tile] if (stackInfo[14+p] && pct && stackInfo[3050+1152*p+tile]) {
+        [stackInfo,p,pct,tile] if (stackInfo[14+p] && pct && stackInfo[3050+2432*p+tile]) {
             [planes,p] var src = planes[p];
             [stackInfo,p,planes] var mask = stackInfo[3026+p] ? planes[stackInfo[3026+p]-1] : 0;
             [renderMaskMap,p] var map = renderMaskMap(p);
@@ -383,7 +384,7 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,planes,paper,blankPla
 unverified proc markLayer(p) uses [editTiles,stackInfo,docTiles] {
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [editTiles,t,stackInfo,p] editTiles[t] = stackInfo[2492+p] ? 1 : stackInfo[3050+p*1152+t];
+        [editTiles,t,stackInfo,p] editTiles[t] = stackInfo[2492+p] ? 1 : stackInfo[3050+p*2432+t];
         [t] t = t+1;
     }
     [] return 0;
@@ -487,7 +488,7 @@ unverified proc clearPlane(p) uses [markLayer,copyMem,planes,blankPlanes,stackIn
     [copyMem,p,planes,blankPlanes,docBytes] copyMem(planes[p],blankPlanes[0],docBytes());
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [stackInfo,p,t] stackInfo[3050+p*1152+t] = 0;
+        [stackInfo,p,t] stackInfo[3050+p*2432+t] = 0;
         [t] t = t+1;
     }
     [] return 0;
@@ -543,7 +544,7 @@ unverified proc layerImport(ptr) uses [opacityEditing,paintUp,layerSlot,layerAct
     [copyMem,planes,p,ptr,docBytes] copyMem(planes[p],ptr,docBytes());
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [stackInfo,p,t] stackInfo[3050+1152*p+t] = 2;
+        [stackInfo,p,t] stackInfo[3050+2432*p+t] = 2;
         [editTiles,t] editTiles[t] = 1;
         [t] t = t+1;
     }
@@ -574,8 +575,8 @@ unverified proc layerDuplicate() uses [adjustSet,layerSlot,layerActive,layerInse
     [stackInfo,p,src] stackInfo[3038+p] = stackInfo[3038+src];
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [stackInfo,p,t,src] stackInfo[3050+1152*p+t] = stackInfo[3050+1152*src+t];
-        [editTiles,t,stackInfo,p] editTiles[t] = stackInfo[2492+p] ? 1 : stackInfo[3050+1152*p+t];
+        [stackInfo,p,t,src] stackInfo[3050+2432*p+t] = stackInfo[3050+2432*src+t];
+        [editTiles,t,stackInfo,p] editTiles[t] = stackInfo[2492+p] ? 1 : stackInfo[3050+2432*p+t];
         [t] t = t+1;
     }
     [editCommit] return editCommit(1);
@@ -624,7 +625,7 @@ unverified proc layerFlatten() uses [folderReset,paintUp,stackInfo,editBegin,cop
     [stackInfo,p] stackInfo[3038+p] = 0;
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [stackInfo,p,t,flattenedTag,planes] stackInfo[3050+1152*p+t] = stackInfo[1206] ? flattenedTag(planes[p],t) : 2;
+        [stackInfo,p,t,flattenedTag,planes] stackInfo[3050+2432*p+t] = stackInfo[1206] ? flattenedTag(planes[p],t) : 2;
         [editTiles,t] editTiles[t] = 1;
         [t] t = t+1;
     }
@@ -669,8 +670,8 @@ unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,p
     }
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
-        [stackInfo,p,q,t] var used = stackInfo[3050+1152*p+t] || stackInfo[3050+1152*q+t];
-        [stackInfo,p,t,used] stackInfo[3050+1152*p+t] = used ? 1 : 0;
+        [stackInfo,p,q,t] var used = stackInfo[3050+2432*p+t] || stackInfo[3050+2432*q+t];
+        [stackInfo,p,t,used] stackInfo[3050+2432*p+t] = used ? 1 : 0;
         [editTiles,t,used] editTiles[t] = used;
         [t] t = t+1;
     }

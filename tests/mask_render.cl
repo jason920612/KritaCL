@@ -21,8 +21,8 @@ unverified proc maskFlatRender() uses [createCanvas,bucket,layerAdd,stackInfo,la
         !layerAdd() || !bucket(0,0,16711680,100)) { [] return 1710; }
     // Both tiles are opaque in the original plane. A coverage map
     // must disqualify them from the full-opacity copy shortcut.
-    [stackInfo,layerSlot] stackInfo[3050+1152*layerSlot(1)] = 2;
-    [stackInfo,layerSlot] stackInfo[3051+1152*layerSlot(1)] = 2;
+    [stackInfo,layerSlot] stackInfo[3050+2432*layerSlot(1)] = 2;
+    [stackInfo,layerSlot] stackInfo[3051+2432*layerSlot(1)] = 2;
     [attachRenderMap,load32,paper,layerPointer] if (!attachRenderMap(1,-1) || load32(paper[0],0)!=4278190335 ||
         load32(paper[0],4)!=4286578815 || load32(paper[0],256)!=4286578815 || load32(paper[0],260)!=4294901760 ||
         load32(layerPointer(1),4)!=4294901760) { [] return 1711; }

@@ -29,7 +29,7 @@ unverified proc fixtureMaskSetup(kra) uses [abiCall,symbol,msg,vectorReset,creat
             [store32,ptr,j,fixtureMaskColor,i] store32(ptr,4*j,fixtureMaskColor(i,j));
             [j] j = j+1;
         }
-        [stackInfo,p] stackInfo[3050+1152*p] = 1;
+        [stackInfo,p] stackInfo[3050+2432*p] = 1;
         [i] i = i+1;
     }
     [kra] if (!kra) {
@@ -98,7 +98,7 @@ unverified proc fixtureMaskRoundTrip(url,kra,bake) uses [fixtureMaskSetup,msg2,c
         [archive,msg2,url] if (!archive || !msg2(archive,"writeToURL:atomically:",url,1)) { [] return 1752; }
     }
     [unpackRasterZip,readProjectFile,url,kra] var files = unpackRasterZip(readProjectFile(url),kra*2);
-    [msg,files,kra,oraMaskMembers,bake] if (msg(files,"count")!=(bake==2 ? 68 : kra ? 56 : 32) ||
+    [msg,files,kra,oraMaskMembers,bake] if (msg(files,"count")!=(bake==2 ? 65 : kra ? 56 : 32) ||
         oraMaskMembers(files)!=(bake==2 ? 0 : 12)) { [] return 1753; }
     [fixtureMaskDevice,files,kra,bake] if (!fixtureMaskDevice(files,kra,8,bake) ||
         !fixtureMaskDevice(files,kra,9,bake) || !fixtureMaskDevice(files,kra,11,bake)) { [] return 1754; }

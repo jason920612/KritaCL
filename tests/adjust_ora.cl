@@ -118,7 +118,7 @@ unverified proc adjustOraDraft(dir) uses [createCanvas,folderCreate,folderSetTit
         [stackInfo,p] var map = stackInfo[2468+p];
         [adjustKind,i,src,layerMode,layerOpacity,oraAdjustBlank,layerPointer,stackInfo,p,map,prior] if (
             adjustKind(i)!=(src-1)%8+1 || layerMode(i)!=src || layerOpacity(i)!=src*7 ||
-            !oraAdjustBlank(layerPointer(i)) || stackInfo[3050+1152*p] ||
+            !oraAdjustBlank(layerPointer(i)) || stackInfo[3050+2432*p] ||
             !map || map==prior || stackInfo[2480+p]!=(i==10)) { [] return 18; }
         [] j = 0;
         [j] while (j<289) {

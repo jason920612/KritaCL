@@ -10,33 +10,35 @@ unverified proc checkKraXML(data) uses [msg,msg1,msg3,classOf,ns,oraIs,oraAttrib
     [msg1,msg,root,ns] var image = msg(msg1(root,"elementsForName:",ns("IMAGE")),"firstObject");
     [oraAttribute,image] if (!oraAttribute(image,"width","1200") || !oraAttribute(image,"height","800") ||
         !oraAttribute(image,"name","KritaCL") || !oraAttribute(image,"mime","application/x-kra") ||
-        !oraAttribute(image,"colorspacename","RGBA")) { [] return 0; }
+        !oraAttribute(image,"colorspacename","RGBA") || !oraAttribute(image,"x-res","72") ||
+        !oraAttribute(image,"y-res","72")) { [] return 0; }
     [msg1,msg,image,ns] var stack = msg(msg1(image,"elementsForName:",ns("layers")),"firstObject");
     [msg1,stack,ns] var layers = msg1(stack,"elementsForName:",ns("layer"));
-    [msg,layers] if (msg(layers,"count")!=3) { [] return 0; }
+    [transparentPaper] var clear = transparentPaper();
+    [msg,layers,clear] if (msg(layers,"count")!=3-clear) { [] return 0; }
     [msg1,layers] var top = msg1(layers,"objectAtIndex:",0);
     [msg1,layers] var bottom = msg1(layers,"objectAtIndex:",1);
-    [msg1,layers] var paper = msg1(layers,"objectAtIndex:",2);
-    [oraAttribute,image,transparentPaper,paper] if (oraAttribute(image,"kritacl:paper","transparent")!=transparentPaper() ||
-        !oraAttribute(paper,"visible",transparentPaper() ? "0" : "1")) { [] return 0; }
-    [oraAttribute,top,bottom,paper] return oraAttribute(top,"filename","layer2") &&
+    [clear,msg1,layers] var paper = clear ? 0 : msg1(layers,"objectAtIndex:",2);
+    [oraAttribute,image,clear,paper] if (oraAttribute(image,"kritacl:paper","none")!=clear ||
+        (!clear && (!oraAttribute(paper,"visible","1") || !oraAttribute(paper,"filename","paper")))) { [] return 0; }
+    [oraAttribute,top,bottom] return oraAttribute(top,"filename","layer2") &&
         oraAttribute(top,"nodetype","paintlayer") && oraAttribute(top,"channellockflags","1110") &&
         oraAttribute(top,"compositeop","multiply") && oraAttribute(top,"opacity","13") &&
         oraAttribute(top,"visible","0") && oraAttribute(top,"selected","true") &&
         oraAttribute(bottom,"name","星河 '雲' & <月> \"青\" 🌙") &&
         oraAttribute(bottom,"filename","layer1") && oraAttribute(bottom,"opacity","255") &&
-        oraAttribute(bottom,"visible","1") && oraAttribute(paper,"filename","paper");
+        oraAttribute(bottom,"visible","1");
 }
 
-unverified proc checkKraTransparent(url) uses [state,sampleLayers,setPaperTransparent,saveKRA,unpackRasterZip,readProjectFile,checkKraXML,msg1,ns,verifyKraDevice,checkOraImage] {
+unverified proc checkKraTransparent(url) uses [state,sampleLayers,setPaperTransparent,saveKRA,unpackRasterZip,readProjectFile,checkKraXML,msg1,ns,msg,checkOraImage] {
     [state,sampleLayers] state[9] = sampleLayers[0];
     [setPaperTransparent] setPaperTransparent(1);
     [saveKRA,url] if (!saveKRA(url)) { [] return 22; }
     [unpackRasterZip,readProjectFile,url] var parts = unpackRasterZip(readProjectFile(url),2);
-    [checkKraXML,msg1,parts,ns,verifyKraDevice,checkOraImage] return
+    [checkKraXML,msg1,parts,ns,msg,checkOraImage] return
         checkKraXML(msg1(parts,"objectForKey:",ns("maindoc.xml"))) &&
         checkOraImage(msg1(parts,"objectForKey:",ns("mergedimage.png")),4) &&
-        verifyKraDevice(msg1(parts,"objectForKey:",ns("KritaCL/layers/paper")),2) ? 0 : 23;
+        msg(parts,"count")==11 && !msg1(parts,"objectForKey:",ns("KritaCL/layers/paper")) ? 0 : 23;
 }
 
 unverified proc verifyKraDevice(data,index) uses [msg,abiCall,symbol,utf,len,load32] {

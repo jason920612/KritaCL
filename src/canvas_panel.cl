@@ -86,21 +86,50 @@ unverified proc canvasSampler(view) uses [tr,msg,msg1,msgV,vec,ns,classOf] {
     [list] return list;
 }
 
-unverified proc canvasIntro(scale) uses [tr,capture,num,put,finish,docWidth,docHeight] {
+// Convert the requested pixel count to tenths of a millimeter, rounding
+// at display time. Screen zoom never changes the intended print size.
+unverified proc putMillimeters(pixels,ppi) uses [num,put] {
+    [pixels,ppi] var tenths = (pixels*254000+ppi/2)/ppi;
+    [tenths] if (!tenths) { [put] put("<0.1"); [] return 1; }
+    [tenths,num] num(tenths/10);
+    [tenths] if (tenths%10) {
+        [put] put(".");
+        [num,tenths] num(tenths%10);
+    }
+    [] return 1;
+}
+
+unverified proc putPrintSize(w,h) uses [putResolution,docXRes,docYRes,putMillimeters,put] {
+    [putResolution,docXRes] putResolution(docXRes());
+    [docXRes,docYRes] if (docXRes()!=docYRes()) {
+        [put] put(" × ");
+        [putResolution,docYRes] putResolution(docYRes());
+    }
+    [put] put(" ppi · ");
+    [putMillimeters,w,docXRes] putMillimeters(w,docXRes());
+    [put] put(" × ");
+    [putMillimeters,h,docYRes] putMillimeters(h,docYRes());
+    [put] put(" mm");
+    [] return 1;
+}
+
+unverified proc canvasIntro(scale) uses [tr,capture,num,put,finish,docWidth,docHeight,putPrintSize] {
     [capture] capture();
     [tr,put] put(tr("目前為 ","Current size "));
     [num,docWidth] num(docWidth());
     [put] put(" × ");
     [num,docHeight] num(docHeight());
-    [tr,put,scale] put(scale ? tr(" 像素。所有圖層與向量物件都會一起縮放。"," px. All layers and vector objects will scale together.") :
-        tr(" 像素。新增區域的圖層像素為透明，套用後會解除選取。"," px. New areas are transparent. Applying clears the selection."));
-    [tr,put] put(tr("\n每邊 1 至 4096 像素，總計最多 4,194,304 像素。","\nEach side can be 1 to 4096 pixels, up to 4,194,304 pixels in total."));
+    [put] put(" px · ");
+    [putPrintSize,docWidth,docHeight] putPrintSize(docWidth(),docHeight());
+    [tr,put,scale] put(scale ? tr("\n所有圖層與向量物件都會一起縮放。","\nAll layers and vector objects will scale together.") :
+        tr("\n新增區域的圖層像素為透明，套用後會解除選取。","\nNew areas are transparent. Applying clears the selection."));
+    [tr,put] put(tr("\n每邊 1 至 4096 像素，總計最多 9,437,184 像素。","\nEach side can be 1 to 4096 pixels, up to 9,437,184 pixels in total."));
     [finish] return finish();
 }
 
 // Report the actual pixel losses, including asymmetric center crops and
 // mixed operations that extend one axis while trimming the other.
-unverified proc canvasReviewText(w,h,op,param) uses [tr,capture,num,put,finish,docWidth,docHeight] {
+unverified proc canvasReviewText(w,h,op,param) uses [putPrintSize,tr,capture,num,put,finish,docWidth,docHeight] {
     [capture] capture();
     [num,docWidth] num(docWidth());
     [put] put(" × ");
@@ -109,7 +138,9 @@ unverified proc canvasReviewText(w,h,op,param) uses [tr,capture,num,put,finish,d
     [num,w] num(w);
     [put] put(" × ");
     [num,h] num(h);
-    [tr,put] put(tr(" 像素\n"," px\n"));
+    [put] put(" px\n");
+    [putPrintSize,w,h] putPrintSize(w,h);
+    [put] put("\n");
     [op] if (op) {
         [tr,put,op] put(op==1 ? tr("以最鄰近法縮放所有圖層。","Use nearest-neighbor sampling for all layers. ") : tr("以雙線性插值縮放所有圖層。","Use bilinear sampling for all layers. "));
         [tr,put] put(tr("向量物件也會依新尺寸調整。","Vector objects will scale with the image."));
@@ -183,7 +214,7 @@ unverified proc canvasPanel(scale) uses [tr,msg,msg1,msg3,msgV,vec,ns,classOf,ca
         [size] if (size<=0) {
             [tr,msg1,alert,ns,size] msg1(alert,"setInformativeText:",ns(size<0 ?
                 tr("寬高比與原圖不同。請只修改一邊，或取消勾選「保持原始寬高比」。","The aspect ratio changed. Edit one dimension or turn off “Keep aspect ratio”.") :
-                tr("請輸入 1 到 4096 的整數。調整後每邊最多 4096 像素，總計最多 4,194,304 像素。","Enter whole numbers from 1 to 4096. The result must fit within 4096 pixels per side and 4,194,304 pixels in total.")));
+                tr("請輸入 1 到 4096 的整數。調整後每邊最多 4096 像素，總計最多 9,437,184 像素。","Enter whole numbers from 1 to 4096. The result must fit within 4096 pixels per side and 9,437,184 pixels in total.")));
         } else {
             [size] w = size/8192;
             [size] h = size%8192;
@@ -208,4 +239,54 @@ unverified proc canvasPanel(scale) uses [tr,msg,msg1,msg3,msgV,vec,ns,classOf,ca
         }
     }
     [] return 0;
+}
+
+// A print-density edit has no pixel payload. Keep both axes together in
+// one paint history entry, including for imported non-square pixels.
+unverified proc changePrintDensity(dx,dy) uses [validResolution,docXRes,docYRes,editBegin,setResolution,editCommit] {
+    [dx,dy,validResolution,docXRes,docYRes] if (!validResolution(dx) || !validResolution(dy) ||
+        (dx==docXRes() && dy==docYRes())) { [] return 0; }
+    [editBegin] editBegin(-1);
+    [setResolution,dx,dy] setResolution(dx,dy);
+    [editCommit] return editCommit(0);
+}
+
+unverified proc printIntro() uses [capture,docWidth,docHeight,num,put,putPrintSize,tr,finish] {
+    [capture] capture();
+    [num,docWidth] num(docWidth());
+    [put] put(" × ");
+    [num,docHeight] num(docHeight());
+    [put] put(" px\n");
+    [putPrintSize,docWidth,docHeight] putPrintSize(docWidth(),docHeight());
+    [put,tr] put(tr("\n變更解析度只會調整列印尺寸，保留全部像素。請以 ORA 或 KRA 儲存。",
+        "\nChanging resolution adjusts the print size and keeps every pixel. Save as ORA or KRA."));
+    [finish] return finish();
+}
+
+unverified proc printPanel() uses [paintUp,dismissPickers,state,cursorHide,msg,msg1,classOf,tr,ns,printIntro,msgV,vec,transformField,resolutionText,docXRes,docYRes,parseResolution,changePrintDensity] {
+    [paintUp] paintUp();
+    [dismissPickers] dismissPickers();
+    [state] state[10] = 0;
+    [cursorHide] cursorHide();
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("列印尺寸","Print Size")));
+    [msg1,alert,ns,printIntro] msg1(alert,"setInformativeText:",ns(printIntro()));
+    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,72)),"autorelease");
+    [transformField,view,tr,resolutionText,docXRes] var a = transformField(view,39,tr("水平解析度（ppi）","Horizontal resolution (ppi)"),resolutionText(docXRes()));
+    [transformField,view,tr,resolutionText,docYRes] var b = transformField(view,6,tr("垂直解析度（ppi）","Vertical resolution (ppi)"),resolutionText(docYRes()));
+    [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
+    [msg1,alert,tr,ns] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
+    [msg1,alert,tr,ns] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
+    [msg1,msg,alert,a] msg1(msg(alert,"window"),"setInitialFirstResponder:",a);
+    [msg,alert] while (msg(alert,"runModal")==1000) {
+        [parseResolution,msg,a] var dx = parseResolution(msg(a,"stringValue"));
+        [parseResolution,msg,b] var dy = parseResolution(msg(b,"stringValue"));
+        [dx,dy] if (dx && dy) {
+            [changePrintDensity,dx,dy] changePrintDensity(dx,dy);
+            [] return 1;
+        }
+        [msg1,alert,tr,ns] msg1(alert,"setInformativeText:",ns(tr("請輸入 1 至 1000000 ppi，例如 300 或 118.11。",
+            "Enter a value between 1 and 1000000 ppi, such as 300 or 118.11.")));
+    }
+    [] return 1;
 }

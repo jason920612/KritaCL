@@ -131,8 +131,8 @@ unverified proc warpPointer(kind,flags,x,y,w,h) uses [warp,warpJob,warpButton,wa
 // AppKit can enqueue drags faster than a large feathered selection can
 // be sampled. Only consecutive drags in this window are redundant. Leave
 // mouse-up, modifier changes, other windows and menu actions in order.
-unverified proc warpLatest(event) uses [fxState,warp,warpJob,msg,msg4,host] {
-    [warp,warpJob,event,msg,host,fxState] if ((!fxState[7] && (!warp[0] || (!warp[13] && !warpJob[25]))) ||
+unverified proc warpLatest(event) uses [rampEdit,rampDragging,fxState,warp,warpJob,msg,msg4,host] {
+    [warp,warpJob,event,msg,host,fxState,rampEdit,rampDragging] if ((!rampEdit[1] && !rampDragging() && !fxState[7] && (!warp[0] || (!warp[13] && !warpJob[25]))) ||
         !event || msg(event,"type")!=6 || msg(event,"window")!=host[1]) { [event] return event; }
     [] var i = 0;
     [i] while (i<128) {

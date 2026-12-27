@@ -128,8 +128,8 @@ unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,paintUp,setExte
 }
 // Classify and decode the same immutable file contents. Return 2 for a
 // timeline, 1 for a still, or 0 without installing a document on failure.
-unverified proc openImageFile(url,tiff) uses [readProjectFile,readLocalFile,msg,load32,openDeep,openAnimation,loadRasterData] {
-    [readProjectFile,readLocalFile,url,tiff] var data = tiff ? readLocalFile(url) : readProjectFile(url);
+unverified proc openImageFile(url,tiff) uses [readProjectFile,readBoundedFile,deepFileLimit,msg,load32,openDeep,openAnimation,loadRasterData] {
+    [readProjectFile,readBoundedFile,deepFileLimit,url,tiff] var data = tiff ? readBoundedFile(url,deepFileLimit()) : readProjectFile(url);
     [data,msg] if (!data || msg(data,"length")<28) { [] return 0; }
     [tiff] if (!tiff) {
         [openAnimation,data] var animated = openAnimation(data);

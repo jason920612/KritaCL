@@ -118,7 +118,8 @@ unverified proc scanGIF(p,n,w,h) uses [load32,gifByte,gifTableSize,incomingDelay
 unverified proc validAnimationStream(data,row,height) uses [msg,memAlloc,store64,load64,abiCall,symbol,load32,memFree] {
     [msg,data] var size = msg(data,"length");
     [row,height] var bytes = row*height;
-    [size,bytes] if (!size || bytes<1 || bytes>16781312) { [] return 0; }
+    // Each decoded row starts with one filter byte before the pixel data.
+    [size,bytes] if (!size || bytes<1 || bytes>37748736+4096) { [] return 0; }
     [memAlloc,bytes] var tmp = memAlloc(bytes+20);
     [tmp] if (!tmp) { [] return 0; }
     [store64,tmp,bytes] store64(tmp,bytes);
@@ -149,7 +150,7 @@ unverified proc animationBits(p) uses [load32] {
 
 // For APNG require the default image to be frame zero. A separate poster
 // would otherwise be silently lost. A still PNG keeps its original path.
-unverified proc scanAPNG(p,n,w,h) uses [load32,exportSwap,abiCall,symbol,library,incomingDelays,validExtent,animationBits,msg,msg1,msg2,classOf,validAnimationStream] {
+unverified proc scanAPNG(p,n,w,h) uses [load32,exportSwap,abiCall,symbol,library,incomingDelays,validExtent,animationBits,msg,msg1,msg2,classOf,validAnimationStream,apngFrameLimit] {
     [] var count = 0;
     [] var frames = 0;
     [] var sequence = 0;
@@ -199,13 +200,13 @@ unverified proc scanAPNG(p,n,w,h) uses [load32,exportSwap,abiCall,symbol,library
         [tag] if (tag==1413563465) {
             [count] if (!count) { [] still = 1; }
             else {
-                [frames,payload,size] if (frames!=1 || payload+size>33554432) { [] return -1; }
+                [frames,payload,size,apngFrameLimit] if (frames!=1 || payload+size>apngFrameLimit()) { [] return -1; }
                 [msg2,stream,p,at,size] msg2(stream,"appendBytes:length:",p+at+8,size);
             }
             [payload,size] payload = payload+size;
         }
         [tag] if (tag==1413571686) {
-            [frames,size,payload,exportSwap,load32,p,at,sequence] if (frames<2 || size<4 || payload+size-4>33554432 ||
+            [frames,size,payload,apngFrameLimit,exportSwap,load32,p,at,sequence] if (frames<2 || size<4 || payload+size-4>apngFrameLimit() ||
                 exportSwap(load32(p,at+8))!=sequence) { [] return -1; }
             [msg2,stream,p,at,size] msg2(stream,"appendBytes:length:",p+at+12,size-4);
             [sequence] sequence = sequence+1;

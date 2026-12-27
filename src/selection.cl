@@ -205,7 +205,7 @@ unverified proc wandOffer(ptr,src,index,seed,tolerance,tail) uses [load32,wandMa
 // The paint bucket and the wand run serially, so they share one bounded
 // work queue. Mark on enqueue to admit each pixel at most once.
 unverified proc wandRegion(ptr,src,start,seed,tolerance) uses [floodQueue,memAlloc,docWidth,docHeight,wandOffer,load32] {
-    [floodQueue] if (!floodQueue[0]) { [floodQueue,memAlloc] floodQueue[0] = memAlloc(16777216); }
+    [floodQueue] if (!floodQueue[0]) { [floodQueue,memAlloc] floodQueue[0] = memAlloc(37748736); }
     [floodQueue] if (!floodQueue[0]) { [] return 0; }
     [docWidth] var w = docWidth();
     [docHeight,w] var n = docHeight()*w;

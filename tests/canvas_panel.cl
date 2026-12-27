@@ -15,7 +15,7 @@ unverified proc checkCanvasPanel() uses [canvasPlacement,canvasSizeToken] {
     }
     [canvasPlacement] if (canvasPlacement(4096,1,1,4096,8)!=(8192-4095)*16384+8192+4095 ||
         canvasPlacement(1,1,1,1,-1) || canvasPlacement(1,1,1,1,9) ||
-        canvasPlacement(1,1,4096,1025,4) || canvasPlacement(0,1,1,1,0)) { [] return 243; }
+        canvasPlacement(1,1,4096,2305,4) || canvasPlacement(0,1,1,1,0)) { [] return 243; }
     [canvasSizeToken] if (canvasSizeToken(1200,800,601,800,1)!=601*8192+401 ||
         canvasSizeToken(1200,800,1200,333,1)!=500*8192+333 ||
         canvasSizeToken(1200,800,400,267,1)!=400*8192+267 ||
@@ -27,10 +27,10 @@ unverified proc checkCanvasPanel() uses [canvasPlacement,canvasSizeToken] {
         canvasSizeToken(1,4096,1,1,1)!=8193 ||
         canvasSizeToken(1024,4096,2048,4096,1) ||
         canvasSizeToken(4096,1024,4096,2048,1) ||
-        canvasSizeToken(2048,2048,2049,2048,1) ||
+        canvasSizeToken(3072,3072,3073,3072,1) ||
         canvasSizeToken(2048,2048,2048,2048,1)!=2048*8192+2048) { [] return 245; }
     [canvasSizeToken] if (canvasSizeToken(1,1,0,1,0) || canvasSizeToken(1,1,10000,7,1) ||
-        canvasSizeToken(1,1,4097,2,0) || canvasSizeToken(1,1,4096,1025,0) ||
+        canvasSizeToken(1,1,4097,2,0) || canvasSizeToken(1,1,4096,2305,0) ||
         canvasSizeToken(1,1,4096,1024,0)!=4096*8192+1024 ||
         canvasSizeToken(1,1,2048,1,1)!=2048*8192+2048) { [] return 246; }
     [] return 0;

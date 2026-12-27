@@ -15,7 +15,7 @@ buffer folderStroke[3]; // cached pen epoch, tile, instruction limit
 
 unverified proc folderContribution(p,tile) uses [stackInfo] {
     [stackInfo,p,tile] if (!stackInfo[14+p] || !stackInfo[26+p] ||
-        (tile>=0 && !stackInfo[2492+p] && !stackInfo[3050+1152*p+tile])) { [] return 0; }
+        (tile>=0 && !stackInfo[2492+p] && !stackInfo[3050+2432*p+tile])) { [] return 0; }
     [stackInfo,p] var id = stackInfo[1220+p];
     [] var hops = 0;
     [id] while (id) {

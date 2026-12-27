@@ -35,7 +35,7 @@ unverified proc opacityRetained(ptr) uses [stackInfo,historyCursor,historyStack]
     }
     [historyCursor] var i = 12-historyCursor[1];
     [i,historyCursor] while (i<12+historyCursor[2]) {
-        [historyCursor,i] var row = ((historyCursor[0]+i)%12)*16874+2468;
+        [historyCursor,i] var row = ((historyCursor[0]+i)%12)*32234+2468;
         [] p = 0;
         [p] while (p<12) {
             [historyStack,row,p,ptr] if (historyStack[row+p]==ptr) { [] return 1; }
@@ -73,12 +73,12 @@ unverified proc opacityGray(pixel) uses [maskLuma] {
 
 // Stroke engines see opaque gray pixels, including for smudge and wet
 // pickup. The compositor always sees the original color plane, modulated
-// by the live coverage map. Cache at most one expanded 16 MiB surface.
+// by the live coverage map. Cache at most one expanded 36 MiB surface.
 unverified proc brushSurface(p) uses [opacityState,planes] {
     [opacityState,planes,p] return opacityState[1] ? opacityState[2] : planes[p];
 }
 unverified proc opacityExpand(p) uses [opacityState,memAlloc,stackInfo,docBytes,store32,load32] {
-    [opacityState] if (!opacityState[2]) { [opacityState,memAlloc] opacityState[2] = memAlloc(16777216); }
+    [opacityState] if (!opacityState[2]) { [opacityState,memAlloc] opacityState[2] = memAlloc(37748736); }
     [opacityState] if (!opacityState[2]) { [] return 0; }
     [stackInfo,p] var old = stackInfo[2468+p];
     [opacityState,old] if (opacityState[3]!=old) {
@@ -150,7 +150,7 @@ unverified proc opacityBake(p) uses [stackInfo,editBegin,planes,docBytes,load32,
     [stackInfo,p] stackInfo[2468+p] = 0;
     [] i = 0;
     [i,docTiles] while (i<docTiles()) {
-        [stackInfo,p,i] if (stackInfo[3050+1152*p+i]==2) { [stackInfo,p,i] stackInfo[3050+1152*p+i] = 1; }
+        [stackInfo,p,i] if (stackInfo[3050+2432*p+i]==2) { [stackInfo,p,i] stackInfo[3050+2432*p+i] = 1; }
         [i] i = i+1;
     }
     [markStack] markStack();

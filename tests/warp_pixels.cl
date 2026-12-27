@@ -122,16 +122,16 @@ unverified proc pixelWarpEllipse(src,dst,map) uses [selectEllipse,pixelWarpBox,w
 }
 
 unverified proc pixelWarpRamp(src,dst,map) uses [memAlloc,maskByte,store32,applyMask,pixelWarpBox,warpRaster,abiCall,symbol,warp,load32] {
-    [memAlloc] var ramp = memAlloc(260);
-    [ramp] if (!ramp) { [] return 2040; }
+    [memAlloc] var coverageRamp = memAlloc(260);
+    [coverageRamp] if (!coverageRamp) { [] return 2040; }
     [] var i = 0;
     [i] while (i<256) {
-        [maskByte,ramp,i] maskByte(ramp,i,i);
+        [maskByte,coverageRamp,i] maskByte(coverageRamp,i,i);
         [i] var alpha = (97*i)%256;
         [store32,src,i,alpha] store32(src,4*i,alpha*16777216+(alpha/2)*65536+(alpha/3)*256+alpha);
         [i] i = i+1;
     }
-    [applyMask,ramp] if (!applyMask(ramp,0)) { [] return 2041; }
+    [applyMask,coverageRamp] if (!applyMask(coverageRamp,0)) { [] return 2041; }
     [pixelWarpBox] pixelWarpBox(0,0,16,16);
     // Compare both the translation path and a full bilinear resample
     // equivalent to identity. The selection covers all 256 byte values.
@@ -141,9 +141,9 @@ unverified proc pixelWarpRamp(src,dst,map) uses [memAlloc,maskByte,store32,apply
         [warp,i] warp[10] = i;
         [warp,i] warp[11] = i;
         [warp,i] warp[12] = i;
-        [warpRaster,src,dst,map,abiCall,symbol,ramp] if (!warpRaster(src,dst,map) ||
+        [warpRaster,src,dst,map,abiCall,symbol,coverageRamp] if (!warpRaster(src,dst,map) ||
             abiCall(symbol("memcmp"),src,dst,1024,0,0,0,0) ||
-            abiCall(symbol("memcmp"),map,ramp,256,0,0,0,0)) { [] return 2042; }
+            abiCall(symbol("memcmp"),map,coverageRamp,256,0,0,0,0)) { [] return 2042; }
         [i] i = i+1;
     }
     [warp] warp[5] = 30;

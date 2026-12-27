@@ -104,7 +104,7 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,layerPointer,docTiles,s
     [] var i = 0;
     [docTiles] var count = docTiles();
     [i,layerCount] while (i<layerCount()) {
-        [layerSlot,i] var index = 3050+layerSlot(i)*1152;
+        [layerSlot,i] var index = 3050+layerSlot(i)*2432;
         [layerPointer,i] var ptr = layerPointer(i);
         [] var t = 0;
         [t,count] while (t<count) {
@@ -116,7 +116,7 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,layerPointer,docTiles,s
     [] return 1;
 }
 
-unverified proc canvasChange(nw,nh,op,param) uses [canvasMaskInstall,canvasBook,canvasValid,paintUp,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
+unverified proc canvasChange(nw,nh,op,param) uses [docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,paintUp,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit] {
     [canvasBook,canvasValid,nw,nh,op,param] if (canvasBook[12] || !canvasValid(nw,nh,op,param)) { [] return 0; }
     [paintUp] paintUp();
     [canvasStage,nw,nh,op,param] if (!canvasStage(nw,nh,op,param)) {
@@ -141,6 +141,9 @@ unverified proc canvasChange(nw,nh,op,param) uses [canvasMaskInstall,canvasBook,
     [resetSelection] resetSelection();
     [canvasMaskInstall,row] canvasMaskInstall(row);
     [canvasSwapPlanes,row] canvasSwapPlanes(row);
+    // A quarter turn exchanges the two physical axes, even on a square
+    // pixel grid. The old values were captured by editBegin above.
+    [op] if (op==3 || op==4) { [setResolution,docXRes,docYRes] setResolution(docYRes(),docXRes()); }
     [canvasBarrier,row] canvasBarrier(row);
     [canvasRetag] canvasRetag();
     [markStack] markStack();

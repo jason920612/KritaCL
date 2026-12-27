@@ -44,10 +44,11 @@ unverified proc restoreEffectProfile(packed) uses [applyEffectSettings] {
     [packed] if (packed/2097152!=18) { [] return 0; }
     [applyEffectSettings,packed] return applyEffectSettings(packed/16384%128,packed/128%128,packed%128);
 }
-// Layout is independent of the active brush. A missing or invalid tip
-// must not block restoration or saving of the workspace.
-unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,restoreBrushProfile,restoreEngineProfile,restoreEffectProfile,installBrushProgram] {
+// Layout and gradients are independent of the active brush. A missing
+// or invalid tip must not block restoration or saving of either one.
+unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,rampLoadBank,restoreBrushProfile,restoreEngineProfile,restoreEffectProfile,installBrushProgram] {
     [restoreDockProfile,msg1,defaults,ns] restoreDockProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Dock.v1")));
+    [rampLoadBank,defaults] rampLoadBank(defaults);
     [restoreBrushProfile,defaults,msg1,ns] if (!restoreBrushProfile(defaults,
         msg1(defaults,"integerForKey:",ns("KritaCL.Brush.v1")))) { [] return 0; }
     [restoreEngineProfile,msg1,defaults,ns] restoreEngineProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Engines.v1")));
@@ -56,9 +57,10 @@ unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,res
     [formula] if (formula) { [installBrushProgram,formula] installBrushProgram(formula,0); }
     [] return 1;
 }
-unverified proc storeBrushSettings(defaults) uses [dockProfile,effectProfile,brushSource,msg1,msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore] {
+unverified proc storeBrushSettings(defaults) uses [dockProfile,rampSaveBank,effectProfile,brushSource,msg1,msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore] {
     [defaults] if (!defaults) { [] return 0; }
     [msg2,defaults,dockProfile,ns] msg2(defaults,"setInteger:forKey:",dockProfile(),ns("KritaCL.Dock.v1"));
+    [rampSaveBank,defaults] var saved = rampSaveBank(defaults);
     [tipReady,tipStore,defaults] if (tipReady() && !tipStore(defaults)) { [] return 0; }
     [msg2,defaults,effectProfile,ns] msg2(defaults,"setInteger:forKey:",effectProfile(),ns("KritaCL.Effects.v1"));
     [brushSource] if (brushSource[0]) {
@@ -66,7 +68,7 @@ unverified proc storeBrushSettings(defaults) uses [dockProfile,effectProfile,bru
     } else { [msg1,defaults,ns] msg1(defaults,"removeObjectForKey:",ns("KritaCL.Formula.v1")); }
     [msg2,defaults,engineProfile,ns] msg2(defaults,"setInteger:forKey:",engineProfile(),ns("KritaCL.Engines.v1"));
     [msg2,defaults,encodeBrushProfile,ns] msg2(defaults,"setInteger:forKey:",encodeBrushProfile(),ns("KritaCL.Brush.v1"));
-    [] return 1;
+    [saved] return saved;
 }
 unverified proc loadBrushProfile() uses [msg,classOf,readBrushSettings] {
     [readBrushSettings,msg,classOf] return readBrushSettings(msg(classOf("NSUserDefaults"),"standardUserDefaults"));

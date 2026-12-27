@@ -8,6 +8,7 @@ project ["src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/g
     "src/engine_settings.cl",
     "src/pencil.cl",
     "tests/plane_history.cl",
+    "src/resolution.cl",
     "src/layers.cl",
     "src/adjust.cl",
     "src/adjust_valid.cl",

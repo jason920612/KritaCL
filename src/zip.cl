@@ -39,7 +39,11 @@ unverified proc zipEntry(output,directory,name,data) uses [zipOverBudget,zipCrc,
     [msg,data] var size = msg(data,"length");
     [msg,output] var offset = msg(output,"length");
     [offset] if (!offset) { [zipOverBudget] zipOverBudget[0] = 0; }
-    [n,size] if (n<1 || n>255 || size<1 || size>33554432) { [] return 0; }
+    // Most entries are at most one tiled 36 MiB plane. Only raw RGBA16
+    // and a mask with its original BGRA data need a larger allowance.
+    [name,msg1,ns] var limit = name=="KritaCL/source.rgba16" ? 75497472 :
+        msg1(ns(name),"hasPrefix:",ns("KritaCL/opacity/")) ? 47185948 : 41943040;
+    [n,size,limit] if (n<1 || n>255 || size<1 || size>limit) { [] return 0; }
     [abiCall,zipCrc,msg,data,size] var crc = abiCall(zipCrc[0],0,msg(data,"bytes"),size,0,0,0,0);
     [offset,name,zipDeflate,data,size] var compressed = offset && name!="mimetype" ? zipDeflate(data,size) : 0;
     [compressed] var method = compressed ? 8 : 0;

@@ -43,7 +43,7 @@ unverified proc kraStageOneMask(mask,base,members,seen,slot,i) uses [oraAttr,ora
         kraMaskPixels(data,defaults,left,top,dst,docWidth(),docHeight());
 }
 
-unverified proc kraStageMasks(stack,count,members,base,stage) uses [msg,classOf,msg1,kraMaskChild,kraStageOneMask,oraMaskMembers,ns] {
+unverified proc kraStageMasks(stack,count,members,base,stage) uses [msg,classOf,msg1,kraMaskChild,kraStageOneMask,oraMaskMembers,ns,kraPaperDevice] {
     [msg,classOf] var seen = msg(classOf("NSMutableSet"),"set");
     [] var i = 0;
     [i,count] while (i<count) {
@@ -57,8 +57,8 @@ unverified proc kraStageMasks(stack,count,members,base,stage) uses [msg,classOf,
     }
     [base] if (!base) {
         [oraMaskMembers,members] var old = oraMaskMembers(members);
-        [old,msg,seen,members,count] return !(old && msg(seen,"count")) &&
-            msg(members,"count")==5+3*(count+1)+old+msg(seen,"count");
+        [old,msg,seen,members,count,kraPaperDevice,stack] return !(old && msg(seen,"count")) &&
+            msg(members,"count")==5+3*(count+kraPaperDevice(stack))+old+msg(seen,"count");
     }
     // A shape selection takes precedence over a pixel selection in Krita.
     // Refuse either an unrepresented shape or an orphan raster attachment.

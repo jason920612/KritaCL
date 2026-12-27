@@ -72,7 +72,19 @@ unverified proc checkAnimationPatch() uses [msg,classOf,createCanvas,bucket,laye
     [] return 0;
 }
 
-unverified proc checkAnimationRead(url) uses [createCanvas,bucket,layerAdd,selectBox,layerToggle,layerSetOpacity,installCelHold,saveAPNG,saveGIF,readProjectFile,openAnimation,encodeBitmap,snapshot,releaseImage,layerPointer,checkAnimationRollback,layerCount,layerActive,layerVisible,frameRate,celHold,docWidth,docHeight,load32,rasterOffset,paintDirty,paintUndo,selection,transparentPaper,checkAnimationPatch] {
+// At the pixel and height limits each inflated RGBA8 frame contains
+// 36 MiB of pixels plus exactly 4,096 filter bytes, even for sparse art.
+unverified proc checkLargeAPNG(url) uses [createCanvas,paintLineDown,paintUp,layerAdd,saveAPNG,openImageFile,docWidth,docHeight,layerCount,layerPointer,load32,docBytes] {
+    [createCanvas,paintLineDown,paintUp,layerAdd,saveAPNG,url] if (createCanvas(2304,4096,1)!=1 ||
+        !paintLineDown(2303,4095,3,255,100) || !paintUp() || !layerAdd() ||
+        !paintLineDown(0,0,3,16711680,100) || !paintUp() || !saveAPNG(url,12)) { [] return 3234; }
+    [createCanvas,openImageFile,url,docWidth,docHeight,layerCount] if (createCanvas(3,2,1)!=1 ||
+        openImageFile(url,0)!=2 || docWidth()!=2304 || docHeight()!=4096 || layerCount()!=2) { [] return 3235; }
+    [load32,layerPointer,docBytes] return !load32(layerPointer(0),0) && load32(layerPointer(0),docBytes()-4)==4278190335 &&
+        load32(layerPointer(1),0)==4294901760 && !load32(layerPointer(1),docBytes()-4) ? 0 : 3236;
+}
+
+unverified proc checkAnimationRead(url) uses [createCanvas,bucket,layerAdd,selectBox,layerToggle,layerSetOpacity,installCelHold,saveAPNG,saveGIF,readProjectFile,openAnimation,encodeBitmap,snapshot,releaseImage,layerPointer,checkAnimationRollback,layerCount,layerActive,layerVisible,frameRate,celHold,docWidth,docHeight,load32,rasterOffset,paintDirty,paintUndo,selection,transparentPaper,checkAnimationPatch,checkLargeAPNG,msg,classOf] {
     [createCanvas,bucket] if (createCanvas(19,13,1)!=1 || !bucket(0,0,16711680,100)) { [] return 238; }
     // A still PNG follows the existing static decoder. A one-cel APNG
     // exported by KritaCL is readable as an ordinary PNG, too.
@@ -112,5 +124,10 @@ unverified proc checkAnimationRead(url) uses [createCanvas,bucket,layerAdd,selec
     [load32,layerPointer,blue,rasterOffset] if (load32(layerPointer(0),0)!=4294901760 ||
         load32(layerPointer(1),0)!=4294967295 || blue%256!=255 || blue/256%256<126 ||
         blue/256%256>129 || load32(layerPointer(2),rasterOffset(18,12))!=4278255360) { [] return 249; }
-    [checkAnimationPatch] return checkAnimationPatch();
+    [checkAnimationPatch] result = checkAnimationPatch();
+    [result] if (result) { [result] return result; }
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [checkLargeAPNG,url] result = checkLargeAPNG(url);
+    [msg,pool] msg(pool,"drain");
+    [result] return result;
 }

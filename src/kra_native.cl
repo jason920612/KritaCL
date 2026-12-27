@@ -101,7 +101,9 @@ unverified proc kraReadTiles(data,dst,w,h,left,top,scratch,alpha) uses [msg,len,
         abiCall(compare,p,utf(header),len(header),0,0,0,0)) { [] return 0; }
     [kraDecimal,p,n,len,header] var first = kraDecimal(p,n,len(header),10);
     [first] var count = first%65536;
-    [first,count] if (first<0 || count>1152) { [] return 0; }
+    // At most 2432 tiles per device including cropped or offset tiles.
+    // Raw BGRA tiles plus ASCII headers fit in a 40 MiB ZIP member.
+    [first,count] if (first<0 || count>2432) { [] return 0; }
     [first] var pos = first/65536;
     // Tiles may be in any order. One word per possible grid position.
     [scratch] var seen = scratch+16384;
@@ -302,11 +304,14 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
     [kraCommitMasks,stack,count,active,pixels,records,members,base] return kraCommitMasks(stack,count,active<0 ? count-1 : active,pixels,records,1,members,base);
 }
 
-unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {
+unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes,parseResolution,setResolution] {
     [kraNativeXML,xml] var image = kraNativeXML(xml);
     [image] if (!image) { [] return 0; }
     [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
     [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
+    [parseResolution,oraAttr,image] var xr = parseResolution(oraAttr(image,"x-res","72"));
+    [parseResolution,oraAttr,image] var yr = parseResolution(oraAttr(image,"y-res","72"));
+    [xr,yr] if (!xr || !yr) { [] return 0; }
     [kraFlatStack,kraNativeLayers,image] var stack = kraFlatStack(kraNativeLayers(image),0);
     [msg,stack] var count = msg(stack,"childCount");
     [count] if (count<1 || count>12) { [] return 0; }
@@ -316,5 +321,6 @@ unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNu
     [pixels,kraNativeInstall,members,image,stack,count] var ok = pixels && kraNativeInstall(members,image,stack,count,pixels);
     [pixels] if (pixels) { [memFree,pixels] memFree(pixels); }
     [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }
+    else { [setResolution,xr,yr] setResolution(xr,yr); }
     [ok] return ok;
 }

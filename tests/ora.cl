@@ -147,7 +147,7 @@ unverified proc testStackVariants(data,url) uses [oraUnpack,msg1,ns,classOf,msg,
         [i] var xml = i==0 ? "<image w='1200' h='800'><stack><layer src='data/layer0.png'/></stack></image>" :
             i==1 ? "<image w='1200' h='800'><stack><layer name='圖層 1' src='data/layer0.png'/><layer name='白紙' src='data/paper.png'/></stack></image>" :
             i==2 ? "<image w='1600' h='810'><stack><layer src='data/missing.png'/><layer src='data/layer0.png'/></stack></image>" :
-            i==3 ? "<image w='4096' h='1025'><stack><layer src='data/layer0.png'/></stack></image>" :
+            i==3 ? "<image w='4096' h='2305'><stack><layer src='data/layer0.png'/></stack></image>" :
             "<image w='4097' h='800'><stack><layer src='data/layer0.png'/></stack></image>";
         [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
         [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");

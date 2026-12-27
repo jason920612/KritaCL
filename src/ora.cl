@@ -52,7 +52,7 @@ unverified proc appendXMLName(xml,index) uses [msg1,msg2,ns,finish,layerName,fol
 }
 
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [oraAdjustRoot,oraAdjustAttribute,folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraMaskAttribute,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
+unverified proc oraStack(total) uses [docXRes,docYRes,putResolution,oraAdjustRoot,oraAdjustAttribute,folderOf,oraTransition,capture,put,num,finish,appendXMLName,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,selection,oraMaskAttribute,oraOperation,oraPath,msg1,ns,docWidth,docHeight,msg,classOf,transparentPaper,celHold] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -60,6 +60,12 @@ unverified proc oraStack(total) uses [oraAdjustRoot,oraAdjustAttribute,folderOf,
     [num,docWidth] num(docWidth());
     [put] put("' h='");
     [num,docHeight] num(docHeight());
+    [docXRes,docYRes] if (docXRes()!=72000 || docYRes()!=72000) {
+        [put] put("' xres='");
+        [putResolution,docXRes] putResolution(docXRes());
+        [put] put("' yres='");
+        [putResolution,docYRes] putResolution(docYRes());
+    }
     [put] put("' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='");
     [put,hidden] put(hidden ? "transparent'" : "white'");
     [projectAttributes] projectAttributes();

@@ -6,6 +6,26 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Take an A4 illustration back to Krita
+
+1. Press **⌘N** and choose **A4 Portrait** or **A4 Landscape** for 2480 × 3508 or 3508 × 2480 pixels at 300 ppi. Select a transparent background to avoid a separate paper layer.
+2. Use **File → Open Layered KRA (Experimental)** to edit an existing drawing. Try `aurora-300ppi.kra`. Paint black on the upper layer’s transparency mask to hide part of the aurora. Paint white to reveal it. The landscape stays on its own layer.
+3. **Image → Print Size** shows millimetres and both resolution values. Changing ppi preserves every pixel and takes one undo step. The two axes swap on a quarter turn. ORA and layered KRA keep three decimal places. A missing value defaults to 72 ppi.
+4. Keep an ORA master with **⌥⇧⌘S**. Use **File → Export KRA Copy (Experimental)** for the return trip and open the copy in Krita. Preserve your original KRA. Direct saving back to it and full Krita document support are still pending.
+
+The [A4 test](https://github.com/jason920612/KritaCL/issues/1) covers sRGB RGBA8, two paint layers and one raster transparency mask. In both orientations, the bottom layer occupies all 2,145 tiles. `make interop` checks two native Krita saves, crossing a tile boundary with the brush and mask, undo and redo, every byte of both layers and the mask, layer names, order and both resolution values. Tested with Krita 5.3.5.
+
+## Paint the sky with a gradient
+
+![Northern Lights with six editable stops in the Traditional Chinese interface](gradient.png)
+
+Choose **File → Open Gradient Example “Northern Lights”**. Drag the turquoise stop up the line to brighten more of the sky. Click **Original** to compare. The lake reflection is a separate layer in this ten-layer example. Use `aurora.ora` to open the project directly.
+
+- Drag with **G** to paint a gradient. Press **⇧G** to preview and edit it. Move either endpoint, drag the line, or click the colour strip to add a stop. Choose from eight presets, six shapes and three spread modes. Each of the 2–12 stops has its own opacity.
+- **Tab** cycles through stops. Left and right move a stop, up and down adjust opacity, and Shift multiplies the step by ten. **X** reverses the gradient. **C** changes colour. Delete removes an interior stop.
+- **⌘Z** and **⇧⌘Z** navigate up to 32 preview edits. **Esc** cancels the current drag or preview. **Use in Tool** keeps the settings. **Return** paints the result on the current layer as one undoable edit.
+- Click **+** in Favorites to store up to four gradients. Shift-click a saved gradient and click again to replace it. Favorites survive cancellation of the preview and are stored with your preferences.
+
 ## Shape a Bézier path
 
 Choose **File → Open Bézier Example “Crane at Dawn”**. Drag the blue square on the wing, then move one of its round handles to change the curve. You can also open the release attachment `crane.svg`. Its 94 editable objects include the birds, feathers and waves.
@@ -94,7 +114,7 @@ KritaCL writes a separate recovery copy about once a minute when you have unsave
 
 ## Limits and building from source
 
-Documents support 12 layers shared between paint and filters, plus 12 groups. Each side can be up to 4,096 pixels, with a total limit of 4,194,304 pixels. Both 2,048 × 2,048 and 4,096 × 1,024 fit.
+Documents support 12 layers shared between paint and filters, plus 12 groups. Each side can be up to 4,096 pixels, with a total limit of 9,437,184 pixels. Both 3,072 × 3,072 and 4,096 × 2,304 fit.
 
 With Apple’s Command Line Tools installed, run these commands from the repository root.
 
@@ -104,4 +124,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.369](https://github.com/jason920612/codelang/tree/6bdb153a52c4667d52d568bd64bf91ccb897a8de). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.370](https://github.com/jason920612/codelang/tree/a5d62c5a52dea2216c427742db45f45a58836f35). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

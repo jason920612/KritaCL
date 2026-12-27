@@ -16,10 +16,11 @@ unverified proc toolOverlayOpen() uses [curveDrawing,selection,state,vectorEditi
         (state[19] ? vectorEditing() && vectorSelected()>=0 : selection[0]);
 }
 
-unverified proc beginTool(col,row) uses [state,gesture,bucket,marquee,selectionTolerance,selectWand,lassoBegin] {
+unverified proc beginTool(col,row) uses [state,gesture,rampSync,bucket,marquee,selectionTolerance,selectWand,lassoBegin] {
     [state] if (state[3]==4) {
         [bucket,col,row,state] return 2*bucket(col,row,state[1],state[2]);
     }
+    [state] if (state[3]==5) { [rampSync] rampSync(); }
     [gesture,col] gesture[0] = col;
     [gesture,row] gesture[1] = row;
     [gesture,col] gesture[2] = col;
@@ -42,7 +43,7 @@ unverified proc shapeRadius() uses [gesture,state] {
     [gesture,state] return gesture[4]>=8 && state[15] ? 0 : state[0];
 }
 
-unverified proc moveTool(col,row,releaseButton) uses [gesture,state,uiClamp,selectCombine,lassoPoint,lassoFinish,gradient,uiBackdrop,shapeDraw,shapeRadius,vectorAdd,docWidth,docHeight] {
+unverified proc moveTool(col,row,releaseButton) uses [gesture,state,uiClamp,selectCombine,lassoPoint,lassoFinish,rampFill,shapeDraw,shapeRadius,vectorAdd,docWidth,docHeight] {
     [gesture,uiClamp,col,docWidth] gesture[2] = uiClamp(col,0,docWidth()-1);
     [gesture,uiClamp,row,docHeight] gesture[3] = uiClamp(row,0,docHeight()-1);
     [gesture] if (gesture[4]==6 && gesture[5]==2) {
@@ -65,8 +66,7 @@ unverified proc moveTool(col,row,releaseButton) uses [gesture,state,uiClamp,sele
         [selectCombine,gesture] selectCombine(gesture[0],gesture[1],gesture[2],gesture[3],gesture[5],gesture[6]);
     } else {
         [gesture] if (gesture[0]!=gesture[2] || gesture[1]!=gesture[3]) {
-            [gradient,gesture,state,uiBackdrop] gradient(gesture[0],gesture[1],gesture[2],gesture[3],
-                state[1],16777215-uiBackdrop[0],state[2]);
+            [rampFill,gesture,state] rampFill(gesture[0],gesture[1],gesture[2],gesture[3],state[2]);
         }
     }
     [] return 1;
@@ -166,7 +166,7 @@ unverified proc drawShapeGuide(h) uses [gesture,state,selection,shapeRadius,shap
     [endOverlayClip] return endOverlayClip();
 }
 
-unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,selectionGuide,line,uiDot,uiBackdrop,drawShapeGuide,drawVectorHandles,viewColumn,selectionMaskUI] {
+unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,selectionGuide,line,uiDot,rampEnds,drawShapeGuide,drawVectorHandles,viewColumn,selectionMaskUI] {
     [state,gesture] var selecting = state[10]==5 && gesture[4]==6;
     [state,gesture] if (state[10]==5 && gesture[4]>=7) { [drawShapeGuide,h] drawShapeGuide(h); }
     [state] if (state[19]) { [drawVectorHandles,w,h] return drawVectorHandles(w,h); }
@@ -189,6 +189,6 @@ unverified proc drawToolOverlay(w,h) uses [selection,state,gesture,selectionGuid
     [state,gesture] var y2 = state[6]+(gesture[3]*2+1)*state[4]/200;
     [line,x1,y1,x2,y2] line(x1,y1,x2,y2,3,1052949);
     [line,x1,y1,x2,y2] line(x1,y1,x2,y2,1,16777215);
-    [uiDot,x1,y1,state] uiDot(x1,y1,state[1]);
-    [uiDot,x2,y2,uiBackdrop] return uiDot(x2,y2,16777215-uiBackdrop[0]);
+    [uiDot,x1,y1,rampEnds] uiDot(x1,y1,rampEnds(0));
+    [uiDot,x2,y2,rampEnds] return uiDot(x2,y2,rampEnds(1));
 }

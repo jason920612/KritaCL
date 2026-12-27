@@ -174,7 +174,7 @@ unverified proc onionBackground(index) uses [onionCache,revision,layerActive,cel
     [pen,layerActive,index,celLinked] var cacheable = !pen[0] || (index==layerActive() && !celLinked(index));
     [cacheable,onionCache,revision,index,w,h,transparentPaper] if (cacheable && onionCache[5]==transparentPaper() && onionCache[1]==revision[0] &&
         onionCache[2]==index && onionCache[3]==w && onionCache[4]==h) { [onionCache] return onionCache[0]; }
-    [onionCache] if (!onionCache[0]) { [onionCache,memAlloc] onionCache[0] = memAlloc(16777216); }
+    [onionCache] if (!onionCache[0]) { [onionCache,memAlloc] onionCache[0] = memAlloc(37748736); }
     [onionCache] var dst = onionCache[0];
     [dst] if (!dst) { [] return 0; }
     [onionCache] onionCache[3] = 0;
@@ -200,7 +200,7 @@ unverified proc onionBackground(index) uses [onionCache,revision,layerActive,cel
 unverified proc animationPixels(index,onion) uses [celCount,celOrdinal,animationPreview,memAlloc,blankPlanes,transparentPaper,onionBackground,composeCel] {
     [index,celOrdinal] if (celOrdinal(index)<0) { [] return 0; }
     [animationPreview] if (!animationPreview[0]) {
-        [animationPreview,memAlloc] animationPreview[0] = memAlloc(16777216);
+        [animationPreview,memAlloc] animationPreview[0] = memAlloc(37748736);
     }
     [onion,celCount,animationPreview] if (onion && celCount()>1 && animationPreview[0]) {
         [onionBackground,index] var bg = onionBackground(index);

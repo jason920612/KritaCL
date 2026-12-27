@@ -6,14 +6,14 @@ unverified proc pixelAt(img,x,y) uses [load32,rasterOffset] {
 // Exercise the final byte at maximum capacity, then switch between empty
 // canvases without clearing the pen epoch or reallocating the planes.
 unverified proc checkExtents(img) uses [docBytes,docColumns,docTiles,rasterOffset,brushTile,pixelAt,paintDown,paintUp,paintUndo,paintRedo,bucket,setExtent,selectBox,selection,deselect,setBrushSymmetry,historyCursor] {
-    [docBytes,docColumns,docTiles,rasterOffset,brushTile,pixelAt,img] if (docBytes()!=16777216 ||
-        docColumns()!=64 || docTiles()!=1024 || rasterOffset(4095,1023)!=16777212 ||
-        brushTile(4095,1023)!=1023 || pixelAt(img,4095,1023)!=4294967295) { [] return 181; }
-    [paintDown,paintUp,pixelAt,img,paintUndo] if (!paintDown(4095,1023,1,0,100,0) || !paintUp() ||
-        pixelAt(img,4095,1023)!=4278190080 || !paintUndo()) { [] return 182; }
-    [bucket,pixelAt,img,paintUndo] if (!bucket(4095,1023,255,100) || pixelAt(img,0,0)!=4278190335 ||
-        !paintUndo() || pixelAt(img,4095,1023)!=4294967295) { [] return 183; }
-    [setExtent,docTiles,brushTile] if (setExtent(4096,1025) || !setExtent(4033,1039) ||
+    [docBytes,docColumns,docTiles,rasterOffset,brushTile,pixelAt,img] if (docBytes()!=37748736 ||
+        docColumns()!=64 || docTiles()!=2304 || rasterOffset(4095,2303)!=37748732 ||
+        brushTile(4095,2303)!=2303 || pixelAt(img,4095,2303)!=4294967295) { [] return 181; }
+    [paintDown,paintUp,pixelAt,img,paintUndo] if (!paintDown(4095,2303,1,0,100,0) || !paintUp() ||
+        pixelAt(img,4095,2303)!=4278190080 || !paintUndo()) { [] return 182; }
+    [bucket,pixelAt,img,paintUndo] if (!bucket(4095,2303,255,100) || pixelAt(img,0,0)!=4278190335 ||
+        !paintUndo() || pixelAt(img,4095,2303)!=4294967295) { [] return 183; }
+    [setExtent,docTiles,brushTile] if (setExtent(4096,2305) || !setExtent(4033,1039) ||
         docTiles()!=1088 || brushTile(4032,1038)!=1087) { [] return 184; }
     [selectBox,selection] if (!selectBox(4032,1038,9000,9000) ||
         selection[3]!=4032 || selection[4]!=1038) { [] return 185; }
@@ -641,7 +641,7 @@ unverified proc checkPaperMask(img) uses [selectBox,bucket,deselect,paintDown,pa
 
 unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames,memAlloc,checkImageTip,memFree,checkPaper,checkPaperBlend,checkPaperMask,checkBlendProducts,checkNormalFastPath] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
-    [setExtent] var token = setExtent(4096,1024);
+    [setExtent] var token = setExtent(4096,2304);
     [paintInit] var img = paintInit();
     [img,token] if (!img || !token) { [] return 2; }
     [checkExtents,img] var failed = checkExtents(img);

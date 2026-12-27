@@ -152,9 +152,13 @@ unverified proc deepReadImage(source,png) uses [abiCall,symbol,msg,msg1,msg2,ns,
     [output] return output;
 }
 
-unverified proc deepInput(data) uses [msg,load32,completeRaster,deepTiffComplete,abiCall,symbol,deepReadImage] {
+// RGBA16 at the canvas limit takes 72 MiB. Allow another 8 MiB for
+// headers, color profiles and compression overhead on standalone files.
+unverified proc deepFileLimit() uses [] { [] return 83886080; }
+
+unverified proc deepInput(data) uses [msg,deepFileLimit,load32,completeRaster,deepTiffComplete,abiCall,symbol,deepReadImage] {
     [msg,data] var n = msg(data,"length");
-    [n] if (n<16 || n>67108864) { [] return 0; }
+    [n,deepFileLimit] if (n<16 || n>deepFileLimit()) { [] return 0; }
     [msg,data] var p = msg(data,"bytes");
     [p] if (!p) { [] return 0; }
     [load32,p] var magic = load32(p,0);

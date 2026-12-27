@@ -68,7 +68,7 @@ unverified proc kraXML(count,sheet) uses [kraXMLMode] {
     [kraXMLMode,count,sheet] return kraXMLMode(count,sheet,2);
 }
 
-unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper] {
+unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper,docXRes,docYRes,putResolution] {
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -78,8 +78,14 @@ unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,f
     [num,docWidth] num(docWidth());
     [put] put("' height='");
     [num,docHeight] num(docHeight());
-    [put] put("' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='72' y-res='72'");
-    [hidden] if (hidden) { [put] put(" kritacl:paper='transparent'"); }
+    [put] put("' name='KritaCL' colorspacename='RGBA' mime='application/x-kra' x-res='");
+    [putResolution,docXRes] putResolution(docXRes());
+    [put] put("' y-res='");
+    [putResolution,docYRes] putResolution(docYRes());
+    [put] put("'");
+    // External KRA files already have a complete paint stack. Inserting
+    // a hidden sheet on every save would grow that stack on each trip.
+    [hidden] if (hidden) { [put,format] put(format==2 ? " kritacl:paper='none'" : " kritacl:paper='transparent'"); }
     [put] put(">\n<layers>\n");
     [sheet] if (sheet) {
         [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='向量原稿（點陣）' filename='layer");
@@ -120,9 +126,11 @@ unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,f
         [kraLayerEnd,i,layerActive,format] if (!kraLayerEnd(i,layerActive()==i,format)) { [finish] finish(); [] return 0; }
     }
     [kraTransition,xml,parent] if (!kraTransition(xml,parent,0)) { [] return 0; }
-    [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='");
-    [num,hidden] num(1-hidden);
-    [put] put("' locked='0' compositeop='normal'/>\n");
+    [hidden,format] if (!hidden || format!=2) {
+        [put] put("<layer nodetype='paintlayer' colorspacename='RGBA' name='白紙' filename='paper' x='0' y='0' opacity='255' visible='");
+        [num,hidden] num(1-hidden);
+        [put] put("' locked='0' compositeop='normal'/>\n");
+    }
     [put] put("</layers>\n</IMAGE>\n</DOC>\n");
     [msg1,xml,ns,finish] msg1(xml,"appendString:",ns(finish()));
     [msg1,xml] return msg1(xml,"dataUsingEncoding:",4);
@@ -224,10 +232,11 @@ unverified proc kraPlanes(pixels) uses [kraDevice] {
     [kraDevice,pixels] return kraDevice(pixels,0);
 }
 
-unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [kraMaskWrite,oraMaskPreview,oraMaskWrite,classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
+unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [kraMaskWrite,oraMaskPreview,oraMaskWrite,classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes,transparentPaper] {
     [msg1,classOf] var clearPixel = msg1(classOf("NSMutableData"),"dataWithLength:",4);
     [count,sheet] var i = sheet ? count : count-1;
-    [i] while (i>= -1) {
+    [format,transparentPaper] var first = format==2 && transparentPaper() ? 0 : -1;
+    [i,first] while (i>=first) {
         [i,layerPointer,count,sheet] var ptr = i<0 ? 0 : i==count ? sheet : layerPointer(i);
         [i,ptr] if (i>=0 && !ptr) { [] return 0; }
         // Release per-plane staging data as soon as the archive owns it.
@@ -250,7 +259,7 @@ unverified proc kraWriteLayers(outData,directory,count,icc,sheet,format) uses [k
 // Experimental copy only. The user's primary editable format remains ORA.
 // Formats 0 and 1 reconstruct pre-0.24 archives in compatibility tests.
 // Format 2 always stores editable native masks and original paint.
-unverified proc kraArchivePass(format) uses [stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight] {
+unverified proc kraArchivePass(format) uses [stackInfo,oraMaskCount,oraZipLayout,layerCount,state,kraSheetMode,kraSheetPixels,projectPixels,msg,msg1,classOf,ns,zipEntry,kraXMLMode,snapshot,oraPreview,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish,docWidth,docHeight,transparentPaper] {
     // A live filter's empty plane would silently discard its effect.
     [format,stackInfo] if (format<0 || format>2 || stackInfo[2540]) { [] return 0; }
     [layerCount] var count = layerCount();
@@ -279,8 +288,9 @@ unverified proc kraArchivePass(format) uses [stackInfo,oraMaskCount,oraZipLayout
         kraWriteLayers(outData,directory,count,icc,overlay,format);
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);
     [oraMaskCount,count] var masks = oraMaskCount(count);
-    [ok,zipFinish,outData,directory,count,sheet,masks,format] if (!ok || masks<0 ||
-        !zipFinish(outData,directory,5+3*(count+(sheet ? 2 : 1))+masks*(format==2 ? 2 : 1))) { [] return 0; }
+    [count,sheet,format,transparentPaper] var deviceCount = count+(sheet!=0)+(format!=2 || !transparentPaper());
+    [ok,zipFinish,outData,directory,deviceCount,masks,format] if (!ok || masks<0 ||
+        !zipFinish(outData,directory,5+3*deviceCount+masks*(format==2 ? 2 : 1))) { [] return 0; }
     [oraZipLayout,outData] return oraZipLayout(outData,2) ? outData : 0;
 }
 

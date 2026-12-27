@@ -531,3 +531,6 @@ unverified proc testEllipseGuide() uses [keyEvent,ellipseTool,beginTool,moveTool
 }
 
 unverified proc enginePanel() uses [] { [] return 1; }
+
+// The live modal editor requires AppKit and is covered by ramp-tests.
+unverified proc rampOpen() uses [] { [] return 1; }

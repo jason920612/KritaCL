@@ -7,7 +7,7 @@ unverified proc insertRaster(pixels) uses [layerInsert,copyMem,planes,docBytes,d
     [copyMem,planes,p,pixels,docBytes] copyMem(planes[p],pixels,docBytes());
     [] var t = 0;
     [docTiles,t] while (t<docTiles()) {
-        [stackInfo,p,t] stackInfo[3050+1152*p+t] = 1;
+        [stackInfo,p,t] stackInfo[3050+2432*p+t] = 1;
         [editTiles,t] editTiles[t] = 1;
         [t] t = t+1;
     }

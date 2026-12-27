@@ -260,10 +260,22 @@ unverified proc maskStroke(pixels,stride,flip,x,y,count,vertical) uses [store32]
     [] return 1;
 }
 
+// A selection fits at 100% by construction. Reduce only magnifications,
+// strictly decreasing the scale until the cache fits one 36 MiB plane.
+unverified proc selectionOutlineScale(cols,rows,scale) uses [validExtent] {
+    [validExtent,cols,rows,scale] if (!validExtent(cols,rows) || scale<1 || scale>800) { [] return 0; }
+    [scale] while (scale>100) {
+        [cols,scale] var w = (cols*scale+99)/100;
+        [rows,scale] var h = (rows*scale+99)/100;
+        [w,h] if (w<=8192 && h<=8192 && w*h<=9437184) { [scale] return scale; }
+        [scale] scale = scale*3/4<100 ? 100 : scale*3/4;
+    }
+    [scale] return scale;
+}
+
 // Rasterize at one sample per display point where possible. Project every
 // boundary pixel, even when zoomed far out, so thin islands cannot vanish.
-// Cap the cache at one document's worth of storage even at 800% zoom.
-unverified proc selectionOutline(cols,rows,flip) uses [selectionEdge,selectMap,state,selection,docWidth,newBitmap,abiCall,symbol,gfx,maskStroke,load32,releaseImage,selectPeak] {
+unverified proc selectionOutline(cols,rows,flip) uses [selectionOutlineScale,selectionEdge,selectMap,state,selection,docWidth,newBitmap,abiCall,symbol,gfx,maskStroke,load32,releaseImage,selectPeak] {
     [selectionEdge,selectMap,flip,state] if (selectionEdge[0] && selectionEdge[1]==selectMap[1] &&
         selectionEdge[2]==flip && selectionEdge[3]==state[4]) { [selectionEdge] return selectionEdge[0]; }
     [selectionEdge] if (selectionEdge[0]) {
@@ -274,14 +286,10 @@ unverified proc selectionOutline(cols,rows,flip) uses [selectionEdge,selectMap,s
     // a visible boundary even when no pixel reaches half strength.
     [selectPeak] var peak = selectPeak();
     [peak] var cut = peak<128 ? peak : 128;
-    [state] var scale = state[4];
+    [selectionOutlineScale,cols,rows,state] var scale = selectionOutlineScale(cols,rows,state[4]);
+    [scale] if (!scale) { [] return 0; }
     [cols,scale] var w = (cols*scale+99)/100;
     [rows,scale] var h = (rows*scale+99)/100;
-    [w,h] while (w*h>4194304 || w>8192 || h>8192) {
-        [scale] scale = scale*3/4<100 ? 100 : scale*3/4;
-        [cols,scale] w = (cols*scale+99)/100;
-        [rows,scale] h = (rows*scale+99)/100;
-    }
     [newBitmap,w,h] var context = newBitmap(0,w,h);
     [context] if (!context) { [] return 0; }
     [abiCall,symbol,context] var pixels = abiCall(symbol("CGBitmapContextGetData"),context,0,0,0,0,0,0);

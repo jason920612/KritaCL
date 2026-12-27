@@ -110,7 +110,7 @@ unverified proc toolWrite(p,index,color) uses [store32,planes,stackInfo,editTile
     [store32,planes,p,index,color] store32(planes[p],index*4,color);
     [brushTile,index,width] var t = brushTile(index%width,index/width);
     [editTiles,t] editTiles[t] = 1;
-    [stackInfo,p,t] stackInfo[3050+p*1152+t] = 1;
+    [stackInfo,p,t] stackInfo[3050+p*2432+t] = 1;
     [] return 1;
 }
 
@@ -177,7 +177,7 @@ unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,selectionC
     [toolColor,hit,rgb,opacity,stackInfo,p] var color = toolColor(hit,4278190080+rgb%16777216,
         (255*opacity+50)/100,stackInfo[3014+p]);
     [color,hit] if (color==hit) { [] return 0; }
-    [floodQueue] if (!floodQueue[0]) { [floodQueue,memAlloc] floodQueue[0] = memAlloc(16777216); }
+    [floodQueue] if (!floodQueue[0]) { [floodQueue,memAlloc] floodQueue[0] = memAlloc(37748736); }
     [floodQueue] if (!floodQueue[0]) { [] return 0; }
     [editBegin,p] editBegin(p);
     [floodOffer,p,start,hit,color] var tail = floodOffer(p,start,hit,color,0);

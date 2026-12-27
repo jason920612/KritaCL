@@ -16,10 +16,16 @@ build/KritaCL.icns: build/clself icon.clproj examples/icon.cl src/native.cl src/
 	build/icon; \
 	iconutil -c icns build/KritaCL.iconset -o $@
 
-build/example: build/clself example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/landscape.cl examples/halo.cl examples/twilight.cl examples/crane.cl
+build/example: build/clself example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/landscape.cl examples/halo.cl examples/twilight.cl examples/crane.cl examples/aurora.cl examples/aurora_print.cl
 	@set -eu; \
 	$(CL) build example.clproj example --allow-procedures -o build/example-$$$$; \
 	mv build/example-$$$$ $@
+
+build/aurora.ora: build/example
+	build/example --aurora
+
+build/aurora-300ppi.kra: build/example
+	build/example --aurora-print
 
 build/crane.svg: build/example
 	build/example --crane
@@ -57,10 +63,10 @@ build/effects.png: build/clself effect-example.clproj $(wildcard src/*.cl) brush
 	mv build/effects-$$$$ build/effects; \
 	build/effects
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/motion.png build/KritaCL.icns
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png build/KritaCL.icns
 	@set -eu; \
 	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
-	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/motion.png $(APP)/Contents/Resources/; \
+	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png $(APP)/Contents/Resources/; \
 	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
 	mv build/KritaCL.$$$$ $@; \
 	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
@@ -82,7 +88,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -105,6 +111,8 @@ check: build/clself
 	    if test "$$name" = psd; then entry=testPSD; fi; \
 	    if test "$$name" = adjust; then entry=testAdjust; fi; \
 	    if test "$$name" = path; then entry=testPath; fi; \
+	    if test "$$name" = ramp; then entry=testRamp; fi; \
+	    if test "$$name" = a4; then entry=testA4; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -121,6 +129,8 @@ smoke: app example
 	$(BIN) --smoke-transform
 	$(BIN) --smoke-filters
 	$(BIN) --smoke-curves
+	$(BIN) --smoke-gradient
+	$(BIN) --smoke-open build/aurora-300ppi.kra
 	$(BIN) --smoke-open build/crane.svg
 	$(BIN) --smoke-english -KritaCL.InterfaceLanguage en
 	@set -eu; \
@@ -137,7 +147,7 @@ smoke: app example
 	build/smoke-canvas
 
 .PHONY: example package
-example: build/example build/crane.svg build/halo.ora build/twilight.ora build/twilight.kra build/twilight.psd build/motion.png build/brushes.png build/effects.png
+example: build/example build/aurora.ora build/aurora-300ppi.kra build/crane.svg build/halo.ora build/twilight.ora build/twilight.kra build/twilight.psd build/motion.png build/brushes.png build/effects.png
 	build/example
 	build/example --halo-preview
 	build/example --mask-preview
@@ -145,6 +155,7 @@ example: build/example build/crane.svg build/halo.ora build/twilight.ora build/t
 	build/example --transform
 	build/example --filters
 	build/example --crane-preview
+	build/example --aurora-preview
 
 package: app
 	@set -eu; \
@@ -181,6 +192,16 @@ interop: build/clself build/crane.svg build/sample.ora build/halo.ora build/twil
 	        { tail -20 "$$stage/export.log"; return 1; }; \
 	}; \
 	"$(KRITA_BIN)" --version 2>&1 | tail -1; \
+	template="$$(dirname "$(KRITA_BIN)")/../Resources/krita/templates/design/.source/DesignpresentationA4portrait_2480x3508_300dpiRGB_8bit_.kra"; \
+	if test -f "$$template"; then "$$stage/check" a4-template verify "$$template"; fi; \
+	for layout in portrait landscape; do \
+	    name="$$stage/a4-$$layout"; \
+	    "$$stage/check" "a4-$$layout" write "$$name.kra"; \
+	    krita_export "$$name.kra" "$$name-native.kra"; \
+	    "$$stage/check" "a4-$$layout" "$$name-native.kra" "$$name-edited.kra"; \
+	    krita_export "$$name-edited.kra" "$$name-final.kra"; \
+	    "$$stage/check" "a4-$$layout" verify "$$name-final.kra"; \
+	done; \
 	krita_export "$$PWD/build/crane.svg" "$$stage/crane.png"; \
 	"$$stage/check" compare-svg "$$PWD/build/crane.svg" "$$stage/crane.png"; \
 	original="$$PWD/build/sample.ora"; \

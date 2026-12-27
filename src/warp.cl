@@ -7,7 +7,7 @@
 // differs, [13] valid preview, [14] timeline, [15] solo, [16..23] geometry.
 // [24..27] Space, pan capture and the two pan anchors.
 buffer warpJob[28];
-buffer warpTiles[1152];
+buffer warpTiles[2432];
 
 unverified proc warpCancel() uses [warp,warpJob,memFree] {
     [] var i = 5;
@@ -185,7 +185,7 @@ unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,pl
         [] var t = 0;
         [t,count] while (t<count) {
             [warpTiles,t] if (warpTiles[t]) {
-                [p,t] var index = 3050+p*1152+t;
+                [p,t] var index = 3050+p*2432+t;
                 [stackInfo,index] var tag = stackInfo[index];
                 [stackInfo,index] stackInfo[index] = 1;
                 [layerTile,t] layerTile(t);
@@ -296,7 +296,7 @@ unverified proc warpApply() uses [warpCurrent,warpRefresh,warpIsIdentity,warpCan
     [i,count] while (i<count) {
         [editTiles,i,warpTiles] editTiles[i] = warpTiles[i];
         [warpTiles,i,warpJob] if (warpTiles[i] && warpJob[11]) {
-            [stackInfo,p,i,flattenedTag,planes] stackInfo[3050+p*1152+i] = flattenedTag(planes[p],i);
+            [stackInfo,p,i,flattenedTag,planes] stackInfo[3050+p*2432+i] = flattenedTag(planes[p],i);
         }
         [i] i = i+1;
     }

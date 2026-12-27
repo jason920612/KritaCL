@@ -60,7 +60,32 @@ unverified proc checkBrushContour() uses [beginUI,drawToolOverlay,abiCall,symbol
     [finishUI,edges,white,dark] return finishUI() && edges==56 && white && dark && white+dark==edges;
 }
 
-unverified proc checkSelectionUI() uses [state,marquee,selection,selectionContains,selectionTolerance,selectMap,clickSelectTest,refreshSelectionMenu,selectionItems,msg,keyEvent,pointerEvent,docWidth,docHeight,setCanvasZoom,checkMaskPixels,checkBrushContour,lassoSize,beginUI,drawToolOverlay,finishUI,layerPointer,rasterOffset,store32,viewSample,controlResize,historyCursor] {
+// Exercise every zoom on full-size and very thin selections. Even after
+// rounding both axes up, the overlay must fit a single 36 MiB bitmap.
+unverified proc checkOutlineScales(cols,rows) uses [selectionOutlineScale] {
+    [] var zoom = 1;
+    [zoom] while (zoom<=800) {
+        [selectionOutlineScale,cols,rows,zoom] var scale = selectionOutlineScale(cols,rows,zoom);
+        [cols,scale] var w = (cols*scale+99)/100;
+        [rows,scale] var h = (rows*scale+99)/100;
+        [scale,zoom,w,h] if (scale<(zoom<100 ? zoom : 100) || scale>zoom ||
+            w>8192 || h>8192 || w*h>9437184) { [] return 0; }
+        [zoom] zoom = zoom+1;
+    }
+    [] return 1;
+}
+
+// A wand selection spanning A4 used to stall the first brush overlay
+// at 100% and when reducing a magnified view back to native dimensions.
+unverified proc checkA4Outline(w,h,zoom,flip) uses [createCanvas,selectWand,setCanvasZoom,selectionOutline,abiCall,symbol] {
+    [createCanvas,w,h,selectWand] if (createCanvas(w,h,1)!=1 || !selectWand(0,0,0,0,0)) { [] return 0; }
+    [setCanvasZoom,zoom] setCanvasZoom(zoom);
+    [selectionOutline,w,h,flip] var image = selectionOutline(w,h,flip);
+    [image,abiCall,symbol,w,h] return image && abiCall(symbol("CGImageGetWidth"),image,0,0,0,0,0,0)==w &&
+        abiCall(symbol("CGImageGetHeight"),image,0,0,0,0,0,0)==h;
+}
+
+unverified proc checkSelectionUI() uses [state,marquee,selection,selectionContains,selectionTolerance,selectMap,clickSelectTest,refreshSelectionMenu,selectionItems,msg,keyEvent,pointerEvent,docWidth,docHeight,setCanvasZoom,checkMaskPixels,checkBrushContour,lassoSize,beginUI,drawToolOverlay,finishUI,layerPointer,rasterOffset,store32,viewSample,controlResize,historyCursor,checkOutlineScales,checkA4Outline] {
     // The caller supplies a fresh document and native menu.
     [historyCursor] var edits = historyCursor[1];
     [setCanvasZoom] setCanvasZoom(400);
@@ -125,6 +150,10 @@ unverified proc checkSelectionUI() uses [state,marquee,selection,selectionContai
     [marquee] marquee[2] = 0;
     [keyEvent,historyCursor,edits,selection] if (!keyEvent(2,1048576,960,620) || !keyEvent(15,0,960,620) ||
         !keyEvent(11,0,960,620) || historyCursor[1]!=edits || selection[0]) { [] return 1220; }
+    [checkOutlineScales] if (!checkOutlineScales(4096,1) || !checkOutlineScales(1,4096) ||
+        !checkOutlineScales(4096,2304) || !checkOutlineScales(2304,4096) ||
+        !checkOutlineScales(2480,3508) || !checkOutlineScales(3508,2480)) { [] return 1222; }
+    [checkA4Outline] if (!checkA4Outline(2480,3508,100,0) || !checkA4Outline(3508,2480,800,1)) { [] return 1223; }
     [controlResize] controlResize(960,620);
     [] return 0;
 }

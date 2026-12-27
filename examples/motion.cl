@@ -49,13 +49,13 @@ unverified proc wash(x,y,xx,yy,a,b,c) uses [msg,msg1,classOf,swimColor,abiCall,a
     [msg1,colors,swimColor,a] msg1(colors,"addObject:",swimColor(a));
     [msg1,colors,swimColor,b] msg1(colors,"addObject:",swimColor(b));
     [msg1,colors,swimColor,c] msg1(colors,"addObject:",swimColor(c));
-    [abiCall,symbol,gfx,colors] var ramp = abiCall(symbol("CGGradientCreateWithColors"),gfx[0],colors,0,0,0,0,0);
+    [abiCall,symbol,gfx,colors] var koiGradient = abiCall(symbol("CGGradientCreateWithColors"),gfx[0],colors,0,0,0,0,0);
     [abiCall,gfx,surface] abiCall(gfx[18],surface[0],0,0,0,0,0,0);
     [cg,qvec] cg(21,qvec(256,0,0,0));
     [abiCall,symbol,surface] abiCall(symbol("CGContextClip"),surface[0],0,0,0,0,0,0);
-    [abiVec,symbol,surface,ramp,vec,x,y,xx,yy] abiVec(symbol("CGContextDrawLinearGradient"),surface[0],ramp,3,0,0,0,vec(x,y,xx,yy));
+    [abiVec,symbol,surface,koiGradient,vec,x,y,xx,yy] abiVec(symbol("CGContextDrawLinearGradient"),surface[0],koiGradient,3,0,0,0,vec(x,y,xx,yy));
     [abiCall,gfx,surface] abiCall(gfx[20],surface[0],0,0,0,0,0,0);
-    [abiCall,symbol,ramp] return abiCall(symbol("CGGradientRelease"),ramp,0,0,0,0,0,0);
+    [abiCall,symbol,koiGradient] return abiCall(symbol("CGGradientRelease"),koiGradient,0,0,0,0,0,0);
 }
 
 // Confine the rays to the painted membrane while it bends.

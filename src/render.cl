@@ -58,8 +58,9 @@ unverified proc rotateViewImage(image,h,scale) uses [state,docWidth,docHeight,ms
 
 // Canvas pixels stay in document space. Only the composited presentation
 // follows pan, zoom and backing scale. The same Metal queue owns both passes.
-unverified proc composite(w,h,scale) uses [warp,warpPreview,opacityPixels,timeline,snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,surface,docWidth,docHeight,transparentPaper,checkerImage,mirroredView,viewAngle,transformViewImage,rotateViewImage,dockLeft,dockSpan] {
+unverified proc composite(w,h,scale) uses [rampQuick,rampDragging,warp,warpPreview,opacityPixels,timeline,snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,surface,docWidth,docHeight,transparentPaper,checkerImage,mirroredView,viewAngle,transformViewImage,rotateViewImage,dockLeft,dockSpan] {
     [warp,warpPreview,opacityPixels,timeline] var pixels = warp[0] ? warpPreview() : timeline[1] ? 0 : opacityPixels();
+    [rampDragging] if (rampDragging()) { [rampQuick] pixels = rampQuick(); }
     [pixels,warp] if (!pixels && !warp[0]) { [framePixels,vectorComposite] pixels = vectorComposite(framePixels()); }
     [pixels] if (!pixels) { [] return 0; }
     [snapshot,pixels,docWidth,docHeight] var image = snapshot(pixels,docWidth(),docHeight());
@@ -91,7 +92,7 @@ unverified proc composite(w,h,scale) uses [warp,warpPreview,opacityPixels,timeli
         vec(dockLeft()*border*scale,26*border*scale,dockSpan(w,border)*scale,(h-82*border)*scale));
     [msg1,clipped,surface] return msg1(clipped,"imageByCompositingOverImage:",surface[2]);
 }
-unverified proc present(w,h,scale,refresh) uses [fxState,drawAdjust,warp,drawWarp,surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen,cursorOpen,drawCursor,concatView,drawViewFeedback,dockLeft,dockSpan,drawDockDrag] {
+unverified proc present(w,h,scale,refresh) uses [drawRamp,rampEdit,fxState,drawAdjust,warp,drawWarp,surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen,cursorOpen,drawCursor,concatView,drawViewFeedback,dockLeft,dockSpan,drawDockDrag] {
     [w,h,scale,dockSpan,state] if (dockSpan(w,1-state[14])<1 || h<83 || scale<1 || scale>4 || w*h*scale*scale>67108864) { [] return 0; }
     [surface,refresh] if (refresh || !surface[2]) {
         [msgV,host,vec,w,h,scale] msgV(host[3],"setDrawableSize:",0,0,0,0,vec(w*scale,h*scale,0,0));
@@ -99,7 +100,7 @@ unverified proc present(w,h,scale,refresh) uses [fxState,drawAdjust,warp,drawWar
     }
     [composite,w,h,scale] var result = composite(w,h,scale);
     [state] var feedback = state[10]==7 || state[10]==8 || state[10]==9;
-    [fxState,warp,popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline,mirrorOpen,cursorOpen,feedback] if ((fxState[0] || warp[0] || feedback || cursorOpen(w,h) || popupOpen() || toolOverlayOpen() || timeline[0] || mirrorOpen()) && beginUI(w,h,scale)) {
+    [rampEdit,fxState,warp,popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline,mirrorOpen,cursorOpen,feedback] if ((rampEdit[0] || fxState[0] || warp[0] || feedback || cursorOpen(w,h) || popupOpen() || toolOverlayOpen() || timeline[0] || mirrorOpen()) && beginUI(w,h,scale)) {
         [warp,toolOverlayOpen,mirrorOpen] if (!warp[0] && (toolOverlayOpen() || mirrorOpen())) {
             [state] var border = 1-state[14];
             [beginOverlayClip,border,w,h,dockLeft,dockSpan] beginOverlayClip(dockLeft()*border,26*border,dockSpan(w,border),h-82*border);
@@ -115,6 +116,7 @@ unverified proc present(w,h,scale,refresh) uses [fxState,drawAdjust,warp,drawWar
         [state] if (state[10]==9) { [drawDockDrag,w,h] drawDockDrag(w,h); }
         [warp] if (warp[0]) { [drawWarp,w,h] drawWarp(w,h); }
         [fxState] if (fxState[0]) { [drawAdjust,w,h] drawAdjust(w,h); }
+        [rampEdit] if (rampEdit[0]) { [drawRamp,w,h] drawRamp(w,h); }
         [msg1,finishUI,result] result = msg1(finishUI(),"imageByCompositingOverImage:",result);
     }
     [msg,host] var drawable = msg(host[3],"nextDrawable");

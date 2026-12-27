@@ -117,7 +117,9 @@ unverified proc canvasPathSwap(row,exchange) uses [pathData,pathHistory,load64,l
 }
 
 // Discard abandoned redo entries on any new paint edit. Enforce the
-// 480 MiB extra-history budget by retiring a contiguous oldest prefix.
+// 480 MiB extra-history target by retiring a contiguous oldest prefix.
+// A large, fully masked document can exceed the target in a single
+// transaction. Always retain that whole transaction as one undo step.
 // Never leave an older command reachable across a missing extent change.
 unverified proc canvasCommitHook(next) uses [canvasPathSlack,historyCursor,freeCanvasSlot,canvasBook,load64] {
     [] var i = 0;

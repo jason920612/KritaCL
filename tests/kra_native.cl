@@ -48,7 +48,9 @@ unverified proc syntheticXML(variant) uses [capture,put,msg1,ns,finish] {
     [variant] if (variant==9) { [put] put("<!DOCTYPE DOC [<!ENTITY extra 'value'>]>\n"); }
     [put] put("<DOC xmlns='http://www.calligra.org/DTD/krita' editor='Krita' syntaxVersion='2.0' kritaVersion='5.2.0'>\n");
     [put,variant] put(variant==8 ? "<IMAGE width='4097' height='4'" :
-        variant==10 ? "<IMAGE width='4096' height='1025'" : "<IMAGE width='6' height='4'");
+        variant==10 ? "<IMAGE width='4096' height='2305'" : "<IMAGE width='6' height='4'");
+    [variant] if (variant==11) { [put] put(" x-res='300' y-res='0'"); }
+    [variant] if (variant==12) { [put] put(" x-res='1000000.001' y-res='300'"); }
     [put] put(" profile='sRGB IEC61966-2.1' mime='application/x-kra' colorspacename='RGBA' name='Example'>\n<layers>\n");
     [put] put("<layer opacity='128' x='65' y='-1' channellockflags='1110' colorspacename='RGBA' visible='1' ");
     [put,variant] put(variant==7 ? "nodetype='grouplayer'" : "nodetype='paintlayer'");
@@ -100,19 +102,22 @@ unverified proc checkKraOperators() uses [kraNativeXML,syntheticXML,kraNativeLay
     [] return 1;
 }
 
-unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits,setExtent,docWidth,docHeight,setPaperTransparent,transparentPaper,checkKraOperators] {
+unverified proc testNativeKRA(url) uses [abiCall,symbol,gfx,syntheticKRA,loadKRA,commits,setExtent,docWidth,docHeight,setPaperTransparent,transparentPaper,checkKraOperators,setResolution,docXRes,docYRes] {
     [checkKraOperators] if (!checkKraOperators()) { [] return 52; }
     [abiCall,symbol,gfx] var icc = abiCall(symbol("CGColorSpaceCopyICCData"),gfx[0],0,0,0,0,0,0);
     [icc] if (!icc) { [] return 20; }
     [] var i = 0;
     [] var status = 0;
-    [i,status] while (i<11 && !status) {
+    [i,status] while (i<13 && !status) {
         [setExtent] setExtent(7,9);
+        [setResolution] setResolution(311111,222222);
         [setPaperTransparent] setPaperTransparent(0);
         [syntheticKRA,url,icc,i,loadKRA,commits,transparentPaper] if (!syntheticKRA(url,icc,i) || loadKRA(url)!=(i==0) ||
             transparentPaper()!=(i==0) ||
             commits[0]!=2) { [i] status = 21+i; }
         [i,docWidth,docHeight] if (docWidth()!=(i ? 7 : 6) || docHeight()!=(i ? 9 : 4)) { [i] status = 41+i; }
+        [i,docXRes,docYRes] if (docXRes()!=(i ? 311111 : 72000) ||
+            docYRes()!=(i ? 222222 : 72000)) { [i] status = 70+i; }
         [i] i = i+1;
     }
     [abiCall,symbol,icc] abiCall(symbol("CFRelease"),icc,0,0,0,0,0,0);

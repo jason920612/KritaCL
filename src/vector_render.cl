@@ -56,7 +56,7 @@ unverified proc vectorToContext(ctx,overrideIndex,x0,y0,x1,y1) uses [vectorCount
 }
 
 unverified proc vectorBitmap(base) uses [vectorSurface,memAlloc,copyMem,newBitmap,docBytes,docWidth,docHeight] {
-    [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc] vectorSurface[0] = memAlloc(16777216); }
+    [vectorSurface] if (!vectorSurface[0]) { [vectorSurface,memAlloc] vectorSurface[0] = memAlloc(37748736); }
     [vectorSurface] var dst = vectorSurface[0];
     [dst,base] if (!dst || base==dst) { [] return 0; }
     [copyMem,dst,base,docBytes] copyMem(dst,base,docBytes());
@@ -104,7 +104,7 @@ unverified proc vectorMark(p,i) uses [vectorGet,stackInfo,editTiles,docColumns,d
         [left] var col = left<0 ? 0 : left/64;
         [col,right,columns] while (col<=right/64 && col<columns) {
             [row,col,columns] var tile = row*columns+col;
-            [stackInfo,p,tile] stackInfo[3050+p*1152+tile] = 1;
+            [stackInfo,p,tile] stackInfo[3050+p*2432+tile] = 1;
             [editTiles,tile] editTiles[tile] = 1;
             [col] col = col+1;
         }

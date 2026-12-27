@@ -17,11 +17,11 @@ buffer alternate[7];
 // Ordinary transactions modify at most one physical plane. Whole-canvas
 // transactions supply their own plane snapshots in canvas_history.cl.
 buffer editPlane[1];
-buffer editStack[16874];
-buffer editTiles[1152];
+buffer editStack[32234];
+buffer editTiles[2432];
 buffer historyPlane[12];
-buffer historyStack[202488];
-buffer historyTiles[13824];
+buffer historyStack[386808];
+buffer historyTiles[29184];
 
 // Pen state = down, changed, last X/Y, radius, premultiplied ink, opacity,
 // epoch, effective radius, last unfiltered X/Y, nib style, symmetry,
@@ -63,34 +63,35 @@ unverified proc brushTile(x,y) uses [canvasTile,docColumns] {
     [canvasTile,x,y,docColumns] return canvasTile(x,y,docColumns());
 }
 
+// Reserve 36 MiB per plane via calloc (lazy demand-zero pages).
 // Keep a fixed stride between planes so changing the document extent
 // never invalidates an outstanding pointer. Only live raster bytes need
 // copying. The immutable blank templates cover the largest allowed size.
 unverified proc paintInit() uses [memAlloc,memFree,paper,original,snapshots,coverageStamp,copyMem,planes,blankPlanes,stackInfo,abiCall,symbol,docBytes] {
     [paper] if (paper[0]) { [paper] return paper[0]; }
-    [memAlloc] var start = memAlloc(469762048);
+    [memAlloc] var start = memAlloc(28*37748736);
     [start] if (!start) { [] return 0; }
-    [coverageStamp,memAlloc] coverageStamp[0] = memAlloc(33554432);
+    [coverageStamp,memAlloc] coverageStamp[0] = memAlloc(75497472);
     [coverageStamp] if (!coverageStamp[0]) { [memFree,start] memFree(start); [] return 0; }
     [paper,start] paper[0] = start;
-    [original,start] original[0] = start+16777216;
+    [original,start] original[0] = start+37748736;
     [] var i = 0;
     [i] while (i<12) {
-        [snapshots,i,start] snapshots[i] = start+(i+2)*16777216;
+        [snapshots,i,start] snapshots[i] = start+(i+2)*37748736;
         [i] i = i+1;
     }
     [] i = 0;
     [i] while (i<12) {
-        [planes,i,start] planes[i] = start+(i+14)*16777216;
+        [planes,i,start] planes[i] = start+(i+14)*37748736;
         [stackInfo,i] stackInfo[2+i] = i;
         [i] i = i+1;
     }
     [stackInfo] stackInfo[0] = 1;
     [stackInfo] stackInfo[14] = 1;
     [stackInfo] stackInfo[26] = 100;
-    [blankPlanes,start] blankPlanes[0] = start+26*16777216;
-    [blankPlanes,start] blankPlanes[1] = start+27*16777216;
-    [abiCall,symbol,blankPlanes] abiCall(symbol("memset"),blankPlanes[1],255,16777216,0,0,0,0);
+    [blankPlanes,start] blankPlanes[0] = start+26*37748736;
+    [blankPlanes,start] blankPlanes[1] = start+27*37748736;
+    [abiCall,symbol,blankPlanes] abiCall(symbol("memset"),blankPlanes[1],255,37748736,0,0,0,0);
     [copyMem,blankPlanes,start,docBytes] copyMem(start,blankPlanes[1],docBytes());
     [start] return start;
 }
@@ -99,7 +100,7 @@ unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyM
     [editPlane,p] editPlane[0] = p;
     [p] if (p>=0) { [copyMem,original,planes,p,docBytes] copyMem(original[0],planes[p],docBytes()); }
     [] var i = 0;
-    [i] while (i<16874) {
+    [i] while (i<32234) {
         [editStack,i,stackInfo] editStack[i] = stackInfo[i];
         [i] i = i+1;
     }
@@ -126,14 +127,14 @@ unverified proc editCommit(redraw) uses [opacityCollect,canvasCommitHook,history
         [original,spare] original[0] = spare;
     }
     [] var i = 0;
-    [i] while (i<16874) {
-        [historyStack,next,i,editStack] historyStack[next*16874+i] = editStack[i];
+    [i] while (i<32234) {
+        [historyStack,next,i,editStack] historyStack[next*32234+i] = editStack[i];
         [i] i = i+1;
     }
     [] i = 0;
     [docTiles] var count = docTiles();
     [i,count] while (i<count) {
-        [historyTiles,next,i,editTiles] historyTiles[next*1152+i] = editTiles[i];
+        [historyTiles,next,i,editTiles] historyTiles[next*2432+i] = editTiles[i];
         [redraw,editTiles,i] if (redraw && editTiles[i]) { [layerTile,i] layerTile(i); }
         [i] i = i+1;
     }
@@ -205,7 +206,7 @@ unverified proc commitVisibility(p) uses [revision,alternateMatches,alternate,sw
         // Small or sparse layers redraw only their dirty tiles. Cache
         // allocation is optional, failing it cannot reject the edit.
         [total,changed] if (total<8 || changed*4<total) { [editCommit] return editCommit(1); }
-        [alternate] if (!alternate[0]) { [alternate,memAlloc] alternate[0] = memAlloc(16777216); }
+        [alternate] if (!alternate[0]) { [alternate,memAlloc] alternate[0] = memAlloc(37748736); }
         [alternate] if (!alternate[0]) { [editCommit] return editCommit(1); }
         [copyMem,alternate,paper,docBytes] copyMem(alternate[0],paper[0],docBytes());
     }
@@ -239,10 +240,10 @@ unverified proc paintHistory(direction) uses [swapMovedSelection,opacityEditing,
         [original,destination] original[0] = destination;
     }
     [] var i = 0;
-    [i] while (i<16874) {
+    [i] while (i<32234) {
         [stackInfo,i] var tmp = stackInfo[i];
-        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*16874+i];
-        [historyStack,chosen,i,tmp] historyStack[chosen*16874+i] = tmp;
+        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*32234+i];
+        [historyStack,chosen,i,tmp] historyStack[chosen*32234+i] = tmp;
         [i] i = i+1;
     }
     [opacityEditing] if (!opacityEditing()) { [opacityState] opacityState[0] = 0; [opacityState] opacityState[5] = 0; }
@@ -252,7 +253,7 @@ unverified proc paintHistory(direction) uses [swapMovedSelection,opacityEditing,
         [] i = 0;
         [docTiles] var count = docTiles();
         [i,count] while (i<count) {
-            [historyTiles,chosen,i,p] if (p== -2 || historyTiles[chosen*1152+i]) { [layerTile,i] layerTile(i); }
+            [historyTiles,chosen,i,p] if (p== -2 || historyTiles[chosen*2432+i]) { [layerTile,i] layerTile(i); }
             [i] i = i+1;
         }
     }
@@ -315,7 +316,7 @@ unverified proc wetWrite(p,dst,x,y,color) uses [opacityState,opacityGray,maskByt
     [editTiles,tile] editTiles[tile] = 1;
     [opacityState] if (opacityState[1]) {
         [maskByte,opacityState,pos,color] maskByte(opacityState[1],pos/4,color%256);
-    } else { [stackInfo,p,tile] stackInfo[3050+p*1152+tile] = 1; }
+    } else { [stackInfo,p,tile] stackInfo[3050+p*2432+tile] = 1; }
     [layerPixel,pos,tile] layerPixel(pos,tile);
     [] return 1;
 }
@@ -481,7 +482,7 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [opacityE
     // The stamp must stay positive in the signed 64-bit arena. Reset
     // the complete cache on wrap, including pixels outside the document.
     [pen] if (pen[7]>=549755813632) {
-        [abiCall,symbol,coverageStamp] abiCall(symbol("memset"),coverageStamp[0],0,33554432,0,0,0,0);
+        [abiCall,symbol,coverageStamp] abiCall(symbol("memset"),coverageStamp[0],0,75497472,0,0,0,0);
         [pen] pen[7] = 0;
     }
     [pen] pen[7] = pen[7]+256;

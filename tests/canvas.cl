@@ -65,7 +65,7 @@ unverified proc checkCanvasStack(url) uses [canvasFixture,canvasMatches,paintSav
     [revision] var before = revision[0];
     [historyCursor] var head = historyCursor[0];
     [cropCanvas,canvasChange,canvasTransform] if (cropCanvas() || canvasChange(0,1,1,0) || canvasChange(139,73,2,0) ||
-        canvasChange(4096,1025,1,0) || canvasChange(2,3,0,0) || canvasChange(2,1,3,0) || canvasTransform(8)) { [] return 321; }
+        canvasChange(4096,2305,1,0) || canvasChange(2,3,0,0) || canvasChange(2,1,3,0) || canvasTransform(8)) { [] return 321; }
     // A stale mask reference must also abort after the staging allocation.
     [layerSlot] var maskCell = 3026+layerSlot(0);
     [stackInfo,maskCell] var saved = stackInfo[maskCell];

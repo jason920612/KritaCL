@@ -2,14 +2,14 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.369
-CL_REV := 6bdb153a52c4667d52d568bd64bf91ccb897a8de
-CL_SOURCE_SHA := cb4a82626c3bb26748de226e535e3a885cd1fd0631cca0e9daa1f18524a7aa54
+CL_VERSION := 1.370
+CL_REV := a5d62c5a52dea2216c427742db45f45a58836f35
+CL_SOURCE_SHA := f639dd7be71f4888593f79d9fbdd2fd441354063e1d915fa29c75667df3da8f0
 CL_STOCK_SHA := 95a1d4ce96fbadfd937a94e4909924f5b80cb8f72f0faab8de1372dc65454c0d
 CL_DESKTOP_SHA := b45caa01608ea65cbb1135f31c090ea6e778bc33d46822c3ac16337a6b80ad61
 
 # The published Apple Silicon seed exhausts its expression table while
-# compiling v1.369 directly. Bootstrap the last pinned Mac compiler first.
+# compiling v1.370 directly. Bootstrap the last pinned Mac compiler first.
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_RELEASE := codelang-1.245.1-macos-arm64

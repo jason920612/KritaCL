@@ -25,6 +25,8 @@ unverified proc adjustCopyArchive(kind) uses [stackInfo,state,projectPixels,vect
     [stackInfo] stackInfo[14] = 1;
     [stackInfo] stackInfo[26] = 100;
     [stackInfo] stackInfo[1206] = 1;
+    [stackInfo,adjustCopyStack] stackInfo[2541] = adjustCopyStack[2541];
+    [stackInfo,adjustCopyStack] stackInfo[2542] = adjustCopyStack[2542];
     [vectorState] vectorState[0] = 0;
     [planes,pixels] planes[0] = pixels;
     [state,pixels] state[9] = pixels;

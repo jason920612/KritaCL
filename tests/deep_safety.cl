@@ -109,7 +109,19 @@ unverified proc checkDeepPaper(url) uses [setPaperTransparent,transparentPaper,s
     [deepSampleType,data] return deepSampleType(data)==2 ? 0 : 181;
 }
 
-unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSafetyRamp,deepBind,saveORA,loadORA,msg1,deepSource,oraUnpack,readProjectFile,oraXML,ns,deepSafetyChanges,layerCount,paintDirty,paintUndo,stackInfo,oraStage,checkDeepPaper] {
+// A transparent A4 RGBA16 bitmap has 69,598,720 bytes before the file
+// header. In particular, an uncompressed TIFF exceeds the old 64 MiB cap.
+unverified proc checkLargeDeep(url,kind) uses [createCanvas,paintLineDown,paintUp,exportImage,openImageFile,docWidth,docHeight,layerCount,transparentPaper,deepSource,msg,docBytes,layerPointer,load32] {
+    [createCanvas,paintLineDown,paintUp,exportImage,url,kind] if (createCanvas(2480,3508,1)!=1 ||
+        !paintLineDown(2479,3507,4,16711680,100) || !paintUp() || !exportImage(url,kind,100)) { [] return 3231; }
+    [createCanvas,openImageFile,url,kind,docWidth,docHeight,layerCount,transparentPaper,deepSource,msg,docBytes] if (
+        createCanvas(2,3,0)!=1 || openImageFile(url,kind==2)!=1 || docWidth()!=2480 || docHeight()!=3508 ||
+        layerCount()!=2 || !transparentPaper() || msg(deepSource[0],"length")!=2*docBytes()) { [] return 3232; }
+    [load32,layerPointer,docBytes] return !load32(layerPointer(0),0) &&
+        load32(layerPointer(0),docBytes()-4)==4294901760 ? 0 : 3233;
+}
+
+unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSafetyRamp,deepBind,saveORA,loadORA,msg1,deepSource,oraUnpack,readProjectFile,oraXML,ns,deepSafetyChanges,layerCount,paintDirty,paintUndo,stackInfo,oraStage,checkDeepPaper,msg,classOf,checkLargeDeep] {
     [vectorReset] vectorReset();
     [newCanvas,layerAdd] if (newCanvas(256,256)!=1 || !layerAdd()) { [] return 161; }
     [deepSafetyRamp] var data = deepSafetyRamp();
@@ -126,5 +138,13 @@ unverified proc checkDeepSafety(url) uses [vectorReset,newCanvas,layerAdd,deepSa
         stackInfo[1202]!=1 || !paintDirty() || !paintUndo() || layerCount()!=2 || paintDirty()) { [] return 172; }
     // The same staged document must pass again after restoring the PNG.
     [oraStage,root,members] if (!oraStage(root,members)) { [] return 173; }
-    [checkDeepPaper,url] return checkDeepPaper(url);
+    [checkDeepPaper,url] status = checkDeepPaper(url);
+    [] var kind = 2;
+    [status,kind] while (!status && kind<=5) {
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [checkLargeDeep,url,kind] status = checkLargeDeep(url,kind);
+        [msg,pool] msg(pool,"drain");
+        [kind] kind = kind+3;
+    }
+    [status] return status;
 }

@@ -85,17 +85,16 @@ unverified proc checkInteropMasks(lowerOn,upperOn) uses [layerCount,layerSlot,la
     [] return 1;
 }
 
-unverified proc verifyNativeMasks(url) uses [loadKRA,docWidth,docHeight,layerCount,layerVisible,layerSlot,stackInfo,oraIs,layerName,checkInteropMasks,layerSelect,opacityCommand,put] {
-    // Native Krita preserves the hidden paper as an ordinary paint layer.
-    [loadKRA,url,docWidth,docHeight,layerCount,layerVisible,stackInfo,layerSlot,oraIs,layerName] if (
-        !loadKRA(url) || docWidth()!=385 || docHeight()!=131 || layerCount()!=3 || layerVisible(0) ||
-        stackInfo[2468+layerSlot(0)] || !layerVisible(1) || !layerVisible(2) ||
-        !oraIs(layerName(1),"紅色底層") || !oraIs(layerName(2),"藍色過渡")) { [] return 0; }
+unverified proc verifyNativeMasks(url) uses [loadKRA,docWidth,docHeight,layerCount,layerVisible,oraIs,layerName,checkInteropMasks,layerSelect,opacityCommand,put] {
+    [loadKRA,url,docWidth,docHeight,layerCount,layerVisible,oraIs,layerName] if (
+        !loadKRA(url) || docWidth()!=385 || docHeight()!=131 || layerCount()!=2 ||
+        !layerVisible(0) || !layerVisible(1) ||
+        !oraIs(layerName(0),"紅色底層") || !oraIs(layerName(1),"藍色過渡")) { [] return 0; }
     [checkInteropMasks] if (!checkInteropMasks(0,1)) { [] return 0; }
-    [layerSelect] layerSelect(1);
+    [layerSelect] layerSelect(0);
     [opacityCommand,checkInteropMasks] if (!opacityCommand(4) || !checkInteropMasks(1,1) ||
         !opacityCommand(4)) { [] return 0; }
-    [layerSelect] layerSelect(2);
+    [layerSelect] layerSelect(1);
     [opacityCommand,checkInteropMasks] if (!opacityCommand(4) || !checkInteropMasks(0,0) ||
         !opacityCommand(4) || !checkInteropMasks(0,1)) { [] return 0; }
     [put] put("Native KRA preserves two editable masks, all 256 coverage levels, disabled state and original paint\n");
@@ -118,17 +117,19 @@ unverified proc verifyNativePlanes(url,psd) uses [loadPSD,stackInfo,layerSlot,ms
     }
     [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
     [map,msg2,classOf,bytes] var coverage = map ? msg2(classOf("NSData"),"dataWithBytes:length:",map,bytes/4) : 0;
-    // Krita drops private metadata. The separate paper is now a paint
-    // layer at index zero and must have retained its visibility.
-    [url,psd,loadPSD,loadKRA,layerCount,n,docWidth,w,docHeight,h,layerVisible,layerPointer,load32] if (!(psd ? loadPSD(url,0) : loadKRA(url)) ||
-        layerCount()!=n+1 || docWidth()!=w || docHeight()!=h || layerVisible(0)!=(n!=7) ||
-        load32(layerPointer(0),0)!=4294967295) { [] return 0; }
+    // Krita drops private metadata. White paper becomes a paint layer.
+    // Only PSD includes hidden paper on the transparent blend fixture.
+    [n,psd] var offset = n!=7 || psd;
+    [url,psd,loadPSD,loadKRA,layerCount,n,docWidth,w,docHeight,h,layerVisible,layerPointer,load32,offset] if (!(psd ? loadPSD(url,0) : loadKRA(url)) ||
+        layerCount()!=n+offset || docWidth()!=w || docHeight()!=h || (offset &&
+        (layerVisible(0)!=(n!=7) || load32(layerPointer(0),0)!=4294967295))) { [] return 0; }
     [] i = 0;
     [i,n] while (i<n) {
-        [layerName,i,msg1,names,layerMode,n,layerOpacity,layerVisible,abiCall,symbol,ptr,bytes,layerPointer] if (
-            !msg1(layerName(i+1),"isEqualToString:",msg1(names,"objectAtIndex:",i)) ||
-            layerMode(i+1)!=(n==7 && i ? i+5 : 0) || layerOpacity(i+1)!=100 || !layerVisible(i+1) ||
-            abiCall(symbol("memcmp"),ptr+i*bytes,layerPointer(i+1),bytes,0,0,0,0)) {
+        [i,offset] var j = i+offset;
+        [layerName,i,j,msg1,names,layerMode,n,layerOpacity,layerVisible,abiCall,symbol,ptr,bytes,layerPointer] if (
+            !msg1(layerName(j),"isEqualToString:",msg1(names,"objectAtIndex:",i)) ||
+            layerMode(j)!=(n==7 && i ? i+5 : 0) || layerOpacity(j)!=100 || !layerVisible(j) ||
+            abiCall(symbol("memcmp"),ptr+i*bytes,layerPointer(j),bytes,0,0,0,0)) {
             [put] put("Different layer ");
             [num,i] num(i);
             [put] put("\n");
@@ -150,7 +151,7 @@ unverified proc verifyNativePlanes(url,psd) uses [loadPSD,stackInfo,layerSlot,ms
         [put] put("Nested folder names and membership preserved\n");
     }
     [num,n] num(n);
-    [put] put(" named paint layers and paper preserved\n");
+    [put,offset] put(offset ? " named paint layers and paper preserved\n" : " named paint layers preserved on a transparent canvas\n");
     [] return 1;
 }
 
@@ -200,11 +201,22 @@ unverified proc compareNativeImage(url,curves) uses [vectorRender,docWidth,docHe
     [peak] return peak<=1;
 }
 
-unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks] {
+unverified proc checkNativeKrita() uses [openVectorDocument,vectorCount,savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks,interopA4,put,num] {
     [nargs,cocoaInit] if (nargs()!=4 || !cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
+    [arg] if (arg(1)=="a4-portrait" || arg(1)=="a4-landscape" || arg(1)=="a4-template") {
+        [interopA4] var code = interopA4();
+        [msg,pool] msg(pool,"drain");
+        [code] if (code) {
+            [put,arg] put(arg(1));
+            [put] put(" failed at check ");
+            [num,code] num(code);
+            [put] put("\n");
+        }
+        [code] return code ? 6 : 0;
+    }
     [arg] if (arg(1)=="compare-svg") {
         [openVectorDocument,interopPath,vectorCount,compareNativeImage] var good = openVectorDocument(interopPath(2)) &&
             vectorCount()==94 && compareNativeImage(interopPath(3),1);

@@ -157,7 +157,7 @@ unverified proc oraAdjustInstall(count,transparent) uses [oraAdjustPending,stack
             [stackInfo,p,oraAdjustPending,i] stackInfo[2528+p] = oraAdjustPending[4*i+3];
             [] var t = 0;
             [t,docTiles] while (t<docTiles()) {
-                [stackInfo,p,t] stackInfo[3050+1152*p+t] = 0;
+                [stackInfo,p,t] stackInfo[3050+2432*p+t] = 0;
                 [t] t = t+1;
             }
         }

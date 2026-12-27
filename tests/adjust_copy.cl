@@ -1,13 +1,13 @@
 // Compare the complete layer metadata, physical slots, active history
 // branches and vector revision before and after each export attempt.
-buffer copySnapshot[16900];
+buffer copySnapshot[32260];
 
 unverified proc copyStateMatches(save) uses [stackInfo,copySnapshot,planes,revision,historyCursor,vectorState] {
     [] var i = 0;
-    [i] while (i<16900) {
-        [i,stackInfo,planes,revision,historyCursor,vectorState] var v = i<16874 ? stackInfo[i] :
-            i<16886 ? planes[i-16874] : i<16889 ? revision[i-16886] :
-            i<16892 ? historyCursor[i-16889] : vectorState[i-16892];
+    [i] while (i<32260) {
+        [i,stackInfo,planes,revision,historyCursor,vectorState] var v = i<32234 ? stackInfo[i] :
+            i<32246 ? planes[i-32234] : i<32249 ? revision[i-32246] :
+            i<32252 ? historyCursor[i-32249] : vectorState[i-32252];
         [save] if (save) { [copySnapshot,i,v] copySnapshot[i] = v; }
         else { [copySnapshot,i,v] if (copySnapshot[i]!=v) { [] return 0; } }
         [i] i = i+1;

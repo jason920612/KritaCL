@@ -21,7 +21,7 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
         [settings] if (settings%2 || (settings/65536!=0 && settings/65536!=8)) { [] return 0; }
         [p,i,load32] var size = load32(p,i+24);
         [p,i,load32] var localOffset = load32(p,i+42);
-        [size,kra,localOffset,start,load32,p] if ((kra!=1 && size>33554432) || localOffset+30>start ||
+        [size,kra,localOffset,start,load32,p] if ((kra!=1 && size>75497472) || localOffset+30>start ||
             load32(p,localOffset)!=67324752) { [] return 0; }
         [total,size] total = total+size;
         [p,i,load32] var lengths = load32(p,i+28);
@@ -39,13 +39,13 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
             [defaults] defaults = defaults+1;
             [defaults,size] if (defaults>12 || size!=1) { [] return 0; }
         }
-        [legacy,nativeMask,kra,size] if (legacy || (nativeMask && (kra==2 || size<=5242880))) {
+        [legacy,nativeMask,kra,size] if (legacy || (nativeMask && (kra==2 || size<=10485760))) {
             [legacy] if (legacy) {
                 [masks] masks = masks+1;
-                [masks,size] if (masks>12 || size<29 || size>20971548) { [] return 0; }
+                [masks,size] if (masks>12 || size<29 || size>47185948) { [] return 0; }
             } else {
                 [selections] selections = selections+1;
-                [kra,selections,size] if (kra==2 && (selections>12 || size<1 || size>5242880)) { [] return 0; }
+                [kra,selections,size] if (kra==2 && (selections>12 || size<1 || size>10485760)) { [] return 0; }
             }
             [load32,p,localOffset] var local = load32(p,localOffset+26);
             [load32,p,i] var packed = load32(p,i+20);
@@ -103,11 +103,13 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbo
     // Only mode 2 can verify them independently using the native DOC.
     [kra,msg1,key,ns] var optional = kra==2 && (msg1(key,"isEqualToString:",ns("mimetype")) ||
         msg1(key,"isEqualToString:",ns("preview.png")));
-    [bytes,total,merged,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>(merged ? 100663296 : 33554432) ||
+    [merged,kra,key,msg1,ns] var limit = merged ? 100663296 : !kra && msg1(key,"isEqualToString:",ns("KritaCL/source.rgba16")) ?
+        75497472 : msg1(key,"hasPrefix:",ns("KritaCL/opacity/")) ? 47185948 : 41943040;
+    [bytes,total,limit,kra,optional] if (bytes<(optional ? 0 : 1) || bytes>limit ||
         total+bytes>(kra==1 ? 109051904 : 335544320)) { [] return -1; }
-    // No selection record can exceed a full 4096 × 1024 coverage map.
+    // No selection record can exceed a full 4096 × 2304 coverage map.
     // Enforce the format-wide limit before inflating this optional member.
-    [kra,bytes,msg1,key,ns] if (!kra && (bytes<36 || bytes>4194340) &&
+    [kra,bytes,msg1,key,ns] if (!kra && (bytes<36 || bytes>9437220) &&
         msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [] return -1; }
     // Read one byte beyond the reported length to detect size mismatches
     // and give libarchive the chance to report a failed CRC.
@@ -429,7 +431,10 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [oraAdjustStage,or
     [] return 1;
 }
 
-unverified proc oraStage(root,members) uses [oraFlatRoot,memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes,oraSelectionStage,oraSelectionFinish] {
+unverified proc oraStage(root,members) uses [parseResolution,oraAttr,setResolution,oraFlatRoot,memAlloc,oraInstall,memFree,projectStage,projectInstall,docBytes,oraSelectionStage,oraSelectionFinish] {
+    [parseResolution,oraAttr,root] var dx = parseResolution(oraAttr(root,"xres","72"));
+    [parseResolution,oraAttr,root] var dy = parseResolution(oraAttr(root,"yres","72"));
+    [dx,dy] if (!dx || !dy) { [] return 0; }
     [oraFlatRoot,root] root = oraFlatRoot(root);
     [root] if (!root) { [] return 0; }
     [projectStage,root,members] var pending = projectStage(root,members);
@@ -443,7 +448,10 @@ unverified proc oraStage(root,members) uses [oraFlatRoot,memAlloc,oraInstall,mem
         oraSelectionStage(root,members,stage) ? memAlloc(bytes+13*16+12*4) : 0;
     [pixels,oraInstall,root,members,bytes] var ok = pixels && oraInstall(root,members,pixels,pixels+bytes);
     [memFree,pixels] memFree(pixels);
-    [ok] if (ok) { [projectInstall,pending] projectInstall(pending); }
+    [ok] if (ok) {
+        [projectInstall,pending] projectInstall(pending);
+        [setResolution,dx,dy] setResolution(dx,dy);
+    }
     [oraSelectionFinish,stage,ok] oraSelectionFinish(stage,ok);
     [memFree,stage] memFree(stage);
     [ok] return ok;
@@ -472,8 +480,8 @@ unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA,tr] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "開啟 OpenRaster 檔案。繪圖與濾鏡圖層合計最多 12 層，另可有 12 個隔離群組。每邊上限 4096 像素，總像素上限 4,194,304。",
-        "Open an OpenRaster file with up to 12 paint or filter layers and 12 isolated groups. The image can be up to 4,096 px per side and 4,194,304 pixels in total.")));
+        "開啟 OpenRaster 檔案。繪圖與濾鏡圖層合計最多 12 層，另可有 12 個隔離群組。每邊上限 4096 像素，總像素上限 9,437,184。",
+        "Open an OpenRaster file with up to 12 paint or filter layers and 12 isolated groups. The image can be up to 4,096 px per side and 9,437,184 pixels in total.")));
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
     [ora] if (ora) {
         [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));

@@ -117,16 +117,22 @@ unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symb
         !oraIs(msg(root,"URI"),"http://www.calligra.org/DTD/krita") || msg(msg(root,"attributes"),"count")!=2 ||
         !oraIs(oraAttr(root,"editor",""),"KritaCL") || !oraIs(oraAttr(root,"syntaxVersion",""),"2.0")) { [] return 0; }
     [msg1,root] var image = msg1(root,"childAtIndex:",0);
-    // White documents retain the original seven attributes. A hidden
-    // paper plane requires an explicit marker as well as visible='0'.
-    [oraIs,oraAttr,image] var hidden = oraIs(oraAttr(image,"kritacl:paper",""),"transparent");
-    [msg,image,oraIs,oraAttr,hidden] if (!oraIs(msg(image,"name"),"IMAGE") || msg(image,"childCount")!=1 ||
-        msg(msg(image,"attributes"),"count")!=7+hidden || !oraIs(oraAttr(image,"x-res",""),"72") ||
-        !oraIs(oraAttr(image,"y-res",""),"72") ||
+    // "transparent" denotes the old hidden white device, "none" its
+    // explicit absence. Missing resolution attributes default to 72 ppi.
+    [oraAttr,image] var marker = oraAttr(image,"kritacl:paper","");
+    [oraIs,marker] var hidden = oraIs(marker,"transparent") || oraIs(marker,"none");
+    [msg1,image,ns] var axes = (msg1(image,"attributeForName:",ns("x-res"))!=0)+
+        (msg1(image,"attributeForName:",ns("y-res"))!=0);
+    [msg,image,oraIs,oraAttr,hidden,axes] if (!oraIs(msg(image,"name"),"IMAGE") || msg(image,"childCount")!=1 ||
+        msg(msg(image,"attributes"),"count")!=5+axes+hidden ||
         !oraIs(oraAttr(image,"colorspacename",""),"RGBA") || !oraIs(oraAttr(image,"name",""),"KritaCL") ||
         !oraIs(oraAttr(image,"mime",""),"application/x-kra")) { [] return 0; }
     [msg1,image] var stack = msg1(image,"childAtIndex:",0);
     [msg,stack,oraIs] return oraIs(msg(stack,"name"),"layers") && !msg(msg(stack,"attributes"),"count") ? stack : 0;
+}
+
+unverified proc kraPaperDevice(stack) uses [oraIs,oraAttr,msg] {
+    [oraIs,oraAttr,msg,stack] return !oraIs(oraAttr(msg(stack,"parent"),"kritacl:paper",""),"none");
 }
 
 unverified proc kraModeID(op) uses [oraIs,kraMode] {
@@ -246,12 +252,13 @@ unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,
     [] return 0;
 }
 
-unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,kraCommitMasks,docBytes,oraIs,oraAttr] {
+unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,kraCommitMasks,docBytes,oraIs,oraAttr,kraPaperDevice] {
     [msg1,members,ns] var icc = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
     [msg,icc,load32] if (msg(icc,"length")<128 || load32(msg(icc,"bytes"),36)!=1886610273) { [] return 0; }
-    [oraIs,oraAttr,msg,stack] var hidden = oraIs(oraAttr(msg(stack,"parent"),"kritacl:paper",""),"transparent");
+    [kraPaperDevice,stack] var paperFlag = kraPaperDevice(stack);
+    [oraIs,oraAttr,msg,stack,paperFlag] var hidden = !paperFlag || oraIs(oraAttr(msg(stack,"parent"),"kritacl:paper",""),"transparent");
     [] var active = -1;
-    [] var i = -1;
+    [paperFlag] var i = 0-paperFlag;
     [i,count] while (i<count) {
         [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
         [kraLayerRecord,node,i,metadata,hidden] var selected = kraLayerRecord(node,i,i<0 ? 0 : metadata+i*16,hidden);
@@ -269,7 +276,7 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
     [active,kraCommitMasks,stack,count,pixels,metadata,hidden,members] return active>=0 && kraCommitMasks(stack,count,active,pixels,metadata,hidden,members,0);
 }
 
-unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes] {
+unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes,kraPaperDevice,parseResolution,setResolution] {
     [unpackRasterZip,readProjectFile,url] var members = unpackRasterZip(readProjectFile(url),2);
     [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
     [mime] if (!mime) { [] return 0; }
@@ -281,13 +288,17 @@ unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,r
     [stack] if (!stack) { [oraMaskMembers,members,kraNativeOpen,xml] return !oraMaskMembers(members) && kraNativeOpen(members,xml); }
     [canonical,msg,msg1,members,ns] if (!canonical || !msg(msg1(members,"objectForKey:",ns("mergedimage.png")),"length") ||
         !msg(msg1(members,"objectForKey:",ns("preview.png")),"length")) { [] return 0; }
-    [kraFlatStack,stack] stack = kraFlatStack(stack,1);
+    [kraPaperDevice,stack] var paperFlag = kraPaperDevice(stack);
+    [kraFlatStack,stack,paperFlag] stack = kraFlatStack(stack,paperFlag);
     [stack] if (!stack) { [] return 0; }
-    [msg,stack] var count = msg(stack,"childCount")-1;
+    [msg,stack,paperFlag] var count = msg(stack,"childCount")-paperFlag;
     [count] if (count<1 || count>12) { [] return 0; }
     [msg,stack] var image = msg(stack,"parent");
     [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
     [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
+    [parseResolution,oraAttr,image] var xr = parseResolution(oraAttr(image,"x-res","72"));
+    [parseResolution,oraAttr,image] var yr = parseResolution(oraAttr(image,"y-res","72"));
+    [xr,yr] if (!xr || !yr) { [] return 0; }
     [setExtent,w,h] var previous = setExtent(w,h);
     [previous] if (!previous) { [] return 0; }
     [docBytes,count] var bytes = docBytes()*count;
@@ -295,6 +306,7 @@ unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,r
     [pixels,kraInstall,members,stack,count,bytes] var ok = pixels && kraInstall(members,stack,count,pixels,pixels+bytes);
     [pixels] if (pixels) { [memFree,pixels] memFree(pixels); }
     [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }
+    else { [setResolution,xr,yr] setResolution(xr,yr); }
     [ok] return ok;
 }
 
@@ -304,8 +316,8 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA,tr] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。每層可附一張點陣透明度遮罩。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。",
-        "Open up to 12 paint layers in 8-bit sRGB, each with one raster transparency mask. Limits are 4,096 px per side and 4,194,304 pixels in total. For external KRA files, KritaCL crops pixels outside the canvas, unlocks layers, and shortens long layer names. If a file won’t open, try importing its merged image.")));
+        "限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 9,437,184。每層可附一張點陣透明度遮罩。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。",
+        "Open up to 12 paint layers in 8-bit sRGB, each with one raster transparency mask. Limits are 4,096 px per side and 9,437,184 pixels in total. For external KRA files, KritaCL crops pixels outside the canvas, unlocks layers, and shortens long layer names. If a file won’t open, try importing its merged image.")));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

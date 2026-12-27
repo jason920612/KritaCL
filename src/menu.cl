@@ -119,6 +119,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("開啟範例「山湖暮色」","Open Example “Mountain Lake at Dusk”"),"",0,189);
     [menuItem,file,tr] menuItem(file,tr("開啟羽化範例「星環夜色」","Open Feathering Example “Night Halo”"),"",0,198);
     [menuItem,file,tr] menuItem(file,tr("開啟遮罩範例「星海破曉」","Open Mask Example “Starlit Dawn”"),"",0,199);
+    [menuItem,file,tr] menuItem(file,tr("開啟漸層範例「極光之夜」","Open Gradient Example “Northern Lights”"),"",0,471);
     [menuItem,file,tr] menuItem(file,tr("開啟貝茲曲線範例「雲間鶴影」","Open Bézier Example “Crane at Dawn”"),"",0,466);
     [menuItem,file,tr] menuItem(file,tr("開啟濾鏡圖層範例「暮色雙調」","Open Filter Example “Two-Tone Dusk”"),"",0,442);
     [menuItem,file,tr] menuItem(file,tr("開啟自由變形範例「衛星移位」","Open Free Transform Example “Moving Moons”"),"",0,421);
@@ -176,6 +177,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [installSelectionMenu,bar] installSelectionMenu(bar);
     [menuGroup,bar,tr] var imageMenu = menuGroup(bar,tr("影像","Image"));
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("調整畫布大小…","Resize Canvas…"),"",0,300);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("列印尺寸…","Print Size…"),"",0,308);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("縮放影像…","Scale Image…"),"",0,301);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("裁切至選區邊界","Crop to Selection"),"",0,302);
     [menuItem,imageMenu,tr] menuItem(imageMenu,tr("順時針旋轉 90°","Rotate 90° Clockwise"),"",0,303);
@@ -199,7 +201,8 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,tools,tr] menuItem(tools,tr("滴管","Eyedropper"),"i",0,54);
     [menuItem,tools,tr] menuItem(tools,tr("平移","Pan"),"h",0,24);
     [menuItem,tools,tr] menuItem(tools,tr("填色","Flood Fill"),"f",0,23);
-    [menuItem,tools,tr] menuItem(tools,tr("線性漸層","Linear Gradient"),"g",0,25);
+    [menuItem,tools,tr] menuItem(tools,tr("漸層","Gradient"),"g",0,25);
+    [menuItem,tools,tr] menuItem(tools,tr("漸層編輯器…","Gradient Editor…"),"g",131072,470);
     [menuItem,tools,tr] menuItem(tools,tr("文字","Text"),"z",0,26);
     [menuItem,tools,tr] menuItem(tools,tr("直線","Line"),"l",0,57);
     [menuItem,tools,tr] menuItem(tools,tr("矩形","Rectangle"),"u",0,52);
@@ -417,7 +420,7 @@ unverified proc refreshBrushMenu() uses [refreshOpacityMenu,refreshSelectionMenu
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [fxState,warp,takeAction,state,blendPopup,dismissPickers,menuCommand] {
+unverified proc eventAction(w,h) uses [rampEdit,fxState,warp,takeAction,state,blendPopup,dismissPickers,menuCommand] {
     [takeAction] var tag = takeAction();
     [tag] if (!tag) { [] return 0; }
     // A native menu interrupts a panel drag. Erase its insertion guide
@@ -425,11 +428,18 @@ unverified proc eventAction(w,h) uses [fxState,warp,takeAction,state,blendPopup,
     [state,blendPopup] var redraw = state[10]==9 || blendPopup[0];
     [state] if (state[10]==9) { [state] state[10] = 0; }
     [redraw] if (redraw) { [dismissPickers] dismissPickers(); }
-    [warp,fxState] var wasTransforming = warp[0]+fxState[0];
+    [warp,fxState,rampEdit] var wasTransforming = warp[0]+fxState[0]+rampEdit[0];
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
-    [redraw,result,wasTransforming,warp,fxState] return (redraw || wasTransforming!=warp[0]+fxState[0]) && result<=2 ? 1 : result;
+    [redraw,result,wasTransforming,warp,fxState,rampEdit] return (redraw || wasTransforming!=warp[0]+fxState[0]+rampEdit[0]) && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [printPanel,rampEdit,rampResolve,rampRelease,rampHistory,rampOpen,objectAction,curveAction,fxOpen,fxState,fxResolve,fxCancel,warp,warpMenu,opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+    [rampEdit] if (rampEdit[0]) {
+        [rampRelease] rampRelease();
+        [tag] if (tag==470) { [] return 2; }
+        [tag] if (tag==12 || tag==13) { [rampHistory,tag] return rampHistory(tag==13); }
+        [tag] if (tag==410 || tag==411) { [tag] return tag; }
+        [rampResolve] if (!rampResolve()) { [] return 1; }
+    }
     [fxState] if (fxState[0]) {
         [tag] if (tag==12) { [fxCancel] return fxCancel(); }
         [tag] if (tag==440 || tag==441) { [] return 2; }
@@ -457,6 +467,7 @@ unverified proc menuCommand(tag,w,h) uses [objectAction,curveAction,fxOpen,fxSta
     [tag] if (tag==329 || tag==330) { [brushFilePanel,tag] return brushFilePanel(tag==330); }
     [tag] if (tag>=310 && tag<=312) { [turnView,tag,w,h] return turnView(tag==310 ? -15 : tag==311 ? 15 : 0,w,h); }
     [tag] if (tag==313) { [viewAnglePanel,w,h] return viewAnglePanel(w,h); }
+    [tag] if (tag==308) { [printPanel] return printPanel(); }
     [tag] if (tag>=300 && tag<=307) { [canvasCommand,tag,w,h] return canvasCommand(tag-300,w,h); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
     [tag] if (tag==188) { [msg1,host] msg1(host[0],"orderFrontStandardAboutPanel:",0); [] return 1; }
@@ -468,6 +479,8 @@ unverified proc menuCommand(tag,w,h) uses [objectAction,curveAction,fxOpen,fxSta
     [tag] if (tag>=450 && tag<=459) { [curveAction,tag] return curveAction(tag-450); }
     [tag] if (tag==440 || tag==441) { [fxOpen,tag] return fxOpen(tag==441); }
     [tag] if (tag==442) { [] return 48; }
+    [tag] if (tag==470) { [rampOpen] return rampOpen(); }
+    [tag] if (tag==471) { [] return 50; }
     [tag] if (tag==466) { [] return 49; }
     [tag] if (tag==421) { [] return 44; }
     [tag] if (tag==199) { [] return 43; }

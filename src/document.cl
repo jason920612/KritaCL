@@ -20,7 +20,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
     [folderUIReset] folderUIReset();
     [stackInfo] stackInfo[1206] = 0;
     [] var cell = 2492;
-    [cell] while (cell<=2540) { [stackInfo,cell] stackInfo[cell] = 0; [cell] cell = cell+1; }
+    [cell] while (cell<=2542) { [stackInfo,cell] stackInfo[cell] = 0; [cell] cell = cell+1; }
     [stackInfo,count] stackInfo[0] = count;
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
@@ -38,13 +38,13 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
         [stackInfo,i,flags] stackInfo[3026+i] = flags/8;
         [stackInfo,i,flags] stackInfo[3038+i] = flags/2%4;
         // Inactive slots are inaccessible. layerInsert clears each slot
-        // before exposing it. Avoid faulting in eleven unused 16 MiB planes.
+        // before exposing it. Avoid faulting in eleven unused 36 MiB planes.
         [i,count] if (i<count) {
             [copyMem,planes,i,pixels,docBytes] copyMem(planes[i],pixels+docBytes()*i,docBytes());
         }
         [] var t = 0;
         [t,docTiles] while (t<docTiles()) {
-            [stackInfo,i,t,count] stackInfo[3050+i*1152+t] = i<count ? 1 : 0;
+            [stackInfo,i,t,count] stackInfo[3050+i*2432+t] = i<count ? 1 : 0;
             [t] t = t+1;
         }
         [i] i = i+1;
