@@ -93,9 +93,37 @@ unverified proc declarations(checked) uses [put,num] {
     [] return 0;
 }
 
-unverified proc capacity() uses [nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
+// The first checked array parameter is descriptor 16392. Give a raw
+// local that exact row number, then cross the end of the descriptor
+// table with a branch. Compiling both graph and source must agree.
+unverified proc statementFixture(overflow) uses [put] {
+    [put] put("intent Sample(data[1]: 0..11) -> 0..11 { uses []; ensures result==data[0]; }\n");
+    [put] put("proc grab implements Sample { [data] return data[0]; }\n");
+    [put] put("buffer ink[1];\nunverified proc rowProbe() uses [grab,ink] { [] var v = 0;\n");
+    [] var i = 3;
+    [i,overflow] while (i<32766+overflow) {
+        [i] if (i==16392) { [put] put("[] var shadow = 8;\n"); }
+        else {
+            [i] if (i==24584) { [put] put("[shadow] if (shadow==8) { [] shadow=9; }\n"); [i] i = i+1; }
+            else { [put] put("[] v=0;\n"); }
+        }
+        [i] i = i+1;
+    }
+    [put] return put("[ink,shadow] ink[0] = shadow;\n[grab,ink] return grab(ink)==9 ? 0 : 2;\n}\n");
+}
+
+unverified proc capacity() uses [statementFixture,nargs,arg,mixedProgram,memberList,padding,len,read,put,num,declarations] {
     [nargs] if (nargs()!=2) { [] return 2; }
     [arg] var key = arg(1);
+    [key] if (key=="rows" || key=="overflow") {
+        [statementFixture,key] return statementFixture(key=="overflow");
+    }
+    [key] if (key=="checked-rows") {
+        [put] put("intent Check() -> 0..0 { uses []; ensures result==0; }\nproc valid implements Check {\n");
+        [] var j = 0;
+        [j] while (j<16383) { [put] put("[] assert 1==1;\n"); [j] j = j+1; }
+        [put] return put("[] return 0; }\n");
+    }
     [key] if (key=="first.cl") { [mixedProgram] return mixedProgram(); }
     [key] if (key=="members") { [memberList] return memberList(1,0); }
     [key] if (key=="limit.clproj" || key=="extra.clproj") {

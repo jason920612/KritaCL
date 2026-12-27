@@ -153,10 +153,10 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt,twilightKRA,englishPreview,warpExample] {
+unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt,twilightCopy,englishPreview,warpExample] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [nargs,arg] var resource = nargs()==2 && (arg(1)=="--resource" || arg(1)=="--halo" || arg(1)=="--mask" || arg(1)=="--mask-kra");
+    [nargs,arg] var resource = nargs()==2 && (arg(1)=="--resource" || arg(1)=="--halo" || arg(1)=="--mask" || (arg(1)=="--mask-kra" || arg(1)=="--mask-psd"));
     [resource] if (!resource) { [msg,classOf] msg(classOf("NSApplication"),"sharedApplication"); }
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
@@ -175,8 +175,8 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
         [msg,pool] msg(pool,"drain");
         [previewOK] return previewOK ? 0 : 10;
     }
-    [nargs,arg] if (nargs()==2 && arg(1)=="--mask-kra") {
-        [twilightKRA] var exported = twilightKRA();
+    [nargs,arg] if (nargs()==2 && (arg(1)=="--mask-kra" || arg(1)=="--mask-psd")) {
+        [twilightCopy,arg] var exported = twilightCopy(arg(1)=="--mask-psd");
         [msg,pool] msg(pool,"drain");
         [exported] return exported ? 0 : 9;
     }

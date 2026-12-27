@@ -181,12 +181,24 @@ unverified proc kraNativeLayers(image) uses [msg,msg1,oraIs,oraAttr] {
             [stack] if (stack) { [] return 0; }
             [item] stack = item;
         } else {
-            [oraIs,tag] if (oraIs(tag,"ProjectionBackgroundColor")) {
-                [oraIs,oraAttr,item] if (!oraIs(oraAttr(item,"ColorData",""),"AAAAAA==")) { [] return 0; }
+            // Krita stores the PSD active-layer resource as an ancillary
+            // annotation when a Photoshop document is saved as KRA.
+            [oraIs,tag] if (oraIs(tag,"Annotations")) {
+                [] var j = 0;
+                [j,msg,item] while (j<msg(item,"childCount")) {
+                    [msg1,item,j] var note = msg1(item,"childAtIndex:",j);
+                    [oraIs,oraAttr,note,msg] if (!oraIs(msg(note,"name"),"Annotation") ||
+                        !oraIs(oraAttr(note,"type",""),"PSD Resource Block: 1024") || msg(note,"childCount")) { [] return 0; }
+                    [j] j = j+1;
+                }
             } else {
-                [oraIs,tag] if (!oraIs(tag,"GlobalAssistantsColor") && !oraIs(tag,"ProofingWarningColor") && !oraIs(tag,"ColorHistory") &&
-                    !oraIs(tag,"Palettes") && !oraIs(tag,"resources") && !oraIs(tag,"animation") &&
-                    !oraIs(tag,"compositions") && !oraIs(tag,"MirrorAxis")) { [] return 0; }
+                [oraIs,tag] if (oraIs(tag,"ProjectionBackgroundColor")) {
+                    [oraIs,oraAttr,item] if (!oraIs(oraAttr(item,"ColorData",""),"AAAAAA==")) { [] return 0; }
+                } else {
+                    [oraIs,tag] if (!oraIs(tag,"GlobalAssistantsColor") && !oraIs(tag,"ProofingWarningColor") && !oraIs(tag,"ColorHistory") &&
+                        !oraIs(tag,"Palettes") && !oraIs(tag,"resources") && !oraIs(tag,"animation") &&
+                        !oraIs(tag,"compositions") && !oraIs(tag,"MirrorAxis")) { [] return 0; }
+                }
             }
         }
         [i] i = i+1;

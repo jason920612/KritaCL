@@ -51,11 +51,11 @@ unverified proc twilightArt(resource) uses [haloArt,memAlloc,memFree,docBytes,co
     [opacityUI,renderLandscapePreview] return opacityUI(3) && renderLandscapePreview(1440,760,"build/mask.png");
 }
 
-// Publish the same work as an editable Krita file. Reopen it and
+// Publish the same work in two editable interchange formats. Reopen it and
 // compare the sky, its coverage and the complete canvas byte for byte.
-unverified proc twilightKRA() uses [msg1,classOf,ns,loadORA,layerCount,layerActive,stackInfo,layerSlot,docBytes,msg2,layerPointer,paper,saveKRA,loadKRA,symbol,abiCall,msg] {
+unverified proc twilightCopy(psd) uses [savePSD,loadPSD,msg1,classOf,ns,loadORA,layerCount,layerActive,stackInfo,layerSlot,docBytes,msg2,layerPointer,paper,saveKRA,loadKRA,symbol,abiCall,msg] {
     [msg1,classOf,ns] var src = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/twilight.ora"));
-    [msg1,classOf,ns] var dst = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/twilight.kra"));
+    [msg1,classOf,ns,psd] var dst = msg1(classOf("NSURL"),"fileURLWithPath:",ns(psd ? "build/twilight.psd" : "build/twilight.kra"));
     [loadORA,src,layerCount,layerActive] if (!loadORA(src) || layerCount()!=8 || layerActive()!=1) { [] return 0; }
     [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
     [map] if (!map) { [] return 0; }
@@ -63,8 +63,9 @@ unverified proc twilightKRA() uses [msg1,classOf,ns,loadORA,layerCount,layerActi
     [msg2,classOf,map,n] var coverage = msg2(classOf("NSData"),"dataWithBytes:length:",map,n/4);
     [msg2,classOf,layerPointer,n] var sky = msg2(classOf("NSData"),"dataWithBytes:length:",layerPointer(1),n);
     [msg2,classOf,paper,n] var merged = msg2(classOf("NSData"),"dataWithBytes:length:",paper[0],n);
-    [saveKRA,dst,loadKRA,layerCount,layerActive,n,docBytes] if (!saveKRA(dst) ||
-        !loadKRA(dst) || layerCount()!=8 || layerActive()!=1 || n!=docBytes()) { [] return 0; }
+    [psd,savePSD,loadPSD,saveKRA,dst,loadKRA] var reopened = psd ?
+        savePSD(dst) && loadPSD(dst,0) : saveKRA(dst) && loadKRA(dst);
+    [reopened,layerCount,layerActive,n,docBytes] if (!reopened || layerCount()!=8 || layerActive()!=1 || n!=docBytes()) { [] return 0; }
     [stackInfo,layerSlot] map = stackInfo[2468+layerSlot(1)];
     [symbol] var compare = symbol("memcmp");
     [map,coverage,sky,merged,abiCall,compare,n,msg,layerPointer,paper] return map && coverage && sky && merged &&

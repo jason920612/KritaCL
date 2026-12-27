@@ -123,6 +123,8 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("開啟動畫範例「錦鯉躍水」","Open Animation Example “Leaping Koi”"),"",0,193);
     [menuItem,file,tr] menuItem(file,tr("開啟 OpenRaster…","Open ORA (OpenRaster)…"),"o",1179648,8);
     [menuItem,file,tr] menuItem(file,tr("開啟分層 KRA（實驗）…","Open Layered KRA (Experimental)…"),"",0,112);
+    [menuItem,file,tr] menuItem(file,tr("開啟分層 PSD…","Open Layered PSD…"),"",0,430);
+    [menuItem,file,tr] menuItem(file,tr("開啟 PSD 合成圖…","Open PSD Composite…"),"",0,431);
     [menuItem,file,tr] menuItem(file,tr("匯入 PNG 或 JPEG 為新圖層…","Import PNG or JPEG as New Layer…"),"o",1572864,118);
     [menuItem,file,tr] menuItem(file,tr("匯入 PNG 或 JPEG 至目前圖層…","Import PNG or JPEG into Current Layer…"),"",0,5);
     [menuItem,file,tr] menuItem(file,tr("匯入 KRA 合成圖至目前圖層…","Import KRA Composite into Current Layer…"),"",0,110);
@@ -132,6 +134,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("匯出 PNG…","Export PNG…"),"s",1572864,3);
     [menuItem,file,tr] menuItem(file,tr("匯出 JPEG…","Export JPEG…"),"s",1179648,6);
     [menuItem,file,tr] menuItem(file,tr("匯出 KRA 副本（實驗）…","Export KRA Copy (Experimental)…"),"",0,111);
+    [menuItem,file,tr] menuItem(file,tr("匯出分層 PSD 副本…","Export Layered PSD Copy…"),"",0,432);
     [menuGroup,file,tr] var output = menuGroup(file,tr("更多匯出選項","More Export Options"));
     [menuItem,output,tr] menuItem(output,tr("合成 PNG　50%…","Composite PNG at 50%…"),"",0,220);
     [menuItem,output,tr] menuItem(output,tr("合成 PNG　200%…","Composite PNG at 200%…"),"",0,222);
@@ -434,6 +437,7 @@ unverified proc menuCommand(tag,w,h) uses [warp,warpMenu,opacityUI,opacityEditin
     [tag] if (tag==194) { [] return 41; }
     [tag] if (tag==196 || tag==197) { [cycleBlend,tag] return cycleBlend(tag==196 ? -1 : 1); }
     [tag] if (tag==195) { [toggleMirrorView] return toggleMirrorView(); }
+    [tag] if (tag>=430 && tag<=432) { [tag] return tag-385; }
     [tag] if (tag==421) { [] return 44; }
     [tag] if (tag==199) { [] return 43; }
     [tag] if (tag==198) { [] return 42; }

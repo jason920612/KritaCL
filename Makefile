@@ -33,6 +33,9 @@ build/twilight.ora: build/example
 build/twilight.kra: build/example build/twilight.ora
 	build/example --mask-kra
 
+build/twilight.psd: build/example build/twilight.ora
+	build/example --mask-psd
+
 build/motion.png: build/clself motion.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/motion.cl
 	@set -eu; \
 	$(CL) build motion.clproj motionExample --allow-procedures -o build/motion-$$$$; \
@@ -76,7 +79,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -96,6 +99,7 @@ check: build/clself
 	    if test "$$name" = kra-mask; then entry=testKraMasks; fi; \
 	    if test "$$name" = language; then entry=testLanguage; fi; \
 	    if test "$$name" = warp; then entry=testWarp; fi; \
+	    if test "$$name" = psd; then entry=testPSD; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -104,6 +108,7 @@ check: build/clself
 smoke: app example
 	$(BIN) --smoke
 	$(BIN) --smoke-open build/landscape.ora
+	$(BIN) --smoke-open build/twilight.psd
 	$(BIN) --smoke-example
 	$(BIN) --smoke-motion
 	$(BIN) --smoke-halo
@@ -124,7 +129,7 @@ smoke: app example
 	build/smoke-canvas
 
 .PHONY: example package
-example: build/example build/halo.ora build/twilight.ora build/twilight.kra build/motion.png build/brushes.png build/effects.png
+example: build/example build/halo.ora build/twilight.ora build/twilight.kra build/twilight.psd build/motion.png build/brushes.png build/effects.png
 	build/example
 	build/example --halo-preview
 	build/example --mask-preview
@@ -147,7 +152,7 @@ package: app
 # disposable home. Use only local fixtures produced by this checkout.
 KRITA_BIN ?= /Applications/Krita.app/Contents/MacOS/krita
 .PHONY: interop
-interop: build/clself build/sample.ora build/halo.ora build/twilight.kra
+interop: build/clself build/sample.ora build/halo.ora build/twilight.kra build/twilight.psd
 	@set -eu; \
 	test -x "$(KRITA_BIN)" || { echo 'Set KRITA_BIN to an installed Krita executable.'; exit 1; }; \
 	stage=$$(mktemp -d "$$PWD/build/interop.XXXXXXXX"); \
@@ -173,6 +178,22 @@ interop: build/clself build/sample.ora build/halo.ora build/twilight.kra
 	"$$stage/check" compare "$$PWD/build/twilight.ora" "$$stage/masked.png"; \
 	krita_export "$$PWD/build/twilight.kra" "$$stage/sky.kra"; \
 	"$$stage/check" read "$$PWD/build/twilight.ora" "$$stage/sky.kra"; \
+	krita_export "$$PWD/build/twilight.psd" "$$stage/psd.png"; \
+	"$$stage/check" compare "$$PWD/build/twilight.ora" "$$stage/psd.png"; \
+	krita_export "$$PWD/build/twilight.psd" "$$stage/psd-sky.kra"; \
+	"$$stage/check" read "$$PWD/build/twilight.ora" "$$stage/psd-sky.kra"; \
+	krita_export "$$PWD/build/twilight.kra" "$$stage/native-sky.psd"; \
+	"$$stage/check" read-psd "$$PWD/build/twilight.ora" "$$stage/native-sky.psd"; \
+	"$$stage/check" write-psd "$$original" "$$stage/landscape.psd"; \
+	krita_export "$$stage/landscape.psd" "$$stage/psd-landscape.png"; \
+	"$$stage/check" compare "$$original" "$$stage/psd-landscape.png"; \
+	krita_export "$$stage/landscape.psd" "$$stage/psd-landscape.kra"; \
+	"$$stage/check" read "$$original" "$$stage/psd-landscape.kra"; \
+	krita_export "$$original" "$$stage/native-landscape.psd"; \
+	"$$stage/check" read-psd "$$original" "$$stage/native-landscape.psd"; \
+	"$$stage/check" write-psd blend "$$stage/blend.psd"; \
+	krita_export "$$stage/blend.psd" "$$stage/psd-blend.png"; \
+	"$$stage/check" compare blend "$$stage/psd-blend.png"; \
 	for fixture in "$$original" blend masks; do \
 	    if test "$$fixture" = "$$original"; then name=landscape; else name="$$fixture"; fi; \
 	    "$$stage/check" write "$$fixture" "$$stage/$$name.kra"; \

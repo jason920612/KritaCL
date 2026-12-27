@@ -86,8 +86,8 @@ unverified proc chooseDocument(asLayer) uses [msg,msg1,classOf,ns,tr] {
     [msg1,panel,ns,asLayer,tr] msg1(panel,"setMessage:",ns(asLayer ?
         tr("匯入為新圖層，等比例置中並保留透明區域。",
             "Import as a new layer. The image is scaled to fit and centered, with transparency preserved.") :
-        tr("開啟 ORA、KRA、KritaCL SVG、TIFF、PNG、JPEG 或逐格動畫（APNG、GIF）。",
-            "Open an ORA, KRA, KritaCL SVG, TIFF, PNG, or JPEG file, or an APNG or GIF animation.")));
+        tr("開啟 ORA、KRA、PSD、KritaCL SVG、TIFF、PNG、JPEG 或逐格動畫（APNG、GIF）。",
+            "Open an ORA, KRA, PSD, KritaCL SVG, TIFF, PNG, or JPEG file, or an APNG or GIF animation.")));
     [msg,classOf] var types = msg(classOf("NSMutableArray"),"array");
     [msg1,types,ns] msg1(types,"addObject:",ns("png"));
     [msg1,types,ns] msg1(types,"addObject:",ns("jpg"));
@@ -99,6 +99,7 @@ unverified proc chooseDocument(asLayer) uses [msg,msg1,classOf,ns,tr] {
         [msg1,types,ns] msg1(types,"addObject:",ns("tif"));
         [msg1,types,ns] msg1(types,"addObject:",ns("ora"));
         [msg1,types,ns] msg1(types,"addObject:",ns("kra"));
+        [msg1,types,ns] msg1(types,"addObject:",ns("psd"));
         [msg1,types,ns] msg1(types,"addObject:",ns("svg"));
     }
     [msg1,panel,types] msg1(panel,"setAllowedFileTypes:",types);

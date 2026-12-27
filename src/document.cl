@@ -61,9 +61,10 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [opacityColle
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
+unverified proc fileOperation(kind) uses [savePSDPanel,paintUp,state,memAlloc,openPanel,layerImport,memFree,saveProject,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,saveAPNGPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline,vectorState] {
     [paintUp] paintUp();
     [state] state[10] = 0;
+    [kind] if (kind==47) { [savePSDPanel] return savePSDPanel(); }
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
     [kind] if (kind==9) {
@@ -119,6 +120,7 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,newCanvasPanel,s
     [result,kind,showSavedProject] if (result==1 && (kind==7 || kind==41) && showSavedProject()) { [] return 1; }
     [result] if (result) {
         [result,kind,statusTitle] var title = result<0 ? statusTitle("KritaCL   ·   檔案操作失敗","KritaCL   ·   File operation failed") :
+            kind==47 ? statusTitle("KritaCL   ·   已匯出分層 PSD 副本","KritaCL   ·   Layered PSD copy exported") :
             kind==41 ? statusTitle("KritaCL   ·   ORA 已另存","KritaCL   ·   ORA saved as a new file") :
             kind==38 ? statusTitle("KritaCL   ·   APNG 已匯出","KritaCL   ·   APNG exported") :
             kind>=20 ? statusTitle("KritaCL   ·   影像已匯出","KritaCL   ·   Image exported") :

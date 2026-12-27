@@ -102,7 +102,7 @@ unverified proc verifyNativeMasks(url) uses [loadKRA,docWidth,docHeight,layerCou
     [] return 1;
 }
 
-unverified proc verifyNativePlanes(url) uses [stackInfo,layerSlot,msg2,folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32] {
+unverified proc verifyNativePlanes(url,psd) uses [loadPSD,stackInfo,layerSlot,msg2,folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32] {
     [layerCount] var n = layerCount();
     [docBytes] var bytes = docBytes();
     [docWidth] var w = docWidth();
@@ -120,7 +120,7 @@ unverified proc verifyNativePlanes(url) uses [stackInfo,layerSlot,msg2,folderCou
     [map,msg2,classOf,bytes] var coverage = map ? msg2(classOf("NSData"),"dataWithBytes:length:",map,bytes/4) : 0;
     // Krita drops private metadata. The separate paper is now a paint
     // layer at index zero and must have retained its visibility.
-    [url,loadKRA,layerCount,n,docWidth,w,docHeight,h,layerVisible,layerPointer,load32] if (!loadKRA(url) ||
+    [url,psd,loadPSD,loadKRA,layerCount,n,docWidth,w,docHeight,h,layerVisible,layerPointer,load32] if (!(psd ? loadPSD(url,0) : loadKRA(url)) ||
         layerCount()!=n+1 || docWidth()!=w || docHeight()!=h || layerVisible(0)!=(n!=7) ||
         load32(layerPointer(0),0)!=4294967295) { [] return 0; }
     [] i = 0;
@@ -188,7 +188,7 @@ unverified proc compareNativeImage(url) uses [docWidth,docHeight,msg,msg1,classO
     [peak] return peak<=1;
 }
 
-unverified proc checkNativeKrita() uses [nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks] {
+unverified proc checkNativeKrita() uses [savePSD,nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks] {
     [nargs,cocoaInit] if (nargs()!=4 || !cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
@@ -198,9 +198,11 @@ unverified proc checkNativeKrita() uses [nargs,cocoaInit,msg,classOf,graphicsIni
         interopMaskFixture() && checkInteropMasks(0,1) : arg(2)=="blend" ? blendFixture() :
         loadORA(interopPath(2)))) { [] return 3; }
     [interopPath] var url = interopPath(3);
-    [arg,saveKRA,url,verifyNativePlanes,compareNativeImage,masked,verifyNativeMasks] var ok =
+    [arg,saveKRA,url,verifyNativePlanes,compareNativeImage,masked,verifyNativeMasks,savePSD] var ok =
+        arg(1)=="write-psd" ? savePSD(url) :
+        arg(1)=="read-psd" ? verifyNativePlanes(url,1) :
         arg(1)=="write" ? saveKRA(url) :
-        arg(1)=="read" ? (masked ? verifyNativeMasks(url) : verifyNativePlanes(url)) :
+        arg(1)=="read" ? (masked ? verifyNativeMasks(url) : verifyNativePlanes(url,0)) :
         arg(1)=="compare" && compareNativeImage(url);
     [msg,pool] msg(pool,"drain");
     [ok] return ok ? 0 : 4;

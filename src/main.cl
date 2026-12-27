@@ -134,13 +134,17 @@ unverified proc afterOpen(kind,w,h) uses [turnOrigin,state,draftEnd,leaveVectorM
     [timeline] timeline[3] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
-unverified proc acceptFile(url,w,h) uses [fileTitle,statusTitle,msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
+unverified proc acceptFile(url,w,h) uses [acceptFileMode] {
+    [acceptFileMode,url,w,h] return acceptFileMode(url,w,h,0);
+}
+unverified proc acceptFileMode(url,w,h,mergedOnly) uses [loadPSD,fileTitle,statusTitle,msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
     [url] if (url<=0) {
         [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   請一次開啟一個本機檔案","KritaCL   ·   Open one local file at a time"));
         [] return -1;
     }
     [msg,url] var ext = msg(msg(url,"pathExtension"),"lowercaseString");
-    [msg1,ext,ns] var kind = msg1(ext,"isEqualToString:",ns("ora")) ? 8 :
+    [msg1,ext,ns,mergedOnly] var kind = msg1(ext,"isEqualToString:",ns("psd")) ? (mergedOnly ? 46 : 45) :
+        mergedOnly ? 0 : msg1(ext,"isEqualToString:",ns("ora")) ? 8 :
         msg1(ext,"isEqualToString:",ns("kra")) ? 12 : msg1(ext,"isEqualToString:",ns("svg")) ? 15 :
         msg1(ext,"isEqualToString:",ns("gif")) || msg1(ext,"isEqualToString:",ns("apng")) ||
         msg1(ext,"isEqualToString:",ns("png")) || msg1(ext,"isEqualToString:",ns("jpg")) ||
@@ -148,14 +152,17 @@ unverified proc acceptFile(url,w,h) uses [fileTitle,statusTitle,msg,msg1,ns,host
         msg1(ext,"isEqualToString:",ns("tif")) || msg1(ext,"isEqualToString:",ns("tiff")) ? 18 : 0;
     [pauseFrames] pauseFrames();
     [kind,allowClose] if (kind && !allowClose()) { [] return 0; }
-    [kind,openVectorDocument,loadORA,loadKRA,openImageFile,url] var ok = kind==8 ? loadORA(url) :
+    [kind,openVectorDocument,loadORA,loadKRA,openImageFile,loadPSD,url] var ok =
+        kind==45 || kind==46 ? loadPSD(url,kind==46) : kind==8 ? loadORA(url) :
         kind==12 ? loadKRA(url) : kind==15 ? openVectorDocument(url) : kind==16 || kind==18 ? openImageFile(url,kind==18) : 0;
     [ok] if (ok) {
         [kind,ok] if (kind==16 && ok==2) { [] kind = 40; }
         [kind] if (kind==15) { [enterVectorEdit] enterVectorEdit(); }
         [afterOpen,kind,w,h] afterOpen(kind,w,h);
     }
-    [msg1,host,ok,msg,url,fileTitle,statusTitle] msg1(host[1],"setTitle:",ok ? fileTitle(msg(url,"lastPathComponent")) :
+    [msg1,host,ok,msg,url,fileTitle,statusTitle,kind] msg1(host[1],"setTitle:",ok ? fileTitle(msg(url,"lastPathComponent")) :
+        kind==45 ? statusTitle("KritaCL   ·   無法分層開啟，原稿已保留。可試用「檔案 → 開啟 PSD 合成圖」",
+            "KritaCL   ·   Could not open PSD layers. Your work is unchanged. Try File → Open PSD Composite.") :
         statusTitle("KritaCL   ·   無法載入這個檔案，已保留原稿","KritaCL   ·   Unable to open the file. Your work is unchanged."));
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [ok] return ok ? 1 : -1;
@@ -256,7 +263,7 @@ unverified proc switchLanguage(tag,defaults) uses [uiLanguage,english,installMen
     [] return 1;
 }
 
-unverified proc runWindow(smoke) uses [warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+unverified proc runWindow(smoke) uses [psdPanel,acceptFileMode,warpParameters,warpApply,paintUndo,paintRedo,warp,warpLatest,warpRelease,warpResolve,switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -330,9 +337,9 @@ unverified proc runWindow(smoke) uses [warpParameters,warpApply,paintUndo,paintR
             [openExample,action,w,h] openExample(action,w,h);
             [] action = 1;
         }
-        [action] if (action==16) {
-            [chooseDocument] var chosen = chooseDocument(0);
-            [chosen] if (chosen) { [acceptFile,chosen,w,h] acceptFile(chosen,w,h); }
+        [action] if (action==16 || action==45 || action==46) {
+            [action,chooseDocument,psdPanel] var chosen = action==16 ? chooseDocument(0) : psdPanel(action);
+            [chosen] if (chosen) { [acceptFileMode,chosen,w,h,action] acceptFileMode(chosen,w,h,action==46); }
             [] action = 1;
         }
         [action] if (action==3 || action>=5) {

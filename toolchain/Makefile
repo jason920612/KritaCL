@@ -2,14 +2,14 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.366
-CL_REV := c8df2960ea11f505d54abeecd602424e9d17d2b1
-CL_SOURCE_SHA := 73ab24e4a7956fc338a1b29b15baeac11b91a89cc8a9ded6cbcad52cba820b8b
+CL_VERSION := 1.367
+CL_REV := bddf4abf2deb35ba26d64d076698b1c5ed98d469
+CL_SOURCE_SHA := 3a4fdc1ef645dc90f53479fad78ef50aa2d012807493f8c5506605b72f0ac46c
 CL_STOCK_SHA := 95a1d4ce96fbadfd937a94e4909924f5b80cb8f72f0faab8de1372dc65454c0d
-CL_DESKTOP_SHA := d330bde010bf131e330e5dabff9abfb67cb6639c0cf6d8e0bdf8e832ddaf4f3f
+CL_DESKTOP_SHA := ed3db386c0b2f7e1c871f2b55c044d5d2100c0833a692b48e8c8426d16a15e67
 
 # The published Apple Silicon seed exhausts its expression table while
-# compiling v1.366 directly. Bootstrap the last pinned Mac compiler first.
+# compiling v1.367 directly. Bootstrap the last pinned Mac compiler first.
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34
 CL_BRIDGE_SHA := cf86bf9c46b57030c6760ec3f89d69477f817c3f10e812b8b2a17982b804faec
 CL_RELEASE := codelang-1.245.1-macos-arm64
@@ -21,13 +21,15 @@ CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f8
 # At most 240 members, 1 MiB each, 2 MiB aggregate. Even the last EOF
 # (240 * 1100000 + 1048577) has an i32 token header (position * 8 + 4).
 # The 2048 definition rows include a checked prefix of at most 1024.
-# Statement, dependency, expression, token and native image limits stay fixed.
+# Raw statements extend the table to 32767 entries. Checked statements
+# keep their 16383-row limit so array descriptors never alias parameters.
+# Dependency, expression, token and native image limits stay fixed.
 CL_UPSTREAM_CONTRACTS_SHA := 031c5199590887b05266738afcd282872beba04e23c77e13b4e39a267d3780ba
-CL_CONTRACTS_SHA := f27bc03224e306237f91658a3d85690422bb27c70b74fcf6f0869a70eba729b9
-CL_EFFECTS_SHA := 99f6aea207af61ccd7faf7ba023648721a316b7f52d5721e0a4d9a9e3d40f792
-CL_LIMITS_SHA := 1122eafe6f53a948143dd58bfb00c671dc5189a86ce2f66fb4ce6f562821518a
+CL_CONTRACTS_SHA := 121e3061b10f4df27f5642ce912d712331a0ad036ac26fe7ac9237be7d342fe8
+CL_EFFECTS_SHA := fc6a74cc8ee157c0d141f1f3f1d5e425650e210efb9d71132e2afc994c448456
+CL_LIMITS_SHA := ce621964eb2f80b6b9ad34aa02e7d41b0207dacfc36f64c7935becc902e0c58e
 
-build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl toolchain/capacity.cl
+build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/statements.patch toolchain/abi.cl toolchain/capacity.cl
 	@set -eu; \
 	test "$$(uname -sm)" = 'Darwin arm64' || { echo 'Apple Silicon macOS required' >&2; exit 1; }; \
 	mkdir -p build; \
@@ -67,6 +69,7 @@ build/clself: toolchain/Makefile toolchain/desktop.patch toolchain/abi.cl toolch
 	cmp stock clself-macos-arm64; \
 	codesign --verify --strict stock; \
 	patch -s -F0 -p1 < "$$root/toolchain/desktop.patch"; \
+	patch -s -F0 -p1 < "$$root/toolchain/statements.patch"; \
 	cp "$$root/toolchain/abi.cl" compiler/macos/desktop.cl; \
 	check_sha $(CL_UPSTREAM_CONTRACTS_SHA) compiler/macos_contracts.json; \
 	./stock preview-contracts compiler/macos.clproj > compiler/macos_contracts.json; \
@@ -135,5 +138,15 @@ define verify_capacity
 	"$$compiler" check checked.cl --strict > out; \
 	./capacity function >> checked.cl; \
 	reject checked.cl ': limit' --strict; \
+	./capacity rows > rows.cl; \
+	"$$compiler" graph rows.cl > rows.json; \
+	"$$compiler" build rows.cl rowProbe --allow-procedures -o rowSource; \
+	"$$compiler" build rows.json rowProbe --allow-procedures -o rowGraph; \
+	cmp rowSource rowGraph; \
+	./rowSource; \
+	./capacity overflow > rows.cl; \
+	reject rows.cl ': limit'; \
+	./capacity checked-rows > checked-rows.cl; \
+	reject checked-rows.cl 'checked-rows.cl:16386: limit' --strict; \
 	echo 'Desktop capacity checks passed')
 endef

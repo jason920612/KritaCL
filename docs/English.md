@@ -51,6 +51,16 @@ Press **A** and trace a shape with the lasso. For a color-based selection, press
 
 Choose **Select → Feather…**, enter **8** pixels and click **Preview**. White areas receive the full stroke, gray areas receive less, and black areas stay untouched. Click **Apply**, press **B** and paint across the edge. **⌥⌘Z** undoes the selection change independently of your brush strokes. Press **⌘D** to deselect.
 
+## Exchange layered PSD files
+
+Press **⌘O** or choose **File → Open Layered PSD…**. Try opening `twilight.psd`, selecting the mask on the 星空 (sky) layer, then painting in black to reveal the light below. Paint in white to bring the stars back.
+
+- For text, smart objects, adjustments or unsupported blend modes, try **File → Open PSD Composite…**. This opens one flattened layer if the PSD contains a real compatibility image.
+- Save your editable ORA project first. Choose **File → Export Layered PSD Copy…** to share a copy. Vectors become one paint layer. White paper becomes a separate background layer. Keep your ORA for vectors, high-precision originals, selection and frame timing. Links to another layer’s alpha must be removed or flattened before export.
+- KritaCL preserves disabled mask flags. Krita 5.3.5 enables these masks when opening PSD files. Check each mask’s visibility after import. Some macOS thumbnails show brighter translucent areas.
+
+The reader accepts 8-bit RGB PSD v1 files up to 320 MiB with up to 12 paint layers and 12 isolated groups. Each paint layer can have one editable pixel mask. Import crops pixels outside the canvas and converts embedded RGB profiles to sRGB. Opacity is rounded to whole percentages. Position locks, editing locks and extra saved channels are omitted. A fourth channel in a layerless file is treated as transparency. Export uses 8-bit sRGB. Interoperability has been tested with Krita 5.3.5. Adobe Photoshop has yet to be tested.
+
 ## Save and recover your work
 
 Choose **File → Save Full ORA Project As…** to keep your layers, masks, current selection, vectors and animation settings together. Save explicitly after changing only a selection, since that alone won’t trigger a save prompt. **⌘S** saves ORA in paint mode and SVG in vector mode.
