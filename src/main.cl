@@ -6,12 +6,21 @@ unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,fileCommand] {
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen,nudge,boardEvent] {
+unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,setPenPressure,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick] {
     [msg,event] var kind = msg(event,"type");
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
             [msg,event] var key = msg(event,"keyCode");
             [msg,event] var mods = msg(event,"modifierFlags");
+            [mods,key,timeline] if (!(mods/1048576%2) && (key==17 || key==35 || key==43 || key==47 || (key==53 && timeline[0]))) {
+                [key,msg,event] if ((key==17 || key==35) && msg(event,"isARepeat")) { [] return 0; }
+                [timelineCommand,key] return timelineCommand(key==35 ? 1 : key==43 ? 2 : key==47 ? 3 : 0);
+            }
+            [pauseFrames] pauseFrames();
+            [mods,key] if (mods/1048576%2 && (key==38 || key==14)) {
+                [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
+                [layerCommand,key] return layerCommand(key==38 ? 1 : 2);
+            }
             [mods,key] if (mods/1048576%2 && (key==7 || key==8 || key==9)) {
                 [msg,event] if (msg(event,"isARepeat")) { [] return 0; }
                 [boardEvent,key,mods] return boardEvent(key==8 ? 0 : key==7 ? 1 : 2+mods/131072%2);
@@ -28,6 +37,8 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
         [kind] if (kind>=1 && kind<=7 || kind==22) {
             [dimension,event] var x = dimension(event,"locationInWindow",0);
             [dimension,event,h] var y = h-1-dimension(event,"locationInWindow",1);
+            [kind,popupOpen,stripClick,x,y,w,h] if (kind==1 && !popupOpen() && stripClick(x,y,w,h)) { [] return 1; }
+            [kind] if (kind==1 || kind==3) { [pauseFrames] pauseFrames(); }
             [kind] if (kind==22) {
                 [scrollZoom,dimension,event,x,y,w,h] return scrollZoom(dimension(event,"scrollingDeltaY",0),x,y,w,h);
             }
@@ -44,27 +55,32 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
     [msg1,host,event] msg1(host[0],"sendEvent:",event);
     [] return 0;
 }
-unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased] {
+unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,nextWake] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 3; }
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
+    [smoke] if (!smoke) { [loadBrushProfile] loadBrushProfile(); }
     [present,w,h,scale] if (!present(w,h,scale,1)) { [warn] warn("Metal presentation failed.\n"); [] return 4; }
     [msg,classOf] var future = msg(classOf("NSDate"),"distantFuture");
     [] var done = 0;
     [done] while (!done) {
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-        [msg4,host,future,smoke] var event = msg4(host[0],"nextEventMatchingMask:untilDate:inMode:dequeue:",-1,smoke ? 0 : future,host[7],1);
+        [msg4,host,future,smoke,nextWake] var event = msg4(host[0],"nextEventMatchingMask:untilDate:inMode:dequeue:",-1,smoke ? 0 : nextWake(future),host[7],1);
         [event,dispatchInput,w,h] var action = event ? dispatchInput(event,w,h) : 0;
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
         [action] if (action==3 || action>=5) {
-            [action] var replace = action==8 || action==9;
+            [action] var replace = action==8 || action==9 || action==12;
             [replace,allowClose] if (!replace || allowClose()) {
-                [fileCommand,action,replace] if (fileCommand(action) && replace) { [controlResize,w,h] controlResize(w,h); }
+                [fileCommand,action,replace] if (fileCommand(action) && replace) {
+                    [timeline] timeline[0] = 0;
+                    [timeline] timeline[1] = 0;
+                    [controlResize,w,h] controlResize(w,h);
+                }
             }
             [] action = 1;
         }
@@ -86,6 +102,7 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
             [controlResize,w,h] action = controlResize(w,h);
         }
         [msg1,host,paintDirty] msg1(host[1],"setDocumentEdited:",paintDirty());
+        [timeline,advanceFrame,clockNow,action] if (timeline[1] && advanceFrame(clockNow()) && !action) { [] action = 2; }
         [action,done] if (action && !done) {
             [present,w,h,scale,action] if (!present(w,h,scale,action==1)) {
                 [warn] warn("Frame unavailable.\n");
@@ -94,6 +111,7 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [msg,pool] msg(pool,"drain");
         [smoke,event] if (smoke && !event) { [] done = 1; }
     }
+    [smoke] if (!smoke) { [saveBrushProfile] saveBrushProfile(); }
     [] return 0;
 }
 unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,installMenu,runWindow,host,nargs,arg,warn] {

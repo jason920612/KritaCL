@@ -1,10 +1,11 @@
-// Stack metadata: count, active index, logical-to-physical slots [2..5],
-// visibility [6..9], opacity [10..13], 247 tile tags per physical slot,
-// blend mode [1002..1005], alpha lock [1006..1009].
+// The 3,050 metadata cells are stored with each history snapshot.
+// Count and active index [0..1], logical-to-physical slots [2..13],
+// visibility [14..25], opacity [26..37], tile tags [38..3001],
+// blend [3002..3013], alpha lock [3014..3025], reserved [3026..3049].
 // A tag of 0 means empty, 2 means fully opaque, 1 requires a pixel check.
 // A stroke can conservatively leave tag 1 on a completely erased tile.
-buffer stackInfo[1010];
-buffer planes[4];
+buffer stackInfo[3050];
+buffer planes[12];
 buffer blankPlanes[2]; // immutable transparent and opaque white templates
 
 unverified proc layerCount() uses [stackInfo] { [stackInfo] return stackInfo[0]; }
@@ -15,11 +16,11 @@ unverified proc layerSlot(i) uses [stackInfo] {
 unverified proc layerId(i) uses [layerSlot] { [i,layerSlot] return layerSlot(i)+1; }
 unverified proc layerVisible(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
-    [p,stackInfo] return p<0 ? 0 : stackInfo[6+p];
+    [p,stackInfo] return p<0 ? 0 : stackInfo[14+p];
 }
 unverified proc layerOpacity(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
-    [p,stackInfo] return p<0 ? 0 : stackInfo[10+p];
+    [p,stackInfo] return p<0 ? 0 : stackInfo[26+p];
 }
 unverified proc layerPointer(i) uses [layerSlot,planes] {
     [layerSlot,i] var p = layerSlot(i);
@@ -27,11 +28,11 @@ unverified proc layerPointer(i) uses [layerSlot,planes] {
 }
 unverified proc layerMode(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
-    [p,stackInfo] return p<0 ? 0 : stackInfo[1002+p];
+    [p,stackInfo] return p<0 ? 0 : stackInfo[3002+p];
 }
 unverified proc layerLock(i) uses [layerSlot,stackInfo] {
     [layerSlot,i] var p = layerSlot(i);
-    [p,stackInfo] return p<0 ? 0 : stackInfo[1006+p];
+    [p,stackInfo] return p<0 ? 0 : stackInfo[3014+p];
 }
 unverified proc layerSelect(i) uses [paintUp,layerSlot,stackInfo] {
     [paintUp] paintUp();
@@ -72,8 +73,8 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,planes,layerOver,load32,sto
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,stackInfo] var p = stackInfo[2+i];
-        [stackInfo,p,tile] if (stackInfo[6+p] && stackInfo[10+p] && stackInfo[14+p*247+tile]) {
-            [layerOver,rgb,load32,planes,p,pos,stackInfo] rgb = layerOver(rgb,load32(planes[p],pos),stackInfo[10+p],stackInfo[1002+p]);
+        [stackInfo,p,tile] if (stackInfo[14+p] && stackInfo[26+p] && stackInfo[38+p*247+tile]) {
+            [layerOver,rgb,load32,planes,p,pos,stackInfo] rgb = layerOver(rgb,load32(planes[p],pos),stackInfo[26+p],stackInfo[3002+p]);
         }
         [i] i = i+1;
     }
@@ -92,8 +93,8 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
     [] var floor = 0;
     [i,floor] while (i && !floor) {
         [stackInfo,i] var slotId = stackInfo[1+i];
-        [stackInfo,slotId,tile] if (stackInfo[6+slotId] && stackInfo[10+slotId]==100 && !stackInfo[1002+slotId] &&
-            stackInfo[14+247*slotId+tile]==2) {
+        [stackInfo,slotId,tile] if (stackInfo[14+slotId] && stackInfo[26+slotId]==100 && !stackInfo[3002+slotId] &&
+            stackInfo[38+247*slotId+tile]==2) {
             [planes,slotId] base = planes[slotId];
             [i] floor = i;
         }
@@ -109,9 +110,9 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
     [floor] i = floor;
     [i,stackInfo] while (i<stackInfo[0]) {
         [stackInfo,i] var p = stackInfo[2+i];
-        [stackInfo,p] var pct = stackInfo[10+p];
-        [stackInfo,p] var mode = stackInfo[1002+p];
-        [stackInfo,p,pct,tile] if (stackInfo[6+p] && pct && stackInfo[14+247*p+tile]) {
+        [stackInfo,p] var pct = stackInfo[26+p];
+        [stackInfo,p] var mode = stackInfo[3002+p];
+        [stackInfo,p,pct,tile] if (stackInfo[14+p] && pct && stackInfo[38+247*p+tile]) {
             [planes,p] var src = planes[p];
             [top] y = top;
             [y,bottom] while (y<bottom) {
@@ -136,7 +137,7 @@ unverified proc layerTile(tile) uses [stackInfo,planes,paper,blankPlanes,copyMem
 unverified proc markLayer(p) uses [editTiles,stackInfo] {
     [] var t = 0;
     [t] while (t<247) {
-        [editTiles,t,stackInfo,p] editTiles[t] = stackInfo[14+p*247+t];
+        [editTiles,t,stackInfo,p] editTiles[t] = stackInfo[38+p*247+t];
         [t] t = t+1;
     }
     [] return 0;
@@ -148,27 +149,27 @@ unverified proc layerToggle(i) uses [paintUp,layerSlot,editBegin,markLayer,stack
     [p] if (p<0) { [] return 0; }
     [editBegin] editBegin(-1);
     [markLayer,p] markLayer(p);
-    [stackInfo,p] stackInfo[6+p] = !stackInfo[6+p];
+    [stackInfo,p] stackInfo[14+p] = !stackInfo[14+p];
     [editCommit] return editCommit(1);
 }
 
 unverified proc layerSetOpacity(percent) uses [paintUp,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,percent,stackInfo] if (p<0 || percent<0 || percent>100 || percent==stackInfo[10+p]) { [] return 0; }
+    [p,percent,stackInfo] if (p<0 || percent<0 || percent>100 || percent==stackInfo[26+p]) { [] return 0; }
     [editBegin] editBegin(-1);
     [markLayer,p] markLayer(p);
-    [stackInfo,p,percent] stackInfo[10+p] = percent;
+    [stackInfo,p,percent] stackInfo[26+p] = percent;
     [editCommit] return editCommit(1);
 }
 
 unverified proc layerSetMode(mode) uses [paintUp,layerSlot,layerActive,editBegin,markLayer,stackInfo,editCommit] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,mode,stackInfo] if (p<0 || mode<0 || mode>5 || mode==stackInfo[1002+p]) { [] return 0; }
+    [p,mode,stackInfo] if (p<0 || mode<0 || mode>5 || mode==stackInfo[3002+p]) { [] return 0; }
     [editBegin] editBegin(-1);
     [markLayer,p] markLayer(p);
-    [stackInfo,p,mode] stackInfo[1002+p] = mode;
+    [stackInfo,p,mode] stackInfo[3002+p] = mode;
     [editCommit] return editCommit(1);
 }
 
@@ -177,7 +178,7 @@ unverified proc layerToggleLock(i) uses [paintUp,layerSlot,editBegin,stackInfo,e
     [layerSlot,i] var p = layerSlot(i);
     [p] if (p<0) { [] return 0; }
     [editBegin] editBegin(-1);
-    [stackInfo,p] stackInfo[1006+p] = !stackInfo[1006+p];
+    [stackInfo,p] stackInfo[3014+p] = !stackInfo[3014+p];
     [editCommit] return editCommit(0);
 }
 
@@ -196,14 +197,16 @@ unverified proc layerShift(delta) uses [paintUp,layerActive,layerSlot,stackInfo,
     [editCommit] return editCommit(1);
 }
 
-// A deleted slot is cleared in the same undoable operation. Consequently
-// every unused slot is transparent, even on a divergent edit after undo.
-unverified proc layerAdd() uses [paintUp,stackInfo,editBegin,editCommit] {
+// Hidden slots can still contain archived pixels after a stack merge.
+// Save the slot before recycling it so a single-plane snapshot is enough
+// for insert, duplicate, paste, merge or flatten, even after undo.
+unverified proc layerInsert() uses [paintUp,stackInfo,editBegin,clearPlane] {
     [paintUp] paintUp();
     [stackInfo] var n = stackInfo[0];
-    [n] if (n<1 || n>=4) { [] return 0; }
-    [editBegin] editBegin(-1);
+    [n] if (n<1 || n>=12) { [] return -1; }
     [stackInfo,n] var p = stackInfo[2+n];
+    [editBegin,p] editBegin(p);
+    [clearPlane,p] clearPlane(p);
     [stackInfo] var at = stackInfo[1]+1;
     [n] var i = n;
     [i,at] while (i>at) {
@@ -213,11 +216,15 @@ unverified proc layerAdd() uses [paintUp,stackInfo,editBegin,editCommit] {
     [stackInfo,p,at] stackInfo[2+at] = p;
     [stackInfo,n] stackInfo[0] = n+1;
     [stackInfo,at] stackInfo[1] = at;
-    [stackInfo,p] stackInfo[6+p] = 1;
-    [stackInfo,p] stackInfo[10+p] = 100;
-    [stackInfo,p] stackInfo[1002+p] = 0;
-    [stackInfo,p] stackInfo[1006+p] = 0;
-    [editCommit] return editCommit(0);
+    [stackInfo,p] stackInfo[14+p] = 1;
+    [stackInfo,p] stackInfo[26+p] = 100;
+    [stackInfo,p] stackInfo[3002+p] = 0;
+    [stackInfo,p] stackInfo[3014+p] = 0;
+    [p] return p;
+}
+
+unverified proc layerAdd() uses [layerInsert,editCommit] {
+    [layerInsert,editCommit] return layerInsert()<0 ? 0 : editCommit(0);
 }
 
 unverified proc clearPlane(p) uses [markLayer,copyMem,planes,blankPlanes,stackInfo] {
@@ -225,7 +232,7 @@ unverified proc clearPlane(p) uses [markLayer,copyMem,planes,blankPlanes,stackIn
     [copyMem,p,planes,blankPlanes] copyMem(planes[p],blankPlanes[0],3840000);
     [] var t = 0;
     [t] while (t<247) {
-        [stackInfo,p,t] stackInfo[14+p*247+t] = 0;
+        [stackInfo,p,t] stackInfo[38+p*247+t] = 0;
         [t] t = t+1;
     }
     [] return 0;
@@ -252,7 +259,7 @@ unverified proc layerDelete() uses [paintUp,stackInfo,layerActive,layerSlot,edit
 unverified proc paintClear() uses [paintUp,layerSlot,layerActive,planes,load32,editBegin,clearPlane,editCommit,stackInfo] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,stackInfo] if (p<0 || stackInfo[1006+p]) { [] return 0; }
+    [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
     [planes,p] var dst = planes[p];
     [] var offset = 0;
     [offset,load32,dst] while (offset<3840000 && !load32(dst,offset)) { [offset] offset = offset+4; }
@@ -267,14 +274,107 @@ unverified proc paintClear() uses [paintUp,layerSlot,layerActive,planes,load32,e
 unverified proc layerImport(ptr) uses [paintUp,layerSlot,layerActive,planes,copyMem,editBegin,stackInfo,editTiles,editCommit] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,ptr,planes,stackInfo] if (p<0 || !ptr || ptr==planes[p] || stackInfo[1006+p]) { [] return 0; }
+    [p,ptr,planes,stackInfo] if (p<0 || !ptr || ptr==planes[p] || stackInfo[3014+p]) { [] return 0; }
     [editBegin,p] editBegin(p);
     [copyMem,planes,p,ptr] copyMem(planes[p],ptr,3840000);
     [] var t = 0;
     [t] while (t<247) {
-        [stackInfo,p,t] stackInfo[14+247*p+t] = 2;
+        [stackInfo,p,t] stackInfo[38+247*p+t] = 2;
         [editTiles,t] editTiles[t] = 1;
         [t] t = t+1;
     }
+    [editCommit] return editCommit(1);
+}
+
+// These commands keep inactive slot data untouched until a later insert
+// explicitly snapshots and clears it. No additional history plane needed.
+unverified proc layerDuplicate() uses [layerSlot,layerActive,layerInsert,copyMem,planes,stackInfo,editTiles,editCommit] {
+    [layerSlot,layerActive] var src = layerSlot(layerActive());
+    [src] if (src<0) { [] return 0; }
+    [layerInsert] var p = layerInsert();
+    [p] if (p<0) { [] return 0; }
+    [copyMem,planes,p,src] copyMem(planes[p],planes[src],3840000);
+    [stackInfo,p,src] stackInfo[14+p] = stackInfo[14+src];
+    [stackInfo,p,src] stackInfo[26+p] = stackInfo[26+src];
+    [stackInfo,p,src] stackInfo[3002+p] = stackInfo[3002+src];
+    [stackInfo,p,src] stackInfo[3014+p] = stackInfo[3014+src];
+    [] var t = 0;
+    [t] while (t<247) {
+        [stackInfo,p,t,src] stackInfo[38+247*p+t] = stackInfo[38+247*src+t];
+        [editTiles,t,stackInfo,p] editTiles[t] = stackInfo[38+247*p+t];
+        [t] t = t+1;
+    }
+    [editCommit] return editCommit(1);
+}
+
+unverified proc layerFlatten() uses [paintUp,stackInfo,editBegin,copyMem,planes,paper,editTiles,editCommit] {
+    [paintUp] paintUp();
+    [stackInfo] var p = stackInfo[2];
+    [editBegin,p] editBegin(p);
+    [copyMem,planes,p,paper] copyMem(planes[p],paper[0],3840000);
+    [stackInfo] stackInfo[0] = 1;
+    [stackInfo] stackInfo[1] = 0;
+    [stackInfo,p] stackInfo[14+p] = 1;
+    [stackInfo,p] stackInfo[26+p] = 100;
+    [stackInfo,p] stackInfo[3002+p] = 0;
+    [stackInfo,p] stackInfo[3014+p] = 0;
+    [] var t = 0;
+    [t] while (t<247) {
+        [stackInfo,p,t] stackInfo[38+247*p+t] = 2;
+        [editTiles,t] editTiles[t] = 1;
+        [t] t = t+1;
+    }
+    [editCommit] return editCommit(0);
+}
+
+// Bake opacity in premultiplied space. A normal-over-normal merge can be
+// represented as one RGBA plane independently of the backdrop.
+unverified proc mergeSample(lower,upper,opacityL,opacityU) uses [] {
+    [upper,opacityU] var a = 25500-upper/16777216*opacityU;
+    [opacityL,a] var l = opacityL*a;
+    [opacityU] var u = opacityU*25500;
+    [lower,l,upper,u] return ((lower/16777216*l+upper/16777216*u+1275000)/2550000)*16777216+
+        ((lower/65536%256*l+upper/65536%256*u+1275000)/2550000)*65536+
+        ((lower/256%256*l+upper/256%256*u+1275000)/2550000)*256+
+        (lower%256*l+upper%256*u+1275000)/2550000;
+}
+
+unverified proc layerMergeDown() uses [paintUp,layerActive,layerSlot,stackInfo,planes,editBegin,load32,store32,mergeSample,editTiles,editCommit] {
+    [paintUp] paintUp();
+    [layerActive] var at = layerActive();
+    [layerSlot,at] var p = layerSlot(at-1);
+    [layerSlot,at] var q = layerSlot(at);
+    [p,q,stackInfo] if (p<0 || q<0 || !stackInfo[14+p] || !stackInfo[14+q] || stackInfo[3002+p] ||
+        stackInfo[3002+q] || stackInfo[3014+p] || stackInfo[3014+q]) { [] return 0; }
+    [editBegin,p] editBegin(p);
+    [planes,p] var dst = planes[p];
+    [planes,q] var src = planes[q];
+    [stackInfo,p] var opL = stackInfo[26+p];
+    [stackInfo,q] var opU = stackInfo[26+q];
+    [] var pos = 0;
+    [pos] while (pos<3840000) {
+        [load32,dst,pos] var lower = load32(dst,pos);
+        [load32,src,pos] var upper = load32(src,pos);
+        [lower,upper] if (lower || upper) {
+            [store32,dst,pos,mergeSample,lower,upper,opL,opU] store32(dst,pos,mergeSample(lower,upper,opL,opU));
+        }
+        [pos] pos = pos+4;
+    }
+    [] var t = 0;
+    [t] while (t<247) {
+        [stackInfo,p,q,t] var used = stackInfo[38+247*p+t] || stackInfo[38+247*q+t];
+        [stackInfo,p,t,used] stackInfo[38+247*p+t] = used ? 1 : 0;
+        [editTiles,t,used] editTiles[t] = used;
+        [t] t = t+1;
+    }
+    [stackInfo,p] stackInfo[26+p] = 100;
+    [stackInfo] var n = stackInfo[0]-1;
+    [stackInfo,at] stackInfo[1] = at-1;
+    [at,n] while (at<n) {
+        [stackInfo,at] stackInfo[2+at] = stackInfo[3+at];
+        [at] at = at+1;
+    }
+    [stackInfo,n,q] stackInfo[2+n] = q;
+    [stackInfo,n] stackInfo[0] = n;
     [editCommit] return editCommit(1);
 }

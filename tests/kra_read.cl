@@ -1,0 +1,102 @@
+// Simulate a full 12-layer workspace, including a completely empty plane.
+// All six blend modes, visibility, alpha lock and varying opacity must
+// survive without relying on the flattened white preview.
+buffer state[10];
+buffer devices[12];
+buffer commits[1];
+unverified proc drawUI(w,h) uses [] { [] return 0; }
+unverified proc layerCount() uses [] { [] return 12; }
+unverified proc layerActive() uses [] { [] return 7; }
+unverified proc layerId(i) uses [] { [i] return 12-i; }
+unverified proc layerOpacity(i) uses [] { [i] return i==11 ? 100 : i*9; }
+unverified proc layerVisible(i) uses [] { [i] return i%3!=0; }
+unverified proc layerMode(i) uses [] { [i] return i%6; }
+unverified proc layerLock(i) uses [] { [i] return i%2; }
+unverified proc layerPointer(i) uses [devices] { [devices,i] return devices[i]; }
+
+unverified proc replaceDocument(count,active,pixels,metadata) uses [commits,abiCall,symbol,devices,load32,layerOpacity,layerVisible,layerLock,layerMode] {
+    [commits] commits[0] = commits[0]+1;
+    [count,active] if (count!=12 || active!=7) { [] return 0; }
+    [] var i = 0;
+    [i,count] while (i<count) {
+        [abiCall,symbol,pixels,i,devices] if (abiCall(symbol("memcmp"),pixels+i*3840000,devices[i],3840000,0,0,0,0)) { [] return 0; }
+        [load32,metadata,i,layerOpacity,layerVisible,layerLock,layerMode] if (
+            load32(metadata,i*16)!=layerVisible(i) || load32(metadata,i*16+4)!=layerOpacity(i) ||
+            load32(metadata,i*16+8)!=layerMode(i) || load32(metadata,i*16+12)!=layerLock(i)) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+// Rebuild a valid ZIP with a damaged native device. This exercises the
+// whole open path including CRC verification, without touching real files.
+unverified proc invalidKraArchive(members,url) uses [msg,msg1,msg2,classOf,ns,zipEntry,zipFinish,kraMember,loadKRA,commits] {
+    [msg,classOf] var out = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
+    [] var i = 0;
+    [i] while (i<44) {
+        [i,kraMember] var path = i==0 ? "mimetype" : i==1 ? "maindoc.xml" : i==2 ? "mergedimage.png" :
+            i==3 ? "preview.png" : i==4 ? "KritaCL/annotations/icc" :
+            kraMember((i-5)/3-1,(i-5)%3==0 ? "" : (i-5)%3==1 ? ".defaultpixel" : ".icc");
+        [msg1,members,ns,path] var data = msg1(members,"objectForKey:",ns(path));
+        [zipEntry,out,dir,path,data] if (!zipEntry(out,dir,path,data)) { [] return 0; }
+        [i] i = i+1;
+    }
+    [zipFinish,out,dir,msg2,url,loadKRA,commits] return zipFinish(out,dir,44) &&
+        msg2(out,"writeToURL:atomically:",url,1) && !loadKRA(url) && commits[0]==1;
+}
+
+unverified proc checkKraRead(url,ptr) uses [state,devices,abiCall,symbol,store32,saveKRA,loadKRA,commits,unpackRasterZip,readLocalFile,msg,msg1,msg2,ns,kraReadDevice,kraLayers,classOf,invalidKraArchive] {
+    [state,ptr] state[9] = ptr;
+    [abiCall,symbol,ptr] abiCall(symbol("memset"),ptr,255,3840000,0,0,0,0);
+    [] var i = 0;
+    [i] while (i<12) {
+        [devices,i,ptr] devices[i] = ptr+(i+1)*3840000;
+        [i] if (i>0) {
+            [store32,devices,i] store32(devices[i],4*i,2155872256+i);
+            [store32,devices,i] store32(devices[i],3839996,4278255360+i);
+        }
+        [i] i = i+1;
+    }
+    [saveKRA,url] if (!saveKRA(url)) { [] return 2; }
+    [loadKRA,url,commits] if (!loadKRA(url) || commits[0]!=1) { [] return 3; }
+    [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),2);
+    [msg1,members,ns] var device = msg1(members,"objectForKey:",ns("KritaCL/layers/layer2"));
+    [msg,device] if (msg(device,"length")<32770) { [] return 4; }
+    // Truncated data, a duplicate tile and the compressed flag must all
+    // be rejected. Never consume the flattened fallback on this path.
+    [msg2,device,msg] var truncated = msg2(device,"subdataWithRange:",0,msg(device,"length")-1);
+    [kraReadDevice,truncated,ptr] if (kraReadDevice(truncated,ptr)) { [] return 5; }
+    [msg1,classOf,msg2,device] var duplicate = msg1(classOf("NSMutableData"),"dataWithData:",msg2(device,"subdataWithRange:",0,16455));
+    [msg1,duplicate,msg2,device] msg1(duplicate,"appendData:",msg2(device,"subdataWithRange:",56,16399));
+    [kraReadDevice,duplicate,ptr] if (kraReadDevice(duplicate,ptr)) { [] return 9; }
+    [msg,device] var mutable = msg(device,"mutableBytes");
+    [store32,mutable,msg,device] store32(mutable,msg(device,"length")-4,4294967295);
+    [kraReadDevice,device,ptr] if (kraReadDevice(device,ptr)) { [] return 10; }
+    [store32,mutable,msg,device] store32(mutable,msg(device,"length")-4,0);
+    [store32,mutable] store32(mutable,70,1);
+    [kraReadDevice,device,ptr] if (kraReadDevice(device,ptr)) { [] return 6; }
+    [invalidKraArchive,members,url] if (!invalidKraArchive(members,url)) { [] return 11; }
+    [msg1,ns] var dtd = msg1(ns("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE DOC [<!ENTITY a 'b'>]><DOC/>"),"dataUsingEncoding:",4);
+    [kraLayers,dtd] if (kraLayers(dtd)) { [] return 7; }
+    [msg2,truncated,url,loadKRA,commits] if (!msg2(truncated,"writeToURL:atomically:",url,1) || loadKRA(url) || commits[0]!=1) { [] return 8; }
+    [] return 0;
+}
+
+unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,checkKraRead,put] {
+    [cocoaInit] if (!cocoaInit()) { [] return 1; }
+    [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+    [graphicsInit] if (!graphicsInit()) { [] return 1; }
+    [memAlloc] var ptr = memAlloc(49920000);
+    [ptr] if (!ptr) { [] return 1; }
+    [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
+    [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
+    [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
+    [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("kra"));
+    [checkKraRead,url,ptr] var status = checkKraRead(url,ptr);
+    [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
+    [memFree,ptr] memFree(ptr);
+    [msg,pool] msg(pool,"drain");
+    [status] if (!status) { [put] put("12 native KRA layers, metadata and rejection tests OK\n"); }
+    [status] return status;
+}

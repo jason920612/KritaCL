@@ -28,7 +28,7 @@ unverified proc clipEncode(raw,w,h,format) uses [snapshot,releaseImage,msg,msg1,
 unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected] {
     [board] if (!board) { [] return 0; }
     [editablePlane] var p = editablePlane();
-    [p,cut,stackInfo] if (p<0 || cut && stackInfo[1006+p]) { [] return 0; }
+    [p,cut,stackInfo] if (p<0 || cut && stackInfo[3014+p]) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
     [selection,left] var w = selection[0] ? selection[3]-left+1 : 1200;
@@ -70,34 +70,10 @@ unverified proc clipOver(dst,src) uses [] {
         ((dst/256%256*inv+127)/255)*256+(dst%256*inv+127)/255;
 }
 
-// Reserve an unused transparent slot and insert it above the current layer.
-// The insertion and pixel transfer share ONE history record. Undo removes
-// the entire floating layer and restores the original active layer.
-unverified proc clipFloat() uses [stackInfo,editBegin] {
-    [stackInfo] var n = stackInfo[0];
-    [n] if (n<1 || n>=4) { [] return -1; }
-    [stackInfo,n] var p = stackInfo[2+n];
-    [editBegin,p] editBegin(p);
-    [stackInfo] var at = stackInfo[1]+1;
-    [n] var i = n;
-    [i,at] while (i>at) {
-        [stackInfo,i] stackInfo[2+i] = stackInfo[1+i];
-        [i] i = i-1;
-    }
-    [stackInfo,at,p] stackInfo[2+at] = p;
-    [stackInfo,n] stackInfo[0] = n+1;
-    [stackInfo,at] stackInfo[1] = at;
-    [stackInfo,p] stackInfo[6+p] = 1;
-    [stackInfo,p] stackInfo[10+p] = 100;
-    [stackInfo,p] stackInfo[1002+p] = 0;
-    [stackInfo,p] stackInfo[1006+p] = 0;
-    [p] return p;
-}
-
 // Pasting into a selection centers the source there, then clips both axes.
 // A floating paste keeps its source location and drops the existing mask
 // so moveLayer can translate the new plane freely across the canvas.
-unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,clipHasPixels,clipFloat,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,deselect,editCommit] {
+unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,clipHasPixels,layerInsert,editablePlane,stackInfo,editBegin,planes,load32,clipOver,toolWrite,deselect,editCommit] {
     [raw,w,h,left,top] if (!raw || w<1 || h<1 || w>1200 || h>800 || left<0 || top<0 ||
         left>1200-w || top>800-h) { [] return 0; }
     [paintUp] paintUp();
@@ -108,11 +84,11 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [paintUp,selection,c
     [h] var endY = h;
     [floating] if (floating) {
         [clipHasPixels,raw,w,h] if (!clipHasPixels(raw,w*h)) { [] return 0; }
-        [clipFloat] p = clipFloat();
+        [layerInsert] p = layerInsert();
         [p] if (p<0) { [] return 0; }
     } else {
         [editablePlane] p = editablePlane();
-        [p,stackInfo] if (p<0 || stackInfo[1006+p]) { [] return 0; }
+        [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
         [selection] if (selection[0]) {
             [selection,w] left = selection[1]+(selection[3]-selection[1]+1-w)/2;
             [selection,h] top = selection[2]+(selection[4]-selection[2]+1-h)/2;

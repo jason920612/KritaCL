@@ -36,12 +36,14 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuGroup,bar] var file = menuGroup(bar,"檔案");
     [item,file] item(file,"新增畫布","n",1048576,9);
     [item,file] item(file,"開啟 OpenRaster…","o",1179648,8);
+    [item,file] item(file,"開啟 KritaCL 分層 KRA…","",0,112);
     [item,file] item(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);
     [item,file] item(file,"匯入 KRA 合成圖至目前圖層…","",0,110);
     [item,file] item(file,"儲存分層檔案…","s",1048576,7);
     [item,file] item(file,"匯出 PNG…","s",1572864,3);
     [item,file] item(file,"匯出 JPEG…","s",1179648,6);
     [item,file] item(file,"匯出 KRA 副本（實驗）…","",0,111);
+    [item,file] item(file,"匯出逐層動畫 GIF…","",0,113);
     [item,file] item(file,"關閉","w",1048576,4);
     [menuGroup,bar] var edit = menuGroup(bar,"編輯");
     [item,edit] item(edit,"復原","z",1048576,12);
@@ -79,6 +81,14 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [item,tools] item(tools,"橢圓","o",0,51);
     [item,tools] item(tools,"切換實心或外框","y",0,36);
     [item,tools] item(tools,"筆跡平滑","v",0,29);
+    [menuGroup,bar] var layers = menuGroup(bar,"圖層");
+    [item,layers] item(layers,"新增繪圖圖層","",0,130);
+    [item,layers] item(layers,"複製圖層","j",1048576,131);
+    [item,layers] item(layers,"向下合併兩個正常圖層","e",1048576,132);
+    [item,layers] item(layers,"平面化影像","",0,133);
+    [item,layers] item(layers,"上移一層","",0,134);
+    [item,layers] item(layers,"下移一層","",0,135);
+    [item,layers] item(layers,"刪除目前圖層","",0,136);
     [menuGroup,bar] var filters = menuGroup(bar,"濾鏡");
     [item,filters] item(filters,"反相","",0,100);
     [item,filters] item(filters,"灰階","",0,101);
@@ -87,6 +97,15 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [item,filters] item(filters,"降低亮度","",0,104);
     [item,filters] item(filters,"高斯模糊","",0,105);
     [item,filters] item(filters,"銳化","",0,106);
+    [menuGroup,bar] var animation = menuGroup(bar,"動畫");
+    [item,animation] item(animation,"顯示或隱藏時間軸","t",0,140);
+    [item,animation] item(animation,"播放或暫停","p",0,141);
+    [item,animation] item(animation,"上一格",",",0,142);
+    [item,animation] item(animation,"下一格",".",0,143);
+    [item,animation] item(animation,"每秒 6 格","",0,145);
+    [item,animation] item(animation,"每秒 12 格","",0,146);
+    [item,animation] item(animation,"每秒 24 格","",0,147);
+    [item,animation] item(animation,"匯出逐層動畫 GIF…","",0,113);
     [msg1,host,bar] msg1(host[0],"setMainMenu:",bar);
     [msg,bar] msg(bar,"release");
     [] return 1;
@@ -112,10 +131,27 @@ unverified proc boardEvent(id) uses [paintUp,state,clipboardAction,dismissPicker
     [clipboardAction,id] clipboardAction(id);
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent] {
+unverified proc layerCommand(id) uses [pauseFrames,paintUp,state,dismissPickers,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete,msg1,host,ns] {
+    [pauseFrames] pauseFrames();
+    [paintUp] paintUp();
+    [state] state[10] = 0;
+    [dismissPickers] dismissPickers();
+    [id,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete] var ok = id==0 ? layerAdd() :
+        id==1 ? layerDuplicate() : id==2 ? layerMergeDown() : id==3 ? layerFlatten() :
+        id==4 ? layerShift(1) : id==5 ? layerShift(-1) : id==6 ? layerDelete() : 0;
+    [ok,id] if (!ok && id<=2) {
+        [msg1,host,ns,id] msg1(host[1],"setTitle:",ns(id==2 ? "KritaCL   ·   請選擇兩個可見、正常混合且未鎖定的相鄰圖層" :
+            "KritaCL   ·   已達十二層上限"));
+    }
+    [] return 1;
+}
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames] {
     [takeAction] var tag = takeAction();
+    [tag] if (tag>=140 && tag<=147) { [timelineCommand,tag] return timelineCommand(tag-140); }
+    [tag] if (tag) { [pauseFrames] pauseFrames(); }
+    [tag] if (tag>=130 && tag<=136) { [layerCommand,tag] return layerCommand(tag-130); }
     [tag] if (tag>=120 && tag<=123) { [boardEvent,tag] return boardEvent(tag-120); }
-    [tag] if (tag==110 || tag==111) { [tag] return tag-100; }
+    [tag] if (tag>=110 && tag<=113) { [tag] return tag-100; }
     [tag] if (tag>=81 && tag<=106) {
         [paintUp] paintUp();
         [state] state[10] = 0;

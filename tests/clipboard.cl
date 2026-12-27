@@ -76,7 +76,10 @@ unverified proc checkExternal(board) uses [msg,msg1,msg2,ns,classOf,clipboardOn,
     [clipboardOn,board,layerCount] if (clipboardOn(board,2) || clipboardOn(board,3) || layerCount()!=3) { [] return 35; }
     [msg,board] msg(board,"clearContents");
     [msg2,board,png,ns] msg2(board,"setData:forType:",png,ns("public.png"));
-    [layerAdd,clipboardOn,board,layerCount] if (!layerAdd() || clipboardOn(board,2) || layerCount()!=4) { [] return 36; }
+    [layerCount] while (layerCount()<12) {
+        [layerAdd] if (!layerAdd()) { [] return 36; }
+    }
+    [clipboardOn,board,layerCount] if (clipboardOn(board,2) || layerCount()!=12) { [] return 36; }
     [] return 0;
 }
 

@@ -103,7 +103,7 @@ unverified proc testLayerControls() uses [pointerEvent,layerCount,layerActive,la
     [pointerEvent,layerCount] if (!pointerEvent(1,875,410,900,580) || layerCount()!=1) { [] return 46; }
     [keyEvent,layerCount,layerVisible] if (keyEvent(6,1048576,900,580)!=1 ||
         layerCount()!=2 || layerVisible(1)) { [] return 47; }
-    [pointerEvent,layerCount] if (!pointerEvent(1,722,410,900,580) || !pointerEvent(1,722,410,900,580) ||
+    [pointerEvent,layerCount] if (!pointerEvent(1,722,410,900,580) ||
         !pointerEvent(1,722,410,900,580) || layerCount()!=4) { [] return 48; }
     [drawUI] drawUI(900,580);
     [pointerEvent,layerActive] if (!pointerEvent(1,751,536,900,580) || layerActive()!=0) { [] return 49; }
@@ -222,7 +222,79 @@ unverified proc testShapes(canvas) uses [state,pointerEvent,keyEvent,load32,rast
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes] {
+unverified proc testLayerScroll() uses [layerCount,layerActive,layerSelect,drawUI,pointerEvent,scrollZoom,state,uiLayerOffset] {
+    [] var i = 0;
+    [i] while (i<9) {
+        [pointerEvent] pointerEvent(1,722,410,900,580);
+        [i] i = i+1;
+    }
+    [drawUI] drawUI(900,580);
+    [layerCount,layerActive,uiLayerOffset] if (layerCount()!=12 || layerActive()!=8 || uiLayerOffset(580)) { [] return 101; }
+    [state,scrollZoom,uiLayerOffset,layerActive] if (!scrollZoom(-1,810,485,900,580) ||
+        uiLayerOffset(580)!=1 || state[4]!=48 || layerActive()!=8) { [] return 102; }
+    [pointerEvent,uiLayerOffset,layerActive] if (!pointerEvent(1,889,466,900,580) ||
+        !pointerEvent(6,889,534,900,580) || !pointerEvent(2,889,581,900,580) ||
+        uiLayerOffset(580)!=8 || !pointerEvent(1,750,536,900,580) || layerActive()!=0) { [] return 103; }
+    [drawUI] drawUI(900,580);
+    [layerSelect,uiLayerOffset] if (!layerSelect(11) || uiLayerOffset(580)!=0 ||
+        !layerSelect(0) || uiLayerOffset(580)!=8) { [] return 104; }
+    [drawUI] drawUI(1200,1160);
+    [uiLayerOffset] if (uiLayerOffset(1160)!=0) { [] return 105; }
+    [] return 0;
+}
+
+unverified proc testBrushProfile() uses [state,choosePreset,uiPresetActive,brushStyle,encodeBrushProfile,decodeBrushProfile,toggleSmooth,smoothing,pointerEvent] {
+    [] var slot = 0;
+    [slot] while (slot<8) {
+        [pointerEvent,slot,uiPresetActive] if (!pointerEvent(1,691+56*(slot%4),339+36*(slot/4),900,580) ||
+            !uiPresetActive(slot)) { [] return 111; }
+        [slot] slot = slot+1;
+    }
+    [brushStyle,choosePreset] if (brushStyle()!=3 || choosePreset(-1) || choosePreset(8)) { [] return 112; }
+    [toggleSmooth] toggleSmooth();
+    [encodeBrushProfile] var saved = encodeBrushProfile();
+    [choosePreset] choosePreset(1);
+    [toggleSmooth] toggleSmooth();
+    [state] state[1] = 0;
+    [decodeBrushProfile,saved,uiPresetActive] if (decodeBrushProfile(0) || decodeBrushProfile(-1) ||
+        decodeBrushProfile(saved*4) || !uiPresetActive(1)) { [] return 113; }
+    [decodeBrushProfile,saved,uiPresetActive,state,smoothing] if (!decodeBrushProfile(saved) ||
+        !uiPresetActive(7) || !smoothing() || state[1]!=16711680) { [] return 114; }
+    [toggleSmooth] toggleSmooth();
+    [choosePreset] choosePreset(1);
+    [] return 0;
+}
+
+unverified proc testBrushPixels(canvas) uses [setBrushStyle,brushStyle,paintDown,paintMove,paintUp,paintUndo,load32,rasterOffset,shapeDraw] {
+    // The long axis of the diagonal nib reaches one corner but not the
+    // opposite diagonal, and horizontal swipes retain a continuous centre.
+    [setBrushStyle,paintDown,load32,canvas,rasterOffset] if (!setBrushStyle(1) ||
+        !paintDown(600,400,12,0,100,0) || load32(canvas,rasterOffset(606,394))!=4278190080 ||
+        load32(canvas,rasterOffset(606,406))!=4294967295) { [] return 121; }
+    [paintMove,paintUp,load32,canvas,rasterOffset,paintUndo] if (!paintMove(720,400) || !paintUp() ||
+        load32(canvas,rasterOffset(660,400))!=4278190080 || !paintUndo()) { [] return 122; }
+    [setBrushStyle,paintDown,paintUp] if (!setBrushStyle(2) || !paintDown(600,400,12,0,100,0) || !paintUp()) { [] return 123; }
+    [load32,canvas,rasterOffset] var half = load32(canvas,rasterOffset(606,400));
+    [load32,canvas,rasterOffset] var rim = load32(canvas,rasterOffset(610,400));
+    [load32,canvas,rasterOffset,half,rim,paintUndo] if (load32(canvas,rasterOffset(600,400))!=4278190080 ||
+        half<=4278190080 || half>=rim || rim>=4294967295 || !paintUndo()) { [] return 124; }
+    [setBrushStyle,paintDown,paintMove] if (!setBrushStyle(3) || !paintDown(600,400,12,0,100,0) || !paintMove(720,400)) { [] return 125; }
+    [] var gaps = 0;
+    [] var x = 600;
+    [x] while (x<720) {
+        [load32,canvas,rasterOffset,x] if (load32(canvas,rasterOffset(x,400))==4294967295) { [gaps] gaps = gaps+1; }
+        [x] x = x+1;
+    }
+    // Retracing this path in the same stroke cannot add more grain.
+    [gaps,paintMove,paintUp,paintUndo] if (!gaps || gaps>=50 || paintMove(600,400) || !paintUp() || !paintUndo()) { [] return 126; }
+    // A line is geometric even when the current freehand nib is textured.
+    [shapeDraw,load32,canvas,rasterOffset,brushStyle,paintUndo] if (!shapeDraw(7,600,400,720,400,12,0,100) ||
+        load32(canvas,rasterOffset(660,400))!=4278190080 || brushStyle()!=3 || !paintUndo()) { [] return 127; }
+    [setBrushStyle] setBrushStyle(0);
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 2; }
@@ -233,8 +305,11 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [failed] if (!failed) { [testCanvas,canvas] failed = testCanvas(canvas); }
     [failed] if (!failed) { [testTools,canvas] failed = testTools(canvas); }
     [failed] if (!failed) { [testShapes,canvas] failed = testShapes(canvas); }
+    [failed] if (!failed) { [testBrushProfile] failed = testBrushProfile(); }
+    [failed] if (!failed) { [testBrushPixels,canvas] failed = testBrushPixels(canvas); }
     [failed] if (!failed) { [testLayerControls] failed = testLayerControls(); }
     [failed] if (!failed) { [testBlending] failed = testBlending(); }
+    [failed] if (!failed) { [testLayerScroll] failed = testLayerScroll(); }
     [failed] if (!failed) { [testPanels] failed = testPanels(); }
     [failed] if (!failed) { [testPalette] failed = testPalette(); }
     [failed] if (failed) {

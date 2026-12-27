@@ -1,13 +1,16 @@
 // Shape gestures commit as a single edit. Endpoints are document pixels.
 // Tools 7, 8 and 9 are line, rectangle and ellipse respectively. A zero
 // radius means a solid fill for the two closed shapes.
-unverified proc shapeLine(x0,y0,x1,y1,radius,rgb,opacity) uses [penSettings,setPenPressure,paintDown,pen,paintSegment,paintUp] {
+unverified proc shapeLine(x0,y0,x1,y1,radius,rgb,opacity) uses [penSettings,setPenPressure,paintDown,pen,paintSegment,paintUp,brushStyle,setBrushStyle] {
     // Lines have a constant geometric width independent of tablet pressure
     // and freehand smoothing. Reuse the brush engine's antialiased capsule.
     [penSettings] var pressure = 256-penSettings[0];
+    [brushStyle] var style = brushStyle();
+    [setBrushStyle] setBrushStyle(0);
     [setPenPressure] setPenPressure(256);
     [paintDown,x0,y0,radius,rgb,opacity] paintDown(x0,y0,radius,rgb,opacity,0);
     [setPenPressure,pressure] setPenPressure(pressure);
+    [setBrushStyle,style] setBrushStyle(style);
     [pen] if (!pen[0]) { [] return 0; }
     [paintSegment,x0,y0,x1,y1,radius] paintSegment(x0,y0,x1,y1,radius,radius);
     [paintUp] return paintUp();
@@ -79,7 +82,7 @@ unverified proc shapeDraw(kind,x0,y0,x1,y1,radius,rgb,opacity) uses [shapeLine,e
 
     [editBegin,p] editBegin(p);
     [planes,p] var pixels = planes[p];
-    [stackInfo,p] var locked = stackInfo[1006+p];
+    [stackInfo,p] var locked = stackInfo[3014+p];
     [rgb] var ink = 4278190080+rgb;
     [] var changed = 0;
     [top] var y = top;

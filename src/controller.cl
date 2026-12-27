@@ -2,8 +2,31 @@
 // [5..9] canvas rectangle in window points (top left origin), image pointer.
 // [10..14] drag (1 stroke, 2 pan, 3 slider, 4 palette, 5 guide), pan anchor x/y,
 // previous tool + 1 during Space, canvas-only. [15] closed shape fill.
+// [16..18] layer list offset, last active + 1 and last count.
 // Event results: 0 idle, 1 refresh, 2 pixels only, 3 PNG, 4 close, 5 import, 6 JPEG, 7 ORA.
 buffer state[64];
+
+// Positive marker, two style bits, smoothing, seven bits each for radius
+// and opacity, then a 24-bit foreground color. Reject stale or corrupt
+// values before touching any setting.
+unverified proc encodeBrushProfile() uses [brushStyle,smoothing,state] {
+    [brushStyle,smoothing] var header = 8+2*brushStyle()+smoothing();
+    [header,state] return ((header*128+state[0])*128+state[2])*16777216+state[1];
+}
+unverified proc decodeBrushProfile(saved) uses [state,setBrushStyle,smoothing,toggleSmooth] {
+    [saved] if (saved<=0) { [] return 0; }
+    [saved] var settings = saved/16777216;
+    [settings] var header = settings/16384;
+    [settings] var opacity = settings%128;
+    [settings] var radius = settings/128%128;
+    [header,opacity,radius] if (header<8 || header>15 || opacity>100 || radius<1 || radius>100) { [] return 0; }
+    [setBrushStyle,header] setBrushStyle((header-8)/2);
+    [smoothing,header] if (smoothing()!=header%2) { [toggleSmooth] toggleSmooth(); }
+    [state,radius] state[0] = radius;
+    [state,saved] state[1] = saved%16777216;
+    [state,opacity] state[2] = opacity;
+    [] return 1;
+}
 
 unverified proc fitPercent(w,h,border) uses [uiClamp] {
     [w,border] var zx = (w-24-border*300)/12;
@@ -14,6 +37,7 @@ unverified proc controlResize(w,h) uses [state,fitPercent,paintUp,dismissPickers
     [dismissPickers] dismissPickers();
     [paintUp] paintUp();
     [state] state[10] = 0;
+    [state] state[17] = 0;
     // Always allow a pasteboard margin of at least twelve points.
     [state] var border = 1-state[14];
     [state,fitPercent,w,h,border] state[4] = fitPercent(w,h,border);
@@ -77,8 +101,12 @@ unverified proc controlZoom(w,h,requested) uses [zoomAround,state] {
 
 // Wheel zoom is relative to the pixel under the cursor. Ignore momentum
 // while the brush owns a stroke, or the controls own a slider.
-unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOpen,blendPopup] {
+unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOpen,blendPopup,uiLayerY,uiScrollLayers] {
     [popupOpen,blendPopup] if (popupOpen() || blendPopup[0]) { [] return 0; }
+    [state,delta,x,w,y,uiLayerY,h] if (!state[14] && !state[10] && delta && x>=w-248 && x<w &&
+        y>=uiLayerY(h)+60 && y<h-26) {
+        [uiScrollLayers,delta,h] return uiScrollLayers(delta,h);
+    }
     [state,x,y,w,h,delta] if (!delta || state[10] || (!state[14] && (x<52 || x>=w-248 || y<56 || y>=h-26))) {
         [] return 0;
     }

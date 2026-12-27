@@ -111,7 +111,10 @@ unverified proc checkLayers(img) uses [layerCount,layerActive,layerId,layerVisib
     [layerAdd,layerPointer,pixelAt] if (!layerAdd() || pixelAt(layerPointer(1),64,64)) { [] return 60; }
     [paintUndo,paintRedo,pixelAt,img] if (!paintUndo() || !paintUndo() ||
         pixelAt(img,64,64)!=4294901760 || !paintRedo() || pixelAt(img,64,64)!=4286611711) { [] return 61; }
-    [layerAdd,layerCount] if (!layerAdd() || !layerAdd() || !layerAdd() || layerCount()!=4 || layerAdd()) { [] return 62; }
+    [layerCount] while (layerCount()<12) {
+        [layerAdd] if (!layerAdd()) { [] return 62; }
+    }
+    [layerCount,layerAdd] if (layerCount()!=12 || layerAdd()) { [] return 62; }
     [] return 0;
 }
 

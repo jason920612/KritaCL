@@ -33,7 +33,7 @@ unverified proc selectBox(x0,y0,x1,y1) uses [paintUp,selection,deselect] {
 unverified proc editablePlane() uses [paintUp,layerSlot,layerActive,stackInfo] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,stackInfo] return p>=0 && stackInfo[6+p] && stackInfo[10+p] ? p : -1;
+    [p,stackInfo] return p>=0 && stackInfo[14+p] && stackInfo[26+p] ? p : -1;
 }
 
 // Each successful edit is a single transaction, recomposed only once.
@@ -41,7 +41,7 @@ unverified proc toolWrite(p,index,color) uses [store32,planes,stackInfo,editTile
     [store32,planes,p,index,color] store32(planes[p],index*4,color);
     [brushTile,index] var t = brushTile(index%1200,index/1200);
     [editTiles,t] editTiles[t] = 1;
-    [stackInfo,p,t] stackInfo[14+p*247+t] = 1;
+    [stackInfo,p,t] stackInfo[38+p*247+t] = 1;
     [] return 1;
 }
 
@@ -71,7 +71,7 @@ unverified proc bucket(x,y,rgb,opacity) uses [editablePlane,selection,load32,pla
     [x,y] var start = 1200*y+x;
     [load32,p,planes,start] var hit = load32(planes[p],4*start);
     [toolColor,hit,rgb,opacity,stackInfo,p] var color = toolColor(hit,4278190080+rgb%16777216,
-        (255*opacity+50)/100,stackInfo[1006+p]);
+        (255*opacity+50)/100,stackInfo[3014+p]);
     [color,hit] if (color==hit) { [] return 0; }
     [editBegin,p] editBegin(p);
     [floodOffer,p,start,hit,color] var tail = floodOffer(p,start,hit,color,0);
@@ -105,7 +105,7 @@ unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlan
         [gradientColors,i,brushMix,a,b] gradientColors[i] = brushMix(a,b,i);
         [i] i = i+1;
     }
-    [stackInfo,p] var locked = stackInfo[1006+p];
+    [stackInfo,p] var locked = stackInfo[3014+p];
     [planes,p] var dst = planes[p];
     [opacity] var alpha = (255*opacity+50)/100;
     [selection] var left = selection[0] ? selection[1] : 0;
@@ -136,7 +136,7 @@ unverified proc gradient(x0,y0,x1,y1,startRGB,endRGB,opacity) uses [editablePlan
 
 unverified proc flipLayer(vertical) uses [editablePlane,stackInfo,planes,selection,editBegin,load32,toolWrite,editCommit] {
     [editablePlane] var p = editablePlane();
-    [p,stackInfo] if (p<0 || stackInfo[1006+p]) { [] return 0; }
+    [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
     [planes,p] var dst = planes[p];
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
@@ -169,7 +169,7 @@ unverified proc flipLayer(vertical) uses [editablePlane,stackInfo,planes,selecti
 
 unverified proc clearSelected() uses [editablePlane,stackInfo,planes,selection,paintClear,editBegin,load32,toolWrite,editCommit] {
     [editablePlane] var p = editablePlane();
-    [p,stackInfo] if (p<0 || stackInfo[1006+p]) { [] return 0; }
+    [p,stackInfo] if (p<0 || stackInfo[3014+p]) { [] return 0; }
     [selection] if (!selection[0]) { [paintClear] return paintClear(); }
     [editBegin,p] editBegin(p);
     [planes,p] var dst = planes[p];

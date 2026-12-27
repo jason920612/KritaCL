@@ -136,16 +136,20 @@ unverified proc kraPlanes(pixels) uses [msg,msg1,classOf,symbol,kraTile,capture,
     [data] return data;
 }
 
-unverified proc kraWriteLayers(outData,directory,count,icc) uses [classOf,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
+unverified proc kraWriteLayers(outData,directory,count,icc) uses [classOf,msg,msg1,layerPointer,zipEntry,kraMember,kraPlanes] {
     [msg1,classOf] var clearPixel = msg1(classOf("NSMutableData"),"dataWithLength:",4);
     [count] var i = count-1;
     [i] while (i>= -1) {
         [i,layerPointer] var ptr = i<0 ? 0 : layerPointer(i);
         [i,ptr] if (i>=0 && !ptr) { [] return 0; }
-        [zipEntry,outData,directory,kraMember,i,kraPlanes,ptr,clearPixel,icc] if (
-            !zipEntry(outData,directory,kraMember(i,""),kraPlanes(ptr)) ||
-            !zipEntry(outData,directory,kraMember(i,".defaultpixel"),clearPixel) ||
-            !zipEntry(outData,directory,kraMember(i,".icc"),icc)) { [] return 0; }
+        // Release per-plane staging data as soon as the archive owns it.
+        [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
+        [zipEntry,outData,directory,kraMember,i,kraPlanes,ptr,clearPixel,icc] var ok =
+            zipEntry(outData,directory,kraMember(i,""),kraPlanes(ptr)) &&
+            zipEntry(outData,directory,kraMember(i,".defaultpixel"),clearPixel) &&
+            zipEntry(outData,directory,kraMember(i,".icc"),icc);
+        [msg,pool] msg(pool,"drain");
+        [ok] if (!ok) { [] return 0; }
         [i] i = i-1;
     }
     [] return 1;
@@ -154,7 +158,7 @@ unverified proc kraWriteLayers(outData,directory,count,icc) uses [classOf,msg1,l
 // Experimental copy only. The user's primary editable format remains ORA.
 unverified proc saveKRA(url) uses [layerCount,state,msg,msg1,msg2,classOf,ns,zipEntry,kraXML,snapshot,oraRender,oraPNG,abiCall,symbol,gfx,kraWriteLayers,zipFinish] {
     [layerCount] var count = layerCount();
-    [url,msg,state,count] if (!url || !msg(url,"isFileURL") || !state[9] || count<1 || count>4) { [] return 0; }
+    [url,msg,state,count] if (!url || !msg(url,"isFileURL") || !state[9] || count<1 || count>12) { [] return 0; }
     [msg,classOf] var outData = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
     [msg1,ns] var mime = msg1(ns("application/x-krita"),"dataUsingEncoding:",4);
@@ -183,7 +187,7 @@ unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra] {
         [msg1,panel,ns] msg1(panel,"setMessage:",ns("僅匯入 KRA 內的合成圖，原始圖層不會載入。圖片將等比例置中於白色畫布。"));
     } else {
         [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名副本.kra"));
-        [msg1,panel,ns] msg1(panel,"setMessage:",ns("實驗性 KRA 副本。請另存 ORA 以便在 KritaCL 繼續編輯圖層。"));
+        [msg1,panel,ns] msg1(panel,"setMessage:",ns("輸出實驗性 KRA 副本。建議另存 ORA 保留可編輯的工作檔。"));
         [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出副本"));
         [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
         [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);

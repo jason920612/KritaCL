@@ -25,6 +25,8 @@ unverified proc oraCentral(p,start,end,count,kra) uses [load32] {
     [i,end] return i==end;
 }
 
+// Mode 0 is ORA. Mode 1 selects just the KRA composite. Mode 2 reads
+// the bounded KritaCL native subset, including its tile data.
 unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [msg,data] var n = msg(data,"length");
     [n] if (n<76 || n>67108864) { [] return 0; }
@@ -36,8 +38,8 @@ unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [i,n,load32,p] while (i>=54 && n-i<=65557 && load32(p,i)!=101010256) { [i] i = i-1; }
     [i,n,p,load32] if (i<54 || n-i>65557 || load32(p,i+4) || load32(p,i+18)/65536!=n-i-22) { [] return 0; }
     [load32,p,i] var count = load32(p,i+8)%65536;
-    [count,p,load32,i,oraCentral,kra] return count>=3 && count<=(kra ? 1024 : 32) && load32(p,i+8)==count*65537 &&
-        load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra) ? count : 0;
+    [count,p,load32,i,oraCentral,kra] return count>=3 && count<=(kra==1 ? 1024 : kra==2 ? 48 : 32) && load32(p,i+8)==count*65537 &&
+        load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra==1) ? count : 0;
 }
 
 unverified proc oraZipMember(reader,entry,members,total,kra) uses [abiCall,symbol,msg1,classOf,msg,ns,msg2] {
@@ -80,7 +82,7 @@ unverified proc oraReadMembers(reader,data,count,cell,kra) uses [abiCall,symbol,
     [] var i = 0;
     [i,count] while (i<count) {
         [abiCall,symbol,reader,cell] if (abiCall(symbol("archive_read_next_header"),reader,cell,0,0,0,0,0)) { [] return 0; }
-        [oraZipMember,reader,load64,cell,members,total,kra] total = oraZipMember(reader,load64(cell),members,total,kra);
+        [oraZipMember,reader,load64,cell,members,total,kra] total = oraZipMember(reader,load64(cell),members,total,kra==1);
         [total] if (total<0) { [] return 0; }
         [i,kra] if (!i && !kra) {
             [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
@@ -285,14 +287,14 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
         oraNumber(oraAttr(stack,"opacity","1"),1)!=100 ||
         !oraIs(oraAttr(stack,"x","0"),"0") || !oraIs(oraAttr(stack,"y","0"),"0")) { [] return 0; }
     [msg,stack] var count = msg(stack,"childCount");
-    [count] if (count<1 || count>5) { [] return 0; }
+    [count] if (count<1 || count>13) { [] return 0; }
     [oraIs,oraAttr,root,oraLegacyStack,stack,count] var hasPaper =
         oraIs(oraAttr(root,"kritacl:paper",""),"white") || oraLegacyStack(stack,count);
     [hasPaper,oraIsPaper,msg1,stack,count,members,pixels,metadata] if (hasPaper &&
-        oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels+15360000,metadata+64)) {
+        oraIsPaper(msg1(stack,"childAtIndex:",count-1),members,pixels+46080000,metadata+192)) {
         [count] count = count-1;
     }
-    [count] if (count<1 || count>4) { [] return 0; }
+    [count] if (count<1 || count>12) { [] return 0; }
     [] var active = -1;
     [] var i = 0;
     [i,count] while (i<count) {
@@ -310,10 +312,10 @@ unverified proc loadORA(url) uses [readLocalFile,oraUnpack,oraXML,msg1,ns,memAll
     [members] if (!members) { [] return 0; }
     [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
     [root] if (!root) { [] return 0; }
-    // Four planes, one scratch plane for the paper and five descriptors.
-    [memAlloc] var pixels = memAlloc(19200080);
+    // Twelve planes, one scratch plane for the paper, thirteen descriptors.
+    [memAlloc] var pixels = memAlloc(49920208);
     [pixels] if (!pixels) { [] return 0; }
-    [oraInstall,root,members,pixels] var ok = oraInstall(root,members,pixels,pixels+19200000);
+    [oraInstall,root,members,pixels] var ok = oraInstall(root,members,pixels,pixels+49920000);
     [memFree,pixels] memFree(pixels);
     [ok] return ok;
 }
@@ -323,7 +325,7 @@ unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟 1200 × 800、最多四個繪圖圖層的 OpenRaster 檔案。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟 1200 × 800、最多十二個繪圖圖層的 OpenRaster 檔案。"));
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
     [ora] if (ora) {
         [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));

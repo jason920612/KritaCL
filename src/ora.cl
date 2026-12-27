@@ -2,7 +2,11 @@
 // (bottom first). Display names preserve the layer IDs even after reordering.
 unverified proc oraPath(i) uses [] {
     [i] return i==0 ? "data/layer0.png" : i==1 ? "data/layer1.png" :
-        i==2 ? "data/layer2.png" : "data/layer3.png";
+        i==2 ? "data/layer2.png" : i==3 ? "data/layer3.png" :
+        i==4 ? "data/layer4.png" : i==5 ? "data/layer5.png" :
+        i==6 ? "data/layer6.png" : i==7 ? "data/layer7.png" :
+        i==8 ? "data/layer8.png" : i==9 ? "data/layer9.png" :
+        i==10 ? "data/layer10.png" : "data/layer11.png";
 }
 
 unverified proc oraOperation(mode) uses [] {
@@ -73,7 +77,7 @@ unverified proc oraRender(merged,w,h) uses [newBitmap,abiVec,gfx,vec,rgba,abiCal
 unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish] {
     [layerCount] var total = layerCount();
     [url,msg,state,total,layerActive] if (!url || !msg(url,"isFileURL") || !state[9] ||
-        total<1 || total>4 || layerActive()<0 || layerActive()>=total) { [] return 0; }
+        total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
     [msg,classOf] var archive = msg(classOf("NSMutableData"),"data");
     [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
     [archive,directory] if (!archive || !directory) { [] return 0; }

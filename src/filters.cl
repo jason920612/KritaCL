@@ -76,7 +76,7 @@ unverified proc filterLayer(id) uses [editablePlane,selection,stackInfo,editBegi
     [selection] var y = selection[0] ? selection[2] : 0;
     [selection] var right = selection[0] ? selection[3] : 1199;
     [selection] var bottom = selection[0] ? selection[4] : 799;
-    [stackInfo,p,id] var keepAlpha = stackInfo[1006+p] || id==6;
+    [stackInfo,p,id] var keepAlpha = stackInfo[3014+p] || id==6;
     [editBegin,p] editBegin(p);
     [original] var src = original[0];
     [] var above = 0;
@@ -124,7 +124,7 @@ unverified proc filterLayer(id) uses [editablePlane,selection,stackInfo,editBegi
 // samples. A transform that changes coverage is blocked by alpha lock.
 unverified proc transformLayer(turn,dx,dy) uses [editablePlane,selection,stackInfo,editBegin,original,transformIndex,load32,toolWrite,editCommit] {
     [editablePlane] var p = editablePlane();
-    [stackInfo,p] if (p<0 || stackInfo[1006+p]) { [] return 0; }
+    [stackInfo,p] if (p<0 || stackInfo[3014+p]) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
     [selection] var right = selection[0] ? selection[3] : 1199;

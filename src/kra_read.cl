@@ -1,0 +1,215 @@
+// Layered reopening is deliberately restricted to the paint devices and
+// document structure written by KritaCL. Importing a merged image is a
+// separate command. Never flatten an unsupported project on open.
+
+// Read one ASCII decimal field with its delimiter. A nonnegative result
+// stores the next byte offset in the high bits and the value below it.
+unverified proc kraDecimal(p,n,pos,delimiter) uses [load32] {
+    [pos] var i = pos;
+    [] var v = 0;
+    [i,n,pos] while (i<n && i<=pos+4) {
+        // The DATA 0 line may end at EOF. Keep the whole word in bounds.
+        [i,n,load32,p] var c = i<=n-4 ? load32(p,i)%256 :
+            load32(p,n-4)/(i==n-3 ? 256 : i==n-2 ? 65536 : 16777216)%256;
+        [c,delimiter,i,pos] if (c==delimiter && i>pos) { [i,v] return (i+1)*65536+v; }
+        [c,i,pos,v] if (c<48 || c>57 || (i>pos && v==0)) { [] return -1; }
+        [v,c] v = v*10+c-48;
+        [i] i = i+1;
+    }
+    [] return -1;
+}
+
+unverified proc kraPremultiply(pixel) uses [] {
+    [pixel] var a = pixel/16777216;
+    [a] if (a==255) { [pixel] return pixel; }
+    [pixel,a] var b = (pixel%256*a+127)/255;
+    [pixel,a] var g = (pixel/256%256*a+127)/255;
+    [pixel,a] var r = (pixel/65536%256*a+127)/255;
+    [a,r,g,b] return a*16777216+r*65536+g*256+b;
+}
+
+// dst == 0 verifies the implicit white paper. Every other tile targets a
+// newly zeroed staging plane. Reject nonempty samples outside the canvas.
+unverified proc kraReadTile(p,dst,x,y) uses [load32,store32,kraPremultiply,kraStraight] {
+    [] var row = 0;
+    [row] while (row<64) {
+        [] var col = 0;
+        [col] while (col<64) {
+            [load32,p,row,col] var pixel = load32(p,4*(row*64+col));
+            [x,y,row,col] if (x+col>=1200 || y+row>=800) {
+                [pixel] if (pixel) { [] return 0; }
+            } else {
+                [dst] if (!dst) {
+                    [pixel] if (pixel!=4294967295) { [] return 0; }
+                } else {
+                    [pixel] if (pixel) {
+                        [kraPremultiply,pixel] var v = kraPremultiply(pixel);
+                        [kraStraight,v,pixel] if (kraStraight(v)!=pixel) { [] return 0; }
+                        [store32,dst,y,row,x,col,v] store32(dst,4*((y+row)*1200+x+col),v);
+                    }
+                }
+            }
+            [col] col = col+1;
+        }
+        [row] row = row+1;
+    }
+    [] return 1;
+}
+
+// Exactly 64x64 BGRA8 tiles, row-major order, no duplicates. The LZF
+// container flag must be zero for an uncompressed interleaved tile.
+unverified proc kraReadDevice(data,dst) uses [msg,abiCall,symbol,utf,len,kraDecimal,load32,kraReadTile] {
+    [] var header = "VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA ";
+    [msg,data] var n = msg(data,"length");
+    [msg,data] var p = msg(data,"bytes");
+    [symbol] var compare = symbol("memcmp");
+    [p,n,len,header,abiCall,compare,utf] if (!p || n<len(header)+2 ||
+        abiCall(compare,p,utf(header),len(header),0,0,0,0)) { [] return 0; }
+    [kraDecimal,p,n,len,header] var first = kraDecimal(p,n,len(header),10);
+    [first] var count = first%65536;
+    [first,count,dst] if (first<0 || count>247 || (!dst && count!=247)) { [] return 0; }
+    [first] var pos = first/65536;
+    [] var previous = -1;
+    [] var tag = "LZF,16385\n";
+    [count] while (count>0) {
+        [kraDecimal,p,n,pos] var fieldX = kraDecimal(p,n,pos,44);
+        [fieldX] if (fieldX<0) { [] return 0; }
+        [kraDecimal,p,n,fieldX] var fieldY = kraDecimal(p,n,fieldX/65536,44);
+        [fieldY] if (fieldY<0) { [] return 0; }
+        [fieldX] var x = fieldX%65536;
+        [fieldY] var y = fieldY%65536;
+        [x,y,previous] if (x>=1200 || y>=800 || x%64 || y%64 || y*1200+x<=previous) { [] return 0; }
+        [x,y] previous = y*1200+x;
+        [fieldY] pos = fieldY/65536;
+        [pos,len,tag,n,abiCall,compare,p,utf] if (pos+len(tag)+16385>n ||
+            abiCall(compare,p+pos,utf(tag),len(tag),0,0,0,0)) { [] return 0; }
+        [pos,len,tag] pos = pos+len(tag);
+        [load32,p,pos,kraReadTile,dst,x,y] if (load32(p,pos)%256 || !kraReadTile(p+pos+1,dst,x,y)) { [] return 0; }
+        [pos] pos = pos+16385;
+        [count] count = count-1;
+    }
+    [pos,n] return pos==n;
+}
+
+// Require our exact empty DOC doctype. Strip it before parsing to prevent
+// any DTD processing. As with ORA, never resolve external entities.
+unverified proc kraLayers(data) uses [msg,msg1,msg2,msg3,ns,classOf,abiCall,symbol,oraIs,oraAttr] {
+    [msg,data] var n = msg(data,"length");
+    [n] if (n<1 || n>32768) { [] return 0; }
+    [msg2,msg,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
+    [text] if (!text) { [] return 0; }
+    [msg,text] msg(text,"autorelease");
+    [ns] var prefix = ns("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE DOC>\n");
+    [abiCall,symbol,msg,text,n,msg1,prefix] if (abiCall(symbol("strlen"),msg(text,"UTF8String"),0,0,0,0,0,0)!=n ||
+        !msg1(text,"hasPrefix:",prefix)) { [] return 0; }
+    [msg1,text,msg,prefix] text = msg1(text,"substringFromIndex:",msg(prefix,"length"));
+    [msg1,text,ns] if (msg1(text,"containsString:",ns("<!")) || msg1(text,"containsString:",ns("<?"))) { [] return 0; }
+    [msg3,msg,classOf,text] var doc = msg3(msg(classOf("NSXMLDocument"),"alloc"),"initWithXMLString:options:error:",text,524288,0);
+    [doc] if (!doc) { [] return 0; }
+    [msg,doc] msg(doc,"autorelease");
+    [msg,doc] var root = msg(doc,"rootElement");
+    [msg,root,oraIs,oraAttr] if (!oraIs(msg(root,"name"),"DOC") || msg(root,"childCount")!=1 ||
+        !oraIs(msg(root,"URI"),"http://www.calligra.org/DTD/krita") || msg(msg(root,"attributes"),"count")!=2 ||
+        !oraIs(oraAttr(root,"editor",""),"KritaCL") || !oraIs(oraAttr(root,"syntaxVersion",""),"2.0")) { [] return 0; }
+    [msg1,root] var image = msg1(root,"childAtIndex:",0);
+    [msg,image,oraIs,oraAttr] if (!oraIs(msg(image,"name"),"IMAGE") || msg(image,"childCount")!=1 ||
+        msg(msg(image,"attributes"),"count")!=7 || !oraIs(oraAttr(image,"x-res",""),"72") ||
+        !oraIs(oraAttr(image,"y-res",""),"72") ||
+        !oraIs(oraAttr(image,"width",""),"1200") || !oraIs(oraAttr(image,"height",""),"800") ||
+        !oraIs(oraAttr(image,"colorspacename",""),"RGBA") || !oraIs(oraAttr(image,"name",""),"KritaCL") ||
+        !oraIs(oraAttr(image,"mime",""),"application/x-kra")) { [] return 0; }
+    [msg1,image] var stack = msg1(image,"childAtIndex:",0);
+    [msg,stack,oraIs] return oraIs(msg(stack,"name"),"layers") && !msg(msg(stack,"attributes"),"count") ? stack : 0;
+}
+
+unverified proc kraLayerRecord(node,i,record) uses [msg,msg1,ns,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraMode,store32] {
+    [msg,node,oraIs,oraAttr] if (!oraIs(msg(node,"name"),"layer") || msg(node,"childCount") ||
+        !oraIs(oraAttr(node,"nodetype",""),"paintlayer") || !oraIs(oraAttr(node,"colorspacename",""),"RGBA") ||
+        !oraIs(oraAttr(node,"x",""),"0") || !oraIs(oraAttr(node,"y",""),"0") ||
+        !oraIs(oraAttr(node,"locked",""),"0")) { [] return -1; }
+    [oraAttr,node] var file = oraAttr(node,"filename","");
+    [oraNumber,oraAttr,node] var alpha = oraNumber(oraAttr(node,"opacity",""),0);
+    [oraNumber,oraAttr,node] var visible = oraNumber(oraAttr(node,"visible",""),0);
+    [oraAttr,node] var op = oraAttr(node,"compositeop","");
+    [oraAttr,node] var selected = oraAttr(node,"selected","false");
+    [oraAttr,node] var name = oraAttr(node,"name","");
+    [msg,node] var fields = msg(msg(node,"attributes"),"count");
+    [i] if (i<0) {
+        [oraIs,file,alpha,visible,op,selected,name,fields] return oraIs(file,"paper") && alpha==255 && visible==1 &&
+            oraIs(op,"normal") && oraIs(selected,"false") && oraIs(name,"白紙") && fields==10 ? 0 : -1;
+    }
+    [msg1,name,ns,fields,oraIs,selected] if (!msg1(name,"hasPrefix:",ns("圖層 ")) ||
+        fields!=(oraIs(selected,"true") ? 13 : 12)) { [] return -1; }
+    [oraNumber,msg1,name] var id = oraNumber(msg1(name,"substringFromIndex:",3),0);
+    [id] if (id<1 || id>12) { [] return -1; }
+    [capture] capture();
+    [put] put("layer");
+    [num,i] num(i+1);
+    [oraIs,file,finish,oraAttr,node,visible,alpha,selected] if (!oraIs(file,finish()) ||
+        !oraIs(oraAttr(node,"channelflags",""),"1111") || visible<0 || visible>1 || alpha<0 || alpha>255 ||
+        (!oraIs(selected,"true") && !oraIs(selected,"false"))) { [] return -1; }
+    [oraAttr,node] var flags = oraAttr(node,"channellockflags","");
+    [alpha] var percent = (alpha*100+127)/255;
+    [] var mode = 0;
+    [mode,oraIs,op,kraMode] while (mode<6 && !oraIs(op,kraMode(mode))) { [mode] mode = mode+1; }
+    [mode,percent,alpha,oraIs,flags] if (mode>=6 || (percent*255+50)/100!=alpha ||
+        (!oraIs(flags,"1110") && !oraIs(flags,"1111"))) { [] return -1; }
+    [store32,record,visible] store32(record,0,visible);
+    [store32,record,percent] store32(record,4,percent);
+    [store32,record,mode] store32(record,8,mode);
+    [store32,record,oraIs,flags] store32(record,12,oraIs(flags,"1110"));
+    [oraIs,selected] return oraIs(selected,"true");
+}
+
+unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,replaceDocument] {
+    [msg1,members,ns] var icc = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
+    [msg,icc,load32] if (msg(icc,"length")<128 || load32(msg(icc,"bytes"),36)!=1886610273) { [] return 0; }
+    [] var active = -1;
+    [] var i = -1;
+    [i,count] while (i<count) {
+        [msg1,stack,count,i] var node = msg1(stack,"childAtIndex:",count-1-i);
+        [kraLayerRecord,node,i,metadata] var selected = kraLayerRecord(node,i,i<0 ? 0 : metadata+i*16);
+        [selected,active] if (selected<0 || (selected && active>=0)) { [] return 0; }
+        [selected] if (selected) { [i] active = i; }
+        [msg1,members,ns,kraMember,i] var profile = msg1(members,"objectForKey:",ns(kraMember(i,".icc")));
+        [msg1,members,ns,kraMember,i] var fallback = msg1(members,"objectForKey:",ns(kraMember(i,".defaultpixel")));
+        [msg1,profile,icc,msg,fallback,load32] if (!msg1(profile,"isEqualToData:",icc) ||
+            msg(fallback,"length")!=4 || load32(msg(fallback,"bytes"),0)) { [] return 0; }
+        [msg1,members,ns,kraMember,i] var device = msg1(members,"objectForKey:",ns(kraMember(i,"")));
+        [kraReadDevice,device,i,pixels] if (!kraReadDevice(device,i<0 ? 0 : pixels+3840000*i)) { [] return 0; }
+        [i] i = i+1;
+    }
+    [active,replaceDocument,count,pixels,metadata] return active>=0 && replaceDocument(count,active,pixels,metadata);
+}
+
+unverified proc loadKRA(url) uses [unpackRasterZip,readLocalFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall] {
+    [unpackRasterZip,readLocalFile,url] var members = unpackRasterZip(readLocalFile(url),2);
+    [msg1,members,ns] var mime = msg1(members,"objectForKey:",ns("mimetype"));
+    [msg1,mime,ns,members] if (!msg1(mime,"isEqualToData:",msg1(ns("application/x-krita"),"dataUsingEncoding:",4)) ||
+        !msg1(members,"objectForKey:",ns("mergedimage.png")) || !msg1(members,"objectForKey:",ns("preview.png"))) { [] return 0; }
+    [kraLayers,msg1,members,ns] var stack = kraLayers(msg1(members,"objectForKey:",ns("maindoc.xml")));
+    [msg,stack] var count = msg(stack,"childCount")-1;
+    [count,msg,members] if (count<1 || count>12 || msg(members,"count")!=5+3*(count+1)) { [] return 0; }
+    [memAlloc,count] var pixels = memAlloc(count*(3840000+16));
+    [pixels] if (!pixels) { [] return 0; }
+    [kraInstall,members,stack,count,pixels] var ok = kraInstall(members,stack,count,pixels,pixels+count*3840000);
+    [memFree,pixels] memFree(pixels);
+    [ok] return ok;
+}
+
+unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA] {
+    [classOf,msg] var panel = msg(classOf("NSOpenPanel"),"openPanel");
+    [panel] if (!panel) { [] return -1; }
+    [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
+    [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟 KritaCL 輸出的分層 KRA 副本。其他 KRA 請使用「匯入合成圖」。"));
+    [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
+    [type] if (type) {
+        [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));
+    } else {
+        [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("kra")));
+    }
+    [msg,panel] var response = msg(panel,"runModal");
+    [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
+    [msg,panel,loadKRA] return loadKRA(msg(panel,"URL")) ? 1 : -1;
+}

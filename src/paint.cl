@@ -1,4 +1,4 @@
-// A stable 1200 x 800 BGRA8 composite over white, four transparent paint
+// A stable 1200 x 800 BGRA8 composite over white, twelve transparent paint
 // planes, twelve history slots, a working snapshot and two blank templates.
 // Plane allocations are contiguous for direct use by macOS. Repainting is
 // tracked independently in 64 x 64 tiles.
@@ -12,16 +12,16 @@ buffer snapshotVersion[12];
 // Every transaction modifies at most one physical plane. Capture all stack
 // metadata, the affected plane (-1 for metadata only) and its dirty tiles.
 buffer editPlane[1];
-buffer editStack[1010];
+buffer editStack[3050];
 buffer editTiles[247];
 buffer historyPlane[12];
-buffer historyStack[12120];
+buffer historyStack[36600];
 buffer historyTiles[2964];
 
 // Pen state = down, changed, last X/Y, radius, premultiplied ink, opacity,
-// epoch, effective radius and last unfiltered X/Y. Each stamp records
+// epoch, effective radius, last unfiltered X/Y, nib style. Each stamp records
 // the strongest coverage in this stroke.
-buffer pen[11];
+buffer pen[12];
 buffer coverageStamp[960000];
 // Store inverse pressure so the zero-initialized default is a full mouse
 // stroke. Smoothing is opt-in and is applied before rasterization.
@@ -41,7 +41,7 @@ unverified proc toggleSmooth() uses [penSettings] {
 
 unverified proc paintInit() uses [memAlloc,paper,original,snapshots,store32,copyMem,planes,blankPlanes,stackInfo] {
     [paper] if (paper[0]) { [paper] return paper[0]; }
-    [memAlloc] var start = memAlloc(76800000);
+    [memAlloc] var start = memAlloc(107520000);
     [start] if (!start) { [] return 0; }
     [paper,start] paper[0] = start;
     [original,start] original[0] = start+3840000;
@@ -51,16 +51,16 @@ unverified proc paintInit() uses [memAlloc,paper,original,snapshots,store32,copy
         [i] i = i+1;
     }
     [] i = 0;
-    [i] while (i<4) {
+    [i] while (i<12) {
         [planes,i,start] planes[i] = start+(i+14)*3840000;
         [stackInfo,i] stackInfo[2+i] = i;
         [i] i = i+1;
     }
     [stackInfo] stackInfo[0] = 1;
-    [stackInfo] stackInfo[6] = 1;
-    [stackInfo] stackInfo[10] = 100;
-    [blankPlanes,start] blankPlanes[0] = start+69120000;
-    [blankPlanes,start] blankPlanes[1] = start+72960000;
+    [stackInfo] stackInfo[14] = 1;
+    [stackInfo] stackInfo[26] = 100;
+    [blankPlanes,start] blankPlanes[0] = start+99840000;
+    [blankPlanes,start] blankPlanes[1] = start+103680000;
     [store32,start] store32(start,0,4294967295);
     [] var filled = 4;
     [filled] while (filled<3840000) {
@@ -76,7 +76,7 @@ unverified proc editBegin(p) uses [editPlane,stackInfo,editStack,editTiles,copyM
     [editPlane,p] editPlane[0] = p;
     [p] if (p>=0) { [copyMem,original,planes,p] copyMem(original[0],planes[p],3840000); }
     [] var i = 0;
-    [i] while (i<1010) {
+    [i] while (i<3050) {
         [editStack,i,stackInfo] editStack[i] = stackInfo[i];
         [i] i = i+1;
     }
@@ -100,8 +100,8 @@ unverified proc editCommit(redraw) uses [historyCursor,historyPlane,editPlane,hi
         [original,spare] original[0] = spare;
     }
     [] var i = 0;
-    [i] while (i<1010) {
-        [historyStack,next,i,editStack] historyStack[next*1010+i] = editStack[i];
+    [i] while (i<3050) {
+        [historyStack,next,i,editStack] historyStack[next*3050+i] = editStack[i];
         [i] i = i+1;
     }
     [] i = 0;
@@ -153,10 +153,10 @@ unverified proc paintHistory(direction) uses [paintUp,historyCursor,snapshots,co
         [original,destination] original[0] = destination;
     }
     [] var i = 0;
-    [i] while (i<1010) {
+    [i] while (i<3050) {
         [stackInfo,i] var tmp = stackInfo[i];
-        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*1010+i];
-        [historyStack,chosen,i,tmp] historyStack[chosen*1010+i] = tmp;
+        [historyStack,chosen,i,stackInfo] stackInfo[i] = historyStack[chosen*3050+i];
+        [historyStack,chosen,i,tmp] historyStack[chosen*3050+i] = tmp;
         [i] i = i+1;
     }
     [] i = 0;
@@ -185,17 +185,19 @@ unverified proc brushMix(base,ink,alpha) uses [brushChannel] {
 // Rasterize the exact swept circle (capsule) between successive samples.
 // Its continuous footprint cannot leave gaps even on sparse input. Compute
 // squared distance to the segment in quarter-pixel-squared units.
-unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCoverage,rasterOffset,original,planes,load32,store32,brushMix,editPlane,brushTile,stackInfo,editTiles,layerPixel,selection] {
+unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCoverage,rasterOffset,original,planes,load32,store32,brushMix,editPlane,brushTile,stackInfo,editTiles,layerPixel,selection,inkDistance,brushFalloff] {
     [editPlane] var p = editPlane[0];
     [planes,p] var dst = planes[p];
-    [stackInfo,p] var locked = stackInfo[1006+p];
+    [stackInfo,p] var locked = stackInfo[3014+p];
     [r0,r1] var r = r0>r1 ? r0 : r1;
     [pen] var ink = pen[5];
     [pen] var opacity = pen[6];
     [pen] var epoch = pen[7];
+    [pen] var style = pen[11];
     [x1,x0] var dx = x1-x0;
     [y1,y0] var dy = y1-y0;
     [dx,dy] var norm = dx*dx+dy*dy;
+    [style] if (style==1) { [norm,dx,dy] norm = norm+2*(dx+dy)*(dx+dy); }
     [x0,x1,r] var left = (x0<x1 ? x0 : x1)-r;
     [x0,x1,r] var right = (x0>x1 ? x0 : x1)+r;
     [y0,y1,r] var top = (y0<y1 ? y0 : y1)-r;
@@ -232,7 +234,9 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCov
             [x,x0] var px = x-x0;
             [px,py,dx,dy] var dot = px*dx+py*dy;
             [px,py,dx,dy] var cross = px*dy-py*dx;
-            [dot,norm,px,py,dx,dy,cross] var dist = dot<=0 ? 4*(px*px+py*py) :
+            [style] if (style==1) { [dot,px,py,dx,dy] dot = dot+2*(px+py)*(dx+dy); }
+            [style,inkDistance,dot,norm,px,py,dx,dy,cross] var dist = style==1 ?
+                inkDistance(px,py,dx,dy,cross,dot,norm) : dot<=0 ? 4*(px*px+py*py) :
                 dot>=norm ? 4*((px-dx)*(px-dx)+(py-dy)*(py-dy)) : (4*cross*cross+norm/2)/norm;
             // Interpolate the radius between successive pressure samples.
             [r0,r1,r,norm,dot] var size = !norm || r0==r1 ? r : dot<=0 ? r0 :
@@ -240,6 +244,9 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCov
             [size,dist] var tail = (2*size+1)*(2*size+1)-dist;
             [tail] if (tail>0) {
                 [tail,size,solid,brushCoverage,opacity] var alpha = tail>=8*size ? solid : brushCoverage(size,tail,opacity);
+                [style] if (style>=2) {
+                    [brushFalloff,style,size,dist,x,y,epoch,alpha] alpha = brushFalloff(style,size,dist,x,y,epoch/256,alpha);
+                }
                 [x,y] var index = 1200*y+x;
                 [alpha,coverageStamp,index,epoch] if (alpha && coverageStamp[index]<epoch+alpha) {
                     [coverageStamp,index,epoch,alpha] coverageStamp[index] = epoch+alpha;
@@ -253,7 +260,7 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCov
                         [store32,dst,pos,color] store32(dst,pos,color);
                         [brushTile,x,y] var tile = brushTile(x,y);
                         [editTiles,tile] editTiles[tile] = 1;
-                        [stackInfo,p,tile] stackInfo[14+p*247+tile] = 1;
+                        [stackInfo,p,tile] stackInfo[38+p*247+tile] = 1;
                         [layerPixel,pos,tile] layerPixel(pos,tile);
                         [] changed = 1;
                     }
@@ -267,11 +274,11 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,coverageStamp,brushCov
     [changed] return changed;
 }
 
-unverified proc paintDown(x,y,radius,rgb,opacity,erase) uses [paintUp,paper,pen,brushCoord,paintSegment,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings] {
+unverified proc paintDown(x,y,radius,rgb,opacity,erase) uses [paintUp,paper,pen,brushCoord,paintSegment,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle] {
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [stackInfo,p,erase] if (!stackInfo[6+p] || !stackInfo[10+p] || (erase && stackInfo[1006+p])) { [] return 0; }
+    [stackInfo,p,erase] if (!stackInfo[14+p] || !stackInfo[26+p] || (erase && stackInfo[3014+p])) { [] return 0; }
     [editBegin,p] editBegin(p);
     [pen] pen[0] = 1;
     [pen] pen[1] = 0;
@@ -284,6 +291,7 @@ unverified proc paintDown(x,y,radius,rgb,opacity,erase) uses [paintUp,paper,pen,
     [pen,tabletRadius,radius,penSettings] pen[8] = tabletRadius(radius,256-penSettings[0]);
     [pen] pen[9] = pen[2];
     [pen] pen[10] = pen[3];
+    [pen,brushStyle,erase] pen[11] = erase ? 0 : brushStyle();
     [paintSegment,pen] return paintSegment(pen[2],pen[3],pen[2],pen[3],pen[8],pen[8]);
 }
 

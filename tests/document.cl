@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -48,10 +48,50 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("ora"));
     [testStackIO,url,ptr] var status = testStackIO(url,ptr);
+    [status] if (!status) { [testExtendedStack,url] status = testExtendedStack(url); }
+    [status] if (!status) { [testTimeline] status = testTimeline(); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("Document round trip, history and pixel identity OK\n"); }
     else { [put] put("Document test failure "); [num,status] num(status); [put] put("\n"); }
     [status] return status;
+}
+
+// Reused slots have to restore their hidden pixels when an insert and
+// the preceding merge are undone. Also exercise the maximum stack depth.
+unverified proc testExtendedStack(url) uses [fileOperation,paintDown,paintUp,layerDuplicate,layerSetOpacity,layerMergeDown,layerPointer,load32,layerAdd,paintUndo,layerCount,layerFlatten,layerActive,layerSetMode,saveORA,loadORA,saveKRA,loadKRA,layerMode,layerOpacity,layerSelect,layerToggle,layerVisible] {
+    [fileOperation,paintDown,paintUp] if (fileOperation(9)!=1 || !paintDown(0,0,8,16711680,100,0) || !paintUp()) { [] return 40; }
+    [layerDuplicate,layerSetOpacity,load32,layerPointer] if (!layerDuplicate() || !layerSetOpacity(50) ||
+        load32(layerPointer(1),0)!=4294901760) { [] return 41; }
+    [layerMergeDown,layerCount,layerAdd,load32,layerPointer] if (!layerMergeDown() || layerCount()!=1 ||
+        !layerAdd() || load32(layerPointer(1),0)) { [] return 42; }
+    [paintUndo,layerCount,layerOpacity,load32,layerPointer] if (!paintUndo() || !paintUndo() || layerCount()!=2 ||
+        layerOpacity(1)!=50 || load32(layerPointer(1),0)!=4294901760) { [] return 43; }
+    [layerCount] while (layerCount()<12) {
+        [layerDuplicate] if (!layerDuplicate()) { [] return 44; }
+    }
+    [layerAdd,layerDuplicate,layerSetMode,layerToggle] if (layerAdd() || layerDuplicate() || !layerSetMode(4) || !layerToggle(9)) { [] return 45; }
+    [layerSelect,layerFlatten,layerCount,paintUndo,layerActive,layerVisible] if (!layerSelect(8) || !layerFlatten() ||
+        layerCount()!=1 || !paintUndo() || layerActive()!=8 || layerCount()!=12 || layerVisible(9)) { [] return 46; }
+    [saveORA,url,fileOperation,loadORA] if (!saveORA(url) || !fileOperation(9) || !loadORA(url)) { [] return 47; }
+    [layerCount,layerVisible,layerMode,layerActive,layerOpacity] if (layerCount()!=12 || layerVisible(9) ||
+        layerActive()!=8 || layerMode(11)!=4 || layerOpacity(10)!=50) { [] return 48; }
+    [saveKRA,url,fileOperation,loadKRA] if (!saveKRA(url) || !fileOperation(9) || !loadKRA(url)) { [] return 49; }
+    [layerCount,load32,layerPointer,layerActive,layerMode,layerVisible] if (layerCount()!=12 || layerActive()!=8 ||
+        layerMode(11)!=4 || layerVisible(9) || load32(layerPointer(10),0)!=4294901760) { [] return 50; }
+    [] return 0;
+}
+
+// Exercise timing with synthetic deadlines, including a missed deadline.
+// Pause and preview cannot create an edit or replace the saved composite.
+unverified proc testTimeline() uses [timelineCommand,timeline,frameRate,framePixels,state,advanceFrame,displayedFrame,paintDirty,stripClick,stripX,stripY,layerActive,nextWake] {
+    [timelineCommand,frameRate,timeline] if (!timelineCommand(6) || !timeline[0] || frameRate()!=12 || !timelineCommand(1)) { [] return 51; }
+    [framePixels,state,displayedFrame] if (!framePixels() || framePixels()==state[9] || displayedFrame()!=8) { [] return 52; }
+    [timeline] var deadline = timeline[4];
+    [advanceFrame,deadline,displayedFrame] if (advanceFrame(deadline-1) || !advanceFrame(deadline+250000000) || displayedFrame()!=0) { [] return 53; }
+    [nextWake] if (!nextWake(0)) { [] return 54; }
+    [stripClick,stripX,stripY,layerActive,timeline] if (!stripClick(stripX(900)+160,stripY(580)+10,900,580) || layerActive() || timeline[1]) { [] return 55; }
+    [timelineCommand,displayedFrame,paintDirty] if (!timelineCommand(2) || displayedFrame()!=11 || !timelineCommand(0) || paintDirty()) { [] return 56; }
+    [framePixels,state] return framePixels()==state[9] ? 0 : 57;
 }
