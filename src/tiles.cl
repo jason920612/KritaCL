@@ -347,8 +347,8 @@ unverified proc tileEvictHistory(slot) uses [tileState,tileSaved,blankPlanes,abi
     [] return 1;
 }
 
-unverified proc tileRollback(p) uses [tileClone,original,tileState,docTiles,editTiles,layerTile,opacityCollect,planeAt,snapshotStack,mattePivot,matteList,markStack] {
-    [mattePivot,matteList,p] if (mattePivot(matteList(p))) { [markStack] markStack(); }
+unverified proc tileRollback(p) uses [tileClone,original,tileState,docTiles,editTiles,layerTile,opacityCollect,planeAt,snapshotStack,mattePivot,matteList,markStack,cloneLayerCount] {
+    [mattePivot,matteList,p,cloneLayerCount] if (cloneLayerCount() || mattePivot(matteList(p))) { [markStack] markStack(); }
     [tileClone,p,original,planeAt] tileClone(planeAt(p),original[0]);
     [] var i = 0;
     [snapshotStack] snapshotStack(1);

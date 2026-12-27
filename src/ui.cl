@@ -692,6 +692,36 @@ unverified proc uiLayerControls(x,y,active,total,pct) uses [folderOf,folderConta
     [label,x,y,uiValue,pct] return label(x+198,y+36,12,14935786,uiValue(pct,"%"));
 }
 
+// The lock position opens the editor on a live source. Distinct glyphs
+// are still identifiable without color. A missing link gets a warning dot.
+unverified proc uiSourceBadge(p,cx,cy) uses [generatedKind,uiRound,rect,cloneLayerTarget,disk,line,sourceSpec,load64] {
+    [generatedKind,p] var kind = generatedKind(p);
+    [kind] var ink = kind==1 ? 8177646 : kind==2 ? 9288136 : 15122913;
+    [uiRound,cx,cy] uiRound(cx-12,cy-10,24,20,1710877);
+    [kind] if (kind==1) {
+        [rect,cx,cy,ink] rect(cx-7,cy-7,11,11,ink);
+        [rect,cx,cy] rect(cx-5,cy-5,7,7,1710877);
+        [rect,cx,cy] rect(cx-3,cy-3,11,11,1710877);
+        [rect,cx,cy,ink] rect(cx-2,cy-2,9,9,ink);
+        [cloneLayerTarget,p] if (cloneLayerTarget(p)<0) { [disk,cx,cy] disk(cx+7,cy-5,3,16740719); }
+    }
+    [kind] if (kind==2) {
+        [rect,cx,cy,ink] rect(cx-7,cy-6,15,13,ink);
+        [rect,cx,cy] rect(cx-6,cy-5,13,11,1710877);
+        [line,cx,cy,ink] line(cx-5,cy+4,cx-1,cy,2,ink);
+        [line,cx,cy,ink] line(cx-1,cy,cx+3,cy+4,2,ink);
+        [line,cx,cy,ink] line(cx+1,cy+2,cx+5,cy-2,2,ink);
+        [disk,cx,cy,ink] disk(cx-3,cy-3,1,ink);
+        [sourceSpec,p] var link = sourceSpec(p,2);
+        [link,load64] if (!link || !load64(link+32)) { [disk,cx,cy] disk(cx+7,cy-5,3,16700276); }
+    }
+    [kind] if (kind==3) {
+        [rect,cx,cy] rect(cx-7,cy-6,4,13,8086158);
+        [rect,cx,cy] rect(cx-2,cy-6,4,13,11769528);
+        [rect,cx,cy,ink] rect(cx+3,cy-6,4,13,ink);
+    }
+    [] return 1;
+}
 unverified proc uiLock(cx,cy,locked) uses [rect,line,disk] {
     [locked] var c = locked ? 16700276 : 11120824;
     [line,cx,cy,c] line(cx-4,cy-1,cx-4,cy-5,1,c);
@@ -754,7 +784,7 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [uiStackNumber,folderRowAt,uiLayerThumb,objectPanel,adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,drawOpacityBadge,english,tr,matteEditOwner] {
+unverified proc uiLayers(x,h) uses [uiStackNumber,folderRowAt,uiLayerThumb,objectPanel,adjustKind,uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,drawOpacityBadge,english,tr,matteEditOwner,generatedKind,uiSourceBadge] {
     [state] if (state[19]) { [objectPanel,x,h] return objectPanel(x,h); }
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
@@ -790,7 +820,9 @@ unverified proc uiLayers(x,h) uses [uiStackNumber,folderRowAt,uiLayerThumb,objec
                 [uiRound,x,cy] uiRound(x+46,cy-10,24,20,1710877);
                 [label,x,cy] label(x+52,cy-9,13,7715308,"ƒx");
             } else {
-                [uiLock,x,cy,layerLock,plane,stackInfo,layerId] uiLock(x+58,cy,layerLock(plane) || layerId(plane)==stackInfo[2]);
+                [layerSlot,plane] var key = layerSlot(plane);
+                [generatedKind,key] if (generatedKind(key)) { [uiSourceBadge,key,x,cy] uiSourceBadge(key,x+58,cy); }
+                else { [uiLock,x,cy,layerLock,plane,layerId,stackInfo] uiLock(x+58,cy,layerLock(plane) || layerId(plane)==stackInfo[2]); }
             }
             [layerGroup,plane] var group = layerGroup(plane);
             [layerMask,plane] var clipped = layerMask(plane);
@@ -1261,7 +1293,7 @@ unverified proc uiDrop() uses [uiPicker,layerSetOpacity] {
     [] return 1;
 }
 
-unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode,matteEditOwner,matteCount,layerSlot,mattePanel,matteHasEffects,matteList] {
+unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode,matteEditOwner,matteCount,layerSlot,mattePanel,matteHasEffects,matteList,generatedKind] {
     [state] if (state[19]) { [objectHit,sx,y,h] return objectHit(sx,y,h); }
     [y,uiLayerY,h] var dy = y-uiLayerY(h);
     [dy,sx,uiLayerJump,y,h] if (dy>=60 && sx>=230 && uiLayerJump(y,h)) {
@@ -1290,12 +1322,12 @@ unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,ob
     [row,folderRowAt] var i = folderRowAt(row);
     [i] if (i<0) { [folderRowHit,i,sx] return folderRowHit(-i,sx); }
     [sx] if (sx<44) { [layerToggle,i] layerToggle(i); [] return 1; }
-    [sx,adjustKind,i] if (sx<72 && !adjustKind(i)) { [layerToggleLock,i] layerToggleLock(i); [] return 1; }
+    [sx,adjustKind,i,generatedKind,layerSlot] if (sx<72 && !adjustKind(i) && !generatedKind(layerSlot(i))) { [layerToggleLock,i] layerToggleLock(i); [] return 1; }
     // A failed scratch read leaves the previous layer active. Never
     // direct the remaining mask, blend or filter action to that layer.
     [layerSelect,i] layerSelect(i);
     [layerActive,i] if (layerActive()!=i) { [] return 1; }
-    [sx] if (sx<72) { [fxOpen] return fxOpen(1); }
+    [sx] if (sx<72) { [generatedKind,layerSlot,i,fxOpen] return generatedKind(layerSlot(i)) ? 17 : fxOpen(1); }
     [opacityBadge,i] var badge = opacityBadge(i);
     [badge,sx] if (badge && sx>=185 && sx<229) {
         [leaveVectorMode] leaveVectorMode();

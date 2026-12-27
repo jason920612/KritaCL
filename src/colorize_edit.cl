@@ -1,7 +1,7 @@
 // A colorize mask belongs to its paint layer and always comes before
 // every subsequent filter, transform or transparency operation.
-unverified proc tintEditable(owner) uses [layerSlot,layerActive,slotFilter,matteTint,matteList,matteCount,matteTintFits,docWidth,docHeight] {
-    [owner,layerSlot,layerActive,slotFilter] if (owner<0 || owner!=layerSlot(layerActive()) || slotFilter(owner)) { [] return 0; }
+unverified proc tintEditable(owner) uses [layerSlot,layerActive,slotFilter,matteTint,matteList,matteCount,matteTintFits,docWidth,docHeight,generatedKind] {
+    [owner,layerSlot,layerActive,slotFilter,generatedKind] if (owner<0 || generatedKind(owner) || owner!=layerSlot(layerActive()) || slotFilter(owner)) { [] return 0; }
     [matteTint,matteList,owner,matteCount,matteTintFits,docWidth,docHeight] return matteTint(matteList(owner)) || (matteCount(owner)<256 && matteTintFits(docWidth(),docHeight(),1));
 }
 unverified proc tintBeginEdit(owner) uses [finishStroke,swapVerifyLayers,tintEditable,matteTint,matteList,layerRead,layerActive,tintOpen,docWidth,docHeight,matteTintHints,load64,revision,tintSetWhite] {

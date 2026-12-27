@@ -84,10 +84,10 @@ unverified proc mattePivot(list) uses [load64,matteRow,store64,affineSin] {
     [store64,list] store64(list+32,1);
     [] return 0;
 }
-unverified proc matteTap(p,list,count,x,y) uses [docWidth,docHeight,tilePixel,matteRange] {
+unverified proc matteTap(p,list,count,x,y) uses [docWidth,docHeight,tilePixel,matteRange,cloneLayerCount,cloneLayerKind,cloneLayerPixel] {
     [x,y,docWidth,docHeight] if (x<0 || y<0 || x>=docWidth() || y>=docHeight()) { [] return 0; }
     [y,docWidth,x] var i = y*docWidth()+x;
-    [tilePixel,p,i] var color = tilePixel(p,4*i);
+    [tilePixel,p,i,cloneLayerCount,cloneLayerKind,cloneLayerPixel] var color = cloneLayerCount() && cloneLayerKind(p) ? cloneLayerPixel(p,4*i) : tilePixel(p,4*i);
     [count,matteRange,color,list,i] return count ? matteRange(color,list,i,0,count) : color;
 }
 unverified proc matteProjected(p,index,pivot) uses [matteList,matteRow,docWidth,matteProject,docHeight,load64,affineBlend,matteTap,matteRange,matteProjectTrig] {
@@ -151,7 +151,7 @@ unverified proc matteGrow(at,x,y) uses [matteInk] {
     [y,matteInk,at] if (y>matteInk[at+4]) { [matteInk,at,y] matteInk[at+4] = y; }
     [] return 1;
 }
-unverified proc matteTouch(pos) uses [pen,matteSpatial,matteInk,editPlane,matteList,mattePivot,opacityState,matteState,load64,matteRow,docWidth,matteGrow] {
+unverified proc matteTouch(pos) uses [pen,matteSpatial,matteInk,editPlane,matteList,mattePivot,opacityState,matteState,load64,matteRow,docWidth,matteGrow,cloneLayerCount] {
     [pen] if (!pen[0]) { [matteSpatial] return matteSpatial(); }
     [matteInk] if (!matteInk[0]) {
         [matteInk,matteSpatial] matteInk[0] = 1+matteSpatial();
@@ -162,10 +162,10 @@ unverified proc matteTouch(pos) uses [pen,matteSpatial,matteInk,editPlane,matteL
             [matteInk,matteRow,list,pivot] matteInk[1] = matteRow(list,pivot-1)+136;
         }
     }
-    [matteInk] if (matteInk[1]) {
+    [matteInk,cloneLayerCount] if (matteInk[1] || (matteInk[0]==2 && cloneLayerCount())) {
         [docWidth] var w = docWidth();
         [matteGrow,pos,w] matteGrow(2,pos/4%w,pos/4/w);
-        [matteGrow,pos,w] matteGrow(7,pos/4%w,pos/4/w);
+        [matteInk] if (matteInk[1]) { [matteGrow,pos,w] matteGrow(7,pos/4%w,pos/4/w); }
     }
     [matteInk] return matteInk[0]==2;
 }
@@ -191,16 +191,15 @@ unverified proc matteCorner(params,x,y,c,s) uses [docWidth,docHeight,load64,matt
     [v,matteBox] if (v+3>matteBox[3]) { [matteBox,v,h] matteBox[3] = v+3>=h ? h-1 : v+3; }
     [] return 1;
 }
-unverified proc matteRepaint(commit) uses [matteInk,affineSin,load64,matteBox,docWidth,docHeight,matteCorner,docColumns,editTiles,layerTile] {
-    [commit] var at = commit ? 7 : 2;
-    [matteInk] var q = matteInk[1];
-    [q,matteInk,at] if (!q || !matteInk[at]) { [] return 0; }
+// Project an inclusive dirty rectangle. A one-pixel margin covers the
+// bilinear kernel. The result is clipped before the next displacement.
+unverified proc matteProjectBox(q,left,top,right,bottom) uses [affineSin,load64,matteBox,docWidth,docHeight,matteCorner] {
+    [left] var x = left-1;
+    [top] var y = top-1;
+    [right] var u = right+1;
+    [bottom] var v = bottom+1;
     [affineSin,load64,q] var c = affineSin(load64(q+32)+90);
     [affineSin,load64,q] var s = affineSin(load64(q+32));
-    [matteInk,at] var x = matteInk[at+1]-1;
-    [matteInk,at] var y = matteInk[at+2]-1;
-    [matteInk,at] var u = matteInk[at+3]+1;
-    [matteInk,at] var v = matteInk[at+4]+1;
     [matteBox,docWidth] matteBox[0] = docWidth();
     [matteBox,docHeight] matteBox[1] = docHeight();
     [matteBox] matteBox[2] = -1;
@@ -212,7 +211,10 @@ unverified proc matteRepaint(commit) uses [matteInk,affineSin,load64,matteBox,do
         [matteBox,docWidth] matteBox[2] = docWidth()-1;
         [matteBox,docHeight] matteBox[3] = docHeight()-1;
     }
-    [matteInk,at] matteInk[at] = 0;
+    [matteBox] return matteBox[0]<=matteBox[2] && matteBox[1]<=matteBox[3];
+}
+
+unverified proc mattePaintBox(commit) uses [matteBox,docColumns,editTiles,layerTile] {
     [matteBox] if (matteBox[0]>matteBox[2] || matteBox[1]>matteBox[3]) { [] return 1; }
     [matteBox] var row = matteBox[1]/64;
     [row,matteBox] while (row<=matteBox[3]/64) {
@@ -226,4 +228,57 @@ unverified proc matteRepaint(commit) uses [matteInk,affineSin,load64,matteBox,do
         [row] row = row+1;
     }
     [] return 1;
+}
+
+// A clone with its own transform may move paint outside the original
+// layer's dirty rectangle. Inherit the master projection only on rendered
+// links and only when editing pixels or a mask below that projection.
+unverified proc matteCloneBox(p,d) uses [matteList,mattePivot,matteInk,matteProjectBox,matteBox,docWidth,docHeight,matteRow,mattePaintBox] {
+    [matteList,p] var list = matteList(p);
+    [mattePivot,list] var pivot = mattePivot(list);
+    [d,matteInk] var master = d>=1073741824 ? matteInk[1] : 0;
+    [master,pivot] if (!master && !pivot) { [] return 0; }
+    [matteInk] var x = matteInk[3];
+    [matteInk] var y = matteInk[4];
+    [matteInk] var u = matteInk[5];
+    [matteInk] var v = matteInk[6];
+    [master] if (master) {
+        [matteProjectBox,master,x,y,u,v] if (!matteProjectBox(master,x,y,u,v)) { [] return 0; }
+        [matteBox] x = matteBox[0];
+        [matteBox] y = matteBox[1];
+        [matteBox] u = matteBox[2];
+        [matteBox] v = matteBox[3];
+    }
+    [d] var dx = d%32768-16384;
+    [d] var dy = d/32768%32768-16384;
+    [x,dx] x = x+dx;
+    [y,dy] y = y+dy;
+    [u,dx] u = u+dx;
+    [v,dy] v = v+dy;
+    [u,v,x,docWidth,y,docHeight] if (u<0 || v<0 || x>=docWidth() || y>=docHeight()) { [] return 0; }
+    [matteBox,x] matteBox[0] = x<0 ? 0 : x;
+    [matteBox,y] matteBox[1] = y<0 ? 0 : y;
+    [matteBox,u,docWidth] matteBox[2] = u>=docWidth() ? docWidth()-1 : u;
+    [matteBox,v,docHeight] matteBox[3] = v>=docHeight() ? docHeight()-1 : v;
+    [pivot,matteProjectBox,matteRow,list,matteBox] if (pivot && !matteProjectBox(matteRow(list,pivot-1)+136,matteBox[0],matteBox[1],matteBox[2],matteBox[3])) { [] return 0; }
+    [mattePaintBox] return mattePaintBox(0);
+}
+
+unverified proc matteRepaint(commit) uses [matteInk,cloneLayerCount,editPlane,layerCount,orderSlot,cloneLayerForward,matteCloneBox,matteProjectBox,mattePaintBox] {
+    [commit] var at = commit ? 7 : 2;
+    [matteInk,at] if (!matteInk[at]) { [] return 0; }
+    [matteInk,at] matteInk[at] = 0;
+    [commit,cloneLayerCount,editPlane] if (!commit && cloneLayerCount() && editPlane[0]>=0) {
+        [] var i = 0;
+        [i,layerCount] while (i<layerCount()) {
+            [orderSlot,i] var p = orderSlot(i);
+            [cloneLayerForward,p,editPlane] var d = cloneLayerForward(p,editPlane[0]);
+            [d] if (d) { [matteCloneBox,p,d] matteCloneBox(p,d); }
+            [i] i = i+1;
+        }
+    }
+    [matteInk] var q = matteInk[1];
+    [q] if (!q) { [] return 0; }
+    [matteProjectBox,q,matteInk,at] if (!matteProjectBox(q,matteInk[at+1],matteInk[at+2],matteInk[at+3],matteInk[at+4])) { [] return 1; }
+    [mattePaintBox,commit] return mattePaintBox(commit);
 }

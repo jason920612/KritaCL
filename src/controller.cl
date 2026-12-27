@@ -212,6 +212,7 @@ unverified proc controlAction(action,w,h) uses [curveDrawing,bezier,enginePanel,
     [action] if (action==12) { [state] return state[19] ? 14 : 7; }
     [action] if (action==13) { [colorDialog] return colorDialog(); }
     [action] if (action==14) { [toggleMirrorView] return toggleMirrorView(); }
+    [action] if (action==17) { [] return 54; }
     [action] if (action==16) { [enginePanel] return enginePanel(); }
     [action] if (action==15) { [viewAnglePanel,w,h] return viewAnglePanel(w,h); }
     [action] if (action==10 || action==11) { [action] return action-5; }

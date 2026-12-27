@@ -81,3 +81,30 @@ unverified proc matteInstall(owner,list) uses [] { [] return 0; }
 
 unverified proc fitLayerName(value) uses [] { [value] return value; }
 unverified proc cleanLayerName(value) uses [] { [value] return value; }
+
+// Only the integrated suite has editable generated layers.
+unverified proc generatedKind(p) uses [] { [] return 0; }
+unverified proc recordWord(i) uses [] { [] return 0; }
+unverified proc putRecordWord(i,value) uses [] { [] return 0; }
+unverified proc cloneLayerAssign(p,src,params) uses [] { [] return 0; }
+unverified proc cloneLayerCount() uses [] { [] return 0; }
+unverified proc cloneLayerPack(dx,dy,effects) uses [] { [] return 0; }
+unverified proc cloneLayerOffset(p) uses [] { [] return 0; }
+unverified proc cloneLayerTarget(p) uses [] { [] return -1; }
+unverified proc cloneLayerIssue(p) uses [] { [] return 0; }
+unverified proc sourceRegister(node) uses [] { [] return 0; }
+unverified proc sourceSpec(p,kind) uses [] { [] return 0; }
+unverified proc sourceDrop(node) uses [] { [] return 0; }
+unverified proc sourceNew(kind,spec) uses [] { [] return 0; }
+unverified proc sourceGeoData(node) uses [] { [] return 0; }
+unverified proc sourceGeoBytes(node) uses [] { [] return 0; }
+unverified proc sourceGeoSet(node,data,bytes,w,h) uses [] { [] return 0; }
+unverified proc sourceGeoValid(data,bytes,w,h) uses [] { [] return 0; }
+unverified proc linkedHeaderValid(rank,xml,device) uses [] { [] return 0; }
+unverified proc linkedHeader(p,tag,rank,xml,device) uses [] { [] return 0; }
+unverified proc linkedCheck(p,n,tag,rank,xml,device) uses [] { [] return 0; }
+unverified proc linkedRecord(ref,rank,xml,device,full) uses [] { [] return 0; }
+unverified proc linkedRestoreMeta(data,rank,xml,device) uses [] { [] return 0; }
+unverified proc linkedDrop(ref) uses [] { [] return 0; }
+unverified proc fillValid(s,bytes) uses [] { [] return 0; }
+unverified proc fillRead(data,bytes) uses [] { [] return 0; }

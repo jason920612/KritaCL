@@ -151,11 +151,14 @@ unverified proc oraMatteDeclared(root) uses [msg1,ns,oraLayerIndex,oraAdjustText
 
 // Bind every paint owner to exactly one unmodified, full-canvas device.
 // An advanced list and a KCM1 record on the same layer are ambiguous.
-unverified proc oraMatteDevice(stack,members,count,rank) uses [msg1,oraAttr,oraMaskRef,oraIs,oraPath,msg,oraDimension,load32,docWidth,docHeight,oraSelectionCRC] {
+unverified proc oraMatteDevice(stack,members,count,rank) uses [msg1,oraMaskRef,oraLayerCRC] {
     [rank,count] if (rank>=count) { [] return 0; }
     [msg1,stack,count,rank] var node = msg1(stack,"childAtIndex:",count-1-rank);
+    [oraMaskRef,node,oraLayerCRC,members,rank] return oraMaskRef(node) ? -1 : oraLayerCRC(node,members,rank);
+}
+unverified proc oraLayerCRC(node,members,rank) uses [oraAttr,oraIs,oraPath,msg1,msg,oraDimension,load32,docWidth,docHeight,oraSelectionCRC] {
     [oraAttr,node] var path = oraAttr(node,"src","");
-    [oraMaskRef,node,oraIs,path,oraPath,rank,oraAttr] if (oraMaskRef(node) || !oraIs(path,oraPath(rank)) ||
+    [oraIs,path,oraPath,rank,oraAttr,node] if (!oraIs(path,oraPath(rank)) ||
         !oraIs(oraAttr(node,"x","0"),"0") || !oraIs(oraAttr(node,"y","0"),"0")) { [] return -1; }
     [msg1,members,path] var data = msg1(members,"objectForKey:",path);
     [msg,data] var p = msg(data,"bytes");

@@ -115,7 +115,8 @@ unverified proc oraZipMember(reader,entry,members,total,kra) uses [rasterRejecte
     [bytes,total,kra,optional,rasterFileLimit,projectFileLimit] if (bytes<(optional ? 0 : 1) ||
         total+bytes>(kra==1 ? rasterFileLimit()+8388608 : projectFileLimit())) { [] return -1; }
     [kra,bytes,msg1,key,ns] if (!kra && bytes<36 &&
-        msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [] return -1; }
+        (msg1(key,"isEqualToString:",ns("KritaCL/selection.bin")) ||
+        msg1(key,"hasPrefix:",ns("KritaCL/generated/")))) { [] return -1; }
     // A colorize record contains five framing words and at least one
     // pixel. Reject impossible lengths before allocating an inflate buffer.
     [kra,bytes,msg1,key,ns] if (!kra && (bytes<24 || bytes%4) &&
@@ -356,8 +357,8 @@ unverified proc oraLayerPixels(node,members,dst) uses [oraAttr,oraNumber,oraDeco
 }
 
 // Check both metadata and pixel content before removing a white sheet.
-unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraAdjustRef,oraMaskRef,oraIs,oraAttr,oraLayerFields,oraLayerPixels,load32,abiCall,symbol,docBytes,oraNumber] {
-    [oraMaskRef,node,oraAdjustRef] if (oraMaskRef(node) || oraAdjustRef(node,0) || oraAdjustRef(node,1)) { [] return 0; }
+unverified proc oraIsPaper(node,members,pixels,metadata,hidden) uses [oraAdjustRef,oraMaskRef,oraIs,oraAttr,oraLayerFields,oraLayerPixels,load32,abiCall,symbol,docBytes,oraNumber,oraSourceRef] {
+    [oraMaskRef,node,oraAdjustRef,oraSourceRef] if (oraMaskRef(node) || oraAdjustRef(node,0) || oraAdjustRef(node,1) || oraSourceRef(node,0) || oraSourceRef(node,1)) { [] return 0; }
     [oraIs,oraAttr,node,oraNumber] if (!oraIs(oraAttr(node,"src",""),"data/paper.png") ||
         oraNumber(oraAttr(node,"opacity","1"),1)!=100 || oraNumber(oraAttr(node,"kritacl:hold","1"),0)!=1) { [] return 0; }
     [oraLayerFields,node,metadata,oraLayerPixels,members,pixels] if (oraLayerFields(node,metadata)!=0 ||
@@ -405,7 +406,7 @@ unverified proc installStackRecords(stack,count,active,pixels,metadata,transpare
 
 // Validate each visible preview, restore the original masked pixels and
 // pack immediately. No full-size plane survives the next iteration.
-unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,deep) uses [rasterRejected,tileDirBytes,oraMaskMembers,oraTileBudget,docTiles,msg,msg1,classOf,oraLayerPixels,oraMaskOne,load32,oraAdjustBlank,memAlloc,docBytes,deepPreviewMatches,memFree,tilePackPlane,docWidth,docHeight,tileTally,oraMatteDeclared] {
+unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,deep) uses [rasterRejected,tileDirBytes,oraMaskMembers,oraTileBudget,docTiles,msg,msg1,classOf,oraLayerPixels,oraMaskOne,load32,oraAdjustBlank,memAlloc,docBytes,deepPreviewMatches,memFree,tilePackPlane,docWidth,docHeight,tileTally,oraMatteDeclared,oraIs,oraAttr] {
     // KCM2 paths are counted only after oraMatteRead has verified every one.
     [oraMaskMembers,members,oraMatteDeclared,msg,stack] var pending = oraMaskMembers(members)-oraMatteDeclared(msg(stack,"parent"));
     [pending,count] if (pending<0 || pending>count) { [] return 0; }
@@ -429,7 +430,9 @@ unverified proc oraPackLayers(stack,count,members,pixels,metadata,dirs,masks,dee
             [ok] if (!ok) { [] return 0; }
         }
         [dirs,i,tileDirBytes] var dir = dirs+tileDirBytes()*i;
-        [tilePackPlane,dir,pixels,docWidth,docHeight] if (!tilePackPlane(dir,pixels,docWidth(),docHeight())) { [] return 0; }
+        [oraIs,oraAttr,node] var clone = oraIs(oraAttr(node,"kritacl:generated",""),"clone");
+        // The preview passed CRC and PNG checks. Live clones use no tiles.
+        [clone,tilePackPlane,dir,pixels,docWidth,docHeight] if (!clone && !tilePackPlane(dir,pixels,docWidth(),docHeight())) { [] return 0; }
         [budget,count,i,tiles] if (budget<(count-i)*tiles) {
             [budget,tileTally,dir,tiles] budget = budget-tileTally(dir,tiles);
             [budget] if (budget<0) { [rasterRejected] return rasterRejected(3); }
@@ -460,7 +463,7 @@ unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparen
     [ok] return ok;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [rasterRejected,oraAdjustStage,oraAdjustInstall,folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraLayerFields,installMaskedStack,oraTileBudget,oraLayerIndex,store32,load32,installCelHold,oraMatteDeclared,memAlloc,oraMatteRead,oraMatteFinish,setPaperTransparent] {
+unverified proc oraInstall(root,members,pixels,metadata) uses [rasterRejected,oraAdjustStage,oraAdjustInstall,folderStageCheck,xmlFolders,msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraLayerFields,installMaskedStack,oraTileBudget,oraLayerIndex,store32,load32,installCelHold,oraMatteDeclared,memAlloc,oraMatteRead,oraMatteFinish,setPaperTransparent,oraSourceRef,oraAdjustNumber,oraAdjustText,oraMembersUnder,ns,oraSourceRead,oraSourceFinish] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -507,13 +510,20 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [rasterRejected,or
     [oraMatteDeclared,root] var planes = oraMatteDeclared(root);
     [deep,count,planes] if (deep<0 || deep>count || planes<0) { [] return 0; }
     [xmlFolders] var groups = xmlFolders[0];
+    [oraSourceRef,root] var sourceMarker = oraSourceRef(root,1);
+    [sourceMarker,oraAdjustNumber,oraAdjustText] var records = sourceMarker ? oraAdjustNumber(oraAdjustText(sourceMarker)) : 0;
+    [sourceMarker,records,count,declared,oraMembersUnder,members,ns] if ((sourceMarker && (records<1 || records>count || !declared)) ||
+        records!=oraMembersUnder(members,ns("KritaCL/generated/"))) { [] return 0; }
+    [records,memAlloc,count] var sources = records ? memAlloc(32*count) : 0;
     [planes,memAlloc,count,groups] var table = planes ? memAlloc(8*(count+groups+1)) : 0;
-    [planes,table,oraMatteRead,stack,count,members,installMaskedStack,active,pixels,metadata,transparent,deep] var ok = (!planes || table) &&
+    [planes,table,oraMatteRead,stack,count,members,installMaskedStack,active,pixels,metadata,transparent,deep,records,sources,oraSourceRead] var ok = (!planes || table) && (!records || sources) &&
+        oraSourceRead(stack,count,members,metadata,deep,sources,records) &&
         oraMatteRead(stack,count,members,table,planes) &&
         installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members,deep);
+    [sources] if (sources) { [oraSourceFinish,sources,count,ok] oraSourceFinish(sources,count,ok); }
     [table] if (table) { [oraMatteFinish,table,count,groups,ok] oraMatteFinish(table,count,groups,ok); }
     [ok] if (!ok) { [] return 0; }
-    [planes] if (planes) { [setPaperTransparent,transparent] setPaperTransparent(transparent); }
+    [planes,records] if (planes || records) { [setPaperTransparent,transparent] setPaperTransparent(transparent); }
     [oraAdjustInstall,count,transparent,metadata] oraAdjustInstall(count,transparent,metadata+16*count);
     [] i = 0;
     [i,count] while (i<count) {

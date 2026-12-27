@@ -8,6 +8,14 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `287829d213317bc7490c5c5156134c824386df1d9a529c24921277f335ce91a2`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
+## 畫一條魚，讓兩面鯉魚旗一起變化
+
+![朱鯉與套用獨立漸層對應遮罩的青鯉](docs/kites.png)
+
+選「**檔案 → 開啟連動圖層範例『風中的鯉魚旗』**」，或開啟 `kites.ora`。在「朱鯉」畫一顆星，「青鯉」也會多一顆。點青鯉的藍色方框可單獨移動它，還能用自己的遮罩改色。
+
+從「圖層 → 連動、外部檔案與填充」新增圖層。試改天空漸層、網點圖樣和湖水顏色。日出來自 `clouds.png`，重開時保留預覽，要更新才須重新指定圖片。續編請存**完整 ORA**。[八層範例與操作指南](docs/SourceLayers.md) · `make example-kites` 可重建範例。
+
 ## 用幾筆提示為線稿上色
 
 ![彗星信差，髮頂有一處小缺口，線稿、髮色和透明背景可分開修改](docs/courier.png)
@@ -210,11 +218,11 @@ make package
 make run
 ```
 
-KritaCL 使用 [Codelang 1.386](https://github.com/jason920612/codelang/tree/49841dafb5595e9110eff3c3feeba11d5ee9da6b)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
+KritaCL 使用 [Codelang 1.387](https://github.com/jason920612/codelang/tree/4d83712acfd23244d9fcd08a665ed6069121eae9)。執行 `make toolchain-version` 可以檢查本機編譯器摘要並顯示版本及上游提交。
 
-首次建置會從 Mac 1.245.1 種子開始。為配合運算式數量和驗證上限，建置流程會依序編譯[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)、[1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263) 及 1.386。由於 Mac 執行階段已更新，會再用 1.386 重編一次，再比對官方版本。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.386/bootstrap/macos-arm64.sha256)。套用 KritaCL 的 Darwin 擴充後，還會比對兩代自舉結果、檢查簽章並執行容量與[整數向量測試](toolchain/lanes.cl)。
+首次建置會從 Mac 1.245.1 種子開始。為配合運算式數量和驗證上限，建置流程會依序編譯[中間版本](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34)、[1.381](https://github.com/jason920612/codelang/tree/e315dbe2826cfef0845c69e1eef3ca21fc108263) 及 1.387。由於 Mac 執行階段已更新，會再用 1.387 重編一次，再比對官方版本。每次下載都會驗證 SHA-256。編譯器須符合[上游公布的 Mac 摘要](https://github.com/jason920612/codelang/blob/v1.387/bootstrap/macos-arm64.sha256)。套用 KritaCL 的 Darwin 擴充後，還會比對兩代自舉結果、檢查簽章並執行容量與[整數向量測試](toolchain/lanes.cl)。
 
-若現有 Codelang 工作區已包含 v1.386 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
+若現有 Codelang 工作區已包含 v1.387 對應的提交及該版未修改的 `build/clself`，可用 `make CL_ROOT=../cl` 離線建置。過程只讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章和內容。封裝會在暫存目錄統一時間戳記與檔案順序，方便比對獨立建置的 ZIP。
 
 ## 自由變形
 

@@ -60,6 +60,14 @@ build/courier.ora: build/clself courier-example.clproj $(wildcard src/*.cl) brus
 	mv build/courier-$$$$ build/courier; \
 	build/courier
 
+.PHONY: example-kites
+example-kites: build/kites.ora
+build/kites.ora: build/clself kites-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/beacon.cl examples/kites.cl
+	@set -eu; \
+	$(CL) build kites-example.clproj kitesExample --allow-procedures -o build/kites-$$$$; \
+	mv build/kites-$$$$ build/kites; \
+	build/kites
+
 .PHONY: example-beacon
 example-beacon: build/clself beacon-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/beacon.cl
 	@set -eu; \
@@ -168,10 +176,10 @@ build/effects.png: build/clself effect-example.clproj $(wildcard src/*.cl) brush
 	mv build/effects-$$$$ build/effects; \
 	build/effects
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/postcard.ora build/courier.ora build/motion.png build/KritaCL.icns build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS)
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/postcard.ora build/courier.ora build/kites.ora build/motion.png build/KritaCL.icns build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS)
 	@set -eu; \
 	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
-	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/postcard.ora build/courier.ora build/motion.png build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS) $(APP)/Contents/Resources/; \
+	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/postcard.ora build/courier.ora build/kites.ora build/motion.png build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS) $(APP)/Contents/Resources/; \
 	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
 	mv build/KritaCL.$$$$ $@; \
 	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
@@ -276,7 +284,7 @@ check: build/clself
 	$(CL) check src/filter_math.cl --strict; \
 	$(CL) check benchmark.clproj > /dev/null; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural myb colorize matte; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language warp psd adjust path ramp a4 tiles history swap layers save kpp dynamics special natural myb colorize matte clone link fill-panel generated; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -312,9 +320,21 @@ check: build/clself
 	    if test "$$name" = myb; then entry=testMyb; fi; \
 	    if test "$$name" = matte; then entry=testMatte; fi; \
 	    if test "$$name" = layers; then entry=testManyLayers; fi; \
+	    if test "$$name" = clone; then entry=testCloneLayer; fi; \
+	    if test "$$name" = link; then entry=testLinked; fi; \
+	    if test "$$name" = fill-panel; then entry=testFillPanel; fi; \
+	    if test "$$name" = generated; then entry=testSourceEdits; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
-	    build/check-$$name; \
+	    if test "$$name" = link; then (cd build && ulimit -n 64 && ./check-link); \
+	    elif test "$$name" = generated; then build/check-generated "$$PWD/docs/courier.png"; \
+	    else build/check-$$name; fi; \
+	done; \
+	for entry in testSourcePanel testFillCore testOraSources; do \
+	    name=generated; if test "$$entry" = testSourcePanel; then name=fill-panel; fi; \
+	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/$$entry-$$$$; \
+	    mv build/$$entry-$$$$ build/$$entry; \
+	    build/$$entry; \
 	done
 
 smoke: app example
@@ -331,6 +351,7 @@ smoke: app example
 	$(BIN) --smoke-gradient
 	$(BIN) --smoke-postcard
 	$(BIN) --smoke-courier
+	$(BIN) --smoke-kites
 	$(BIN) --smoke-open build/aurora-300ppi.kra
 	$(BIN) --smoke-kra-save
 	$(BIN) --smoke-kpp

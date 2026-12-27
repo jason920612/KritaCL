@@ -9,7 +9,7 @@ unverified proc canvasValid(nw,nh,op,param) uses [docWidth,docHeight,layerCount,
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [nw,nh,w,h,matteFits] if (nw*nh>w*h && !matteFits(nw,nh,0)) { [] return 0; }
-    [op,nw,w,nh,h] if (op<3 && nw==w && nh==h) { [] return 0; }
+    [op,nw,w,nh,h,param] if (op<3 && nw==w && nh==h && (op || param==8192*16384+8192)) { [] return 0; }
     [op] if (op==0) {
         [param] var dx = param/16384-8192;
         [param] var dy = param%16384-8192;
@@ -144,7 +144,116 @@ unverified proc canvasRetag() uses [layerCount,layerSlot,tileView,tilePark,docTi
     [] return 1;
 }
 
-unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tileState,canvasSwapDir,docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,finishStroke,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit,layerCapacity,tileCapacity,matteAdvanced,canvasMatteStage,swapReject,canvasMatteFinish] {
+// Translation is relative to the source, so a canvas placement moves
+// both ends equally. Reflections and quarter turns act on the vector,
+// while resize rounds the signed displacement at the new pixel scale.
+unverified proc canvasDelta(offset,before,after) uses [] {
+    [offset,after,before] return (offset*after+(offset<0 ? -(before/2) : before/2))/before;
+}
+unverified proc canvasCloneOffset(p,nw,nh,op) uses [cloneLayerOffset,canvasDelta,docWidth,docHeight,cloneLayerPack] {
+    [cloneLayerOffset,p] var value = cloneLayerOffset(p);
+    [value] var dx = value%32768-16384;
+    [value] var dy = value/32768%32768-16384;
+    [dx] var x = dx;
+    [dy] var y = dy;
+    [op] if (op==1 || op==2) {
+        [canvasDelta,dx,docWidth,nw] x = canvasDelta(dx,docWidth(),nw);
+        [canvasDelta,dy,docHeight,nh] y = canvasDelta(dy,docHeight(),nh);
+    }
+    [op] if (op==3) { [dy] x = -dy; [dx] y = dx; }
+    [op] if (op==4) { [dy] x = dy; [dx] y = -dx; }
+    [op] if (op==5 || op==6) { [dx] x = -dx; }
+    [op] if (op==5 || op==7) { [dy] y = -dy; }
+    [cloneLayerPack,x,y,value] return cloneLayerPack(x,y,value/1073741824);
+}
+
+// Keep file trust and fill coordinates in the original grid. The geometry
+// applies to both the cached pixels and future re-renders. The new node
+// is private until canvasChange commits the entire sheet.
+unverified proc canvasSourceNode(old,nw,nh,op,param) uses [sourceGeoBytes,memAlloc,copyMem,sourceGeoData,store32,docWidth,docHeight,sourceGeoValid,memFree,load64,fillRead,linkedMake,linkedPath,linkedTrusted,sourceNew,linkedDrop,store64] {
+    [old] if (!old) { [] return 0; }
+    [sourceGeoBytes,old] var size = sourceGeoBytes(old);
+    [size] if (size>=4104) { [] return 0; }
+    [size] var at = size ? size : 8;
+    [memAlloc,at] var data = memAlloc(at+16);
+    [data] if (!data) { [] return 0; }
+    [size] if (size) { [copyMem,data,sourceGeoData,old,size] copyMem(data,sourceGeoData(old),size); }
+    else {
+        [store32,data,docWidth] store32(data,0,docWidth());
+        [store32,data,docHeight] store32(data,4,docHeight());
+    }
+    [store32,data,at,nw] store32(data,at,nw);
+    [store32,data,at,nh] store32(data,at+4,nh);
+    [store32,data,at,op] store32(data,at+8,op);
+    [store32,data,at,op,param] store32(data,at+12,op ? 0 : param);
+    [sourceGeoValid,data,at,nw,nh] if (!sourceGeoValid(data,at+16,nw,nh)) { [memFree,data] memFree(data); [] return 0; }
+    [load64,old] var kind = load64(old+16);
+    [load64,old] var spec = load64(old+24);
+    [kind,fillRead,spec,linkedMake,linkedPath,load64,linkedTrusted] var copy = kind==3 ? fillRead(spec,208) :
+        linkedMake(linkedPath(spec),0,load64(spec+16),load64(spec+24),linkedTrusted(spec));
+    [sourceNew,kind,copy] var node = sourceNew(kind,copy);
+    [node] if (!node) {
+        [kind] if (kind==2) { [linkedDrop,copy] linkedDrop(copy); }
+        else { [copy] if (copy) { [memFree,copy] memFree(copy); } }
+        [memFree,data] memFree(data);
+        [] return 0;
+    }
+    [store64,node,at] store64(node+32,at+16);
+    [store64,node,data] store64(node+40,data);
+    [node] return node;
+}
+
+unverified proc canvasGeneratedFinish(stage,commit) uses [layerCount,load64,orderSlot,cloneLayerKind,putRecordWord,sourceRegister,sourceDrop,memFree] {
+    [stage] if (stage<=0) { [] return 0; }
+    [] var i = 0;
+    [i,layerCount] while (i<layerCount()) {
+        [load64,stage,i] var value = load64(stage+8*i);
+        [value] if (value) {
+            [orderSlot,i] var p = orderSlot(i);
+            [cloneLayerKind,p] if (cloneLayerKind(p)) {
+                [commit] if (commit) { [putRecordWord,p,value] putRecordWord(224*p+223,value); }
+            } else {
+                [commit] if (commit) {
+                    [value] if (value>0) { [sourceRegister,value] sourceRegister(value); }
+                    else { [load64,stage,value] value = load64(stage+8*(-value-1)); }
+                    [putRecordWord,p,value] putRecordWord(224*p+221,value);
+                } else { [value] if (value>0) { [sourceDrop,value] sourceDrop(value); } }
+            }
+        }
+        [i] i = i+1;
+    }
+    [memFree,stage] memFree(stage);
+    [] return 1;
+}
+
+// One shared descriptor should still have one owner after geometry.
+// A negative entry points at its first occurrence in the staging table.
+unverified proc canvasGeneratedStage(nw,nh,op,param) uses [cloneLayerCount,sourcePool,memAlloc,layerCount,orderSlot,generatedKind,canvasCloneOffset,sourceNodeAt,canvasSourceNode,canvasGeneratedFinish,store64] {
+    [cloneLayerCount,sourcePool] if (!cloneLayerCount() && !sourcePool[0]) { [] return -1; }
+    [memAlloc,layerCount] var stage = memAlloc(8*layerCount());
+    [stage] if (!stage) { [] return 0; }
+    [] var i = 0;
+    [i,layerCount] while (i<layerCount()) {
+        [orderSlot,i] var p = orderSlot(i);
+        [generatedKind,p] var kind = generatedKind(p);
+        [kind] if (kind) {
+            [] var value = 0;
+            [kind] if (kind==1) { [canvasCloneOffset,p,nw,nh,op] value = canvasCloneOffset(p,nw,nh,op); }
+            else {
+                [sourceNodeAt,p] var old = sourceNodeAt(p);
+                [] var j = 0;
+                [j,i,old,sourceNodeAt,orderSlot] while (j<i && old && sourceNodeAt(orderSlot(j))!=old) { [j] j = j+1; }
+                [old,j,i,canvasSourceNode,nw,nh,op,param] value = old && j<i ? -j-1 : canvasSourceNode(old,nw,nh,op,param);
+            }
+            [value] if (!value) { [canvasGeneratedFinish,stage] canvasGeneratedFinish(stage,0); [] return 0; }
+            [store64,stage,i,value] store64(stage+8*i,value);
+        }
+        [i] i = i+1;
+    }
+    [stage] return stage;
+}
+
+unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tileState,canvasSwapDir,docXRes,docYRes,setResolution,canvasMaskInstall,canvasBook,canvasValid,finishStroke,canvasStage,freeCanvasSlot,canvasSheet,editBegin,canvasVectors,vectorState,resetSelection,canvasSwapPlanes,canvasBarrier,canvasRetag,markStack,editCommit,layerCapacity,tileCapacity,matteAdvanced,canvasMatteStage,swapReject,canvasMatteFinish,canvasGeneratedStage,canvasGeneratedFinish] {
     [canvasBook,canvasValid,nw,nh,op,param] if (canvasBook[100] || !canvasValid(nw,nh,op,param)) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [swapFetch,tileState,layerCapacity,tileCapacity] if (!swapFetch(tileState[0],tileCapacity()*layerCapacity())) { [] return 0; }
@@ -159,10 +268,17 @@ unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tile
         [freeCanvasSlot] freeCanvasSlot(100);
         [swapReject] return swapReject(1);
     }
+    [canvasGeneratedStage,nw,nh,op,param] var generated = canvasGeneratedStage(nw,nh,op,param);
+    [generated] if (!generated) {
+        [canvasMatteFinish,stage] canvasMatteFinish(stage,0);
+        [freeCanvasSlot] freeCanvasSlot(100);
+        [swapReject] return swapReject(1);
+    }
     [canvasSheet,row] canvasSheet(row,0);
     [editBegin] editBegin(-2);
     [canvasVectors,nw,nh,op,param] if (!canvasVectors(nw,nh,op,param,1)) {
         [canvasSheet,row] canvasSheet(row,1);
+        [canvasGeneratedFinish,generated] canvasGeneratedFinish(generated,0);
         [canvasMatteFinish,stage] canvasMatteFinish(stage,0);
         [freeCanvasSlot] freeCanvasSlot(100);
         [] return 0;
@@ -175,6 +291,7 @@ unverified proc canvasChange(nw,nh,op,param) uses [swapBeforeEdit,swapFetch,tile
     [vectorState] vectorState[6] = 0;
     [vectorState] vectorState[7] = 0;
     [resetSelection] resetSelection();
+    [canvasGeneratedFinish,generated] canvasGeneratedFinish(generated,1);
     [canvasMaskInstall,row] canvasMaskInstall(row);
     [canvasMatteFinish,stage] canvasMatteFinish(stage,1);
     [canvasSwapPlanes,row] canvasSwapPlanes(row);

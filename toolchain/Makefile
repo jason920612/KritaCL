@@ -2,9 +2,9 @@
 # Offline: make -f toolchain/Makefile CL_ROOT=../cl
 # CL_ROOT must contain the pinned Git commit and its verified build/clself.
 # Export the commit without touching the working tree, including local edits.
-CL_VERSION := 1.386
-CL_REV := 49841dafb5595e9110eff3c3feeba11d5ee9da6b
-CL_SOURCE_SHA := 8213469a49d64dee55aba392d60c5c074a6620bbcb594f0e33835322840729ea
+CL_VERSION := 1.387
+CL_REV := 4d83712acfd23244d9fcd08a665ed6069121eae9
+CL_SOURCE_SHA := f0854ed4a8108e6a4a4a86650caa47e9cc54db584863ec8f008fe72bb862a0b5
 CL_STOCK_SHA := b2d0f20dec7ae3fe923c8f10d6d959805fb90d67d83a628fcf646da90ad354cd
 # Stock still emits a two-bank publisher. The first pass builds the
 # compiler that can emit a four-bank publisher for the next two passes.
@@ -13,7 +13,7 @@ CL_DESKTOP_SHA := 3cb774c124c338387dbe853d12d115ee1e8ebdec7fd0d7bdef941c52fa53c4
 
 # The published Apple Silicon seed exhausts its expression table while
 # compiling the current compiler. The first bridge lacks the proof budget
-# for 1.386. Verified 1.381 compiles the first pass. The new Mac runtime
+# for 1.387. Verified 1.381 compiles the first pass. The new Mac runtime
 # requires a second pass to match the upstream bootstrap digest.
 CL_STOCK_SEED_SHA := a0f363b451df97768b3bfc190faf1e64477428b643f0f4edffde7a18680d9d4a
 CL_BRIDGE_REV := 6478cca3404a642930e7876abbbb7800cb53cd34

@@ -9,9 +9,9 @@
 // and a byte map or negative ordered mask list, including for groups.
 buffer folderStroke[3]; // cached pen epoch, tile, instruction limit
 
-unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord,layerGenerated] {
-    [p,tile,slotVisible,slotOpacity,slotFilter,slotTag,layerGenerated] if (!slotVisible(p) || !slotOpacity(p) ||
-        (tile>=0 && !slotFilter(p) && !slotTag(p,tile) && !layerGenerated(p))) { [] return 0; }
+unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord,cloneLayerOccupies] {
+    [p,tile,slotVisible,slotOpacity,slotFilter,slotTag,cloneLayerOccupies] if (!slotVisible(p) || !slotOpacity(p) ||
+        (tile>=0 && !slotFilter(p) && !slotTag(p,tile) && !cloneLayerOccupies(p,tile))) { [] return 0; }
     [p,slotParent] var id = slotParent(p);
     [] var hops = 0;
     [id] while (id) {
@@ -82,7 +82,7 @@ unverified proc folderAdjust(pos,i,key) uses [tileView,adjustSample,renderOp,ren
     [] return 1;
 }
 
-unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust,putRenderInk,renderOp,layerCapacity,renderInk,matteColor,mattePivot,matteProjected] {
+unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust,putRenderInk,renderOp,layerCapacity,renderInk,matteColor,mattePivot,matteProjected,cloneLayerCount,cloneLayerKind,cloneLayerPixel] {
     [stackInfo,putRenderInk] putRenderInk(0,stackInfo[6] ? 0 : 4294967295);
     [] var i = 0;
     [i,end] while (i<end) {
@@ -94,8 +94,8 @@ unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,
             // ready for the next pixel, even if every child was transparent.
             [renderOp,i] var map = renderOp(i+5);
             [key,layerCapacity,map,mattePivot] var pivot = key<=layerCapacity() && map<0 ? mattePivot(-map) : 0;
-            [key,layerCapacity,renderInk,pivot,matteProjected,pos,tilePixel] var fg = key>layerCapacity() ? renderInk(key-layerCapacity()) :
-                pivot ? matteProjected(key-1,pos/4,pivot) : tilePixel(key-1,pos);
+            [key,layerCapacity,renderInk,pivot,matteProjected,pos,tilePixel,cloneLayerCount,cloneLayerKind,cloneLayerPixel] var fg = key>layerCapacity() ? renderInk(key-layerCapacity()) :
+                pivot ? matteProjected(key-1,pos/4,pivot) : cloneLayerCount() && cloneLayerKind(key-1) ? cloneLayerPixel(key-1,pos) : tilePixel(key-1,pos);
             [key,layerCapacity] if (key>layerCapacity()) { [key,putRenderInk,layerCapacity] putRenderInk(key-layerCapacity(),0); }
             [map,pivot] if (map<0 && !pivot) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
             [fg] if (fg) {

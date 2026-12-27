@@ -6,6 +6,18 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Paint one fish and change both streamers
+
+![A scarlet carp and its indigo clone above the lake](kites.png)
+
+Choose **File → Open Clone Layer Example “Carp in the Wind”** or open `kites.ora`. Paint a white star on **Scarlet**. It appears on **Indigo** in pale green because the clone has its own gradient map mask. Click the overlapping blue squares to drag the clone. Hold Shift to move along one axis. Set X to 65 and Y to 237 to line it up with the strings again.
+
+Use **Layer → Clone, File & Fill Layers** to create a layer. Click its badge to edit it. Try changing the gradient on **Sky**, the spacing on **Dots**, or the solid color on **Lake**. Deleting a clone’s source makes its content transparent. Undo the deletion or choose a new source.
+
+**Sunrise** uses a linked PNG. Download `clouds.png` and choose **Relink Image File…** to reconnect it. Use **Reload Linked Image** after changing the image on disk. A failed reload keeps the last good preview. A full ORA stores the preview and filename only. Reopening it requires an explicit relink before reading a file from disk.
+
+Save a **full ORA** to keep editing. Live clone, file and fill layers block direct KRA saves and layered KRA or PSD export. For an independent copy, choose **Convert to Paint Layer**. Use PNG to share the result. Run `make example-kites` to rebuild the [sample](../examples/kites.cl).
+
 ## Color a drawing with a few strokes
 
 ![Comet Courier with turquoise hair, a red scarf and a transparent background](courier.png)
@@ -250,4 +262,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.386](https://github.com/jason920612/codelang/tree/49841dafb5595e9110eff3c3feeba11d5ee9da6b). The first build verifies two intermediate compilers, including 1.381, then rebuilds the new Mac runtime with 1.386 and checks the upstream digest. Run `make check-toolchain` to test the compiler limits, [heap ownership transfer](../toolchain/heap.cl) and [integer vector evaluation order](../toolchain/lanes.cl). The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.387](https://github.com/jason920612/codelang/tree/4d83712acfd23244d9fcd08a665ed6069121eae9). The first build verifies two intermediate compilers, including 1.381, then rebuilds the new Mac runtime with 1.387 and checks the upstream digest. Run `make check-toolchain` to test the compiler limits, [heap ownership transfer](../toolchain/heap.cl) and [integer vector evaluation order](../toolchain/lanes.cl). The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

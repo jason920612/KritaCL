@@ -211,12 +211,12 @@ unverified proc oraCopyLeaf(node) uses [msg,msg1,classOf] {
 // Preserve the original XML even if a later raster or SVG fails validation.
 // The stack follows nesting depth, independent of sibling count.
 buffer oraBranches[258];
-unverified proc oraFlatRoot(root) uses [oraCopyLeaf,oraAdjustRef,oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders,xmlLeaves,oraTree,folderStageField,store64] {
+unverified proc oraFlatRoot(root) uses [oraCopyLeaf,oraAdjustRef,oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraFolderNode,folderStageLeaf,xmlFolders,xmlLeaves,oraTree,folderStageField,store64,oraSourceRef] {
     [folderStageReset] folderStageReset();
     [oraTree,msg,classOf] oraTree[0] = msg(classOf("NSMutableData"),"data");
     [oraTree,msg,classOf] oraTree[1] = msg(classOf("NSMutableData"),"data");
     [oraTree] if (!oraTree[0] || !oraTree[1]) { [] return 0; }
-    [oraMaskRef,root,oraAdjustRef] if (oraMaskRef(root) || oraAdjustRef(root,0)) { [] return 0; }
+    [oraMaskRef,root,oraAdjustRef,oraSourceRef] if (oraMaskRef(root) || oraAdjustRef(root,0) || oraSourceRef(root,0)) { [] return 0; }
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [msg,stack,oraIs] if (!oraIs(msg(stack,"name"),"stack") || !msg(stack,"childCount")) { [] return 0; }
     [msg,classOf] var leaves = msg(classOf("NSMutableArray"),"array");
@@ -228,7 +228,7 @@ unverified proc oraFlatRoot(root) uses [oraCopyLeaf,oraAdjustRef,oraMaskRef,fold
         [oraBranches,depth] var branch = oraBranches[2*depth];
         [oraBranches,depth] var at = oraBranches[2*depth+1];
         [msg,branch] var length = msg(branch,"childCount");
-        [length,oraMaskRef,branch,oraAdjustRef] if (length<1 || oraMaskRef(branch) ||
+        [length,oraMaskRef,branch,oraAdjustRef,oraSourceRef] if (length<1 || oraMaskRef(branch) || oraSourceRef(branch,0) || oraSourceRef(branch,1) ||
             oraAdjustRef(branch,0) || oraAdjustRef(branch,1)) { [] return 0; }
         [at,length] if (at==length) {
             [id] if (id) {

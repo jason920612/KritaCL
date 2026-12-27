@@ -70,7 +70,7 @@ unverified proc oraStack(total) uses [oraMatteTotal,oraStackXML] {
     [oraStackXML,total,oraMatteTotal] return oraStackXML(total,oraMatteTotal(total));
 }
 
-unverified proc oraStackXML(total,planes) uses [msg,classOf,transparentPaper,capture,put,num,docWidth,docHeight,docXRes,docYRes,putResolution,projectAttributes,oraAdjustRoot,finish,selection,folderOf,oraTransition,appendXMLName,putOraPath,oraOperation,layerMode,layerOpacity,layerVisible,layerActive,matteList,layerSlot,oraMaskAttribute,oraAdjustAttribute,layerLock,celHold,layerMask,layerGroup,msg1,ns] {
+unverified proc oraStackXML(total,planes) uses [msg,classOf,transparentPaper,capture,put,num,docWidth,docHeight,docXRes,docYRes,putResolution,projectAttributes,oraAdjustRoot,finish,selection,folderOf,oraTransition,appendXMLName,putOraPath,oraOperation,layerMode,layerOpacity,layerVisible,layerActive,matteList,layerSlot,oraMaskAttribute,oraAdjustAttribute,layerLock,celHold,layerMask,layerGroup,msg1,ns,oraSourceRoot,oraSourceAttribute] {
     [planes] if (planes<0) { [] return 0; }
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
@@ -88,7 +88,7 @@ unverified proc oraStackXML(total,planes) uses [msg,classOf,transparentPaper,cap
     [put] put("' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='");
     [put,hidden] put(hidden ? "transparent'" : "white'");
     [projectAttributes] projectAttributes();
-    [oraAdjustRoot,total] if (!oraAdjustRoot(total)) { [finish] finish(); [] return 0; }
+    [oraAdjustRoot,total,oraSourceRoot] if (!oraAdjustRoot(total) || !oraSourceRoot(total)) { [finish] finish(); [] return 0; }
     [planes] if (planes) {
         [put] put(" kritacl:matte-planes='");
         [num,planes] num(planes);
@@ -120,6 +120,7 @@ unverified proc oraStackXML(total,planes) uses [msg,classOf,transparentPaper,cap
         [layerActive,i] if (i==layerActive()) { [put] put(" selected='true'"); }
         [matteList,layerSlot,i] if (!matteList(layerSlot(i))) { [oraMaskAttribute,i] oraMaskAttribute(i); }
         [oraAdjustAttribute,i] oraAdjustAttribute(i);
+        [oraSourceAttribute,i] oraSourceAttribute(i);
         [layerLock,i] if (layerLock(i)) { [put] put(" kritacl:alpha-locked='true'"); }
         [celHold,i] var duration = celHold(i);
         [duration] if (duration<1 || duration>240) { [finish] finish(); [] return 0; }
@@ -232,7 +233,7 @@ unverified proc oraDeviceTiles(p,pixels) uses [tileDirBytes,pen,planeState,plane
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBudget,oraDeviceTiles,docTiles,layerCapacity,folderDepth,folderOf,layerSlot,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout,slotFilter,oraMatteTotal,oraSelectionCRC,matteList,oraMatteWrite,slotMap,oraMatteTail,oraStackXML,oraHintPairs,oraHintFits] {
+unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBudget,oraDeviceTiles,docTiles,layerCapacity,folderDepth,folderOf,layerSlot,oraMaskPreview,oraMaskWrite,layerCount,layerActive,state,msg,msg1,classOf,ns,zipEntry,snapshot,oraRender,oraPNG,layerRead,oraPath,zipFinish,projectSheet,oraSelectionEntry,projectPixels,docWidth,docHeight,oraPreview,oraZipLayout,slotFilter,oraMatteTotal,oraSelectionCRC,matteList,oraMatteWrite,slotMap,oraMatteTail,oraStackXML,oraHintPairs,oraHintFits,oraSourcePlan,load64,oraSourceWrite] {
     [layerCount] var total = layerCount();
     [oraTileBudget,total] var budget = oraTileBudget(total);
     [budget] if (budget<0) { [rasterRejected] return rasterRejected(3); }
@@ -251,7 +252,10 @@ unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBu
     }
     [oraStackXML,total,planes] var xml = oraStackXML(total,planes);
     [xml,zipEntry,archive,directory] if (!xml || !zipEntry(archive,directory,"stack.xml",xml)) { [] return 0; }
-    [planes,oraSelectionCRC,msg,xml] var xmlCRC = planes ? oraSelectionCRC(msg(xml,"bytes"),msg(xml,"length")) : 0;
+    [oraSelectionCRC,msg,xml] var xmlCRC = oraSelectionCRC(msg(xml,"bytes"),msg(xml,"length"));
+    [oraSourcePlan,total] var sources = oraSourcePlan(total);
+    [sources] if (!sources) { [] return 0; }
+    [] var records = 0;
     [] var next = 0;
     [] var masks = 0;
     [projectPixels,state] var previewPixels = projectPixels(state[9]);
@@ -277,19 +281,23 @@ unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBu
         [folderDepth,folderOf,i] if (folderDepth(folderOf(i))>128) { [] return 0; }
         [layerRead,i] var pixels = layerRead(i);
         [pixels] if (!pixels) { [] return 0; }
-        [budget,total,i,tiles] if (budget<(total-i)*tiles) {
+        [budget,total,i,tiles,load64,sources] if (load64(sources+32*i)!=1 && budget<(total-i)*tiles) {
             [budget,oraDeviceTiles,layerSlot,i,pixels] budget = budget-oraDeviceTiles(layerSlot(i),pixels);
             [budget] if (budget<0) { [rasterRejected] return rasterRejected(3); }
         }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-        // An adjustment device is always blank. Its mask needs coverage
-        // only, never a second copy of the entire empty paint plane.
+        // Keep adjustments blank and generated devices unmasked. Their
+        // legacy opacity records only need the coverage bytes.
         [layerSlot,i] var owner = layerSlot(i);
         [matteList,owner] var advanced = matteList(owner);
-        [bake,advanced,slotFilter,owner] var previewMask = bake && !advanced && !slotFilter(owner);
+        [bake,advanced,slotFilter,owner,load64,sources,i] var previewMask = bake && !advanced && !slotFilter(owner) && !load64(sources+32*i);
         [oraMaskPreview,i,pixels,previewMask] var ptr = oraMaskPreview(i,pixels,previewMask);
         [ptr,oraPNG,snapshot,w,h] var data = ptr ? oraPNG(snapshot(ptr,w,h)) : 0;
         [zipEntry,archive,directory,oraPath,i,data] var added = zipEntry(archive,directory,oraPath(i),data);
+        [added,load64,sources,i] if (added && load64(sources+32*i)) {
+            [oraSourceWrite,archive,directory,sources,i,xmlCRC,data] added = oraSourceWrite(archive,directory,sources+32*i,i,xmlCRC,data);
+            [records] records = records+1;
+        }
         [added,advanced] if (added && advanced) {
             [oraMatteWrite,archive,directory,owner,i,next,xmlCRC,data] next = oraMatteWrite(archive,directory,owner,i,next,xmlCRC,data);
             [next] added = next>=0;
@@ -308,8 +316,8 @@ unverified proc oraArchivePass(bake) uses [rasterRejected,zipMaskLimit,oraTileBu
     [extra] if (extra<0) { [] return 0; }
     [oraSelectionEntry,archive,directory] var selected = oraSelectionEntry(archive,directory);
     [planes] if (planes) { [oraMatteTail,archive,directory,total,next,xmlCRC] next = oraMatteTail(archive,directory,total,next,xmlCRC); }
-    [selected,next,planes,zipFinish,archive,directory,total,extra,masks,pairs] if (selected<0 || next!=planes ||
-        !zipFinish(archive,directory,total+5+extra+selected+masks+planes+2*pairs)) { [] return 0; }
+    [selected,next,planes,zipFinish,archive,directory,total,extra,masks,pairs,records] if (selected<0 || next!=planes ||
+        !zipFinish(archive,directory,total+5+extra+selected+masks+planes+2*pairs+records)) { [] return 0; }
     // Match the reader's limits on both encoded and expanded data.
     [archive,oraZipLayout] return oraZipLayout(archive,0) ? archive : 0;
 }
@@ -342,8 +350,8 @@ unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
-        "儲存完整專案。一般資料上限 576 MiB，含遮罩合計 640 MiB。其他編輯器可能無法還原濾鏡圖層、向量、連動標籤、遮罩與「排除」混合模式。",
-        "Save the complete project. Ordinary data is limited to 576 MiB, or 640 MiB including masks. Other editors may not preserve filter layers, vector artwork, layer links, masks, or the Exclusion blend mode.")));
+        "儲存完整專案。一般資料上限 576 MiB，含遮罩合計 640 MiB。其他編輯器可能無法還原複製、檔案、填充或濾鏡圖層、向量、連動標籤、遮罩與「排除」混合模式。",
+        "Save the complete project. Ordinary data is limited to 576 MiB, or 640 MiB including masks. Other editors may not preserve clone, file, fill or filter layers, vector artwork, layer links, masks, or the Exclusion blend mode.")));
     [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.ora","Untitled.ora")));
     [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("儲存","Save")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

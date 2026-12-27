@@ -117,7 +117,7 @@ unverified proc historyLayerCost(p) uses [historyEpoch,tileState,tileTally,plane
     [p,tileTally,tileState,planeExtent,tileDirBytes,tileCapacity] return planeExtent(p) ? 16384*tileTally(tileState[0]+tileDirBytes()*p,tileCapacity()) : 0;
 }
 
-unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHistoryBytes,movedSelection,tileState,historyPlane,historyLayerCost,load64,historyHasMask,historyPages,savedRecord,undoRowBytes,pageCharge,undoHeader,matteCost,matteState] {
+unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHistoryBytes,movedSelection,tileState,historyPlane,historyLayerCost,load64,historyHasMask,historyPages,savedRecord,undoRowBytes,pageCharge,undoHeader,matteCost,matteState,sourcePool,sourceCost] {
     [historyMaskSize,slot] var size = historyMaskSize[slot];
     [tileSaved,slot,canvasHistoryBytes,historyPages,pageCharge] var bytes = (historyPages[slot]+1)*pageCharge(slot)+16384*tileSaved[slot]+canvasHistoryBytes(slot);
     [movedSelection,slot] if (movedSelection[slot*8+7]) { [bytes,size] bytes = bytes+size; }
@@ -130,6 +130,7 @@ unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHisto
         [load64,i,savedRecord,slot] var p = load64(savedRecord(slot,i));
         [bytes,historyLayerCost,p] bytes = bytes+historyLayerCost(p);
         [load64,p,savedRecord,slot] var ptr = load64(savedRecord(slot,p)+40);
+        [sourcePool] if (sourcePool[0]) { [bytes,sourceCost,savedRecord,slot,p] bytes = bytes+sourceCost(savedRecord(slot,p)); }
         [load64,savedRecord,slot,p] var list = load64(savedRecord(slot,p)+120);
         [list] if (list) { [bytes,matteCost,list,size] bytes = bytes+matteCost(list,size); }
         else { [historyHasMask,ptr] if (!historyHasMask(ptr,1)) { [bytes,size] bytes = bytes+size; } }
@@ -151,13 +152,14 @@ unverified proc historyRowCost(slot) uses [historyMaskSize,tileSaved,canvasHisto
 // any later redo, and the newest undo before any older undo. Shrinking
 // retires the oldest undo first, then the most distant redo. No operation
 // is split. The preview and real trim share exactly the same traversal.
-unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyEpoch,historyHasMask,stackInfo,historyCursor,historyRowCost,historyUsage,historyDeepBytes,historyRaw,historyPlane,load64,tileState,orderSlot,putPlaneEpoch,slotMap,undoRowBytes,undoHeader,matteList,matteCost,matteState,layerCapacity,folderExists] {
+unverified proc historyWindow(steps,mib,futureCount) uses [historyValid,historyEpoch,historyHasMask,stackInfo,historyCursor,historyRowCost,historyUsage,historyDeepBytes,historyRaw,historyPlane,load64,tileState,orderSlot,putPlaneEpoch,slotMap,undoRowBytes,undoHeader,matteList,matteCost,matteState,layerCapacity,folderExists,sourcePool,sourceCost,stackBank] {
     [historyValid,steps,mib] if (!historyValid(steps,mib)) { [] return -1; }
     [historyEpoch] historyEpoch[0] = historyEpoch[0]+1;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
         [i,orderSlot] var p = orderSlot(i);
         [p,historyEpoch,putPlaneEpoch] putPlaneEpoch(p,historyEpoch[0]);
+        [sourcePool] if (sourcePool[0]) { [sourceCost,stackBank,p] sourceCost(stackBank[1]+1792*p); }
         [matteList,p] if (matteList(p)) { [matteCost,matteList,p] matteCost(matteList(p),0); }
         else { [historyHasMask,slotMap,p] historyHasMask(slotMap(p),1); }
         [i] i = i+1;

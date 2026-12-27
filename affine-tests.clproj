@@ -7,6 +7,7 @@ project ["src/language.cl","src/extent.cl","src/native.cl", "src/cocoa.cl","src/
     "src/swap.cl",
     "src/tile_gc.cl",
     "src/history.cl",
+    "src/source_pool.cl", "src/clone_layer.cl",
     "src/kpp_dab.cl",
     "src/dynamics.cl",
     "src/dynamics_dab.cl",

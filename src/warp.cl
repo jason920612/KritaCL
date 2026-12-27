@@ -111,7 +111,7 @@ unverified proc warpMaskSource(src,mode,n) uses [load32,store32,warpJob] {
     [] return 1;
 }
 
-unverified proc warpBegin() uses [warp,warpJob,state,finishStroke,pauseFrames,dismissPickers,cursorHide,layerSlot,layerActive,opacityEditing,stackInfo,selection,warpBounds,revision,selectMap,docWidth,docHeight,docBytes,memAlloc,warpPrepareMask,warpCancel,warpReset,timeline,opacitySolo,slotMap,slotFilter,slotLock,matteEditOwner,matteCanPaint] {
+unverified proc warpBegin() uses [warp,warpJob,state,finishStroke,pauseFrames,dismissPickers,cursorHide,layerSlot,layerActive,opacityEditing,stackInfo,selection,warpBounds,revision,selectMap,docWidth,docHeight,docBytes,memAlloc,warpPrepareMask,warpCancel,warpReset,timeline,opacitySolo,slotMap,slotFilter,slotLock,matteEditOwner,matteCanPaint,generatedKind] {
     [warp,state] if (warp[0] || state[19] || state[10] || state[13]) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [pauseFrames] pauseFrames();
@@ -121,7 +121,7 @@ unverified proc warpBegin() uses [warp,warpJob,state,finishStroke,pauseFrames,di
     [p,matteCanPaint] if (p<0 || !matteCanPaint(p)) { [] return 0; }
     [opacityEditing,p,selection,slotMap] var mode = opacityEditing() ? 2 :
         (slotMap(p) && !selection[0] ? 1 : 0);
-    [mode,p,stackInfo,slotFilter,slotLock] if (mode!=2 && (slotFilter(p) || stackInfo[2]==p+1 || slotLock(p))) { [] return 0; }
+    [mode,p,stackInfo,slotFilter,slotLock,generatedKind] if (mode!=2 && (generatedKind(p) || slotFilter(p) || stackInfo[2]==p+1 || slotLock(p))) { [] return 0; }
     [warpBounds,p,mode] if (!warpBounds(p,mode)) { [] return 0; }
     [warpJob,p] warpJob[0] = p;
     [warpJob,mode,matteEditOwner,p] warpJob[28] = mode==2 ? matteEditOwner() : p;

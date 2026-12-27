@@ -1,10 +1,10 @@
 # KritaCL 開發路線圖
 
-這份整理對應 v0.44.0 和 [GitHub 議題](https://github.com/jason920612/KritaCL/issues) #1–#41。優先級沿用議題標題。下列順序依技術相依關係安排，進度以可重現的測試為準。
+這份整理對應 v0.45.0 和 [GitHub 議題](https://github.com/jason920612/KritaCL/issues) #1–#41。優先級沿用議題標題。下列順序依技術相依關係安排，進度以可重現的測試為準。
 
 ## 已能驗收的部分
 
-| 需求 | v0.44.0 可重現的結果 | 仍有的限制 |
+| 需求 | v0.45.0 可重現的結果 | 仍有的限制 |
 |---|---|---|
 | [#1 A4 插畫往返](https://github.com/jason920612/KritaCL/issues/1) | [直式與橫式 A4 測試](../tests/a4_interop.cl)經原版 Krita 重存兩次，保留 300 ppi、兩層及一張透明度遮罩。[開檔失敗測試](../tests/a4_kra.cl)保護目前作品、選區和復原紀錄。 | 僅驗收指定的 sRGB RGBA8 工作流程。 |
 | [#2 按需配置圖塊](https://github.com/jason920612/KritaCL/issues/2) | [A4 實測](Tiles.md)涵蓋空白、局部筆跡與滿版。27 個檢查點逐位元組比對舊版。中途配置失敗後可復原、重做及重試。 | 合成圖、遮罩、編輯及解碼暫存仍會使用連續緩衝區。 |
@@ -21,6 +21,7 @@
 | [#13 多重、群組及選取遮罩](https://github.com/jason920612/KritaCL/issues/13) | [九層燈塔範例](Masks.md)可調整圖層、群組遮罩和命名選區，支援編輯、排序、復原、ORA 與 KRA 重開。[原版重存](MaskReference.md)後九層原圖及四張遮罩逐位元組一致。 | 每個清單最多 256 張。分層 KRA 合計 256 張。其他 ORA 讀取器可能略過遮罩，分層 PSD 不接受進階遮罩。 |
 | [#14 變形與濾鏡遮罩](https://github.com/jason920612/KritaCL/issues/14) | [六層明信片範例](EffectMasks.md)可改透視、繪製調色範圍、切換順序、停用效果及復原。完整 ORA 重開後保留原稿和設定。 | 每個繪圖層可啟用一張變形遮罩。尚無原生 KRA 或 PSD 效果遮罩。 |
 | [#15 上色遮罩](https://github.com/jason920612/KritaCL/issues/15) | [彗星信差](ColorizeMasks.md)可指定線稿、畫色彩和透明提示、補小缺口、預覽及單筆換色。已驗證取消、重算、轉出繪圖層、復原和完整 ORA 重開。 | 每個繪圖層一張。修改線稿後須手動更新。轉出底色不含後續效果，白紙可能重新顯示。分層 KRA、PSD 尚不支援。 |
+| [#16 連動、外部檔案及填充圖層](https://github.com/jason920612/KritaCL/issues/16) | [風中的鯉魚旗](SourceLayers.md)可試連動位移、獨立遮罩、重新指定及三種填充。已驗證來源遺失、復原、畫布變更和 ORA 重開。 | 完整 ORA 保留設定。外部檔案支援單張 PNG、JPEG，重開須手動重新指定才能更新。尚無原生 KRA 或 PSD 對應。 |
 
 執行 `make check` 可跑畫布及檔案測試。已安裝原版 Krita 的 Mac 另執行 `make interop`。用 `make example` 建立兩層的 `build/aurora-300ppi.kra`，可自行試畫後回到 Krita 檢查遮罩。
 
@@ -42,7 +43,7 @@
 |---|---|
 | 筆刷 | [#8 預設及資源包](https://github.com/jason920612/KritaCL/issues/8) → [#9 手寫筆動態曲線](https://github.com/jason920612/KritaCL/issues/9) → [#10 仿製與專用筆刷](https://github.com/jason920612/KritaCL/issues/10)、[#11 自然及素描筆刷](https://github.com/jason920612/KritaCL/issues/11)、[#12 MyPaint 預設](https://github.com/jason920612/KritaCL/issues/12)。已有三支可重播的原創預設和四組動態曲線範例。已有五種專用模式和八種自然與幾何筆刷。MyPaint 已支援 v3 預設與同名預覽，實體繪圖板試畫及其餘動態輸入仍待補足。 |
 | 遮罩 | 已用[原版灰階量測](MaskReference.md)、[明信片](EffectMasks.md)與[彗星信差](ColorizeMasks.md)驗證 #13、#14、#15。接續 [#19 進階變形](https://github.com/jason920612/KritaCL/issues/19)。 |
-| 圖層及精度 | [#16 複製連動、外部檔案及填充圖層](https://github.com/jason920612/KritaCL/issues/16) 需要新的圖層模型。[#17 混合、穿透群組及樣式](https://github.com/jason920612/KritaCL/issues/17) 要與 KRA 的合成結果比對。[#18 高色深直接繪製](https://github.com/jason920612/KritaCL/issues/18) 要同步驗證圖塊儲存和檔案往返。 |
+| 圖層及精度 | [#16 複製連動、外部檔案及填充圖層](https://github.com/jason920612/KritaCL/issues/16) 已可用[八層範例](SourceLayers.md)驗證。[#17 混合、穿透群組及樣式](https://github.com/jason920612/KritaCL/issues/17) 要與 KRA 的合成結果比對。[#18 高色深直接繪製](https://github.com/jason920612/KritaCL/issues/18) 要同步驗證圖塊儲存和檔案往返。 |
 
 ## P2　完整創作流程
 

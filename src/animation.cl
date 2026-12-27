@@ -105,7 +105,7 @@ unverified proc celPlan(index) uses [folderOf,stackInfo,layerCount,layerSlot,slo
 // Frame preview, ghosts and both animation encoders consume the same
 // premultiplied image. A temporary bitmap owns the masked copy, leaving
 // the plane and the current frame preview untouched on export.
-unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix,slotFilter,slotLink,celStep,matteColor,mattePivot,matteProjected] {
+unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix,slotFilter,slotLink,celStep,matteColor,mattePivot,matteProjected,cloneLayerCount,cloneLayerKind,cloneLayerPixel] {
     [layerSlot,index] var p = layerSlot(index);
     [p,slotFilter] if (p<0 || slotFilter(p)) { [] return 0; }
     [celPlan,index] var end = celPlan(index);
@@ -115,7 +115,8 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [map,mattePivot] var pivot = map<0 ? mattePivot(-map) : 0;
-    [map,link,end] if (!map && !link && !end) { [snapshot,src,w,h] return snapshot(src,w,h); }
+    [cloneLayerCount,cloneLayerKind,p] var cloned = cloneLayerCount() && cloneLayerKind(p);
+    [cloned,map,link,end] if (!cloned && !map && !link && !end) { [snapshot,src,w,h] return snapshot(src,w,h); }
     [newBitmap,w,h] var ctx = newBitmap(0,w,h);
     [ctx] if (!ctx) { [] return 0; }
     [abiCall,symbol,ctx] var dst = abiCall(symbol("CGBitmapContextGetData"),ctx,0,0,0,0,0,0);
@@ -124,7 +125,7 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
         [] var pos = 0;
         [w,h] var bytes = w*h*4;
         [pos,bytes] while (pos<bytes) {
-            [pivot,matteProjected,p,pos,load32,src] var color = pivot ? matteProjected(p,pos/4,pivot) : load32(src,pos);
+            [pivot,matteProjected,p,pos,load32,src,cloned,cloneLayerPixel] var color = pivot ? matteProjected(p,pos/4,pivot) : cloned ? cloneLayerPixel(p,pos) : load32(src,pos);
             [map,pivot] if (map<0 && !pivot) { [matteColor,color,map,pos] color = matteColor(color,-map,pos/4); }
             [color] if (color) {
                 [renderCoverage,link,map,pos] var weight = renderCoverage(link,map,pos);

@@ -69,8 +69,8 @@ unverified proc kraXML(count,sheet) uses [kraXMLMode] {
     [kraXMLMode,count,sheet] return kraXMLMode(count,sheet,2);
 }
 
-unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper,docXRes,docYRes,putResolution,kraMaskDevices,matteAdvanced,kraMatteXML] {
-    [format,kraMaskDevices,matteAdvanced] if (format==2 ? kraMaskDevices(0,0)<0 : matteAdvanced()) { [] return 0; }
+unverified proc kraXMLMode(count,sheet,format) uses [kraLayerEnd,kraTransition,folderOf,capture,put,num,finish,appendXMLName,layerMode,kraMode,layerLock,layerOpacity,layerVisible,layerActive,layerGroup,layerMask,ns,msg1,docWidth,docHeight,msg,classOf,transparentPaper,docXRes,docYRes,putResolution,kraMaskDevices,matteAdvanced,kraMatteXML,hasSourceLayers] {
+    [format,kraMaskDevices,matteAdvanced,hasSourceLayers] if (hasSourceLayers() || (format==2 ? kraMaskDevices(0,0)<0 : matteAdvanced())) { [] return 0; }
     [msg,classOf] var xml = msg(classOf("NSMutableString"),"string");
     [transparentPaper] var hidden = transparentPaper();
     [capture] capture();
@@ -275,7 +275,18 @@ unverified proc copyPlanesFit(w,h,count) uses [validExtent,rasterRejected] {
     [count,w,h] if (count>503316480/(4*w*h)) { [rasterRejected] return rasterRejected(8); }
     [] return 1;
 }
-unverified proc layeredCopyLimit() uses [copyLimitFor,layerCount,folderCount,kraSheetMode,docWidth,docHeight,copyPlanesFit] {
+// Layered KRA and PSD cannot retain even a hidden generated source.
+// Merged exports use their own explicit composite path.
+unverified proc hasSourceLayers() uses [layerCount,generatedKind,layerSlot] {
+    [layerCount] var i = layerCount();
+    [i] while (i) {
+        [i] i = i-1;
+        [generatedKind,layerSlot,i] if (generatedKind(layerSlot(i))) { [] return 1; }
+    }
+    [] return 0;
+}
+unverified proc layeredCopyLimit() uses [copyLimitFor,layerCount,folderCount,kraSheetMode,docWidth,docHeight,copyPlanesFit,hasSourceLayers] {
+    [hasSourceLayers] if (hasSourceLayers()) { [] return 6; }
     [kraSheetMode] var sheet = kraSheetMode();
     [copyLimitFor,layerCount,folderCount,sheet] var reason = copyLimitFor(layerCount(),folderCount(),sheet);
     [reason,copyPlanesFit,docWidth,docHeight,layerCount,sheet] return reason ? reason :
@@ -295,7 +306,10 @@ unverified proc copyLimitAlert(psd) uses [layeredCopyLimit,msg,classOf,msg1,ns,t
     [msg1,alert,ns,tr,psd] msg1(alert,"setMessageText:",ns(psd ?
         tr("無法匯出分層 PSD","Cannot export layered PSD") :
         tr("無法匯出分層 KRA","Cannot export layered KRA")));
-    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==5 ?
+    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==6 ?
+        tr("分層副本無法保留連動、外部檔案或填充圖層。請先另存完整 ORA，再將這些圖層轉成繪圖層，或匯出合成 PNG。",
+           "Layered copies cannot preserve clone, file or fill layers. Save a full ORA first, then convert those layers to paint layers or export a merged PNG.") :
+        reason==5 ?
         tr("KritaCL 無法將上色遮罩、濾鏡遮罩或變形遮罩寫入分層 KRA。請儲存 ORA 專案，以保留上色提示、底色及所有遮罩，包含已停用的遮罩。",
            "KritaCL cannot write colorize, filter or transform masks to a layered KRA. Save an ORA project to keep color hints, base colors and all masks, including disabled ones.") :
         reason==4 ?

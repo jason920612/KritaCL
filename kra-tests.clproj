@@ -7,5 +7,6 @@ project ["tests/flat_swap.cl","src/language.cl","src/extent.cl","src/native.cl",
     "src/ora_opacity.cl",
     "src/ora_hint.cl",
     "src/ora_matte.cl",
+    "src/ora_sources.cl",
     "src/ora_folders.cl","tests/flat_folders.cl","src/ora_read.cl","src/kra.cl",
     "src/kra_mask_write.cl","tests/ora.cl","tests/kra.cl"];

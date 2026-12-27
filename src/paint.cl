@@ -90,11 +90,12 @@ unverified proc paintInit() uses [memAlloc,memFree,paper,original,coverageStamp,
     [start] return start;
 }
 
-unverified proc editBegin(p) uses [editPlane,editTiles,tileBegin,historyStartSize,docBytes,historyMove,snapshotStack,tileCapacity,historyStartTiles,editSpan,matteInkReset] {
+unverified proc editBegin(p) uses [editPlane,editTiles,tileBegin,historyStartSize,docBytes,historyMove,snapshotStack,tileCapacity,historyStartTiles,editSpan,matteInkReset,cloneLayerLive] {
     [historyStartTiles,editSpan,p] historyStartTiles[0] = editSpan(p);
     [historyStartSize,docBytes] historyStartSize[0] = docBytes()/4+4;
     [historyMove] historyMove[0] = 0;
     [matteInkReset] matteInkReset();
+    [cloneLayerLive] cloneLayerLive[0] = 0;
     [editPlane,p] editPlane[0] = p;
     [tileBegin,p] tileBegin(p);
     [] var i = 0;
@@ -107,7 +108,7 @@ unverified proc editBegin(p) uses [editPlane,editTiles,tileBegin,historyStartSiz
 }
 
 // Nonnegative slots store one plane. -1 stores metadata, -2 the whole canvas.
-unverified proc editCommit(redraw) uses [tileReleaseViews,tileClone,original,blankPlanes,canvasCommitHook,historyCursor,historyPlane,editPlane,editTiles,layerTile,tilePrepare,tileRollback,tileCommit,revision,snapshotVersion,docTiles,historyMove,installMovedSelection,historyReserve,historyStore,historyTrim,historyWarning,historySpan,historyStartTiles,mattePivot,matteList,markStack,matteRepaint] {
+unverified proc editCommit(redraw) uses [tileReleaseViews,tileClone,original,blankPlanes,canvasCommitHook,historyCursor,historyPlane,editPlane,editTiles,layerTile,tilePrepare,tileRollback,tileCommit,revision,snapshotVersion,docTiles,historyMove,installMovedSelection,historyReserve,historyStore,historyTrim,historyWarning,historySpan,historyStartTiles,mattePivot,matteList,markStack,matteRepaint,cloneLayerRedraw,cloneLayerLive,matteSpatial] {
     [historyCursor] var next = historyCursor[0];
     [editPlane] var slot = editPlane[0];
     [slot,tilePrepare] if (slot>=0 && !tilePrepare(slot)) {
@@ -118,6 +119,7 @@ unverified proc editCommit(redraw) uses [tileReleaseViews,tileClone,original,bla
         [matteRepaint] if (!matteRepaint(1)) { [markStack] markStack(); }
         [] redraw = 1;
     }
+    [cloneLayerRedraw,slot,cloneLayerLive,matteSpatial] if (cloneLayerRedraw(slot) && (slot<0 || !cloneLayerLive[0] || matteSpatial())) { [] redraw = 1; }
     [historyReserve] historyReserve();
     [historySpan,next,historyStartTiles,docTiles] historySpan[next] = historyStartTiles[0]>docTiles() ? historyStartTiles[0] : docTiles();
     [canvasCommitHook,next] canvasCommitHook(next);
@@ -483,12 +485,12 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter,dynStart,specialBegin,artStart,mybActive,mybBegin,matteCanPaint] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter,dynStart,specialBegin,artStart,mybActive,mybBegin,matteCanPaint,generatedKind] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
     [opacityEditing] var masking = opacityEditing();
-    [stackInfo,p,erase,masking,slotFilter,slotLock,matteCanPaint] if (p<0 || !matteCanPaint(p) || (!masking && (slotFilter(p) || stackInfo[2]==p+1 || (erase && slotLock(p))))) { [] return 0; }
+    [stackInfo,p,erase,masking,slotFilter,slotLock,matteCanPaint,generatedKind] if (p<0 || !matteCanPaint(p) || (!masking && (generatedKind(p) || slotFilter(p) || stackInfo[2]==p+1 || (erase && slotLock(p))))) { [] return 0; }
     [masking,p,swapCheckPlane,planeState] if (!masking && !planeState(p) && !swapCheckPlane(p,0)) { [] return 0; }
     [specialBegin,freehand,erase,x,y] if (!specialBegin(freehand,erase,x,y)) { [] return 0; }
     [freehand,erase,brushStyle] if (freehand && !erase && brushStyle()==10) { [customBegin] customBegin(); }

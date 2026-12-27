@@ -38,7 +38,7 @@ unverified proc clipSource(cut) uses [editablePlane,finishStroke,layerActive,lay
     [layerVisible,i,layerOpacity,layerSlot] return layerVisible(i) && layerOpacity(i) ? layerSlot(i) : -1;
 }
 
-unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,selectionCopyRows,tileView,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight,mattePivot,matteList,selectionWeight,matteProjected,store32,brushMix] {
+unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,selectionCopyRows,tileView,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight,mattePivot,matteList,selectionWeight,matteProjected,store32,brushMix,cloneLayerKind,cloneLayerPixel] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [board] if (!board) { [] return 0; }
     [clipSource,cut] var p = clipSource(cut);
@@ -53,7 +53,7 @@ unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,
     [raw] if (!raw) { [] return 0; }
     // Keep excluded pixels transparent in both the local copy and PNG.
     [mattePivot,matteList,p] var pivot = mattePivot(matteList(p));
-    [pivot] if (pivot) {
+    [pivot,cloneLayerKind,p] if (pivot || cloneLayerKind(p)) {
         // Copy the selected projection without allocating another full canvas.
         [top] var y = top;
         [y,top,h] while (y<top+h) {
@@ -61,7 +61,7 @@ unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,
             [x,left,w] while (x<left+w) {
                 [selectionWeight,x,y] var a = selectionWeight(x,y);
                 [a] if (a) {
-                    [matteProjected,p,y,width,x,pivot] var color = matteProjected(p,y*width+x,pivot);
+                    [matteProjected,p,y,width,x,pivot,cloneLayerPixel] var color = pivot ? matteProjected(p,y*width+x,pivot) : cloneLayerPixel(p,4*(y*width+x));
                     [store32,raw,y,top,w,x,left,a,color,brushMix] store32(raw,4*((y-top)*w+x-left),a==255 ? color : brushMix(0,color,a));
                 }
                 [x] x = x+1;

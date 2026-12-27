@@ -143,12 +143,12 @@ unverified proc folderToggle(id) uses [paintUp,folderExists,editBegin,markStack,
     [markStack] markStack();
     [editCommit] return editCommit(1);
 }
-unverified proc folderBindMask(id,index) uses [paintUp,folderExists,folderContains,layerSlot,editBegin,markStack,editCommit,slotFilter,recordWord,putRecordWord] {
+unverified proc folderBindMask(id,index) uses [paintUp,folderExists,folderContains,layerSlot,editBegin,markStack,editCommit,slotFilter,recordWord,putRecordWord,cloneLayerKind] {
     [paintUp] paintUp();
     [layerSlot,index] var p = layerSlot(index);
     [folderExists,id,p,index,folderContains] if (!folderExists(id) || (index!= -1 && p<0) || folderContains(id,index)) { [] return 0; }
     [id] var ref = 224*(id-1)+119;
-    [ref,p,slotFilter,recordWord] if ((p>=0 && slotFilter(p)) || recordWord(ref)==p+1) { [] return 0; }
+    [ref,p,slotFilter,recordWord,cloneLayerKind] if ((p>=0 && (cloneLayerKind(p) || slotFilter(p))) || recordWord(ref)==p+1) { [] return 0; }
     [editBegin] editBegin(-1);
     [ref,p,putRecordWord] putRecordWord(ref,p+1);
     [markStack] markStack();

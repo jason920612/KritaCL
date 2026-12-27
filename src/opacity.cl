@@ -40,7 +40,7 @@ unverified proc opacityCollect(reset) uses [historyPreview,opacitySweep] {
 
 // Call after publishing the new stack and undo counts. An abandoned
 // redo branch, an evicted snapshot and a flattened stack are all handled.
-unverified proc opacitySweep(reset) uses [opacityState,historyHasMask,opacityEditing,memFree,pooledMap,putPooledMap,matteSweep] {
+unverified proc opacitySweep(reset) uses [opacityState,historyHasMask,opacityEditing,memFree,pooledMap,putPooledMap,matteSweep,sourceSweep] {
     [reset,opacityEditing] if (reset || !opacityEditing()) { [opacityState] opacityState[0] = 0; [opacityState] opacityState[5] = 0; }
     [] var kept = 0;
     [] var i = 0;
@@ -57,6 +57,7 @@ unverified proc opacitySweep(reset) uses [opacityState,historyHasMask,opacityEdi
     }
     [opacityState,kept] opacityState[4] = kept;
     [matteSweep,reset] matteSweep(reset);
+    [sourceSweep,reset] sourceSweep(reset);
     [] return 1;
 }
 
@@ -130,8 +131,8 @@ unverified proc opacityUp(changed) uses [editPlane,opacityState,opacityAdopt,edi
 
 // Bake only the attached coverage into the premultiplied raster. Linked
 // alpha, layer opacity, blending and the selection remain independent.
-unverified proc opacityBake(p) uses [stackInfo,editBegin,docBytes,load32,brushMix,store32,markStack,docTiles,editCommit,slotFilter,slotLock,slotDisabled,planeAt,slotMap,putSlotMap,slotTag,putSlotTag,putRecordWord,matteWord] {
-    [stackInfo,p,slotFilter,slotLock,slotDisabled] if (slotFilter(p) || stackInfo[2]==p+1 || slotLock(p) || slotDisabled(p)) { [] return 0; }
+unverified proc opacityBake(p) uses [stackInfo,editBegin,docBytes,load32,brushMix,store32,markStack,docTiles,editCommit,slotFilter,slotLock,slotDisabled,planeAt,slotMap,putSlotMap,slotTag,putSlotTag,putRecordWord,matteWord,generatedKind] {
+    [stackInfo,p,slotFilter,slotLock,slotDisabled,generatedKind] if (generatedKind(p) || slotFilter(p) || stackInfo[2]==p+1 || slotLock(p) || slotDisabled(p)) { [] return 0; }
     [editBegin,p] editBegin(p);
     [p,planeAt] var pixels = planeAt(p);
     [p,slotMap] var ptr = slotMap(p);

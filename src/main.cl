@@ -295,8 +295,13 @@ unverified proc nameBundledLayers(action) uses [auroraName,english,layerCount,in
 
 unverified proc openExample(action,w,h) uses [rampBegin,curveFocus,fxBegin,fxChoose,resetSelection,layerSelect,selectBox,clearSelectionSteps,warpBegin,nameBundledLayers,statusTitle,msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI,forgetProjectFile] {
     [msg,msg2,classOf,ns,action] var url = msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
-        ns(action==52 ? "courier" : action==51 ? "postcard" : action==50 ? "aurora" : action==49 ? "crane" : action==39 ? "motion" : (action==42 || action==44) ? "halo" : action==43 || action==48 ? "twilight" : "sample"),ns(action==49 ? "svg" : action==39 ? "png" : "ora"));
+        ns(action==53 ? "kites" : action==52 ? "courier" : action==51 ? "postcard" : action==50 ? "aurora" : action==49 ? "crane" : action==39 ? "motion" : (action==42 || action==44) ? "halo" : action==43 || action==48 ? "twilight" : "sample"),ns(action==49 ? "svg" : action==39 ? "png" : "ora"));
     [acceptFile,url,w,h] if (acceptFile(url,w,h)!=1) { [] return 0; }
+    [action] if (action==53) {
+        [forgetProjectFile] forgetProjectFile();
+        [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   風中的鯉魚旗（連動圖層範例）","KritaCL   ·   Carp in the Wind (Clone Layer Example)"));
+        [] return 1;
+    }
     [action] if (action==52) {
         [forgetProjectFile] forgetProjectFile();
         [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   彗星信差（上色遮罩範例）","KritaCL   ·   Comet Courier (Colorize Mask Example)"));

@@ -97,11 +97,11 @@ unverified proc selectEllipse(x0,y0,x1,y1) uses [selectMarquee] {
     [selectMarquee,x0,y0,x1,y1] return selectMarquee(x0,y0,x1,y1,1);
 }
 
-unverified proc editablePlane() uses [opacityEditing,folderContribution,finishStroke,layerSlot,layerActive,stackInfo,slotFilter] {
+unverified proc editablePlane() uses [opacityEditing,folderContribution,finishStroke,layerSlot,layerActive,stackInfo,slotFilter,generatedKind] {
     [finishStroke] if (!finishStroke()) { [] return -1; }
     [opacityEditing] if (opacityEditing()) { [] return -1; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,stackInfo,folderContribution,slotFilter] return p>=0 && !slotFilter(p) && stackInfo[2]!=p+1 && folderContribution(p,-1) ? p : -1;
+    [p,stackInfo,folderContribution,slotFilter,generatedKind] return p>=0 && !generatedKind(p) && !slotFilter(p) && stackInfo[2]!=p+1 && folderContribution(p,-1) ? p : -1;
 }
 
 // Each successful edit is a single transaction, recomposed only once.

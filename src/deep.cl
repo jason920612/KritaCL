@@ -80,9 +80,53 @@ unverified proc deepMatteRange(list,index,k,end) uses [deepInk,matteRow,load64,l
     [a] return a;
 }
 
+// A negative low-plane pointer means -(clone slot+1). Never perform
+// address arithmetic on the token. Clone taps can read the original
+// tone-adjusted 16-bit master during deepComposite only.
+buffer cloneDeep[1];
+unverified proc cloneLayerDeep(p,index) uses [docWidth,layerCount,cloneLayerKind,cloneLayerOffset,cloneLayerTarget,docHeight,stackInfo,cloneDeep,tileView,renderMaskMap,mattePivot,deepProjected,load64,deepMatteTap,slotLink,load32,tilePixel,deepInk] {
+    [docWidth] var w = docWidth();
+    [index,w] var x = index%w;
+    [index,w] var y = index/w;
+    [layerCount] var hops = layerCount();
+    [] var inherit = 0;
+    [hops,cloneLayerKind,p] while (hops>0 && cloneLayerKind(p)) {
+        [cloneLayerOffset,p] var params = cloneLayerOffset(p);
+        [x,params] x = x-(params%32768-16384);
+        [y,params] y = y-(params/32768%32768-16384);
+        [cloneLayerTarget,p] p = cloneLayerTarget(p);
+        [p,x,y,w,docHeight] if (p<0 || x<0 || y<0 || x>=w || y>=docHeight()) { [] return 0; }
+        [params] inherit = params>=1073741824;
+        [inherit,cloneLayerKind,p] if (inherit && cloneLayerKind(p)) { [] return 0; }
+        [hops] hops = hops-1;
+    }
+    [hops] if (!hops) { [] return 0; }
+    [y,w,x] var i = y*w+x;
+    [stackInfo,p,cloneDeep] var raw = stackInfo[2]==p+1 ? cloneDeep[0] : 0;
+    [raw,tileView,p] var src = raw ? 0 : tileView(p);
+    [inherit,renderMaskMap,p] var map = inherit ? renderMaskMap(p) : 0;
+    [map,mattePivot] var pivot = map<0 ? mattePivot(-map) : 0;
+    [pivot,deepProjected,src,raw,map,i,load64,deepMatteTap] var a = pivot ? deepProjected(src,raw,-map,pivot,i,load64(-map+40),load64(-map+48)) :
+        deepMatteTap(src,raw,-map,i,i,map<0 ? load64(-map) : 0);
+    [a,inherit] if (!a || !inherit) { [a] return a; }
+    [slotLink,p] var key = slotLink(p);
+    [key,stackInfo,load32,cloneDeep,i,tilePixel] var alpha = key && key==stackInfo[2] ? load32(cloneDeep[0],i*8+4)/65536 :
+        key ? tilePixel(key-1,i*4)/16777216*257 : 65535;
+    [alpha,map,load32,i] var f = alpha*(map>0 ? load32(map,i)%256 : 255);
+    [f] if (f<16711425) {
+        [] var c = 0;
+        [c] while (c<4) { [deepInk,c,f] deepInk[c] = (deepInk[c]*f+8355712)/16711425; [c] c = c+1; }
+    }
+    [deepInk] return deepInk[3];
+}
+
 // A tap below the transform reads the full paint plane. Only the original
 // span path (including a group's scratch plane) needs a relative offset.
-unverified proc deepMatteTap(src,raw,list,index,offset,end) uses [load32,deepInk,deepMatteRange,matteTintOn,load64,matteTintBase] {
+unverified proc deepMatteTap(src,raw,list,index,offset,end) uses [load32,deepInk,deepMatteRange,matteTintOn,load64,matteTintBase,cloneLayerDeep] {
+    [src] if (src<0) {
+        [cloneLayerDeep,src,index] if (!cloneLayerDeep(-src-1,index)) { [] return 0; }
+        [end,deepMatteRange,list,index,deepInk] return end ? deepMatteRange(list,index,0,end) : deepInk[3];
+    }
     [raw,load32,offset,src] var ba = raw ? load32(raw,8*offset+4) : load32(src,4*offset);
     [raw,ba] var a = raw ? ba/65536 : ba/16777216*257;
     [end,matteTintOn,list] var tint = end ? matteTintOn(list) : 0;
@@ -181,7 +225,7 @@ unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,s
         // advanced to the current span by deepFolders. Restore the base
         // for taps in other spans, leaving the linked mask in output space.
         [raw] if (raw) { [raw,deepMaskBase] raw = raw-deepMaskBase[0]*8; }
-        else { [src,deepMaskBase] src = src-deepMaskBase[0]*4; }
+        else { [src] if (src>=0) { [src,deepMaskBase] src = src-deepMaskBase[0]*4; } }
         // mattePivot has already cached both Q24 rotation factors.
         [load64,map] c = load64(-map+40);
         [load64,map] s = load64(-map+48);
@@ -190,19 +234,19 @@ unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,s
     [i,size] while (i<size) {
         [] var ba = 0;
         [] var a = 0;
-        [map] if (map<0) {
+        [map,src] if (map<0 || src<0) {
             [deepMaskBase,i] var index = deepMaskBase[0]+i/4;
             [pivot,deepProjected,src,raw,map,index,c,s,deepMatteTap,i,load64] a = pivot ? deepProjected(src,raw,-map,pivot,index,c,s) :
-                deepMatteTap(src,raw,-map,index,i/4,load64(-map));
+                deepMatteTap(src,raw,-map,index,i/4,map<0 ? load64(-map) : 0);
         } else {
             [raw,load32,i,src] ba = raw ? load32(raw,2*i+4) : load32(src,i);
             [raw,ba] a = raw ? ba/65536 : ba/16777216*257;
         }
         [a] if (a) {
             [map,raw,load32,i,ba] var rg = map>=0 && raw ? load32(raw,2*i) : ba;
-            [map,deepInk,raw,rg] var r = map<0 ? deepInk[0] : raw ? rg%65536 : rg/65536%256*257;
-            [map,deepInk,raw,rg] var g = map<0 ? deepInk[1] : raw ? rg/65536 : rg/256%256*257;
-            [map,deepInk,raw,ba] var b = map<0 ? deepInk[2] : raw ? ba%65536 : ba%256*257;
+            [map,deepInk,raw,rg,src] var r = map<0 || src<0 ? deepInk[0] : raw ? rg%65536 : rg/65536%256*257;
+            [map,deepInk,raw,rg,src] var g = map<0 || src<0 ? deepInk[1] : raw ? rg/65536 : rg/256%256*257;
+            [map,deepInk,raw,ba,src] var b = map<0 || src<0 ? deepInk[2] : raw ? ba%65536 : ba%256*257;
             [pct,mask,rawMask,load32,i] var f = pct*(rawMask ? load32(rawMask,i*2+4)/65536 :
                 mask ? load32(mask,i)/16777216*257 : 65535);
             [map] if (map>0) { [f,load32,map,i] f = f*(load32(map,i/4)%256); }
@@ -254,17 +298,17 @@ unverified proc adjustSpan(dst,p,pct,mask,rawMask,map,size) uses [load32,store32
     [] return 1;
 }
 
-unverified proc deepPlane(dst,p,raw,rawMask) uses [tileView,docBytes,deepSpan,renderMaskMap,slotLink,slotOpacity,slotMode] {
+unverified proc deepPlane(dst,p,raw,rawMask) uses [tileView,docBytes,deepSpan,renderMaskMap,slotLink,slotOpacity,slotMode,cloneLayerCount,cloneLayerKind] {
     [p,slotLink] var key = slotLink(p);
     [tileView,key] var mask = key ? tileView(key-1) : 0;
-    [deepSpan,dst,tileView,p,raw,mask,rawMask,renderMaskMap,docBytes,slotOpacity,slotMode] return deepSpan(dst,tileView(p),raw,
+    [deepSpan,dst,tileView,p,raw,mask,rawMask,renderMaskMap,docBytes,slotOpacity,slotMode,cloneLayerCount,cloneLayerKind] return deepSpan(dst,cloneLayerCount() && cloneLayerKind(p) ? -p-1 : tileView(p),raw,
         16*slotOpacity(p)+slotMode(p),mask,rawMask,renderMaskMap(p),docBytes());
 }
 
 // Composite in runs of up to 4096 pixels. Each folder uses a 32 KiB
 // transparent scratch span regardless of document size or nesting depth.
 // A deep source may be invisible yet supply the full 16-bit mask alpha.
-unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol,layerCapacity,renderOp,deepMaskBase] {
+unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,deepSpan,adjustSpan,memAlloc,memFree,abiCall,symbol,layerCapacity,renderOp,deepMaskBase,cloneLayerCount,cloneLayerKind] {
     [folderPlan] var end = folderPlan(-1);
     [end] if (!end) { [] return 1; }
     [memAlloc,layerCapacity] var scratch = memAlloc(32768*layerCapacity());
@@ -292,7 +336,7 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,d
             } else {
                 [key,source,raw,offset,scratch,layerCapacity] var hi = key>layerCapacity() ? scratch+(key-layerCapacity()-1)*32768 :
                     key==source ? raw+offset*2 : 0;
-                [hi,tileView,key,offset] var lo = hi ? 0 : tileView(key-1)+offset;
+                [hi,tileView,key,offset,cloneLayerCount,cloneLayerKind] var lo = hi ? 0 : cloneLayerCount() && cloneLayerKind(key-1) ? -key : tileView(key-1)+offset;
                 [deepSpan,target,lo,hi,i,mask,maskHi,map,size,renderOp]
                     deepSpan(target,lo,hi,16*renderOp(i+2)+renderOp(i+3),mask,maskHi,map,size);
             }
@@ -305,7 +349,7 @@ unverified proc deepFolders(dst,source,raw) uses [folderPlan,tileView,docBytes,d
     [] return 1;
 }
 
-unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,stackInfo,docBytes,toneRender,deepPlane,deepFolders,abiCall,symbol,orderSlot,slotVisible,slotOpacity,slotLink] {
+unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,stackInfo,docBytes,toneRender,deepPlane,deepFolders,abiCall,symbol,orderSlot,slotVisible,slotOpacity,slotLink,cloneDeep] {
     [stackInfo] var source = stackInfo[2];
     [docBytes] var bytes = docBytes()*2;
     [] var tmp = 0;
@@ -321,8 +365,10 @@ unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,s
         }
     }
     [abiCall,symbol,dst,white,bytes] abiCall(symbol("memset"),dst,white ? 255 : 0,bytes,0,0,0,0);
+    [cloneDeep,src] cloneDeep[0] = src;
     [stackInfo] if (stackInfo[7] || stackInfo[8]) {
         [deepFolders,dst,source,src] var ok = deepFolders(dst,source,src);
+        [cloneDeep] cloneDeep[0] = 0;
         [tmp] if (tmp) { [memFree,tmp] memFree(tmp); }
         [ok] return ok;
     }
@@ -334,6 +380,7 @@ unverified proc deepComposite(dst,white) uses [msg,deepSource,memAlloc,memFree,s
         }
         [i] i = i+1;
     }
+    [cloneDeep] cloneDeep[0] = 0;
     [tmp] if (tmp) { [memFree,tmp] memFree(tmp); }
     [] return 1;
 }

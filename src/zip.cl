@@ -22,6 +22,9 @@ unverified proc rasterZipLimit(key,kra) uses [msg1,ns,oraStackLimit,maxPlaneByte
     [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("stack.xml"))) { [oraStackLimit] return oraStackLimit(); }
     [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("KritaCL/source.rgba16"))) { [maxPlaneBytes] return 2*maxPlaneBytes(); }
     [kra,msg1,key,ns] if (!kra && msg1(key,"isEqualToString:",ns("KritaCL/selection.bin"))) { [maxPlaneBytes] return maxPlaneBytes()/4+36; }
+    // 32 framing bytes, at most 4104 geometry bytes and a FILE record
+    // with a 255-byte basename. Charged to the ordinary archive budget.
+    [kra,msg1,key,ns] if (!kra && msg1(key,"hasPrefix:",ns("KritaCL/generated/"))) { [] return 4439; }
     [kra,msg1,key,ns] if (!kra && msg1(key,"hasPrefix:",ns("KritaCL/colorize/"))) { [maxPlaneBytes] return maxPlaneBytes()+20; }
     [msg1,key,ns] if (msg1(key,"hasPrefix:",ns("KritaCL/opacity/"))) { [zipMaskLimit] return zipMaskLimit(); }
     [msg1,key,ns] if (msg1(key,"hasSuffix:",ns(".pixelselection"))) { [zipKraMaskLimit] return zipKraMaskLimit(); }

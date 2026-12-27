@@ -197,7 +197,7 @@ unverified proc kraRiskLine(list,item,name,more) uses [msg,msg1,ns,classOf] {
 // preserves alpha locks, paint masks (even disabled), isolated groups,
 // group tags and alpha links through the KritaCL XML attributes. Opening
 // the timeline alone is a view change. Only timing data needs ORA.
-unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,folderCount,docBytes,selection,vectorCount,frameRate,stackInfo,layerId,layerName,adjustKind,celHold,kraMaskDevices,matteHasEffects,matteList,layerSlot] {
+unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,folderCount,docBytes,selection,vectorCount,frameRate,stackInfo,layerId,layerName,adjustKind,celHold,kraMaskDevices,matteHasEffects,matteList,layerSlot,generatedKind] {
     [msg,classOf] var list = msg(classOf("NSMutableString"),"string");
     [list] if (!list) { [ns,tr] return ns(tr("無法檢查 KRA 相容性。","Could not check KRA compatibility.")); }
     [layerCount] var count = layerCount();
@@ -226,6 +226,8 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
     [] var deep = 0;
     [] var filters = 0;
     [] var filterName = 0;
+    [] var sources = 0;
+    [] var sourceName = 0;
     [] var effects = 0;
     [] var effectName = 0;
     [] var holds = 0;
@@ -234,6 +236,10 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
     [i] while (i>0) {
         [i] i = i-1;
         [stackInfo,layerId,i] if (stackInfo[2] && layerId(i)==stackInfo[2]) { [layerName,i] deep = layerName(i); }
+        [generatedKind,layerSlot,i] if (generatedKind(layerSlot(i))) {
+            [sources] if (!sources) { [layerName,i] sourceName = layerName(i); }
+            [sources] sources = sources+1;
+        }
         [adjustKind,i] if (adjustKind(i)) {
             [filters] if (!filters) { [layerName,i] filterName = layerName(i); }
             [filters] filters = filters+1;
@@ -252,6 +258,10 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
     }
     [filters,stackInfo] if (filters || stackInfo[8]) {
         [kraRiskLine,list,tr,filterName,filters] kraRiskLine(list,tr("可編輯的濾鏡圖層","Editable filter layers"),filterName,filters-1);
+    }
+    [sources] if (sources) {
+        [kraRiskLine,list,tr,sourceName,sources] kraRiskLine(list,tr("無法在 KRA 保留連動、外部檔案或填充圖層",
+            "Clone, file or fill layers require a full ORA project"),sourceName,sources-1);
     }
     [effects] if (effects) {
         [kraRiskLine,list,tr,effectName,effects] kraRiskLine(list,tr("KritaCL 無法在 KRA 保留上色遮罩、濾鏡遮罩或變形遮罩，包含已停用的遮罩",
