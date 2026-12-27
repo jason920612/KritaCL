@@ -1,0 +1,1 @@
+project ["src/native.cl","tests/native.cl"];

@@ -1,0 +1,119 @@
+--- a/compiler/macos.clproj
++++ b/compiler/macos.clproj
+@@ -56,6 +56,7 @@
+     "macos/runtime.cl",
+     "macos/session.cl",
+     "macos/lowering.cl",
++    "macos/desktop.cl",
+     "machine/options.cl",
+     "macos/entry.cl",
+     "machine/build.cl",
+--- a/compiler/macos/lowering.cl
++++ b/compiler/macos/lowering.cl
+@@ -275,10 +275,13 @@
+ // Only a negative statement index starts a function and builds a frame.
+ // Both arms start at the same lexical slot. Declarations in a nested
+ // block cannot advance the parent's cursor. Proof statements emit no code.
+-unverified proc mBlock(f,i,n) uses [armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,child,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
++unverified proc mBlock(f,i,n) uses [desktopABI,bufIndex,fnName,armReturn,armFinish,spec,body,armFrame,armAction,mStream,action,rhs,lhs,op,child,slot,target,extent,varUnit,yes,no,after,mFresh,mNext,mExpr,mBlock,mPatch] {
+     [i] if (i<0) {
+         [mPatch,f] mPatch(65536+f,-1);
+         [mStream,armFrame,spec,f,n] mStream(armFrame(spec[f],n));
++        [spec,f,bufIndex,desktopABI,fnName,n] if (!spec[f] && bufIndex["darwinIntrinsics"] && desktopABI(fnName[f],n)) {
++            [mStream,armReturn] return mStream(armReturn(1));
++        }
+         [body,f] if (!body[f]) { [mExpr,f] return mExpr(f,0); }
+         [mBlock,f,body,n] mBlock(f,body[f],n);
+         [mStream] return mStream("b bad;");
+--- a/compiler/macos/images.cl
++++ b/compiler/macos/images.cl
+@@ -434,11 +434,39 @@
+
+ // Finalize the layout, then emit the header and signature metadata.
+ // Write the page digests only after all data and relocations are final.
+-unverified proc macHeader(self) uses [macStartLink,mNext,mPos,mPage,mDataBytes,mPatch,mRefs,macPage,macSignatureBytes,failAt,mValues,byte,len,macDataFile,macBlock,macHeaderFields,macFields,macHeaderPrefix,mStream,max,mZero,macDirectory,macDirectoryPrefix,macBig] {
++unverified proc macHeader(self) uses [macStartLink,mNext,mPos,mPage,mDataBytes,mPatch,mRefs,macPage,macSignatureBytes,failAt,mValues,byte,len,macDataFile,macBlock,macHeaderFields,macFields,macHeaderPrefix,mStream,max,mZero,macDirectory,macDirectoryPrefix,macBig,mLiteral,mSymbols] {
+     [self] if (self) { [mPatch] mPatch("wipe_end",-8); }
+     [macStartLink,mNext,mPos,mPage] var codeSize = macStartLink(mNext,mPos[0],mPage);
++    // Only images referencing the platform boundary need dyld bindings.
++    [] var desktop = 0;
++    [] var scan = 0;
++    [scan,mPos,desktop] while (scan<mPos[1] && !desktop) {
++        [mRefs,scan] var label = mRefs[scan]/128%262144;
++        [label] desktop = label=="krita_dlopen" || label=="krita_dlsym";
++        [scan] scan = scan+1;
++    }
++    [desktop] if (desktop) {
++        // Reserve two pointers at the front of __DATA. A literal binding
++        // stores its byte offset multiplied by four, with tag three.
++        [mDataBytes] if (mDataBytes[0]>2097136) {
++            [failAt] return failAt(0,"macos-arm64","import table exceeds data limit");
++        }
++        [mSymbols] mSymbols["krita_dlopen"] = 3;
++        [mSymbols] mSymbols["krita_dlsym"] = 35;
++        [mDataBytes] mDataBytes[0] = mDataBytes[0]+16;
++        [] scan = 0;
++        [scan,mDataBytes] while (scan<mDataBytes[1]) {
++            [mValues,mLiteral,scan] var literal = mLiteral[mValues[scan]];
++            [mSymbols,literal] mSymbols[literal] = mSymbols[literal]+64;
++            [scan] scan = scan+1;
++        }
++    }
+     [macDataFile,mDataBytes] var dataFile = macDataFile(mDataBytes);
+-    [mPage,dataFile] var signature = mPage[0]+dataFile;
++    [mPage,dataFile] var linkStart = mPage[0]+dataFile;
++    // Keep the signature page-aligned. One signed page holds the bind
++    // program, undefined symbol table and string table.
++    [linkStart,desktop] var signature = linkStart+desktop*16384;
++    [signature] if (signature>2097152) { [failAt] return failAt(0,"macos-arm64","image too large"); }
+     [macSignatureBytes,signature] var sigSize = macSignatureBytes(signature);
+     [sigSize,codeSize] if (!codeSize || !sigSize) {
+         [failAt,codeSize] return failAt(0,"macos-arm64",codeSize ? "image too large" : "empty or already linked image");
+@@ -450,15 +478,44 @@
+     }
+
+     [max,macPage,mDataBytes,mZero,dataFile] var vmSize = max(macPage(mDataBytes[0]+mZero[0]),dataFile);
+-    [macHeaderFields,macFields,codeSize,mPage,dataFile,vmSize,signature,sigSize,mPos]
+-        var i = macHeaderFields(macFields,codeSize,mPage[0],dataFile,vmSize,signature,sigSize,mPos);
++    [macHeaderFields,macFields,codeSize,mPage,dataFile,vmSize,linkStart,macSignatureBytes,mPos]
++        var i = macHeaderFields(macFields,codeSize,mPage[0],dataFile,vmSize,linkStart,macSignatureBytes(linkStart),mPos);
++    [desktop] if (desktop) {
++        [macFields,macPage,sigSize] macFields[8] = macPage(16384+sigSize);
++        [macFields,sigSize] macFields[10] = 16384+sigSize;
++        [macFields,linkStart] macFields[11] = linkStart+32;
++        [macFields,linkStart] macFields[12] = linkStart+64;
++        [macFields,signature] macFields[13] = signature;
++        [macFields,sigSize] macFields[14] = sigSize;
++    }
+     [i] while (i<15) {
+         [mStream,macHeaderPrefix,i] mStream(macHeaderPrefix(i));
+         [mPatch,macFields,i] mPatch(macFields[i],127);
+         [i] i = i+1;
+     }
+
+-    [mPos,mPage] mPos[0] = mPage[0];
++    [desktop] if (desktop) {
++        // Fill the existing command slots, keeping all load commands
++        // and the 704-byte header in their original positions.
++        [] var headerEnd = 704;
++        [mPos,headerEnd] mPos[0] = headerEnd-152; // LC_DYLD_INFO_ONLY.bind_off
++        [mPatch,linkStart] mPatch(linkStart,127);
++        [mPatch] mPatch(32,127);
++        [mPos,headerEnd] mPos[0] = headerEnd-108; // LC_SYMTAB.nsyms
++        [mPatch] mPatch(2,127);
++        [mPos,headerEnd] mPos[0] = headerEnd-100; // LC_SYMTAB.strsize
++        [mPatch] mPatch(16,127);
++        [mPos,headerEnd] mPos[0] = headerEnd-68; // LC_DYSYMTAB.nundefsym
++        [mPatch] mPatch(2,127);
++        [mPos,linkStart] mPos[0] = linkStart;
++        // Dylib 1 (libSystem), pointer type, segment 2 at +0. Each
++        // DO_BIND advances by a pointer, so _dlsym goes at +8.
++        [mStream] mStream("hex 11517200 405f646c 6f70656e 0090405f 646c7379 6d009000 00000000 00000000;");
++        // nlist_64 entries reference offsets 1 and 9 in the string table.
++        [mStream] mStream("hex 01000000 01000001 00000000 00000000 09000000 01000001 00000000 00000000;");
++        [mStream] mStream("hex 005f646c 6f70656e 005f646c 73796d00;");
++    }
++    [mPos,mPage,desktop] mPos[0] = mPage[0]+desktop*16;
+     [] i = 0;
+     [i,mDataBytes] while (i<mDataBytes[1]) {
+         [mValues,i] var text = mValues[i];

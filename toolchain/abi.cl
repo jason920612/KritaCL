@@ -1,0 +1,45 @@
+// Darwin ARM64. Only lower explicit raw intrinsics in opted-in projects.
+// The ordinary Codelang frame has already saved FP/LR and copied arguments
+// into eight-byte slots. Keep system ABI calls isolated from checked code.
+unverified proc desktopABI(name,n) uses [mStream] {
+    [name,n] if (name=="abiOpenPtr" && n==0) { [mStream] mStream("load0 krita_dlopen;"); [] return 1; }
+    [name,n] if (name=="abiSymPtr" && n==0) { [mStream] mStream("load0 krita_dlsym;"); [] return 1; }
+    [name,n] if (name=="utf" && n==1) { [mStream] mStream("hex a00340f9;bl ptr;"); [] return 1; }
+    [name,n] if (name=="load64" && n==1) {
+        [mStream] mStream("hex a00340f9 000040f9;");
+        [] return 1;
+    }
+    [name,n] if (name=="store64" && n==2) {
+        [mStream] mStream("hex a00340f9 a10740f9 010000f9;");
+        [] return 1;
+    }
+    [name,n] if (name=="load32" && n==2) {
+        // ldr w0,[x0,x1]
+        [mStream] mStream("hex a00340f9 a10740f9 006861b8;");
+        [] return 1;
+    }
+    [name,n] if (name=="store32" && n==3) {
+        // str w2,[x0,x1]
+        [mStream] mStream("hex a00340f9 a10740f9 a20b40f9 026821b8;");
+        [] return 1;
+    }
+    [name,n] if (name=="abiCall" && n==8) {
+        // x16 = function, x0..x6 = independent integer arguments. blr x16.
+        [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 a20f40f9 a31340f9 a41740f9 a51b40f9 a61f40f9 00023fd6;");
+        [] return 1;
+    }
+    [name,n] if (name=="abiVec" && n==8) {
+        // Load x0..x5, then two pairs of Q8 coordinates from [x6].
+        // scvtf d0..d3,x9..x12,#8 provides CGFloat arguments or CGRect.
+        [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 a20f40f9 a31340f9 a41740f9 a51b40f9 a61f40f9 c92840a9 cb3041a9 20e1429e 41e1429e 62e1429e 83e1429e 00023fd6;");
+        [] return 1;
+    }
+    [name,n] if (n==3 && (name=="abiD0" || name=="abiD1" || name=="abiD2" || name=="abiD3")) {
+        // Scalar or homogeneous aggregate result. Convert the selected lane.
+        [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 00023fd6;");
+        [mStream,name] mStream(name=="abiD0" ? "hex 0000789e;" : name=="abiD1" ?
+            "hex 2000789e;" : name=="abiD2" ? "hex 4000789e;" : "hex 6000789e;");
+        [] return 1;
+    }
+    [] return 0;
+}

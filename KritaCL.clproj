@@ -1,0 +1,13 @@
+project [
+    "src/paint_math.cl",
+    "src/native.cl",
+    "src/cocoa.cl",
+    "src/window.cl",
+    "src/graphics.cl",
+    "src/ui.cl",
+    "src/paint.cl",
+    "src/controller.cl",
+    "src/render.cl",
+    "src/png.cl",
+    "src/main.cl"
+];

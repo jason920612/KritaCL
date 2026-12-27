@@ -1,0 +1,34 @@
+.DEFAULT_GOAL := app
+include toolchain/Makefile
+
+APP := build/KritaCL.app
+BIN := $(APP)/Contents/MacOS/KritaCL
+CL := ./build/clself
+
+.PHONY: app run check smoke
+app: $(BIN)
+
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) macOS/Info.plist build/clself
+	@set -eu; \
+	mkdir -p $(dir $@); \
+	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
+	mv build/KritaCL.$$$$ $@; \
+	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
+	codesign --force -s - --identifier io.github.jason920612.KritaCL $(APP); \
+	codesign --verify --strict $(APP)
+
+run: app
+	open $(APP)
+
+check: build/clself
+	@set -eu; \
+	$(CL) check src/paint_math.cl --strict; \
+	for name in native paint controller; do \
+	    entry=main; if test "$$name" = native; then entry=probe; fi; \
+	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
+	    mv build/check-$$name-$$$$ build/check-$$name; \
+	    build/check-$$name; \
+	done
+
+smoke: app
+	$(BIN) --smoke
