@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG,checkDeepIO,checkTipIO] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -62,6 +62,8 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [status] if (!status) { [checkRasterFiles,url] status = checkRasterFiles(url); }
     [status] if (!status) { [checkLayerNames,url] status = checkLayerNames(url); }
     [status] if (!status) { [checkStandaloneSVG,url] status = checkStandaloneSVG(url); }
+    [status] if (!status) { [checkDeepIO,url] status = checkDeepIO(url); }
+    [status] if (!status) { [checkTipIO,url] status = checkTipIO(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
@@ -268,5 +270,55 @@ unverified proc checkStandaloneSVG(url) uses [newCanvas,vectorReset,vectorAdd,sa
         docWidth()!=55 || docHeight()!=88 || vectorCount()!=1) { [] return 127; }
     [saveORA,url,openVectorDocument,docWidth,docHeight,vectorCount] if (!saveORA(url) ||
         openVectorDocument(url) || docWidth()!=55 || docHeight()!=88 || vectorCount()!=1) { [] return 128; }
+    [] return 0;
+}
+
+// A one-unit ramp at 16 bits has only a single color in the BGRA8
+// preview. Its original samples must remain distinct across each codec.
+unverified proc checkDeepIO(url) uses [newCanvas,layerAdd,deepBind,msg,msg1,classOf,store32,load32,deepSource,deepComposite,docBytes,exportImage,openImageFile,stackInfo,layerPointer,gradeSource,paintUndo,paintRedo,saveORA,loadORA,layerShift,layerSelect,paintDown,paintClear,editablePlane,layerDelete,deepCheck,layerCount,docWidth,docHeight,layerSetOpacity,layerToggle,over16,paintDirty,vectorReset] {
+    [vectorReset] vectorReset();
+    [newCanvas,layerAdd] if (newCanvas(8,3)!=1 || !layerAdd()) { [] return 131; }
+    [msg1,classOf,docBytes] var data = msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2);
+    [msg1,classOf,docBytes] var test = msg1(classOf("NSMutableData"),"dataWithLength:",docBytes()*2);
+    [msg,data] var p = msg(data,"mutableBytes");
+    [msg,test] var tmp = msg(test,"mutableBytes");
+    [] var i = 0;
+    [i] while (i<24) {
+        [store32,p,i] store32(p,i*8,4660+i+7777*65536);
+        [store32,p,i] store32(p,i*8+4,12000+65535*65536);
+        [i] i = i+1;
+    }
+    [deepBind,data] deepBind(data,0,100,100,100);
+    [layerPointer,load32] if (load32(layerPointer(0),0)!=load32(layerPointer(0),4)) { [] return 132; }
+    [] i = 0;
+    [i] while (i<2) {
+        [exportImage,url,i,newCanvas,openImageFile] if (!exportImage(url,i ? 5 : 2,100) ||
+            newCanvas(2,2)!=1 || !openImageFile(url,!i)) { [i] return 133+i; }
+        [msg1,deepSource,data,stackInfo,docWidth,docHeight,layerCount] if (docWidth()!=8 || docHeight()!=3 ||
+            layerCount()!=2 || stackInfo[1202]!=1 || !msg1(deepSource[0],"isEqualToData:",data)) { [i] return 135+i; }
+        [i] i = i+1;
+    }
+    [layerSelect,paintDown,paintClear,editablePlane] if (!layerSelect(0) || paintDown(1,1,1,0,100,0) ||
+        paintClear() || editablePlane()>=0) { [] return 137; }
+    [gradeSource,deepComposite,tmp,load32] if (gradeSource(-1,0,0) || !gradeSource(200,100,100) ||
+        !deepComposite(tmp,0) || load32(tmp,0)%65536!=9320 || load32(tmp,8)%65536!=9322) { [] return 138; }
+    [paintUndo,paintRedo,paintDirty,stackInfo] if (!paintUndo() || paintDirty() || stackInfo[1203]!=100 ||
+        !paintRedo() || stackInfo[1203]!=200) { [] return 139; }
+    [layerShift,saveORA,url,newCanvas,loadORA,stackInfo] if (!layerShift(1) || !saveORA(url) ||
+        newCanvas(2,2)!=1 || !loadORA(url) || stackInfo[1202]!=2 || stackInfo[1203]!=200) { [] return 140; }
+    [deepComposite,tmp,load32,gradeSource,layerPointer] if (!deepComposite(tmp,0) || load32(tmp,8)%65536!=9322 ||
+        !gradeSource(100,100,100) || !deepComposite(tmp,0) || load32(tmp,8)%65536!=4661 ||
+        load32(layerPointer(1),0)%256!=47) { [] return 141; }
+    [layerSetOpacity,deepComposite,tmp,load32] if (!layerSetOpacity(50) || !deepComposite(tmp,0) ||
+        load32(tmp,4)/65536!=32768 || load32(tmp,0)%65536!=2330) { [] return 142; }
+    [layerToggle,tmp,deepComposite,load32] if (!layerToggle(1) || !deepComposite(tmp,0) ||
+        load32(tmp,0) || load32(tmp,4)) { [] return 143; }
+    [layerDelete,stackInfo,paintUndo] if (!layerDelete() || stackInfo[1202] || !paintUndo() ||
+        stackInfo[1202]!=2) { [] return 144; }
+    [store32,tmp] store32(tmp,0,42);
+    [deepCheck,test] if (deepCheck(test)) { [] return 145; }
+    [over16] if (over16(0,4123,0,5000,2,5000)!=4123 ||
+        over16(32768,32768,65535,65535,1,65535)!=16384 ||
+        over16(32768,32768,65535,65535,2,65535)!=49152) { [] return 146; }
     [] return 0;
 }

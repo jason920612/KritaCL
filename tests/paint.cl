@@ -439,7 +439,66 @@ unverified proc checkSpacing(img) uses [brushSpacing,setBrushSpacing,brushLength
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames] {
+unverified proc checkImageTip(raw) uses [tipReady,useSavedTip,installTip,store32,setBrushSymmetry,setBrushSpacing,setPenPressure,paintDown,paintMove,paintUp,paintUndo,paintRedo,layerPointer,pixelAt,brushStyle,setBrushStyle,prepareTip,tipStamp,symbol,abiCall,stackInfo] {
+    [tipReady,useSavedTip,installTip,raw] if (tipReady() || useSavedTip() ||
+        installTip(raw,257,1) || installTip(raw,5,5)) { [] return 201; }
+    // An asymmetric alpha mask with pigment in a corner outside the
+    // circle of a round nib. Source RGB is ignored in favor of the ink.
+    [store32,raw] store32(raw,0,4294967295);
+    [store32,raw] store32(raw,48,2155905152);
+    [installTip,raw,brushStyle] if (!installTip(raw,5,5) || brushStyle()!=4) { [] return 202; }
+    [layerPointer] var ptr = layerPointer(0);
+    [setBrushSymmetry] setBrushSymmetry(1);
+    [setBrushSpacing] setBrushSpacing(200);
+    [paintDown] paintDown(100,200,2,16711680,100,0);
+    [paintMove] paintMove(124,200);
+    [paintUp,pixelAt,ptr] if (!paintUp() || pixelAt(ptr,98,198)!=4294901760 ||
+        pixelAt(ptr,100,200)!=2155872256 || pixelAt(ptr,102,198) ||
+        pixelAt(ptr,106,198)!=4294901760 || pixelAt(ptr,1101,198)!=4294901760 ||
+        pixelAt(ptr,1077,198)!=4294901760) { [] return 203; }
+    [paintDown] paintDown(100,200,2,0,100,1);
+    [paintUp,pixelAt,ptr,paintUndo,paintRedo] if (!paintUp() || pixelAt(ptr,98,198) ||
+        pixelAt(ptr,1101,198) || pixelAt(ptr,100,200)!=1077936128 ||
+        !paintUndo() || !paintRedo() || !paintUndo() || !paintUndo()) { [] return 204; }
+    [setBrushSymmetry] setBrushSymmetry(0);
+    [setBrushSpacing] setBrushSpacing(0);
+    [setPenPressure] setPenPressure(128);
+    [paintDown] paintDown(100,240,7,0,100,0);
+    [paintUp,pixelAt,ptr,paintUndo] if (!paintUp() || pixelAt(ptr,96,236)!=4278190080 ||
+        pixelAt(ptr,93,233) || !paintUndo()) { [] return 205; }
+    [setPenPressure] setPenPressure(256);
+    // A fully opaque tip uses inverse brightness. Reject an empty white
+    // replacement without damaging the last valid tip.
+    [abiCall,symbol,raw] abiCall(symbol("memset"),raw,255,262144,0,0,0,0);
+    [installTip,raw,prepareTip,tipStamp] if (installTip(raw,5,5) || !prepareTip(2) ||
+        tipStamp[0]!=255 || tipStamp[12]!=128) { [] return 206; }
+    [store32,raw] store32(raw,0,4286611584);
+    [store32,raw] store32(raw,48,4278190080);
+    [installTip,raw,setBrushStyle,useSavedTip] if (!installTip(raw,5,5) || !setBrushStyle(0) ||
+        !useSavedTip()) { [] return 207; }
+    [paintDown] paintDown(100,200,2,255,100,0);
+    [paintMove] paintMove(110,200);
+    [paintUp,pixelAt,ptr,paintUndo] if (!paintUp() || pixelAt(ptr,100,200)!=4278190335 ||
+        pixelAt(ptr,105,200)!=4278190335 || pixelAt(ptr,98,198)!=2130706559 ||
+        pixelAt(ptr,99,199) || !paintUndo()) { [] return 208; }
+    // Maximal and non-square masks keep their proportions and safely
+    // cover the extreme row and column of the scaled stamp.
+    [store32,raw] store32(raw,262140,0);
+    [installTip,raw,prepareTip,tipStamp] if (!installTip(raw,256,256) || !prepareTip(100) ||
+        tipStamp[0]!=255 || tipStamp[40400]>=255 || !tipStamp[40400]) { [] return 209; }
+    [store32,raw] store32(raw,0,4278190080);
+    [store32,raw] store32(raw,4,4278190080);
+    [store32,raw] store32(raw,8,4278190080);
+    [installTip,raw,prepareTip,tipStamp] if (!installTip(raw,3,1) || !prepareTip(4) ||
+        tipStamp[26] || tipStamp[27]!=255 || tipStamp[53]!=255 || tipStamp[54]) { [] return 210; }
+    [stackInfo] stackInfo[1202] = 1;
+    [paintDown,paintUp] if (paintDown(100,200,5,0,100,0) || paintUp()) { [] return 211; }
+    [stackInfo] stackInfo[1202] = 0;
+    [setBrushStyle] setBrushStyle(0);
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkExtents,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put,checkLayerNames,memAlloc,checkImageTip,memFree] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [setExtent] var token = setExtent(4096,1024);
     [paintInit] var img = paintInit();
@@ -452,6 +511,12 @@ unverified proc main() uses [nativeInit,paintInit,setExtent,restoreExtent,checkE
     [failed] if (!failed) { [checkMirrorNibs,img] failed = checkMirrorNibs(img); }
     [failed] if (!failed) { [checkResponses,img] failed = checkResponses(img); }
     [failed] if (!failed) { [checkSpacing,img] failed = checkSpacing(img); }
+    [failed] if (!failed) {
+        [memAlloc] var raw = memAlloc(262144);
+        [raw] if (!raw) { [] return 200; }
+        [checkImageTip,raw] failed = checkImageTip(raw);
+        [memFree,raw] memFree(raw);
+    }
     [failed] if (!failed) { [checkFullRaster,img] failed = checkFullRaster(img); }
     [failed] if (!failed) { [checkCoverage,img] failed = checkCoverage(img); }
     [failed] if (!failed) { [checkHistory,img] failed = checkHistory(img); }

@@ -56,6 +56,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,output] menuItem(output,"16 位元 TIFF　50%…","",0,226);
     [menuItem,output] menuItem(output,"16 位元 TIFF　100%…","",0,227);
     [menuItem,output] menuItem(output,"16 位元 TIFF　200%…","",0,228);
+    [menuItem,output] menuItem(output,"合成透明 PNG　16 位元…","",0,236);
     [menuItem,output] menuItem(output,"目前圖層透明 PNG…","",0,230);
     [menuItem,output] menuItem(output,"目前圖層透明 PNG　200%…","",0,231);
     [menuItem,output] menuItem(output,"選取範圍透明 PNG…","",0,233);
@@ -102,6 +103,8 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,tools] menuItem(tools,"切換實心或外框","y",0,36);
     [menuItem,tools] menuItem(tools,"指定前景色…","c",0,28);
     [menuGroup,bar] var brushBar = menuGroup(bar,"筆刷");
+    [menuItem,brushBar] menuItem(brushBar,"從 PNG 匯入筆尖…","",0,184);
+    [menuItem,brushBar] menuItem(brushBar,"使用已儲存的筆尖","",0,185);
     [menuItem,brushBar] menuItem(brushBar,"切換筆跡平滑","v",0,29);
     [menuGroup,brushBar] var sym = menuGroup(brushBar,"對稱繪製");
     [menuItem,sym] menuItem(sym,"關閉","",0,170);
@@ -138,6 +141,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,layers] menuItem(layers,"移出群組","",0,155);
     [menuItem,layers] menuItem(layers,"顯示或隱藏整組","",0,156);
     [menuGroup,bar] var filters = menuGroup(bar,"濾鏡");
+    [menuItem,filters] menuItem(filters,"16 位元原圖調色…","",0,186);
     [menuItem,filters] menuItem(filters,"反相","",0,100);
     [menuItem,filters] menuItem(filters,"灰階","",0,101);
     [menuItem,filters] menuItem(filters,"復古棕褐色","",0,102);
@@ -156,6 +160,9 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,animation] menuItem(animation,"播放或暫停","p",0,141);
     [menuItem,animation] menuItem(animation,"上一格",",",0,142);
     [menuItem,animation] menuItem(animation,"下一格",".",0,143);
+    [menuItem,animation] menuItem(animation,"切換洋蔥皮預覽（前紅後藍）","",0,148);
+    [menuItem,animation] menuItem(animation,"切換播放方向（正向、反向、來回）","",0,149);
+    [menuItem,animation] menuItem(animation,"切換循環或單次播放","",0,187);
     [menuItem,animation] menuItem(animation,"每秒 6 格","",0,145);
     [menuItem,animation] menuItem(animation,"每秒 12 格","",0,146);
     [menuItem,animation] menuItem(animation,"每秒 24 格","",0,147);
@@ -223,11 +230,29 @@ unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel] {
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu] {
     [takeAction] var tag = takeAction();
-    [tag] if (tag>=140 && tag<=147) { [timelineCommand,tag] return timelineCommand(tag-140); }
+    [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
+    [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
+    [tag] if (tag==186) { [gradePanel] gradePanel(); [] return 1; }
+    [tag] if (tag==184 || tag==185) {
+        [paintUp] paintUp();
+        [state] state[10] = 0;
+        [tag,importTipPanel,useSavedTip] var loaded = tag==184 ? importTipPanel() : useSavedTip();
+        [loaded] if (loaded==1) {
+            [leaveVectorMode] leaveVectorMode();
+            [state] state[3] = 0;
+            [refreshBrushMenu] refreshBrushMenu();
+            [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   已選用自訂筆尖"));
+        } else {
+            [loaded,tag] if (loaded<0 || tag==185) {
+                [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請匯入有透明度或明暗變化的 PNG 筆尖"));
+            }
+        }
+        [] return 1;
+    }
     [tag] if (tag==137) { [renameLayerPanel] renameLayerPanel(); [] return 1; }
     [tag] if (tag==163) { [keyEvent,w,h] return keyEvent(15,131072,w,h); }
     [tag] if (tag==117 || tag==118) { [tag] return tag-101; }
@@ -238,7 +263,7 @@ unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLay
         [vectorRasterize] if (vectorRasterize()) { [leaveVectorMode] leaveVectorMode(); }
         [] return 1;
     }
-    [tag] if (tag>=220 && tag<235) { [tag] return tag-200; }
+    [tag] if (tag>=220 && tag<238) { [tag] return tag-200; }
     [tag] if (tag==150) { [layerActive,bindMask] return layerActive()>0 ? bindMask(layerActive()-1) : 0; }
     [tag] if (tag==151) { [bindMask] return bindMask(-1); }
     [tag] if (tag>=152 && tag<=155) { [assignGroup,tag] return assignGroup(tag==155 ? 0 : tag-151); }

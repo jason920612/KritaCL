@@ -207,7 +207,43 @@ unverified proc variableORA(url,ptr,w,h) uses [setExtent,docWidth,docHeight,docB
     [] return 0;
 }
 
-unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks] {
+// Verify both copies of the ZIP metadata, raw DEFLATE, CRC handling and
+// the STORE fallback. Each byte in the 256-byte sample occurs only once.
+unverified proc testZipMethods() uses [msg,msg1,classOf,ns,store32,load32,zipEntry,zipFinish,oraUnpack] {
+    [msg,classOf] var data = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var dir = msg(classOf("NSMutableData"),"data");
+    [msg1,ns] var mime = msg1(ns("image/openraster"),"dataUsingEncoding:",4);
+    [msg1,classOf] var plain = msg1(classOf("NSMutableData"),"dataWithLength:",4096);
+    [msg1,classOf] var unique = msg1(classOf("NSMutableData"),"dataWithLength:",256);
+    [msg,unique] var bytes = msg(unique,"mutableBytes");
+    [] var i = 0;
+    [i] while (i<256) {
+        [store32,bytes,i] store32(bytes,i,i*16843009+50462976);
+        [i] i = i+4;
+    }
+    [zipEntry,data,dir,mime,plain,unique,zipFinish] if (!zipEntry(data,dir,"mimetype",mime) ||
+        !zipEntry(data,dir,"repeat",plain) || !zipEntry(data,dir,"unique",unique) ||
+        !zipFinish(data,dir,3)) { [] return 0; }
+    [msg,data] var p = msg(data,"mutableBytes");
+    [msg,dir] var q = msg(dir,"bytes");
+    [load32,p,q] if (load32(p,8)%65536 || load32(p,26)!=8 || load32(q,8) || load32(q,42)) { [] return 0; }
+    // First header and central directory record are each 54 bytes.
+    [load32,p] var packed = load32(p,54+18);
+    [packed,load32,p,q] if (packed<1 || packed>=4096 || load32(p,54+8)%65536!=8 ||
+        load32(q,54+8)!=8*65536 || load32(q,54+20)!=packed || load32(q,54+24)!=4096 ||
+        load32(p,54+22)!=4096 || load32(p,54+14)!=load32(q,54+16)) { [] return 0; }
+    [packed] var next = 54+36+packed;
+    [load32,p,q,next] if (load32(p,next+8)%65536 || load32(p,next+18)!=256 ||
+        load32(q,106+8) || load32(q,106+42)!=next) { [] return 0; }
+    [oraUnpack,data] var entries = oraUnpack(data);
+    [msg1,entries,ns,plain,unique] if (!msg1(plain,"isEqualToData:",msg1(entries,"objectForKey:",ns("repeat"))) ||
+        !msg1(unique,"isEqualToData:",msg1(entries,"objectForKey:",ns("unique")))) { [] return 0; }
+    // Corrupt the compressed block itself, leaving its headers intact.
+    [store32,p] store32(p,90,4294967295);
+    [oraUnpack,data] return !oraUnpack(data);
+}
+
+unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphicsInit,memAlloc,memFree,ns,testOraFile,put,variableORA,nameChecks,testZipMethods] {
     [cocoaInit,library] if (!cocoaInit() || !library("/usr/lib/libarchive.2.dylib")) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit] if (!graphicsInit()) { [] return 1; }
@@ -218,6 +254,7 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("ora"));
     [testOraFile,url,ptr] var status = testOraFile(url,ptr);
+    [status,testZipMethods] if (!status && !testZipMethods()) { [] status = 45; }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,4096,7); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,65,4095); }
     [status] if (!status) { [variableORA,url,ptr] status = variableORA(url,ptr,1,1); }

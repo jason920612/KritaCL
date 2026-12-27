@@ -2,11 +2,14 @@
 // Ignore stack visibility so the artist can isolate a cel for editing.
 // Export has its own scratch buffer and never overwrites the live preview.
 buffer animationPreview[1];
+// The adjacent cels stay fixed over a pen stroke. Cache their combined
+// background by document revision, frame and extent, never the live ink.
+buffer onionCache[5]; // pixels, revision, index, width, height
 
-unverified proc composeFrame(index,dst) uses [layerPointer,layerOpacity,copyMem,blankPlanes,snapshot,newBitmap,abiVec,abiCall,qvec,vec,gfx,releaseImage,docBytes,docWidth,docHeight] {
+unverified proc composeCel(index,dst,background) uses [layerPointer,layerOpacity,copyMem,snapshot,newBitmap,abiVec,abiCall,qvec,vec,gfx,releaseImage,docBytes,docWidth,docHeight] {
     [layerPointer,index] var src = layerPointer(index);
-    [src,dst] if (!src || !dst) { [] return 0; }
-    [copyMem,dst,blankPlanes,docBytes] copyMem(dst,blankPlanes[1],docBytes());
+    [src,dst,background] if (!src || !dst || !background) { [] return 0; }
+    [copyMem,dst,background,docBytes] copyMem(dst,background,docBytes());
     [layerOpacity,index] var opacity = layerOpacity(index);
     [opacity] if (!opacity) { [dst] return dst; }
     [snapshot,src,docWidth,docHeight] var image = snapshot(src,docWidth(),docHeight());
@@ -21,13 +24,88 @@ unverified proc composeFrame(index,dst) uses [layerPointer,layerOpacity,copyMem,
     [context,dst] return context ? dst : 0;
 }
 
+// GIF export and normal playback always start on white.
+unverified proc composeFrame(index,dst) uses [composeCel,blankPlanes] {
+    [composeCel,index,dst,blankPlanes] return composeCel(index,dst,blankPlanes[1]);
+}
+
+// Use the source's alpha as a mask, independent of its ink color. Both
+// ghosts honor cel opacity and remain visible on the white background.
+unverified proc onionTint(context,index,previous) uses [layerOpacity,snapshot,layerPointer,docWidth,docHeight,abiCall,gfx,abiVec,symbol,vec,qvec,releaseImage] {
+    [layerOpacity,index] var opacity = layerOpacity(index);
+    [opacity] if (!opacity) { [] return 1; }
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [snapshot,layerPointer,index,w,h] var image = snapshot(layerPointer(index),w,h);
+    [image] if (!image) { [] return 0; }
+    [abiCall,gfx,context] abiCall(gfx[18],context,0,0,0,0,0,0);
+    [abiVec,symbol,context,image,vec,w,h] abiVec(symbol("CGContextClipToMask"),context,image,0,0,0,0,vec(0,0,w,h));
+    [abiVec,gfx,context,qvec,previous,opacity] abiVec(gfx[5],context,0,0,0,0,0,
+        qvec(previous ? 245 : 32,previous ? 42 : 100,previous ? 52 : 248,(opacity*90+50)/100));
+    [abiVec,gfx,context,vec,w,h] abiVec(gfx[6],context,0,0,0,0,0,vec(0,0,w,h));
+    [abiCall,gfx,context] abiCall(gfx[20],context,0,0,0,0,0,0);
+    [releaseImage,image] releaseImage(image);
+    [] return 1;
+}
+
+unverified proc onionBackground(index) uses [onionCache,revision,layerActive,pen,memAlloc,copyMem,blankPlanes,docBytes,docWidth,docHeight,newBitmap,onionTint,abiCall,gfx] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [pen,layerActive,index] var cacheable = !pen[0] || index==layerActive();
+    [cacheable,onionCache,revision,index,w,h] if (cacheable && onionCache[1]==revision[0] &&
+        onionCache[2]==index && onionCache[3]==w && onionCache[4]==h) { [onionCache] return onionCache[0]; }
+    [onionCache] if (!onionCache[0]) { [onionCache,memAlloc] onionCache[0] = memAlloc(16777216); }
+    [onionCache] var dst = onionCache[0];
+    [dst] if (!dst) { [] return 0; }
+    [onionCache] onionCache[3] = 0;
+    [copyMem,dst,blankPlanes,docBytes] copyMem(dst,blankPlanes[1],docBytes());
+    [newBitmap,dst,w,h] var context = newBitmap(dst,w,h);
+    [context] if (!context) { [] return 0; }
+    // Invalid neighbors have zero opacity. Never wrap at either end.
+    [onionTint,context,index] var ok = onionTint(context,index-1,1) && onionTint(context,index+1,0);
+    [abiCall,gfx,context] abiCall(gfx[2],context,0,0,0,0,0,0);
+    [ok] if (!ok) { [] return 0; }
+    [cacheable] if (cacheable) {
+        [onionCache,revision] onionCache[1] = revision[0];
+        [onionCache,index] onionCache[2] = index;
+        [onionCache,w] onionCache[3] = w;
+        [onionCache,h] onionCache[4] = h;
+    }
+    [dst] return dst;
+}
+
 // Stable pointer, owned by this module, valid until the next frame.
-unverified proc animationFrame(index) uses [layerCount,animationPreview,memAlloc,composeFrame] {
+unverified proc animationPixels(index,onion) uses [layerCount,animationPreview,memAlloc,composeFrame,onionBackground,composeCel] {
     [index,layerCount] if (index<0 || index>=layerCount()) { [] return 0; }
     [animationPreview] if (!animationPreview[0]) {
         [animationPreview,memAlloc] animationPreview[0] = memAlloc(16777216);
     }
+    [onion,layerCount,animationPreview] if (onion && layerCount()>1 && animationPreview[0]) {
+        [onionBackground,index] var bg = onionBackground(index);
+        [bg] if (bg) { [composeCel,index,animationPreview,bg] return composeCel(index,animationPreview[0],bg); }
+    }
     [composeFrame,index,animationPreview] return composeFrame(index,animationPreview[0]);
+}
+unverified proc animationFrame(index) uses [animationPixels] {
+    [animationPixels,index] return animationPixels(index,0);
+}
+
+// Phase increases monotonically across the forward and return legs of
+// ping-pong. Its period excludes both repeated endpoints, even for two cels.
+unverified proc playbackPeriod(count,mode) uses [] {
+    [count,mode] return count<=1 ? 1 : mode==2 ? 2*(count-1) : count;
+}
+unverified proc playbackCel(count,mode,phase) uses [playbackPeriod] {
+    [count] if (count<=1) { [] return 0; }
+    [phase,playbackPeriod,count,mode] phase = phase%playbackPeriod(count,mode);
+    [count,mode,phase] return mode==1 ? count-1-phase : phase<count ? phase : 2*(count-1)-phase;
+}
+// Return -1 to stop on the last cel. A single ping-pong pass ends at 0.
+unverified proc playbackStep(count,mode,once,phase,steps) uses [playbackPeriod] {
+    [count] if (count<=1) { [] return -1; }
+    [playbackPeriod,count,mode] var period = playbackPeriod(count,mode);
+    [once,phase,steps,period,mode] if (once && phase+steps>=period-(mode==2 ? 0 : 1)) { [] return -1; }
+    [phase,steps,period] return (phase+steps)%period;
 }
 
 // GIF delays are whole centiseconds. Round cumulative timestamps so a

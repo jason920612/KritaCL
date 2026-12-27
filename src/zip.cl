@@ -1,9 +1,31 @@
-// A bounded ZIP32 writer for the small set of ASCII paths in OpenRaster.
-// PNG data is already compressed. STORE also keeps mimetype at offset 38
-// with no data descriptor or extra fields, as required by OpenRaster.
+// ZIP32 for KRA and OpenRaster. Keep mimetype first and uncompressed at
+// offset 38. No data descriptors, disk extraction or temporary ZIP files.
 buffer zipCrc[1];
 
-unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol,msg,ns,msg1,classOf,abiCall,store32] {
+// libz compress2 emits an RFC 1950 wrapper around raw DEFLATE. With no
+// preset dictionary, skip its 2-byte header and final 4-byte Adler-32.
+// ZIP supplies its own CRC-32 over the original data. Reserve the first
+// 8 scratch bytes for zlib's input/output count. Capping the wrapped
+// result at the input length makes unhelpful compression fall back to
+// STORE, with no second allocation. Skip PNG and tiny records entirely.
+unverified proc zipDeflate(data,size) uses [msg,load32,msg1,classOf,store64,abiCall,symbol,load64] {
+    [size] if (size<128) { [] return 0; }
+    [msg,data] var p = msg(data,"bytes");
+    [load32,p] if (load32(p,0)==1196314761 && load32(p,4)==169478669) { [] return 0; }
+    [msg1,classOf,size] var scratch = msg1(classOf("NSMutableData"),"dataWithLength:",size+8);
+    [msg,scratch] var q = msg(scratch,"mutableBytes");
+    [q] if (!q) { [] return 0; }
+    [store64,q,size] store64(q,size);
+    [abiCall,symbol,q,p,size] if (abiCall(symbol("compress2"),q+8,q,p,size,6,0,0)) { [] return 0; }
+    [load64,q] var length = load64(q);
+    [load32,q] var cmf = load32(q,8)%256;
+    [load32,q] var flags = load32(q,8)/256%256;
+    [length,size,cmf,flags] if (length<=6 || length>size || cmf%16!=8 || cmf>120 ||
+        flags/32%2 || (cmf*256+flags)%31) { [] return 0; }
+    [scratch] return scratch;
+}
+
+unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol,msg,ns,msg1,msg2,classOf,abiCall,store32,zipDeflate,load64] {
     [zipCrc] if (!zipCrc[0]) {
         [library] if (!library("/usr/lib/libz.1.dylib")) { [] return 0; }
         [zipCrc,symbol] zipCrc[0] = symbol("crc32");
@@ -14,6 +36,9 @@ unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol
     [msg,output] var offset = msg(output,"length");
     [n,size,offset] if (n<1 || n>255 || size<1 || size>33554432 || offset+n+size+30>268435456) { [] return 0; }
     [abiCall,zipCrc,msg,data,size] var crc = abiCall(zipCrc[0],0,msg(data,"bytes"),size,0,0,0,0);
+    [offset,name,zipDeflate,data,size] var compressed = offset && name!="mimetype" ? zipDeflate(data,size) : 0;
+    [compressed] var method = compressed ? 8 : 0;
+    [compressed,load64,msg,size] var packed = compressed ? load64(msg(compressed,"bytes"))-6 : size;
     [classOf] var bufferClass = classOf("NSMutableData");
     [msg1,bufferClass] var localHeader = msg1(bufferClass,"dataWithLength:",30);
     [msg1,bufferClass] var centralHeader = msg1(bufferClass,"dataWithLength:",46);
@@ -24,25 +49,31 @@ unverified proc zipEntry(output,directory,name,data) uses [zipCrc,library,symbol
     // Fixed DOS date 1980-01-01, so identical inputs yield identical headers.
     [store32,p] store32(p,0,67324752);
     [store32,p] store32(p,4,20);
+    [store32,p,method] store32(p,8,method);
     [store32,p] store32(p,10,2162688);
     [store32,p,crc] store32(p,14,crc);
-    [store32,p,size] store32(p,18,size);
+    [store32,p,packed] store32(p,18,packed);
     [store32,p,size] store32(p,22,size);
     [store32,p,n] store32(p,26,n);
     [store32,q] store32(q,0,33639248);
     [store32,q] store32(q,4,1310740);
+    [store32,q,method] store32(q,8,method*65536);
     [store32,q] store32(q,12,2162688);
     [store32,q,crc] store32(q,16,crc);
-    [store32,q,size] store32(q,20,size);
+    [store32,q,packed] store32(q,20,packed);
     [store32,q,size] store32(q,24,size);
     [store32,q,n] store32(q,28,n);
     [store32,q,offset] store32(q,42,offset);
     [msg1,output,localHeader] msg1(output,"appendData:",localHeader);
     [msg1,output,path] msg1(output,"appendData:",path);
-    [msg1,output,data] msg1(output,"appendData:",data);
+    [compressed] if (compressed) {
+        [msg2,output,msg,compressed,packed] msg2(output,"appendBytes:length:",msg(compressed,"bytes")+10,packed);
+    } else {
+        [msg1,output,data] msg1(output,"appendData:",data);
+    }
     [msg1,directory,centralHeader] msg1(directory,"appendData:",centralHeader);
     [msg1,directory,path] msg1(directory,"appendData:",path);
-    [msg,output,offset,n,size] return msg(output,"length")==offset+30+n+size;
+    [msg,output,offset,n,packed] return msg(output,"length")==offset+30+n+packed;
 }
 
 unverified proc zipFinish(output,directory,count) uses [msg1,classOf,msg,store32] {

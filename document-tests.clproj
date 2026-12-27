@@ -19,6 +19,7 @@ project [
     "src/tool_overlay.cl",
     "src/controller.cl",
     "src/brush_profile.cl",
+    "src/tip.cl",
     "src/render.cl",
     "src/cursor.cl",
     "src/affine.cl",
@@ -26,6 +27,9 @@ project [
     "src/png.cl",
     "src/load.cl",
     "src/raster_document.cl",
+    "src/deep.cl",
+    "src/deep_input.cl",
+    "src/deep_project.cl",
     "src/clipboard.cl",
     "src/zip.cl",
     "src/ora.cl",
@@ -45,5 +49,6 @@ project [
     "src/document.cl",
     "src/menu.cl",
     "src/main.cl",
+    "tests/tip_io.cl",
     "tests/document.cl"
 ];

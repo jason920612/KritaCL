@@ -160,7 +160,7 @@ unverified proc uiPresetActive(idx) uses [brushStyle,uiNib,state,uiRadius,uiOpac
 }
 unverified proc uiNibName() uses [brushStyle] {
     [brushStyle] var style = brushStyle();
-    [style] return style==0 ? "圓筆" : style==1 ? "書法筆" : style==2 ? "噴槍" : "粉筆";
+    [style] return style==0 ? "圓筆" : style==1 ? "書法筆" : style==2 ? "噴槍" : style==3 ? "粉筆" : "自訂筆尖";
 }
 unverified proc uiSwatch(idx) uses [] {
     [idx] return idx==0 ? 16777215 : idx==1 ? 16700276 : idx==2 ? 16755332 :
@@ -599,7 +599,7 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,blendPopup,uiBlendMenu,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName] {
+unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,blendPopup,uiBlendMenu,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo] {
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
     [layerCount] var total = layerCount();
@@ -623,7 +623,7 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
         [plane,active] var chosen = plane==active;
         [uiRound,x,top,pitch,chosen,total,rows] uiRound(x+10,top,total>rows ? 219 : 228,pitch-2,chosen ? 2773364 : 2434600);
         [uiEye,x,cy,visible] uiEye(x+29,cy,visible);
-        [uiLock,x,cy,layerLock,plane] uiLock(x+58,cy,layerLock(plane));
+        [uiLock,x,cy,layerLock,plane,stackInfo,layerId] uiLock(x+58,cy,layerLock(plane) || layerId(plane)==stackInfo[1202]);
         [layerGroup,plane] var group = layerGroup(plane);
         [layerMask,plane] var clipped = layerMask(plane);
         [layerNameLength,layerSlot,plane] if (layerNameLength(layerSlot(plane))) {
@@ -648,7 +648,24 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
     [] return 0;
 }
 
-unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatch,uiRound,uiStroke,uiPresetActive,uiChipY,uiPresetY,uiLayers] {
+// The compact preview uses the same area sampling as the canvas.
+unverified proc uiSavedTip(x,y) uses [prepareTip,tipStamp,brushStyle,uiRound,label,rect] {
+    [prepareTip] if (!prepareTip(8)) { [] return 0; }
+    [uiRound,x,y,brushStyle] uiRound(x,y,94,27,brushStyle()==4 ? 7715308 : 4671823);
+    [uiRound,x,y] uiRound(x+1,y+1,92,25,2303531);
+    [label,x,y] label(x+31,y+5,13,16053750,"自訂筆尖");
+    [] var i = 0;
+    [i] while (i<289) {
+        [tipStamp,i] var alpha = tipStamp[i];
+        [alpha] if (alpha) {
+            [rect,x,y,i,alpha] rect(x+7+i%17,y+5+i/17,1,1,(35+alpha*220/255)*65793);
+        }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatch,uiRound,uiStroke,uiPresetActive,uiChipY,uiPresetY,uiLayers,uiSavedTip] {
     [w] var x = w-248;
     [uiGap,h] var gap = uiGap(h);
     [rect,x,h] rect(x,56,248,h-82,2829359);
@@ -678,7 +695,10 @@ unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatc
     }
     [gap,h] var brushY = h<650 ? 318 : 352+gap*3;
     [rect,x,brushY] rect(x,brushY,248,1,4671823);
-    [h] if (h>=650) { [label,x,brushY] label(x+16,brushY+9,15,16053750,"筆刷預設"); }
+    [h] if (h>=650) {
+        [label,x,brushY] label(x+16,brushY+9,15,16053750,"筆刷預設");
+        [uiSavedTip,x,brushY] uiSavedTip(x+138,brushY+4);
+    }
     [] idx = 0;
     [idx] while (idx<8) {
         [x,idx] var bx = x+14+idx%4*56;
@@ -702,12 +722,12 @@ unverified proc uiDocumentSize() uses [capture,num,put,finish,docWidth,docHeight
     [finish] return finish();
 }
 
-unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize] {
+unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize,stackInfo] {
     [h] var y = h-26;
     [rect,w,y] rect(0,y,w,26,2434600);
     [rect,w,y] rect(0,y,w,1,4671823);
     [label,y,uiDocumentSize] label(16,y+5,12,14935786,uiDocumentSize());
-    [label,y] label(138,y+5,12,12041670,"RGBA8    /    sRGB");
+    [label,y,stackInfo] label(138,y+5,12,12041670,stackInfo[1202] ? "RGBA16+8 / sRGB" : "RGBA8    /    sRGB");
     [uiVectorStatus,w,y] uiVectorStatus(w,y);
     [uiRound,w,y] uiRound(w-514,y+3,79,20,3750462);
     [uiRound,w,y] uiRound(w-426,y+3,84,20,3750462);
@@ -820,7 +840,7 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
 
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
 // 9 drag, 10 import image, 11 export JPEG, 12 save active document, 13 color.
-unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool] {
+unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool,useSavedTip] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
     [y] if (y<56) {
@@ -879,6 +899,11 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
         [] return 1;
     }
     [uiPresetY,h] var brushY = uiPresetY(h)-2;
+    [h,sx,y,brushY,useSavedTip] if (h>=650 && sx>=138 && sx<232 &&
+        y>=brushY-31 && y<brushY-4 && useSavedTip()) {
+        [state] state[3] = 0;
+        [] return 1;
+    }
     [y,brushY,gap,sx] if (y>=brushY && y<brushY+2*(36+gap/2) && sx>=11 && sx<235) {
         [y,brushY,gap,sx] var idx = (y-brushY)/(36+gap/2)*4+(sx-11)/56;
         [choosePreset,idx] return choosePreset(idx);

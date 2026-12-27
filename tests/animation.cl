@@ -64,6 +64,70 @@ unverified proc previewCases() uses [animationFrame,paintDirty,layerActive,layer
     [] return 0;
 }
 
+unverified proc celSample(p,i) uses [load32] {
+    [p,load32,i] return p ? load32(p,4*(60*1200+40+i*80)) : 0;
+}
+
+unverified proc onionCases() uses [animationPixels,animationFrame,celSample,validCel,paintDirty,layerActive,load32,layerPointer] {
+    [animationPixels] if (animationPixels(-1,1) || animationPixels(12,1)) { [] return 70; }
+    [animationPixels] var p = animationPixels(1,1);
+    [celSample,p] var red = celSample(p,0);
+    [celSample,p] var blue = celSample(p,2);
+    [red,blue] if (red/16777216!=255 || red/65536%256<245 || red%256>200 ||
+        blue/16777216!=255 || blue%256<245 || blue/65536%256<210 || blue/65536%256>225) { [] return 71; }
+    [celSample,p] if (celSample(p,1)%256!=255 || celSample(p,1)/256%256>129 ||
+        celSample(p,4)!=4294967295) { [] return 72; }
+    // Hidden cels still have ghosts, with the opacity of that cel. Cel 3
+    // has zero opacity so it must never leak into its neighbors.
+    [animationPixels] p = animationPixels(2,1);
+    [celSample,p] var faint = celSample(p,1);
+    [faint,celSample,p] if (faint/65536%256<245 || faint%256<210 || faint%256>225 ||
+        celSample(p,3)!=4294967295 || celSample(p,0)!=4294967295) { [] return 73; }
+    // Neighbors never wrap. Playback and export use the plain cel.
+    [animationPixels,celSample,animationFrame,validCel] if (celSample(animationPixels(0,1),11)!=4294967295 ||
+        celSample(animationPixels(11,1),0)!=4294967295 || !validCel(animationFrame(11),11)) { [] return 74; }
+    [paintDirty,layerActive,load32,layerPointer] if (paintDirty() || layerActive()!=11 ||
+        load32(layerPointer(0),4*(60*1200+40))!=4294901760) { [] return 75; }
+    [] return 0;
+}
+
+unverified proc liveOnionCases() uses [layerSelect,deselect,animationPixels,paintDown,celSample,paintUp,paintUndo,paintRedo,load32] {
+    [deselect] deselect();
+    [layerSelect] layerSelect(0);
+    [animationPixels,celSample] if (celSample(animationPixels(0,1),1)==4294967295) { [] return 76; }
+    // Wet paint covers a ghost without having to end the stroke.
+    [paintDown,animationPixels,celSample,paintUp] if (!paintDown(120,60,8,65280,100,0) ||
+        celSample(animationPixels(0,1),1)!=4278255360 || !paintUp()) { [] return 77; }
+    [layerSelect] layerSelect(1);
+    [animationPixels] var p = animationPixels(1,1);
+    [] var sample = 4*(240*1200+500);
+    [p,load32,sample] if (!p || load32(p,sample)!=4294967295) { [] return 78; }
+    [layerSelect] layerSelect(0);
+    [paintDown,paintUp] if (!paintDown(500,240,8,0,100,0) || !paintUp()) { [] return 79; }
+    // The background at the same timeline position must be rebuilt after
+    // a neighbor is edited, undone, or redone.
+    [layerSelect] layerSelect(1);
+    [animationPixels,load32,sample,paintUndo,paintRedo] if (load32(animationPixels(1,1),sample)==4294967295 ||
+        !paintUndo() || load32(animationPixels(1,1),sample)!=4294967295 ||
+        !paintRedo() || load32(animationPixels(1,1),sample)==4294967295) { [] return 80; }
+    [] return 0;
+}
+
+unverified proc playbackCases() uses [playbackStep,playbackCel,playbackPeriod] {
+    [playbackCel,playbackPeriod,playbackStep] if (playbackStep(1,2,0,0,1)!=-1 || playbackCel(1,2,4) ||
+        playbackPeriod(2,2)!=2 || playbackCel(2,2,5)!=1) { [] return 81; }
+    [playbackStep,playbackCel] if (playbackStep(12,0,0,8,4)!=0 || playbackCel(4,1,0)!=3 ||
+        playbackCel(4,1,3)!=0 || playbackCel(4,1,4)!=3) { [] return 82; }
+    // 0 1 2 3 2 1 0, including a late tick over several complete cycles.
+    [playbackCel,playbackStep] if (playbackCel(4,2,2)!=2 || playbackCel(4,2,3)!=3 ||
+        playbackCel(4,2,4)!=2 || playbackCel(4,2,5)!=1 || playbackCel(4,2,6)!=0 ||
+        playbackStep(4,2,0,2,60003)!=5) { [] return 83; }
+    [playbackStep] if (playbackStep(4,0,1,1,1)!=2 || playbackStep(4,1,1,1,2)!=-1 ||
+        playbackStep(4,0,1,0,300)!=-1 || playbackStep(4,2,1,0,5)!=5 ||
+        playbackStep(4,2,1,0,6)!=-1) { [] return 84; }
+    [] return 0;
+}
+
 unverified proc gifMetadata(src,index) uses [abiCall,symbol,msg1,load64,msg,classOf] {
     [index,abiCall,symbol,src] var props = index<0 ?
         abiCall(symbol("CGImageSourceCopyProperties"),src,0,0,0,0,0,0) :
@@ -141,7 +205,7 @@ unverified proc gifCases(url) uses [gifTicks,saveGIF,animationFrame,validCel,pai
     [result] return result;
 }
 
-unverified proc main() uses [cocoaInit,msg,msg1,msg2,ns,classOf,graphicsInit,paintInit,celFixture,previewCases,gifCases,put,num] {
+unverified proc main() uses [cocoaInit,msg,msg1,msg2,ns,classOf,graphicsInit,paintInit,celFixture,previewCases,onionCases,gifCases,liveOnionCases,playbackCases,put,num] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit,celFixture] if (!graphicsInit() || !paintInit() || !celFixture()) { [] return 2; }
@@ -150,7 +214,10 @@ unverified proc main() uses [cocoaInit,msg,msg1,msg2,ns,classOf,graphicsInit,pai
     [msg1,msg,manager,token] var base = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
     [msg1,base,ns] var url = msg1(base,"URLByAppendingPathExtension:",ns("gif"));
     [previewCases] var failed = previewCases();
+    [failed] if (!failed) { [onionCases] failed = onionCases(); }
     [failed] if (!failed) { [gifCases,url] failed = gifCases(url); }
+    [failed] if (!failed) { [liveOnionCases] failed = liveOnionCases(); }
+    [failed] if (!failed) { [playbackCases] failed = playbackCases(); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [msg,pool] msg(pool,"drain");
     [failed] if (failed) {
@@ -159,6 +226,6 @@ unverified proc main() uses [cocoaInit,msg,msg1,msg2,ns,classOf,graphicsInit,pai
         [put] put("\n");
         [failed] return failed;
     }
-    [put] put("preview and animated GIF tests passed\n");
+    [put] put("animation preview, onion skin, playback and GIF tests passed\n");
     [] return 0;
 }

@@ -89,7 +89,7 @@ unverified proc selectEllipse(x0,y0,x1,y1) uses [selectMarquee] {
 unverified proc editablePlane() uses [paintUp,layerSlot,layerActive,stackInfo] {
     [paintUp] paintUp();
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [p,stackInfo] return p>=0 && stackInfo[14+p] && stackInfo[26+p] ? p : -1;
+    [p,stackInfo] return p>=0 && stackInfo[1202]!=p+1 && stackInfo[14+p] && stackInfo[26+p] ? p : -1;
 }
 
 // Each successful edit is a single transaction, recomposed only once.

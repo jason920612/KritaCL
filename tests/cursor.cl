@@ -2,7 +2,8 @@
 // window are involved. The rendered marks exist only in the temporary UI.
 buffer state[64];
 buffer pen[17];
-buffer timeline[6];
+buffer timeline[9];
+unverified proc paintUp() uses [] { [] return 0; }
 buffer blendPopup[1];
 buffer cursorPopup[1];
 unverified proc drawUI(w,h) uses [] { [] return 0; }

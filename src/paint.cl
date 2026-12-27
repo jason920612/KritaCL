@@ -224,7 +224,7 @@ unverified proc paintPixel(p,dst,ink,locked,epoch,alpha,x,y) uses [selection,sel
 // Rasterize the exact swept circle (capsule) between successive samples.
 // Its continuous footprint cannot leave gaps even on sparse input. Compute
 // squared distance to the segment in quarter-pixel-squared units.
-unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight] {
+unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes,editPlane,stackInfo,selection,inkDistance,brushFalloff,paintPixel,docWidth,docHeight,prepareTip,tipStamp] {
     [editPlane] var p = editPlane[0];
     [planes,p] var dst = planes[p];
     [stackInfo,p] var locked = stackInfo[3014+p];
@@ -233,6 +233,9 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes
     [pen] var opacity = pen[6];
     [pen] var epoch = pen[7];
     [pen] var style = pen[11];
+    // Imported tips use discrete dabs. They can occupy the corners of
+    // the square stamp, outside the bounds of a round brush.
+    [style,x0,x1,y0,y1,prepareTip,r] if (style==4 && (x0!=x1 || y0!=y1 || !prepareTip(r))) { [] return 0; }
     [pen] var mirror = pen[12];
     [docWidth] var lastX = docWidth()-1;
     [docHeight] var lastY = docHeight()-1;
@@ -284,9 +287,11 @@ unverified proc paintFootprint(x0,y0,x1,y1,r0,r1) uses [pen,brushCoverage,planes
             [r0,r1,r,norm,dot] var size = !norm || r0==r1 ? r : dot<=0 ? r0 :
                 dot>=norm ? r1 : (r0*(norm-dot)+r1*dot+norm/2)/norm;
             [size,dist] var tail = (2*size+1)*(2*size+1)-dist;
-            [tail] if (tail>0) {
-                [tail,size,solid,brushCoverage,opacity] var alpha = tail>=8*size ? solid : brushCoverage(size,tail,opacity);
-                [style] if (style>=2) {
+            [tail,style] if (tail>0 || style==4) {
+                [style,tipStamp,px,py,r,opacity,tail,size,solid,brushCoverage] var alpha = style==4 ?
+                    (tipStamp[(py+r)*(2*r+1)+px+r]*opacity+50)/100 :
+                    tail>=8*size ? solid : brushCoverage(size,tail,opacity);
+                [style] if (style==2 || style==3) {
                     [brushFalloff,style,size,dist,x,y,epoch,alpha] alpha = brushFalloff(style,size,dist,x,y,epoch/256,alpha);
                 }
                 [alpha] if (alpha) {
@@ -332,7 +337,8 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,
     [paintUp] paintUp();
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
-    [stackInfo,p,erase] if (!stackInfo[14+p] || !stackInfo[26+p] || (erase && stackInfo[3014+p])) { [] return 0; }
+    [stackInfo,p,erase] if (p<0 || stackInfo[1202]==p+1 || !stackInfo[14+p] ||
+        !stackInfo[26+p] || (erase && stackInfo[3014+p])) { [] return 0; }
     [editBegin,p] editBegin(p);
     [pen] pen[0] = 1;
     [pen] pen[1] = 0;
@@ -344,10 +350,13 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [paintUp,
     [pen] pen[7] = pen[7]+256;
     [pen] pen[9] = pen[2];
     [pen] pen[10] = pen[3];
-    [pen,brushStyle,erase,freehand] pen[11] = erase || !freehand ? 0 : brushStyle();
+    [pen,brushStyle,erase,freehand] pen[11] = !freehand || (erase && brushStyle()!=4) ? 0 : brushStyle();
     [pen,freehand,brushSymmetry] pen[12] = freehand ? brushSymmetry() : 0;
     [pen,freehand,pressureCurve] pen[13] = freehand ? pressureCurve() : 0;
     [pen,freehand,radius,brushSpacing] pen[14] = freehand ? (radius*512*brushSpacing()+50)/100 : 0;
+    // A continuous freehand setting stamps the imported image every
+    // quarter diameter. Explicit spacing overrides this default.
+    [pen] if (pen[11]==4 && !pen[14]) { [pen,radius] pen[14] = radius*128; }
     [pen] if (pen[14] && pen[14]<256) { [pen] pen[14] = 256; }
     [pen] pen[15] = 0;
     [pen,freehand,penSettings] pen[16] = freehand ? penSettings[1] : 0;

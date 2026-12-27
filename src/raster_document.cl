@@ -69,12 +69,14 @@ unverified proc chooseDocument(asLayer) uses [msg,msg1,classOf,ns] {
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
     [msg1,panel,ns,asLayer] msg1(panel,"setMessage:",ns(asLayer ?
-        "匯入為新圖層，等比例置中並保留透明區域。" : "開啟 ORA、KRA、KritaCL SVG、PNG 或 JPEG。"));
+        "匯入為新圖層，等比例置中並保留透明區域。" : "開啟 ORA、KRA、KritaCL SVG、TIFF、PNG 或 JPEG。"));
     [msg,classOf] var types = msg(classOf("NSMutableArray"),"array");
     [msg1,types,ns] msg1(types,"addObject:",ns("png"));
     [msg1,types,ns] msg1(types,"addObject:",ns("jpg"));
     [msg1,types,ns] msg1(types,"addObject:",ns("jpeg"));
     [asLayer] if (!asLayer) {
+        [msg1,types,ns] msg1(types,"addObject:",ns("tiff"));
+        [msg1,types,ns] msg1(types,"addObject:",ns("tif"));
         [msg1,types,ns] msg1(types,"addObject:",ns("ora"));
         [msg1,types,ns] msg1(types,"addObject:",ns("kra"));
         [msg1,types,ns] msg1(types,"addObject:",ns("svg"));

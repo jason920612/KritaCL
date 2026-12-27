@@ -1,4 +1,17 @@
 buffer state[10];
+// This isolated test exercises encoders. Document tests exercise the
+// actual high precision compositor and single-level color differences.
+unverified proc deepSnapshot(white) uses [abiCall,gfx,docWidth,docHeight,state,snapshot,abiVec,vec,releaseImage] {
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [abiCall,gfx,w,h] var ctx = abiCall(gfx[1],0,w,h,16,w*8,gfx[0],4097);
+    [snapshot,state,w,h] var src = snapshot(state[9],w,h);
+    [abiVec,gfx,ctx,src,vec,w,h] abiVec(gfx[13],ctx,src,0,0,0,0,vec(0,0,w,h));
+    [releaseImage,src] releaseImage(src);
+    [abiCall,gfx,ctx] var image = abiCall(gfx[3],ctx,0,0,0,0,0,0);
+    [abiCall,gfx,ctx] abiCall(gfx[2],ctx,0,0,0,0,0,0);
+    [image] return image;
+}
 buffer selection[6];
 unverified proc selectionLeft(y) uses [selection] { [selection] return selection[1]; }
 unverified proc selectionRight(y) uses [selection] { [selection] return selection[3]; }
@@ -95,7 +108,7 @@ unverified proc checkExports(url,ptr,icc) uses [state,sampleLayer,selection,stor
     [selection] selection[0] = 0;
     [readLocalFile,url] var before = readLocalFile(url);
     [exportImage,url,msg1,before,readLocalFile] if (exportImage(url,4,100) || exportImage(url,1,10000) ||
-        exportImage(url,5,100) || exportImage(0,2,200) || !msg1(before,"isEqualToData:",readLocalFile(url))) { [] return 60; }
+        exportImage(url,6,100) || exportImage(url,5,200) || exportImage(0,2,200) || !msg1(before,"isEqualToData:",readLocalFile(url))) { [] return 60; }
     [load32,ptr,sampleLayer] return load32(ptr,0)==4294901760 && load32(sampleLayer[0],4*(11*1200+35))==2155872256 ? 0 : 61;
 }
 

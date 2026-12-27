@@ -78,7 +78,7 @@ unverified proc afterOpen(kind,w,h) uses [draftEnd,leaveVectorMode,vectorReset,t
     [timeline] timeline[1] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
-unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVectorDocument,loadImageDocument,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
+unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
     [url] if (url<=0) {
         [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請一次開啟一個本機檔案"));
         [] return -1;
@@ -87,11 +87,12 @@ unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVector
     [msg1,ext,ns] var kind = msg1(ext,"isEqualToString:",ns("ora")) ? 8 :
         msg1(ext,"isEqualToString:",ns("kra")) ? 12 : msg1(ext,"isEqualToString:",ns("svg")) ? 15 :
         msg1(ext,"isEqualToString:",ns("png")) || msg1(ext,"isEqualToString:",ns("jpg")) ||
-        msg1(ext,"isEqualToString:",ns("jpeg")) ? 16 : 0;
+        msg1(ext,"isEqualToString:",ns("jpeg")) ? 16 :
+        msg1(ext,"isEqualToString:",ns("tif")) || msg1(ext,"isEqualToString:",ns("tiff")) ? 18 : 0;
     [pauseFrames] pauseFrames();
     [kind,allowClose] if (kind && !allowClose()) { [] return 0; }
-    [kind,openVectorDocument,loadORA,loadKRA,loadImageDocument,url] var ok = kind==8 ? loadORA(url) :
-        kind==12 ? loadKRA(url) : kind==15 ? openVectorDocument(url) : kind==16 ? loadImageDocument(url,0) : 0;
+    [kind,openVectorDocument,loadORA,loadKRA,openImageFile,url] var ok = kind==8 ? loadORA(url) :
+        kind==12 ? loadKRA(url) : kind==15 ? openVectorDocument(url) : kind==16 || kind==18 ? openImageFile(url,kind==18) : 0;
     [ok] if (ok) {
         [afterOpen,kind,w,h] afterOpen(kind==15 ? 8 : kind,w,h);
         [kind] if (kind==15) { [enterVectorEdit] enterVectorEdit(); }
@@ -172,7 +173,10 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         }
         [smoke,done,event] if (!smoke && !done && !event) { [draftTick,clockNow] draftTick(clockNow()); }
         [msg1,host,paintDirty,vectorDirty] msg1(host[1],"setDocumentEdited:",paintDirty() || vectorDirty());
-        [timeline,advanceFrame,clockNow,action] if (timeline[1] && advanceFrame(clockNow()) && !action) { [] action = 2; }
+        [timeline] if (timeline[1]) {
+            [advanceFrame,clockNow] var tick = advanceFrame(clockNow());
+            [tick,action] if (tick==1 || (tick && !action)) { [tick] action = tick; }
+        }
         [action,done] if (action && !done) {
             [action] if (action==1) { [refreshBrushMenu] refreshBrushMenu(); }
             [present,w,h,scale,action] if (!present(w,h,scale,action==1)) {

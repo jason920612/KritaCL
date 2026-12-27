@@ -100,6 +100,11 @@ unverified proc testKraFile(url,ptr) uses [state,sampleLayers,abiCall,symbol,sto
     [ptr] var dst = ptr+11520000;
     [importKra,dst,url,load32] if (!importKra(dst,url) || load32(dst,0)!=4294934399 || load32(dst,3839996)!=4294967295) { [] return 3; }
     [msg1,classOf,url] var data = msg1(classOf("NSData"),"dataWithContentsOfURL:",url);
+    // The full white paper device alone is over 4 MB before ZIP
+    // compression. Keep the first MIME member uncompressed.
+    [msg,data] var start = msg(data,"bytes");
+    [start,msg,data,load32] if (!start || msg(data,"length")<57 || msg(data,"length")>1048576 ||
+        load32(start,8)%65536 || load32(start,26)!=8 || load32(start,18)!=19) { [] return 7; }
     [abiCall,symbol] var reader = abiCall(symbol("archive_read_new"),0,0,0,0,0,0,0);
     [reader] if (!reader) { [] return 4; }
     [verifyKraArchive,reader,data,ptr] var status = verifyKraArchive(reader,data,ptr);

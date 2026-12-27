@@ -1,7 +1,7 @@
 // Install a fully decoded document in one step. Call only with distinct,
 // live staging allocations owned by the decoder. Do not reset history or
 // touch a pixel until the entire descriptor has been validated.
-unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear] {
+unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paintUp,deselect,stackInfo,copyMem,planes,layerTile,historyCursor,revision,docBytes,docTiles,layerNameClear,deepReset] {
     [count,active,pixels,metadata] if (!pixels || !metadata || count<1 || count>12 || active<0 || active>=count) { [] return 0; }
     [] var i = 0;
     [i,count] while (i<count) {
@@ -12,6 +12,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     }
     [paintUp] paintUp();
     [deselect] deselect();
+    [deepReset] deepReset();
     [stackInfo,count] stackInfo[0] = count;
     [stackInfo,active] stackInfo[1] = active;
     [] i = 0;
@@ -88,7 +89,7 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
         [saved] return saved;
     }
     [kind] if (kind==3 || kind==6) { [exportPanel,kind] return exportPanel(kind==3 ? 0 : 1,100); }
-    [kind] if (kind>=20 && kind<35) {
+    [kind] if (kind>=20 && kind<38) {
         [kind] var size = (kind-20)%3;
         [exportPanel,kind,size] return exportPanel((kind-20)/3,size==0 ? 50 : size==1 ? 100 : 200);
     }
@@ -115,7 +116,8 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPane
 
 // ORA is the complete editable project. Keep optional data in a namespaced
 // extension so flat paint layers remain accessible to other readers.
-unverified proc projectAttributes() uses [vectorCount,vectorMode,put,num,frameRate] {
+unverified proc projectAttributes() uses [vectorCount,vectorMode,put,num,frameRate,deepAttributes] {
+    [deepAttributes] deepAttributes();
     [put] put(" kritacl:fps='");
     [num,frameRate] num(frameRate());
     [put] put("'");
@@ -127,14 +129,17 @@ unverified proc projectAttributes() uses [vectorCount,vectorMode,put,num,frameRa
 unverified proc projectPixels(pixels) uses [vectorMode,vectorCount,vectorPixels] {
     [vectorMode,vectorCount,vectorPixels,pixels] return vectorMode() && vectorCount() ? vectorPixels(pixels) : pixels;
 }
-unverified proc projectSheet(archive,directory) uses [vectorCount,svgEncode,zipEntry] {
+unverified proc projectSheet(archive,directory) uses [vectorCount,svgEncode,zipEntry,deepSheet] {
+    [deepSheet,archive,directory] var extra = deepSheet(archive,directory);
+    [extra] if (extra<0) { [] return -1; }
     [vectorCount] var n = vectorCount();
-    [n] if (!n) { [] return 0; }
-    [zipEntry,archive,directory,svgEncode,n] return zipEntry(archive,directory,"KritaCL/vectors.svg",svgEncode(n,0)) ? 1 : -1;
+    [n] if (!n) { [extra] return extra; }
+    [zipEntry,archive,directory,svgEncode,n,extra] return zipEntry(archive,directory,"KritaCL/vectors.svg",svgEncode(n,0)) ? extra+1 : -1;
 }
 // Encode a successful staging result as rate * 512 + visible * 256 + count.
 // Even an empty 12 fps document has a nonzero token.
-unverified proc projectStage(root,members) uses [oraAttr,oraNumber,oraIs,msg1,ns,svgStage] {
+unverified proc projectStage(root,members) uses [oraAttr,oraNumber,oraIs,msg1,ns,svgStage,deepStage] {
+    [deepStage,root,members] if (!deepStage(root,members)) { [] return 0; }
     [oraAttr,root] var mode = oraAttr(root,"kritacl:vectors","none");
     [oraNumber,oraAttr,root] var fps = oraNumber(oraAttr(root,"kritacl:fps","12"),0);
     [fps] if (fps!=6 && fps!=12 && fps!=24) { [] return 0; }
@@ -145,7 +150,8 @@ unverified proc projectStage(root,members) uses [oraAttr,oraNumber,oraIs,msg1,ns
     [svgStage,data] var staged = svgStage(data);
     [staged,visible,fps] return staged>1 ? fps*512+visible*256+staged-1 : 0;
 }
-unverified proc projectInstall(token) uses [timeline,svgInstall,leaveVectorMode,enterVectorEdit] {
+unverified proc projectInstall(token) uses [timeline,svgInstall,leaveVectorMode,enterVectorEdit,deepInstall] {
+    [deepInstall] deepInstall();
     [timeline,token] timeline[2] = token/512;
     [svgInstall,token] svgInstall(token%256);
     [token] if (token/256%2) { [enterVectorEdit] enterVectorEdit(); }

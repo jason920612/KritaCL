@@ -1,8 +1,10 @@
 // Export kinds 0, 1 and 2 are the composite as PNG, JPEG and 16-bit TIFF.
+// Kind 5 composites all visible layers in RGBA16 over transparent black.
 // Kinds 3 and 4 export the active layer, preserving the original alpha
 // independent of the visibility and opacity used when compositing it.
 unverified proc exportValid(kind,scale) uses [selection,docWidth,docHeight] {
     [scale] if (scale!=50 && scale!=100 && scale!=200) { [] return 0; }
+    [kind] if (kind==5) { [scale] return scale==100; }
     [kind] if (kind!=4) { [kind] return kind>=0 && kind<4; }
     [selection,docWidth,docHeight] return selection[0] && selection[1]>=0 && selection[2]>=0 &&
         selection[3]>=selection[1] && selection[4]>=selection[2] && selection[3]<docWidth() && selection[4]<docHeight();
@@ -35,7 +37,8 @@ unverified proc ellipseImage(pixels) uses [exportSize,memAlloc,memFree,copyMem,s
     [result] return result;
 }
 
-unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,ellipseImage] {
+unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot,abiVec,symbol,vec,selection,exportSize,releaseImage,docWidth,docHeight,ellipseImage,deepSnapshot] {
+    [kind] if (kind==2 || kind==5) { [deepSnapshot,kind] return deepSnapshot(kind==2); }
     [kind,layerPointer,layerActive,state] var pixels = kind>=3 ? layerPointer(layerActive()) : state[9];
     [pixels] if (!pixels) { [] return 0; }
     [kind,selection] if (kind==4 && selection[5]) { [ellipseImage,pixels] return ellipseImage(pixels); }
@@ -48,11 +51,10 @@ unverified proc exportSource(kind) uses [layerPointer,layerActive,state,snapshot
     [crop] return crop;
 }
 
-// Resample once in premultiplied sRGB, after cropping. A 16-bit TIFF
-// expands the 8-bit document and cannot recover extra source precision.
+// Resample the high-precision composite only if requested.
 unverified proc exportRender(kind,scale) uses [exportSource,exportSize,abiCall,gfx,newBitmap,symbol,abiVec,vec,releaseImage] {
     [exportSource,kind] var image = exportSource(kind);
-    [image,scale,kind] if (!image || (scale==100 && kind!=2)) { [image] return image; }
+    [image,scale] if (!image || scale==100) { [image] return image; }
     [exportSize,kind,scale] var w = exportSize(kind,scale,0);
     [exportSize,kind,scale] var h = exportSize(kind,scale,1);
     // kCGBitmapByteOrder16Little | kCGImageAlphaPremultipliedLast
@@ -180,13 +182,13 @@ unverified proc exportPanel(kind,scale) uses [exportValid,msg,classOf,msg1,ns,ca
     [put,ext] put(ext);
     [msg1,panel,ns,finish] msg1(panel,"setNameFieldStringValue:",ns(finish()));
     [capture] capture();
-    [put,kind] put(kind==4 ? "目前圖層的選取範圍" : kind==3 ? "目前圖層（保留透明度）" : "合成圖");
+    [put,kind] put(kind==5 ? "可見圖層合成（透明 16 位元）" : kind==4 ? "目前圖層的選取範圍" : kind==3 ? "目前圖層（保留透明度）" : "合成圖");
     [put] put("  ·  sRGB  ·  ");
     [num,exportSize,kind,scale] num(exportSize(kind,scale,0));
     [put] put(" × ");
     [num,exportSize,kind,scale] num(exportSize(kind,scale,1));
     [put] put(" 像素");
-    [kind] if (kind==2) { [put] put("\n將 8 位元畫布轉存為每色頻 16 位元 TIFF。"); }
+    [kind] if (kind==2) { [put] put("\n使用 16 位元合成，輸出白底 TIFF。"); }
     [msg1,panel,ns,finish] msg1(panel,"setMessage:",ns(finish()));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

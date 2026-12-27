@@ -1,0 +1,161 @@
+// ORA stores the immutable source separately. Its ordinary PNG layer is
+// a preview so unaware readers can still render the current adjustments.
+buffer deepPending[5]; // autoreleased data, logical index + 1, gain, contrast, saturation
+unverified proc deepReset() uses [deepSource,stackInfo,msg] {
+    [deepSource] if (deepSource[0]) { [msg,deepSource] msg(deepSource[0],"release"); }
+    [deepSource] deepSource[0] = 0;
+    [stackInfo] stackInfo[1202] = 0;
+    [] return 1;
+}
+unverified proc deepAttributes() uses [stackInfo,layerCount,layerId,put,num] {
+    [stackInfo] if (!stackInfo[1202]) { [] return 0; }
+    [] var i = 0;
+    [i,layerCount,layerId,stackInfo] while (i<layerCount() && layerId(i)!=stackInfo[1202]) { [i] i = i+1; }
+    [put] put(" kritacl:rgba16='");
+    [num,i] num(i+1);
+    [put] put("' kritacl:gain='");
+    [num,stackInfo] num(stackInfo[1203]);
+    [put] put("' kritacl:contrast='");
+    [num,stackInfo] num(stackInfo[1204]);
+    [put] put("' kritacl:chroma='");
+    [num,stackInfo] num(stackInfo[1205]);
+    [put] put("'");
+    [] return 1;
+}
+unverified proc deepSheet(archive,directory) uses [stackInfo,zipEntry,deepSource] {
+    [stackInfo] if (!stackInfo[1202]) { [] return 0; }
+    [zipEntry,archive,directory,deepSource] return zipEntry(archive,directory,"KritaCL/source.rgba16",deepSource[0]) ? 1 : -1;
+}
+unverified proc deepCheck(data) uses [msg,docBytes,load32] {
+    [docBytes] var bytes = docBytes()*2;
+    [data,bytes,msg] if (!data || msg(data,"length")!=bytes) { [] return 0; }
+    [msg,data] var src = msg(data,"bytes");
+    [] var i = 0;
+    [i,bytes] while (i<bytes) {
+        [load32,src,i] var rg = load32(src,i);
+        [load32,src,i] var ba = load32(src,i+4);
+        [ba] var a = ba/65536;
+        [rg,ba,a] if (rg%65536>a || rg/65536>a || ba%65536>a) { [] return 0; }
+        [i] i = i+8;
+    }
+    [] return 1;
+}
+unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraNumber,msg,deepCheck,oraIs] {
+    [deepPending] deepPending[0] = 0;
+    [msg1,members,ns] var data = msg1(members,"objectForKey:",ns("KritaCL/source.rgba16"));
+    [oraNumber,oraAttr,root] var index = oraNumber(oraAttr(root,"kritacl:rgba16","0"),0);
+    [index] if (!index) { [data] return !data; }
+    [msg,msg1,root] var total = msg(msg1(root,"childAtIndex:",0),"childCount");
+    [index,total,oraIs,oraAttr,root] if (index<1 || index>12 || index>=total ||
+        !oraIs(oraAttr(root,"kritacl:paper",""),"white")) { [] return 0; }
+    [oraNumber,oraAttr,root] var gain = oraNumber(oraAttr(root,"kritacl:gain","100"),0);
+    [oraNumber,oraAttr,root] var contrast = oraNumber(oraAttr(root,"kritacl:contrast","100"),0);
+    [oraNumber,oraAttr,root] var chroma = oraNumber(oraAttr(root,"kritacl:chroma","100"),0);
+    [gain,contrast,chroma,deepCheck,data] if (gain<0 || gain>400 || contrast<0 || contrast>400 ||
+        chroma<0 || chroma>400 || !deepCheck(data)) { [] return 0; }
+    [deepPending,data] deepPending[0] = data;
+    [deepPending,index] deepPending[1] = index;
+    [deepPending,gain] deepPending[2] = gain;
+    [deepPending,contrast] deepPending[3] = contrast;
+    [deepPending,chroma] deepPending[4] = chroma;
+    [] return 1;
+}
+unverified proc deepBind(data,p,gain,contrast,chroma) uses [msg,deepSource,stackInfo,toneRender,planes,layerTile,docTiles] {
+    [deepSource,data,msg] deepSource[0] = msg(data,"retain");
+    [stackInfo,p] stackInfo[1202] = p+1;
+    [stackInfo,gain] stackInfo[1203] = gain;
+    [stackInfo,contrast] stackInfo[1204] = contrast;
+    [stackInfo,chroma] stackInfo[1205] = chroma;
+    [toneRender,msg,data,planes,p,gain,contrast,chroma] toneRender(msg(data,"bytes"),0,planes[p],gain,contrast,chroma);
+    [] var i = 0;
+    [i,docTiles] while (i<docTiles()) {
+        [layerTile,i] layerTile(i);
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+unverified proc deepInstall() uses [deepPending,deepBind,layerSlot] {
+    [deepPending] if (!deepPending[0]) { [] return 1; }
+    [deepBind,deepPending,layerSlot] return deepBind(deepPending[0],layerSlot(deepPending[1]-1),
+        deepPending[2],deepPending[3],deepPending[4]);
+}
+
+// Opening a 16-bit PNG or TIFF creates a protected source with a clean
+// editable plane above it. A failed import leaves existing history intact.
+unverified proc openDeep(data) uses [deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,replaceDocument,deepBind,installLayerName,ns,deepCheck] {
+    [deepInput,data] var raw = deepInput(data);
+    [raw] if (!raw) { [] return 0; }
+    [paintUp] paintUp();
+    [setExtent,deepDimensions] var old = setExtent(deepDimensions[0],deepDimensions[1]);
+    [old] if (!old) { [] return 0; }
+    [deepCheck,raw] if (!deepCheck(raw)) { [restoreExtent,old] restoreExtent(old); [] return 0; }
+    [memAlloc,docBytes] var stage = memAlloc(32+docBytes()*2);
+    [stage] if (!stage) { [restoreExtent,old] restoreExtent(old); [] return 0; }
+    [store32,stage] store32(stage,0,1);
+    [store32,stage] store32(stage,4,100);
+    [store32,stage] store32(stage,16,1);
+    [store32,stage] store32(stage,20,100);
+    [replaceDocument,stage] var ok = replaceDocument(2,1,stage+32,stage);
+    [memFree,stage] memFree(stage);
+    [ok] if (!ok) { [restoreExtent,old] restoreExtent(old); [] return 0; }
+    [installLayerName,ns] installLayerName(0,ns("原圖 16"));
+    [deepBind,raw] return deepBind(raw,0,100,100,100);
+}
+unverified proc openImageFile(url,tiff) uses [readLocalFile,msg,load32,openDeep,loadImageDocument] {
+    [readLocalFile,url] var data = readLocalFile(url);
+    [data,msg] if (!data || msg(data,"length")<28) { [] return 0; }
+    [msg,data] var bytes = msg(data,"bytes");
+    [tiff,load32,bytes] if (tiff || (load32(bytes,0)==1196314761 && load32(bytes,24)%256==16)) {
+        [openDeep,data] return openDeep(data);
+    }
+    [loadImageDocument,url] return loadImageDocument(url,0);
+}
+
+unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBegin,toneRender,msg,deepSource,planes,docTiles,editTiles,editCommit] {
+    [paintUp] paintUp();
+    [stackInfo] var p = stackInfo[1202]-1;
+    [p,gain,contrast,chroma,stackInfo] if (p<0 || gain<0 || gain>400 || contrast<0 || contrast>400 ||
+        chroma<0 || chroma>400 || (gain==stackInfo[1203] && contrast==stackInfo[1204] && chroma==stackInfo[1205])) { [] return 0; }
+    [editBegin,p] editBegin(p);
+    [stackInfo,gain] stackInfo[1203] = gain;
+    [stackInfo,contrast] stackInfo[1204] = contrast;
+    [stackInfo,chroma] stackInfo[1205] = chroma;
+    [toneRender,msg,deepSource,planes,p,gain,contrast,chroma] toneRender(msg(deepSource[0],"bytes"),0,planes[p],gain,contrast,chroma);
+    [] var i = 0;
+    [i,docTiles] while (i<docTiles()) {
+        [editTiles,i] editTiles[i] = 1;
+        [i] i = i+1;
+    }
+    [editCommit] return editCommit(1);
+}
+unverified proc gradePanel() uses [paintUp,state,msg,msg1,classOf,ns,msgV,vec,stackInfo,uiValue,transformField,transformNumber,gradeSource] {
+    [paintUp] paintUp();
+    [state] state[10] = 0;
+    [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
+    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("16 位元原圖調色"));
+    [stackInfo] if (!stackInfo[1202]) {
+        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請先開啟 16 位元 PNG、TIFF，或含有高精度原圖的 ORA 專案。"));
+        [msg,alert] msg(alert,"runModal");
+        [] return 0;
+    }
+    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("每次都從原圖重新計算。各項範圍為 0–400%，100% 為原值。"));
+    [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,100)),"autorelease");
+    [transformField,view,uiValue,stackInfo] var gain = transformField(view,70,"亮度增益 %",uiValue(stackInfo[1203],""));
+    [transformField,view,uiValue,stackInfo] var contrast = transformField(view,37,"對比 %",uiValue(stackInfo[1204],""));
+    [transformField,view,uiValue,stackInfo] var chroma = transformField(view,4,"飽和度 %",uiValue(stackInfo[1205],""));
+    [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("還原原圖"));
+    [msg1,msg,alert,gain] msg1(msg(alert,"window"),"setInitialFirstResponder:",gain);
+    [msg,alert] var answer = msg(alert,"runModal");
+    [answer] while (answer==1000) {
+        [transformNumber,gain] var g = transformNumber(gain,0,400);
+        [transformNumber,contrast] var c = transformNumber(contrast,0,400);
+        [transformNumber,chroma] var s = transformNumber(chroma,0,400);
+        [g,c,s] if (g<=400 && c<=400 && s<=400) { [gradeSource,g,c,s] return gradeSource(g,c,s); }
+        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 0 至 400 的整數。"));
+        [msg,alert] answer = msg(alert,"runModal");
+    }
+    [answer,gradeSource] return answer==1002 ? gradeSource(100,100,100) : 0;
+}
