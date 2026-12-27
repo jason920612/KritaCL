@@ -66,31 +66,46 @@ buffer onionCache[6]; // pixels, revision, index, width, height, paper
 // Ordinary cels remain independent of the visibility of their own paint
 // layer. Apply visible filters above them in the same group or an ancestor.
 // An adjustment changes color only, never the silhouette used by onion skin.
-// Per step: physical filter slot, opacity, linked alpha pointer, attached mask.
-unverified proc celPlan(index) uses [stackInfo,layerCount,layerSlot,folderContains,folderOf,folderContribution,tileView,renderMaskMap,slotFilter,slotLink,putCelStep,slotOpacity] {
-    [stackInfo] if (!stackInfo[8]) { [] return 0; }
+// Stack storage is four words per slot. Use one negative list pointer per
+// masked ancestor, and three words per filter (slot and opacity packed
+// together, linked alpha pointer, attached map). Each group closes before
+// any filters in its parent so these see the group's final silhouette.
+unverified proc celClose(n,group,ancestor) uses [matteList,putCelStep,folderParent] {
+    [group,ancestor] while (group && group!=ancestor) {
+        [matteList,group] var list = matteList(-group);
+        [list] if (list) {
+            [putCelStep,n,list] putCelStep(n,-list);
+            [n] n = n+1;
+        }
+        [folderParent,group] group = folderParent(group);
+    }
+    [n] return n;
+}
+unverified proc celPlan(index) uses [folderOf,stackInfo,layerCount,layerSlot,slotFilter,folderContribution,folderContains,celClose,slotLink,putCelStep,slotOpacity,tileView,renderMaskMap] {
+    [folderOf,index] var group = folderOf(index);
     [] var n = 0;
     [index] var i = index+1;
-    [i,layerCount] while (i<layerCount()) {
+    [stackInfo,i,layerCount] while (stackInfo[8] && i<layerCount()) {
         [layerSlot,i] var p = layerSlot(i);
-        [p,folderContribution,folderContains,folderOf,i,index,slotFilter] if (slotFilter(p) &&
-            folderContribution(p,-1) && folderContains(folderOf(i),index)) {
-            [p,slotLink] var source = slotLink(p);
-            [n,p,putCelStep] putCelStep(n,p);
-            [n,p,putCelStep,slotOpacity] putCelStep(n+1,slotOpacity(p));
-            [n,source,tileView,putCelStep] putCelStep(n+2,source ? tileView(source-1) : 0);
-            [n,renderMaskMap,p,putCelStep] putCelStep(n+3,renderMaskMap(p));
-            [n] n = n+4;
+        [slotFilter,p,folderContribution,folderContains,folderOf,i,index] if (slotFilter(p) && folderContribution(p,-1) && folderContains(folderOf(i),index)) {
+            [folderOf,i] var ancestor = folderOf(i);
+            [celClose,n,group,ancestor] n = celClose(n,group,ancestor);
+            [ancestor] group = ancestor;
+            [slotLink,p] var source = slotLink(p);
+            [putCelStep,n,p,slotOpacity] putCelStep(n,101*p+slotOpacity(p));
+            [putCelStep,n,source,tileView] putCelStep(n+1,source ? tileView(source-1) : 0);
+            [putCelStep,n,renderMaskMap,p] putCelStep(n+2,renderMaskMap(p));
+            [n] n = n+3;
         }
         [i] i = i+1;
     }
-    [n] return n;
+    [celClose,n,group] return celClose(n,group,0);
 }
 
 // Frame preview, ghosts and both animation encoders consume the same
 // premultiplied image. A temporary bitmap owns the masked copy, leaving
 // the plane and the current frame preview untouched on export.
-unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix,slotFilter,slotLink,celStep,matteColor,celMatte,folderOf,matteList,folderParent] {
+unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,adjustSample,snapshot,docWidth,docHeight,newBitmap,abiCall,symbol,gfx,load32,store32,renderCoverage,brushMix,slotFilter,slotLink,celStep,matteColor,mattePivot,matteProjected] {
     [layerSlot,index] var p = layerSlot(index);
     [p,slotFilter] if (p<0 || slotFilter(p)) { [] return 0; }
     [celPlan,index] var end = celPlan(index);
@@ -99,8 +114,8 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
     [renderMaskMap,p] var map = renderMaskMap(p);
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
-    [celMatte,folderOf,index] var parent = celMatte(folderOf(index));
-    [map,link,end,parent] if (!map && !link && !end && !parent) { [snapshot,src,w,h] return snapshot(src,w,h); }
+    [map,mattePivot] var pivot = map<0 ? mattePivot(-map) : 0;
+    [map,link,end] if (!map && !link && !end) { [snapshot,src,w,h] return snapshot(src,w,h); }
     [newBitmap,w,h] var ctx = newBitmap(0,w,h);
     [ctx] if (!ctx) { [] return 0; }
     [abiCall,symbol,ctx] var dst = abiCall(symbol("CGBitmapContextGetData"),ctx,0,0,0,0,0,0);
@@ -109,21 +124,21 @@ unverified proc celImage(index) uses [layerSlot,tileView,renderMaskMap,celPlan,a
         [] var pos = 0;
         [w,h] var bytes = w*h*4;
         [pos,bytes] while (pos<bytes) {
-            [load32,src,pos] var color = load32(src,pos);
+            [pivot,matteProjected,p,pos,load32,src] var color = pivot ? matteProjected(p,pos/4,pivot) : load32(src,pos);
             [color] if (color) {
-                [map] if (map<0) { [matteColor,color,map,pos] color = matteColor(color,-map,pos/4); }
+                [map,pivot] if (map<0 && !pivot) { [matteColor,color,map,pos] color = matteColor(color,-map,pos/4); }
                 [renderCoverage,link,map,pos] var weight = renderCoverage(link,map,pos);
                 [weight] if (weight<255) { [weight,brushMix,color] color = weight ? brushMix(0,color,weight) : 0; }
                 [] var j = 0;
                 [j,end,color] while (j<end && color) {
-                    [adjustSample,j,color,pos,celStep] color = adjustSample(celStep(j),color,pos,celStep(j+1),
-                        celStep(j+2),celStep(j+3));
-                    [j] j = j+4;
-                }
-                [parent] var group = parent;
-                [color,group] while (color && group) {
-                    [matteColor,color,matteList,group,pos] color = matteColor(color,matteList(-group),pos/4);
-                    [celMatte,folderParent,group] group = celMatte(folderParent(group));
+                    [celStep,j] var step = celStep(j);
+                    [step] if (step<0) {
+                        [matteColor,color,step,pos] color = matteColor(color,-step,pos/4);
+                        [j] j = j+1;
+                    } else {
+                        [adjustSample,step,color,pos,celStep,j] color = adjustSample(step/101,color,pos,step%101,celStep(j+1),celStep(j+2));
+                        [j] j = j+3;
+                    }
                 }
             }
             [store32,dst,pos,color] store32(dst,pos,color);
@@ -401,9 +416,4 @@ unverified proc saveGIFPanel(fps) uses [gifTicks,animationLimitAlert,classOf,msg
         [msg1,panel,classOf,ns] msg1(panel,"setAllowedFileTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ns("gif")));
     }
     [presentAnimationCopy,panel,encodeGIF,fps] return presentAnimationCopy(panel,encodeGIF(fps));
-}
-
-unverified proc celMatte(id) uses [matteList,folderParent] {
-    [id,matteList] while (id && !matteList(-id)) { [folderParent,id] id = folderParent(id); }
-    [id] return id;
 }

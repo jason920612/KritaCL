@@ -8,8 +8,8 @@ CL_SOURCE_SHA := 0a8beadd899d2d8b1e38561a9724c5df1e238236f78f548ea51fcdb9a9c5065
 CL_STOCK_SHA := b83c9285c1e02e3cbce1b4f84aeff1a62ae2c830159945496ba536d8c5a2a1e7
 # Stock still emits a two-bank publisher. The first pass builds the
 # compiler that can emit a four-bank publisher for the next two passes.
-CL_DESKTOP_SEED_SHA := 837ebf06fe47f9c86363fa14ac20e194b790d42b155baa05f462cccd0818edfe
-CL_DESKTOP_SHA := f5835f6552e8c4c02110b8946c4881c06def3007824dfe1831455f1d734982d0
+CL_DESKTOP_SEED_SHA := 8ed89f4fc36d12da901b206c92799c936d651fb1ae4173b0402ece2c2de5f717
+CL_DESKTOP_SHA := 399b24b4b4bba83ea6639f3fd4b3036d542eff52e2ece6f47a049a813bf8c8d2
 
 # The published Apple Silicon seed exhausts its expression table while
 # compiling the current compiler. The first bridge lacks the proof budget
@@ -25,7 +25,7 @@ CL_SEED_SHA := 1352149f4503f3dc38b1bb20d9273d1f94b2808dcaa0a15a7a262cd7e411a208
 CL_BRIDGE_STOCK_SHA := b42e9a552055438753ec43420d72ae286b2a8a3d8bae55ddebcab81f83c72501
 
 # Check the upstream baseline before regenerating the reviewed desktop manifests.
-# At most 240 members, 1 MiB each, 2 MiB aggregate. Even the last EOF
+# At most 240 members, 1 MiB each, 4 MiB aggregate. Even the last EOF
 # (240 * 1100000 + 1048577) has an i32 token header (position * 8 + 4).
 # The 4096 definition rows include a checked prefix of at most 1024.
 # Raw statements extend the table to 32767 entries. Checked statements
@@ -143,6 +143,10 @@ define verify_capacity
 	    ./capacity "$$file" > "$$file"; \
 	done; \
 	while IFS= read -r name; do : > "$$name"; done < members; \
+	./capacity page > member3.cl; \
+	cp member3.cl member4.cl; \
+	test "$$(wc -c < member3.cl)" -eq 1048576; \
+	test "$$(cat first.cl member2.cl member3.cl member4.cl last.cl | wc -c)" -eq 4194304; \
 	"$$compiler" check limit.clproj > out; \
 	grep -Fqx 'EXEMPT 4095 procedures, 0 buffers; dependencies checked' out; \
 	"$$compiler" graph limit.clproj > graph.json; \
@@ -159,9 +163,12 @@ define verify_capacity
 	./textProbe > emitted; \
 	printf ok > expected; \
 	cmp emitted expected; \
-	./capacity byte > member3.cl; \
-	reject limit.clproj 'limit project bytes'; \
-	: > member3.cl; \
+	./capacity byte > member5.cl; \
+	reject limit.clproj 'last.cl:1: limit project bytes'; \
+	: > member5.cl; \
+	./capacity byte >> member4.cl; \
+	reject limit.clproj 'runtime: expected text up to 1 MiB without NUL'; \
+	cp member3.cl member4.cl; \
 	reject extra.clproj ': limit'; \
 	./capacity procedure >> first.cl; \
 	: > member2.cl; \

@@ -180,7 +180,7 @@
 @@ -64,3 +64,3 @@
              [total,len,src] total = total+len(src);
 -            [total] if (total>1048576) { [issue,sourcePosition,i] issue(sourcePosition(i,1),"limit","project bytes"); }
-+            [total] if (total>2097152) { [issue,sourcePosition,i] issue(sourcePosition(i,1),"limit","project bytes"); }
++            [total] if (total>4194304) { [issue,sourcePosition,i] issue(sourcePosition(i,1),"limit","project bytes"); }
              [lex,src,next,i] var end = lex(src,next,i);
 --- a/compiler/contracts.cl
 +++ b/compiler/contracts.cl

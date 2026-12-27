@@ -3,8 +3,9 @@
 // to record zero, even when that physical layer is no longer in use.
 // Lists are immutable after publication. Each row holds a reference to
 // a plane, so reordering or duplicating a mask never copies its pixels.
-// List: count, current index, history epoch, next tracked list.
-// Row: plane owner, enabled, title length and 96 UTF-8 bytes plus NUL.
+// List: count, current index, history epoch, next tracked list,
+// then a lazily derived projection index and trigonometric coefficients.
+// Row: 128 bytes of mask metadata, then 96 bytes of effect parameters.
 // Plane owner: padded bytes, list references, history epoch.
 buffer matteState[5]; // pool head, owner being painted, pending edit, prior list, pool count
 
@@ -25,7 +26,7 @@ unverified proc matteActive(owner) uses [matteList,load64] {
     [list,load64] return list ? load64(list+8) : 0;
 }
 unverified proc matteRow(list,i) uses [] {
-    [list,i] return list+32+i*128;
+    [list,i] return list+64+i*224;
 }
 unverified proc matteAt(list,i) uses [load64,matteRow] {
     [load64,matteRow,list,i] return load64(load64(matteRow(list,i)));
@@ -74,7 +75,7 @@ unverified proc matteAdvanced() uses [matteList,layerCount,orderSlot,layerCapaci
 
 unverified proc matteMake(n,active) uses [memAlloc,store64] {
     [n,active] if (n<1 || n>256 || active<0 || active>=n) { [] return 0; }
-    [memAlloc,n] var list = memAlloc(32+128*n);
+    [memAlloc,n] var list = memAlloc(64+224*n);
     [list] if (list) {
         [store64,list,n] store64(list,n);
         [store64,list,active] store64(list+8,active);
@@ -114,7 +115,7 @@ unverified proc matteBind(row,plane) uses [memAlloc,matteDropRef,load64,store64]
     [] return 1;
 }
 unverified proc matteShare(row,source) uses [copyMem,load64,store64] {
-    [copyMem,row,source] copyMem(row,source,128);
+    [copyMem,row,source] copyMem(row,source,224);
     [load64,row] var ref = load64(row);
     [store64,ref,load64] store64(ref+8,load64(ref+8)+1);
     [] return 1;
@@ -143,7 +144,7 @@ unverified proc matteCost(list,size) uses [load64,historyEpoch,matteRow,store64]
     [list,load64,historyEpoch] if (!list || load64(list+16)==historyEpoch[0]) { [] return 0; }
     [store64,list,historyEpoch] store64(list+16,historyEpoch[0]);
     [load64,list] var i = load64(list);
-    [i] var cost = 32+i*128;
+    [i] var cost = 64+i*224;
     [i] while (i) {
         [i] i = i-1;
         [load64,matteRow,list,i] var ref = load64(matteRow(list,i));
@@ -175,13 +176,19 @@ unverified proc matteSweep(reset) uses [matteState,load64,historyEpoch,matteDisc
 // A negative map is a stack of masks. A positive map keeps the original
 // single-mask path and its full-speed tile renderer. On RGBA8, rounding
 // after every mask matters even when the blend mode is normal.
-unverified proc matteColor(pixel,list,index) uses [load64,matteRow,load32,matteAt,brushMix] {
-    [] var i = 0;
-    [load64,list] var count = load64(list);
+unverified proc matteColor(pixel,list,index) uses [matteRange,load64] {
+    [matteRange,pixel,list,index,load64] return matteRange(pixel,list,index,0,load64(list));
+}
+unverified proc matteRange(pixel,list,index,i,count) uses [load64,matteRow,load32,matteAt,adjustPixel,brushMix] {
     [pixel,i,count] while (pixel && i<count) {
         [load64,matteRow,list,i] if (load64(matteRow(list,i)+8)) {
             [load32,matteAt,list,i,index] var weight = load32(matteAt(list,i),index)%256;
-            [weight] if (weight<255) { [weight,brushMix,pixel] pixel = weight ? brushMix(0,pixel,weight) : 0; }
+            [matteRow,list,i] var spec = matteRow(list,i)+128;
+            [load64,spec] if (load64(spec)==1) {
+                [adjustPixel,spec,pixel,weight,load64] pixel = adjustPixel(-spec,pixel,weight*load64(spec+80),25500);
+            } else {
+                [weight] if (weight<255) { [weight,brushMix,pixel] pixel = weight ? brushMix(0,pixel,weight) : 0; }
+            }
         }
         [i] i = i+1;
     }
@@ -220,10 +227,38 @@ unverified proc matteReused(src,dst,i) uses [load64,matteRow,matteDropRef,matteS
             [matteRow,dst,i] var row = matteRow(dst,i);
             [matteDropRef,load64,row] matteDropRef(load64(row));
             [matteShare,row,matteRow,dst,j] matteShare(row,matteRow(dst,j));
-            [copyMem,row,matteRow,src,i] copyMem(row+8,matteRow(src,i)+8,120);
+            [copyMem,row,matteRow,src,i] copyMem(row+8,matteRow(src,i)+8,216);
             [] return 1;
         }
         [j] j = j+1;
     }
     [] return 0;
+}
+
+
+unverified proc matteHasEffects(list) uses [load64,matteRow] {
+    [list] if (!list) { [] return 0; }
+    [load64,list] var i = load64(list);
+    [i] while (i) {
+        [i] i = i-1;
+        [load64,matteRow,list,i] if (load64(matteRow(list,i)+128)) { [] return 1; }
+    }
+    [] return 0;
+}
+
+unverified proc matteSpatialValid(list) uses [load64,matteRow] {
+    [] var n = 0;
+    [load64,list] var i = load64(list);
+    [i] while (i) {
+        [i] i = i-1;
+        [matteRow,list,i] var row = matteRow(list,i);
+        [load64,row] if (load64(row+128)==2 && load64(row+8)) { [n] n = n+1; }
+    }
+    [n] return n<=1;
+}
+
+
+unverified proc matteEffectKind(owner,i) uses [matteList,load64,matteRow] {
+    [matteList,owner] var list = matteList(owner);
+    [list,i,load64,matteRow] return list && i>=0 && i<load64(list) ? load64(matteRow(list,i)+128) : 0;
 }

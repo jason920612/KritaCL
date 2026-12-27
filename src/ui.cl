@@ -1261,7 +1261,7 @@ unverified proc uiDrop() uses [uiPicker,layerSetOpacity] {
     [] return 1;
 }
 
-unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode,matteEditOwner,matteCount,layerSlot,mattePanel] {
+unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,objectHit,state,adjustKind,fxOpen,uiLayerY,uiLayerHeight,layerAdd,layerDelete,layerShift,layerSelect,layerToggle,folderList,folderOf,folderRowHit,uiPicker,uiClamp,layerToggleLock,blendPopup,uiLayerJump,uiLayerOffset,uiLayerRows,opacityBadge,opacityEditing,opacityUI,leaveVectorMode,matteEditOwner,matteCount,layerSlot,mattePanel,matteHasEffects,matteList] {
     [state] if (state[19]) { [objectHit,sx,y,h] return objectHit(sx,y,h); }
     [y,uiLayerY,h] var dy = y-uiLayerY(h);
     [dy,sx,uiLayerJump,y,h] if (dy>=60 && sx>=230 && uiLayerJump(y,h)) {
@@ -1300,7 +1300,7 @@ unverified proc uiLayerHit(sx,y,h) uses [folderReveal,folderRowAt,layerActive,ob
     [badge,sx] if (badge && sx>=185 && sx<229) {
         [leaveVectorMode] leaveVectorMode();
         [opacityEditing,matteEditOwner] if (opacityEditing() && matteEditOwner()<0) { [opacityUI] opacityUI(3); }
-        [matteCount,layerSlot,i] if (matteCount(layerSlot(i))>1) { [mattePanel] return mattePanel(); }
+        [matteCount,layerSlot,i,matteHasEffects,matteList] if (matteCount(layerSlot(i))>1 || matteHasEffects(matteList(layerSlot(i)))) { [mattePanel] return mattePanel(); }
         [opacityUI,badge] opacityUI(badge==2 ? 4 : 3);
         [] return 1;
     }

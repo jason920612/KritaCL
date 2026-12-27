@@ -283,10 +283,10 @@ unverified proc flipLayer(vertical) uses [editablePlane,selection,selectionLeft,
     [changed,editCommit] return changed ? editCommit(1) : 0;
 }
 
-unverified proc clearSelected() uses [editablePlane,selection,selectionLeft,selectionRight,paintClear,editBegin,selectedWrite,editCommit,docWidth,slotLock] {
+unverified proc clearSelected() uses [editablePlane,selection,selectionLeft,selectionRight,paintClear,editBegin,selectedWrite,editCommit,docWidth,slotLock,mattePivot,matteList] {
     [docWidth] var width = docWidth();
     [editablePlane] var p = editablePlane();
-    [p,slotLock] if (p<0 || slotLock(p)) { [] return 0; }
+    [p,slotLock,selection,mattePivot,matteList] if (p<0 || slotLock(p) || (selection[0] && mattePivot(matteList(p)))) { [] return 0; }
     [selection] if (!selection[0]) { [paintClear] return paintClear(); }
     [editBegin,p] editBegin(p);
     [] var changed = 0;

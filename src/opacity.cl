@@ -7,14 +7,14 @@
 // Reserve for the live stack, 100 historical versions and one staged canvas.
 buffer opacityState[6]; // edit slot + 1, wet map, gray surface, surface key, pool size, solo
 
-unverified proc opacityEditing() uses [opacityState,stackInfo,orderSlot,slotMap,slotDisabled,folderContains,layerActive,matteEnabled,matteActive] {
+unverified proc opacityEditing() uses [opacityState,stackInfo,orderSlot,slotMap,slotDisabled,folderContains,layerActive,matteEnabled,matteActive,matteEffectKind] {
     [stackInfo,opacityState] if (!stackInfo[0] || !opacityState[0]) { [] return 0; }
     [opacityState] if (opacityState[0]<0) {
         [opacityState] var group = opacityState[0];
         [folderContains,group,layerActive,matteEnabled,matteActive] return folderContains(-group,layerActive()) && matteEnabled(group,matteActive(group));
     }
     [stackInfo,orderSlot] var p = orderSlot(stackInfo[1]);
-    [opacityState,p,slotMap,slotDisabled] return opacityState[0]==p+1 && slotMap(p) && !slotDisabled(p);
+    [opacityState,p,slotMap,slotDisabled,matteEffectKind,matteActive] return opacityState[0]==p+1 && slotMap(p) && !slotDisabled(p) && matteEffectKind(p,matteActive(p))!=2;
 }
 unverified proc opacityExit() uses [finishStroke,opacityState] {
     [finishStroke] if (!finishStroke()) { [] return 0; }

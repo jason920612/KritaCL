@@ -57,7 +57,7 @@ unverified proc matteSelect(owner,i) uses [matteCopy,mattePixels,applyMask] {
     [applyMask,ptr] return applyMask(ptr,0);
 }
 // Insertion goes above the selected row. Other rows keep their references.
-unverified proc matteRevise(owner,i,op,name) uses [matteCount,matteMake,opacityBuild,ns,tr,matteFill,memFree,matteInherit,matteRow,matteRename,store64,load64,matteDiscard,matteShare] {
+unverified proc matteRevise(owner,i,op,name) uses [matteCount,matteMake,opacityBuild,ns,tr,matteFill,memFree,matteInherit,matteRow,matteRename,store64,load64,matteDiscard,matteShare,matteSpatialValid] {
     [matteCount,owner] var n = matteCount(owner);
     [op,i] if (op<=2 && i<0) { [n] i = n-1; }
     [op,i,n] var active = op<=2 || op==5 || op==6 ? i+1 : op==7 ? i-1 : op==8 && i==n-1 ? i-1 : i;
@@ -85,7 +85,7 @@ unverified proc matteRevise(owner,i,op,name) uses [matteCount,matteMake,opacityB
     [matteRow,list,active] var row = matteRow(list,active);
     [ok,op,name] if (ok && (op==3 || (op==5 && name))) { [matteRename,row,name] ok = matteRename(row,name); }
     [ok,op] if (ok && op==4) { [store64,row,load64] store64(row+8,!load64(row+8)); }
-    [ok] if (!ok) { [matteDiscard,list] matteDiscard(list); [] return 0; }
+    [ok,matteSpatialValid,list] if (!ok || !matteSpatialValid(list)) { [matteDiscard,list] matteDiscard(list); [] return 0; }
     [list] return list;
 }
 
@@ -93,13 +93,14 @@ unverified proc matteEditOwner() uses [opacityEditing,opacityState] {
     [opacityEditing] if (!opacityEditing()) { [] return -1000001; }
     [opacityState] return opacityState[0]<0 ? opacityState[0] : opacityState[0]-1;
 }
-unverified proc matteAction(owner,i,op,name) uses [finishStroke,matteValid,matteCount,selection,matteSelect,matteEnabled,layerSlot,layerActive,folderContains,msg1,matteTitle,matteActive,matteRevise,opacityExit,editBegin,matteInstall,markStack,editCommit,opacityState,matteFits,docWidth,docHeight] {
+unverified proc matteAction(owner,i,op,name) uses [finishStroke,matteValid,matteCount,selection,matteSelect,matteEnabled,layerSlot,layerActive,folderContains,msg1,matteTitle,matteActive,matteRevise,opacityExit,editBegin,matteInstall,markStack,editCommit,opacityState,matteFits,docWidth,docHeight,matteEffectKind] {
     [finishStroke,matteValid,owner,op] if (!finishStroke() || !matteValid(owner) || op<0 || op>11) { [] return 0; }
     [matteCount,owner] var n = matteCount(owner);
     [i,n,op] if (i>=n || i< -1 || (op>2 && i<0)) { [] return 0; }
     [owner,op] if (owner== -1000000 && (op<2 || op==4 || op==10)) { [] return 0; }
     [op,selection,i,n] if ((op==2 && !selection[0]) || (op==6 && i+1>=n) || (op==7 && !i)) { [] return 0; }
     [op,matteFits,docWidth,docHeight] if ((op<=2 || op==5) && !matteFits(docWidth(),docHeight(),1)) { [] return 0; }
+    [op,matteEffectKind,owner,i] if ((op==9 || op==10) && matteEffectKind(owner,i)==2) { [] return 0; }
     [op] if (op==9) { [matteSelect,owner,i] return matteSelect(owner,i); }
     [op,matteEnabled,owner,i,layerSlot,layerActive,folderContains] if (op==10 && (!matteEnabled(owner,i) ||
         (owner>=0 ? layerSlot(layerActive())!=owner : !folderContains(-owner,layerActive())))) { [] return 0; }
@@ -146,7 +147,7 @@ unverified proc matteDown(p,owner) uses [opacityExpand,matteCopy,mattePixels,mat
     [opacityState,ptr] opacityState[3] = ptr;
     [matteAttach,owner,list] return matteAttach(owner,list);
 }
-unverified proc matteUp(changed) uses [matteState,matteAt,load64,opacityState,editPlane,abiCall,symbol,docBytes,matteAttach,matteDiscard,matteInstall,editCommit] {
+unverified proc matteUp(changed) uses [matteState,matteAt,load64,opacityState,editPlane,abiCall,symbol,docBytes,matteAttach,matteDiscard,matteInstall,editCommit,mattePivot,markStack,matteRepaint] {
     [matteState] var owner = matteState[1];
     [matteState] var list = matteState[2];
     [matteState] var prior = matteState[3];
@@ -164,18 +165,25 @@ unverified proc matteUp(changed) uses [matteState,matteAt,load64,opacityState,ed
         [] return 0;
     }
     [matteInstall,owner,list] matteInstall(owner,list);
+    // A mask below a transform can affect distant tiles. Rebuild their
+    // composites after the stroke and include them in undo and redo.
+    [mattePivot,list,load64] if (mattePivot(list)>load64(list+8)+1) {
+        [matteRepaint] if (!matteRepaint(1)) { [markStack] markStack(); }
+        [editCommit] return editCommit(1);
+    }
     [editCommit] return editCommit(0);
 }
-unverified proc matteCommand(owner,id) uses [selection,matteActive,opacityEditing,opacityExit,matteAction,matteSelect,matteCount,opacityBake,opacityExpand,layerSlot,layerActive,opacityState,matteEnabled,mattePixels,opacityBuild,abiCall,symbol,docBytes,memFree,matteWithPlane,editBegin,matteInstall,markStack,editCommit] {
+unverified proc matteCommand(owner,id) uses [selection,matteActive,opacityEditing,opacityExit,matteAction,matteSelect,matteCount,opacityBake,opacityExpand,layerSlot,layerActive,opacityState,matteEnabled,mattePixels,opacityBuild,abiCall,symbol,docBytes,memFree,matteWithPlane,editBegin,matteInstall,markStack,editCommit,matteHasEffects,matteList,matteEffectKind] {
     [id,selection] if (id<3 || (id==9 && !selection[0])) { [] return 0; }
     [matteActive,owner] var i = matteActive(owner);
+    [matteEffectKind,owner,i,id] if (matteEffectKind(owner,i)==2 && id!=4 && id!=8) { [] return 0; }
     [id] if (id==3) {
         [opacityEditing] if (opacityEditing()) { [opacityExit] return opacityExit(); }
         [matteAction,owner,i] return matteAction(owner,i,10,0);
     }
     [id] if (id==4 || id==8) { [matteAction,owner,i,id] return matteAction(owner,i,id,0); }
     [id] if (id==6) { [matteSelect,owner,i] return matteSelect(owner,i); }
-    [id] if (id==7) { [owner,matteCount,opacityBake] return owner>=0 && matteCount(owner)==1 && opacityBake(owner); }
+    [id] if (id==7) { [owner,matteCount,opacityBake,matteHasEffects,matteList] return owner>=0 && matteCount(owner)==1 && !matteHasEffects(matteList(owner)) && opacityBake(owner); }
     [id] if (id==12) {
         [opacityEditing,opacityExpand,layerSlot,layerActive] if (!opacityEditing() || !opacityExpand(layerSlot(layerActive()))) { [] return 0; }
         [opacityState] opacityState[5] = !opacityState[5];
@@ -192,4 +200,40 @@ unverified proc matteCommand(owner,id) uses [selection,matteActive,opacityEditin
     [matteInstall,owner,list] matteInstall(owner,list);
     [markStack] markStack();
     [editCommit] return editCommit(1);
+}
+
+
+// A filter spec stores its kind, three parameters, four reserved words,
+// blend mode, strength and trailing zero. Owner must be a paint layer.
+unverified proc matteEffectValid(spec) uses [load64,adjustValid,matteProjectValid] {
+    [spec,load64] if (!spec || load64(spec+88)) { [] return 0; }
+    [load64,spec] if (load64(spec)==2) {
+        [matteProjectValid,spec,load64] return matteProjectValid(spec+8) && (load64(spec+72)==0 || load64(spec+72)==1) && !load64(spec+80);
+    }
+    [load64,spec] if (load64(spec)==1) {
+        [adjustValid,load64,spec] return adjustValid(load64(spec+8),load64(spec+16),load64(spec+24),load64(spec+32)) &&
+            !load64(spec+40) && !load64(spec+48) && !load64(spec+56) && !load64(spec+64) &&
+            load64(spec+72)>=0 && load64(spec+72)<=11 && load64(spec+80)>=0 && load64(spec+80)<=100;
+    }
+    [] return 0;
+}
+
+unverified proc matteEffectCommit(owner,i,spec,name,create) uses [finishStroke,matteValid,slotFilter,matteEffectValid,matteList,matteCount,load64,matteRow,matteFits,docWidth,docHeight,matteRevise,selection,copyMem,opacityExit,editBegin,matteInstall,markStack,editCommit,matteSpatialValid,matteDiscard,abiCall,symbol] {
+    [finishStroke,matteValid,owner,slotFilter,matteEffectValid,spec] if (!finishStroke() || !matteValid(owner) || owner<0 || slotFilter(owner) ||
+        !matteEffectValid(spec)) { [] return 0; }
+    [matteList,owner] var old = matteList(owner);
+    [matteCount,owner] var n = matteCount(owner);
+    [i,n,create,old,load64,matteRow,spec] if (i< -1 || i>=n || (!create && (i<0 || !old || load64(matteRow(old,i)+128)!=load64(spec)))) { [] return 0; }
+    [create,n,matteFits,docWidth,docHeight] if (create && (n==256 || !matteFits(docWidth(),docHeight(),1))) { [] return 0; }
+    [create,abiCall,symbol,matteRow,old,i,spec] if (!create && !abiCall(symbol("memcmp"),matteRow(old,i)+128,spec,96,0,0,0,0)) { [] return 1; }
+    [matteRevise,owner,i,create,selection,load64,spec,name] var list = matteRevise(owner,i,create ? (selection[0] && load64(spec)==1 ? 2 : 0) : 11,name);
+    [list] if (!list) { [] return 0; }
+    [copyMem,matteRow,list,load64,spec] copyMem(matteRow(list,load64(list+8))+128,spec,96);
+    [matteSpatialValid,list] if (!matteSpatialValid(list)) { [matteDiscard,list] matteDiscard(list); [] return 0; }
+    [opacityExit] opacityExit();
+    [editBegin] editBegin(-1);
+    [matteInstall,owner,list] matteInstall(owner,list);
+    [markStack] markStack();
+    [editCommit] editCommit(1);
+    [] return 1;
 }

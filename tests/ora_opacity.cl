@@ -391,7 +391,149 @@ unverified proc oraMatteFixture(url,manager) uses [oraMatteFixtureSetup,msg2,cla
     [status,oraMatteFixtureCapacity,url] return status ? status : oraMatteFixtureCapacity(url);
 }
 
-unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,msg1,msg2,classOf,ns,fixtureMaskRoundTrip,oraMatteFixture] {
+// Mix ordinary masks, a selected-area filter and two transforms. A
+// transform always covers its entire layer, even with a live selection.
+unverified proc oraEffectScene(spec) uses [oraMatteFixtureSetup,layerSlot,store64,copyMem,matteEffectCommit,ns,matteAction] {
+    [spec,oraMatteFixtureSetup] if (!spec || !oraMatteFixtureSetup()) { [] return 0; }
+    [layerSlot] var p = layerSlot(2);
+    [store64,spec] store64(spec,1);
+    [store64,spec] store64(spec+8,1);
+    [store64,spec] store64(spec+16,85);
+    [store64,spec] store64(spec+24,125);
+    [store64,spec] store64(spec+32,210);
+    [store64,spec] store64(spec+72,3);
+    [store64,spec] store64(spec+80,73);
+    [spec] var move = spec+96;
+    [store64,move] store64(move,2);
+    [store64,move] store64(move+8,-2);
+    [store64,move] store64(move+16,3);
+    [store64,move] store64(move+24,117);
+    [store64,move] store64(move+32,85);
+    [store64,move] store64(move+40,-15);
+    [store64,move] store64(move+48,-7);
+    [store64,move] store64(move+56,12);
+    [store64,move] store64(move+64,-18);
+    [store64,move] store64(move+72,1);
+    [copyMem,spec,move] copyMem(spec+192,move,96);
+    [store64,spec] store64(spec+200,1);
+    [store64,spec] store64(spec+264,0);
+    [matteEffectCommit,p,spec,ns,move,matteAction,layerSlot] return matteEffectCommit(p,-1,spec,ns("調色 & 光"),1) &&
+        matteEffectCommit(p,-1,move,ns("備用角度"),1) && matteAction(p,4,4,0) &&
+        matteEffectCommit(p,-1,spec+192,ns("透視"),1) &&
+        matteEffectCommit(layerSlot(1),-1,move,ns("遠景"),1);
+}
+
+unverified proc oraEffectMatch(spec,merged) uses [layerCount,docWidth,docHeight,slotMap,layerSlot,matteCount,matteActive,matteEnabled,oraIs,matteTitle,load32,mattePixels,abiCall,symbol,matteRow,matteList,paper,msg,docBytes] {
+    [layerCount,docWidth,docHeight,slotMap,layerSlot] if (layerCount()!=3 || docWidth()!=17 || docHeight()!=17 || !slotMap(layerSlot(0))) { [] return 0; }
+    [layerSlot] var p = layerSlot(2);
+    [layerSlot] var q = layerSlot(1);
+    [matteCount,q,p,matteActive,matteEnabled,oraIs,matteTitle,load32,mattePixels,abiCall,symbol,matteRow,matteList,spec,paper,msg,merged,docBytes] if (matteCount(q)!=2 || matteCount(p)!=6 || matteActive(p)!=5 || !matteEnabled(p,3) ||
+        matteEnabled(p,4) || !matteEnabled(p,5) || !oraIs(matteTitle(p,3),"調色 & 光") ||
+        !oraIs(matteTitle(p,4),"備用角度") || !oraIs(matteTitle(p,5),"透視") ||
+        load32(mattePixels(p,3),0)%256 || load32(mattePixels(p,3),72)%256!=255 ||
+        abiCall(symbol("memcmp"),matteRow(matteList(q),1)+128,spec+96,96,0,0,0,0) ||
+        abiCall(symbol("memcmp"),paper[0],msg(merged,"bytes"),docBytes(),0,0,0,0)) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<3) {
+        [abiCall,symbol,matteRow,matteList,p,i,spec] if (abiCall(symbol("memcmp"),matteRow(matteList(p),3+i)+128,spec+96*i,96,0,0,0,0)) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+// Keep the outer ZIP out of the test. Reseal the modified row except
+// for the CRC case. Mode 12 promotes a plain, ineligible row to a filter.
+unverified proc oraEffectBad(files,index,mode) uses [msg1,classOf,ns,oraMattePath,msg,store32,store64,maskByte,abiCall,symbol,oraSelectionCRC,msg2,loadOraMembers,load32] {
+    [msg1,classOf,files] var bad = msg1(classOf("NSMutableDictionary"),"dictionaryWithDictionary:",files);
+    [ns,oraMattePath,index] var key = ns(oraMattePath(index));
+    [msg1,files,key] var item = msg1(files,"objectForKey:",key);
+    [item] if (!item) { [] return 0; }
+    [msg1,classOf,item] var rec = msg1(classOf("NSMutableData"),"dataWithData:",item);
+    [msg,rec] var end = msg(rec,"length")-4;
+    [mode] if (mode==12) {
+        [end] end = end+96;
+        [msg1,rec,end] msg1(rec,"setLength:",end+4);
+    }
+    [msg,rec] var p = msg(rec,"mutableBytes");
+    [p,end] if (!p || end<141) { [] return 0; }
+    [p,end] var e = p+end-96;
+    [p,load32] var coverage = p+44+load32(p,32);
+    [e,coverage] if (e<=coverage) { [] return 0; }
+    [mode] if (mode==0) { [store32,p] store32(p,28,1); }
+    [mode] if (mode==1) { [store64,e] store64(e+24,0); }
+    [mode] if (mode==2) { [store64,e] store64(e+88,1); }
+    [mode] if (mode==3) { [store64,e] store64(e,0); }
+    [mode] if (mode==4) { [store64,e] store64(e,3); }
+    [mode] if (mode==5) { [store32,p] store32(p,0,843924299); }
+    [mode] if (mode==6) { [maskByte,e] maskByte(e-1,0,254); }
+    [mode] if (mode==7) { [abiCall,symbol,e,coverage] abiCall(symbol("memset"),coverage,0,e-coverage,0,0,0,0); }
+    [mode] if (mode==8) { [store64,e] store64(e+72,12); }
+    [mode] if (mode==9) { [store64,e] store64(e+80,101); }
+    [mode] if (mode==10) { [store64,e] store64(e+8,9); }
+    [mode] if (mode==11) { [store64,e] store64(e+8,0); }
+    [mode] if (mode==12) { [store32,p] store32(p,0,860701515); [store64,e] store64(e,1); [store64,e] store64(e+8,2); }
+    [mode] if (mode==13) { [store64,e] store64(e+72,2); }
+    [mode] if (mode==14) { [store64,e] store64(e+56,80); }
+    [mode] if (mode!=11) { [store32,p,end,oraSelectionCRC] store32(p,end,oraSelectionCRC(p,end)); }
+    [msg2,bad,rec,key] msg2(bad,"setObject:forKey:",rec,key);
+    [bad,loadOraMembers] return bad && !loadOraMembers(bad);
+}
+
+unverified proc oraEffectRollback(files) uses [createCanvas,bucket,selectBox,matteAction,ns,matteList,revision,oraEffectBad,projectDirty,layerCount,docWidth,docHeight,load32,layerPointer,paintUndo,paintRedo,adjustAdd,oraMatteFixtureRows,layerSlot,layerActive,oraUnpack,oraArchive,adjustKind] {
+    [createCanvas,bucket,selectBox,matteAction,ns] if (createCanvas(9,5,1)!=1 || !bucket(0,0,255,100) || !selectBox(1,1,4,3) ||
+        !matteAction(-1000000,-1,2,ns("保留"))) { [] return 2320; }
+    [matteList] var old = matteList(-1000000);
+    [revision] var stamp = revision[0];
+    [] var mode = 0;
+    [mode] while (mode<15) {
+        [mode] var index = mode==12 ? 8 : mode>=8 && mode<=10 ? 5 : 6;
+        [oraEffectBad,files,index,mode,projectDirty,matteList,old,stamp,revision,layerCount,docWidth,docHeight,load32,layerPointer] if (!oraEffectBad(files,index,mode) || !projectDirty() ||
+            matteList(-1000000)!=old || stamp!=revision[0] || layerCount()!=1 ||
+            docWidth()!=9 || docHeight()!=5 || load32(layerPointer(0),0)!=4278190335) { [mode] return 2321+mode; }
+        [mode] mode = mode+1;
+    }
+    [oraEffectBad,files,paintUndo,matteList,paintRedo,old] if (!oraEffectBad(files,11,12) || !paintUndo() || matteList(-1000000) ||
+        !paintRedo() || matteList(-1000000)!=old) { [] return 2336; }
+    [createCanvas,adjustAdd,oraMatteFixtureRows,layerSlot,layerActive] if (createCanvas(17,17,1)!=1 || !adjustAdd(2,0,0,0) ||
+        !oraMatteFixtureRows(layerSlot(layerActive()),1,1,1)) { [] return 2337; }
+    [oraUnpack,oraArchive] var adjustment = oraUnpack(oraArchive());
+    [adjustment,oraEffectBad,adjustKind,layerActive] if (!adjustment || !oraEffectBad(adjustment,0,12) || !adjustKind(layerActive())) { [] return 2338; }
+    [] return 0;
+}
+
+unverified proc oraEffectFixture(url,manager) uses [msg,msg1,classOf,oraEffectScene,msg2,paper,docBytes,mattePixels,layerSlot,maskByte,oraArchive,saveORA,oraUnpack,readProjectFile,ns,oraMaskPath,oraMattePath,load32,createCanvas,loadORA,projectDirty,oraEffectMatch,matteAction,recovery,draftTickAt,draftRelease,restoreDraft,oraIs,matteTitle,draftEnd,oraEffectRollback] {
+    [msg,msg1,classOf] var spec = msg(msg1(classOf("NSMutableData"),"dataWithLength:",288),"mutableBytes");
+    [oraEffectScene,spec] if (!oraEffectScene(spec)) { [] return 2307; }
+    [msg2,classOf,paper,docBytes] var merged = msg2(classOf("NSData"),"dataWithBytes:length:",paper[0],docBytes());
+    [mattePixels,layerSlot] var map = mattePixels(layerSlot(2),4);
+    [map] if (!map) { [] return 2308; }
+    [maskByte,map] maskByte(map,288,254);
+    [oraArchive] var accepted = oraArchive();
+    [maskByte,map] maskByte(map,288,255);
+    [accepted,saveORA,url] if (accepted || !saveORA(url)) { [] return 2308; }
+    [oraUnpack,readProjectFile,url] var files = oraUnpack(readProjectFile(url));
+    [files,msg1,ns,oraMaskPath] if (!files || !msg1(files,"objectForKey:",ns(oraMaskPath(0)))) { [] return 2309; }
+    [] var i = 0;
+    [i] while (i<13) {
+        [msg1,files,ns,oraMattePath,i] var record = msg1(files,"objectForKey:",ns(oraMattePath(i)));
+        [i] var effect = i==1 || (i>=5 && i<=7);
+        [record,load32,msg,effect] if (!record || load32(msg(record,"bytes"),0)!=(effect ? 860701515 : 843924299)) { [] return 2310; }
+        [i] i = i+1;
+    }
+    [createCanvas,loadORA,url,projectDirty,oraEffectMatch,spec,merged] if (createCanvas(1,1,0)!=1 || !loadORA(url) || projectDirty() || !oraEffectMatch(spec,merged)) { [] return 2311; }
+    [matteAction,ns,projectDirty,recovery] if (!matteAction(-1000000,1,3,ns("灰階 2")) || !projectDirty() || recovery[0]) { [] return 2312; }
+    [msg,manager] var dir = msg(manager,"temporaryDirectory");
+    [draftTickAt,dir] if (draftTickAt(1,dir) || draftTickAt(60000000001,dir)!=1) { [] return 2313; }
+    [msg,recovery] var draft = msg(msg(recovery[0],"retain"),"autorelease");
+    [draftRelease] draftRelease();
+    [createCanvas,restoreDraft,draft,projectDirty,oraIs,matteTitle,oraEffectMatch,spec,merged] var ok = createCanvas(1,1,0)==1 && restoreDraft(draft) && projectDirty() &&
+        oraIs(matteTitle(-1000000,1),"灰階 2") && oraEffectMatch(spec,merged);
+    [draftEnd] draftEnd();
+    [msg2,manager,draft] msg2(manager,"removeItemAtURL:error:",draft,0);
+    [ok,oraEffectRollback,files] return ok ? oraEffectRollback(files) : 2314;
+}
+
+unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,msg1,msg2,classOf,ns,fixtureMaskRoundTrip,oraMatteFixture,oraEffectFixture] {
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
     [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
@@ -408,6 +550,7 @@ unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,
     [status] if (!status) { [fixtureMaskRollback,kra] status = fixtureMaskRollback(kra,1); }
     [status] if (!status) { [fixtureMaskDraft,manager] status = fixtureMaskDraft(manager); }
     [status] if (!status) { [oraMatteFixture,ora,manager] status = oraMatteFixture(ora,manager); }
+    [status] if (!status) { [oraEffectFixture,ora,manager] status = oraEffectFixture(ora,manager); }
     [msg2,manager,ora] msg2(manager,"removeItemAtURL:error:",ora,0);
     [msg2,manager,kra] msg2(manager,"removeItemAtURL:error:",kra,0);
     [msg,pool] msg(pool,"drain");

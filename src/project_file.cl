@@ -197,7 +197,7 @@ unverified proc kraRiskLine(list,item,name,more) uses [msg,msg1,ns,classOf] {
 // preserves alpha locks, paint masks (even disabled), isolated groups,
 // group tags and alpha links through the KritaCL XML attributes. Opening
 // the timeline alone is a view change. Only timing data needs ORA.
-unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,folderCount,docBytes,selection,vectorCount,frameRate,stackInfo,layerId,layerName,adjustKind,celHold,kraMaskDevices] {
+unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,folderCount,docBytes,selection,vectorCount,frameRate,stackInfo,layerId,layerName,adjustKind,celHold,kraMaskDevices,matteHasEffects,matteList,layerSlot] {
     [msg,classOf] var list = msg(classOf("NSMutableString"),"string");
     [list] if (!list) { [ns,tr] return ns(tr("無法檢查 KRA 相容性。","Could not check KRA compatibility.")); }
     [layerCount] var count = layerCount();
@@ -211,7 +211,7 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
     [count,docBytes] if (count>503316480/docBytes()) {
         [kraRiskLine,list,tr] kraRiskLine(list,tr("圖層展開後超過 480 MiB","Expanded paint layers exceed 480 MiB"),0,0);
     }
-    [count,folderCount,kraMaskDevices] if (count<=12 && folderCount()<=12 && kraMaskDevices(0,0)<0) {
+    [count,folderCount,kraMaskDevices] if (count<=12 && folderCount()<=12 && kraMaskDevices(0,0)== -1) {
         [kraRiskLine,list,tr] kraRiskLine(list,tr("遮罩超過 256 張或展開後超過 480 MiB","More than 256 masks or 480 MiB of mask pixels"),0,0);
     }
     [selection] if (selection[0]) {
@@ -226,6 +226,8 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
     [] var deep = 0;
     [] var filters = 0;
     [] var filterName = 0;
+    [] var effects = 0;
+    [] var effectName = 0;
     [] var holds = 0;
     [] var holdName = 0;
     [count] var i = count;
@@ -235,6 +237,10 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
         [adjustKind,i] if (adjustKind(i)) {
             [filters] if (!filters) { [layerName,i] filterName = layerName(i); }
             [filters] filters = filters+1;
+        }
+        [matteHasEffects,matteList,layerSlot,i] if (matteHasEffects(matteList(layerSlot(i)))) {
+            [effects] if (!effects) { [layerName,i] effectName = layerName(i); }
+            [effects] effects = effects+1;
         }
         [celHold,i] if (celHold(i)!=1) {
             [holds] if (!holds) { [layerName,i] holdName = layerName(i); }
@@ -246,6 +252,10 @@ unverified proc kraEditRisks() uses [msg,classOf,ns,tr,kraRiskLine,layerCount,fo
     }
     [filters,stackInfo] if (filters || stackInfo[8]) {
         [kraRiskLine,list,tr,filterName,filters] kraRiskLine(list,tr("可編輯的濾鏡圖層","Editable filter layers"),filterName,filters-1);
+    }
+    [effects] if (effects) {
+        [kraRiskLine,list,tr,effectName,effects] kraRiskLine(list,tr("KritaCL 無法在 KRA 保留濾鏡遮罩或變形遮罩，包含已停用的遮罩",
+            "KritaCL cannot preserve filter or transform masks in KRA, including disabled masks"),effectName,effects-1);
     }
     [holds] if (holds) {
         [kraRiskLine,list,tr,holdName,holds] kraRiskLine(list,tr("動畫逐格停留時間","Animation frame holds"),holdName,holds-1);

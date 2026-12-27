@@ -125,12 +125,16 @@ unverified proc kraMaskDevice(outData,dir,row,owner,i) uses [mattePixels,kraMask
         zipEntry(outData,dir,kraMaskMember(id,1),fallback);
 }
 
-unverified proc kraMaskDevices(outData,dir) uses [kraRowOwner,matteCount,docWidth,docHeight,msg,classOf,kraMaskDevice] {
+// Negative results distinguish unrepresentable filter/transform masks
+// (-2) from archive limits or invalid devices (-1). Never encode an
+// effect as a transparency mask, even when the row is disabled.
+unverified proc kraMaskDevices(outData,dir) uses [kraRowOwner,matteCount,docWidth,docHeight,msg,classOf,kraMaskDevice,matteHasEffects,matteList] {
     [] var row = 0;
     [] var total = 0;
     [row] while (row<25) {
         [kraRowOwner,row] var owner = kraRowOwner(row);
         [owner,matteCount] var n = owner== -1000001 ? 0 : matteCount(owner);
+        [n,matteHasEffects,matteList,owner] if (n && matteHasEffects(matteList(owner))) { [] return -2; }
         [total,n] total = total+n;
         [total,docWidth,docHeight] if (total>256 || total*docWidth()*docHeight()>503316480) { [] return -1; }
         [] var i = 0;

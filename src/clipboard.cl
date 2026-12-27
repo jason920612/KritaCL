@@ -28,17 +28,17 @@ unverified proc clipEncode(raw,w,h,format) uses [snapshot,releaseImage,msg,msg1,
 
 // Read the visible 8-bit preview even when the source is protected. A cut
 // must obtain edit permission before replacing the pasteboard contents.
-unverified proc clipSource(cut) uses [editablePlane,finishStroke,layerActive,layerSlot,layerVisible,layerOpacity,slotLock] {
+unverified proc clipSource(cut) uses [editablePlane,finishStroke,layerActive,layerSlot,layerVisible,layerOpacity,slotLock,mattePivot,matteList] {
     [cut] if (cut) {
         [editablePlane] var p = editablePlane();
-        [p,slotLock] return p<0 || slotLock(p) ? -1 : p;
+        [p,slotLock,mattePivot,matteList] return p<0 || slotLock(p) || mattePivot(matteList(p)) ? -1 : p;
     }
     [finishStroke] if (!finishStroke()) { [] return -1; }
     [layerActive] var i = layerActive();
     [layerVisible,i,layerOpacity,layerSlot] return layerVisible(i) && layerOpacity(i) ? layerSlot(i) : -1;
 }
 
-unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,selectionCopyRows,tileView,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
+unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,selectionCopyRows,tileView,memAlloc,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight,mattePivot,matteList,selectionWeight,matteProjected,store32,brushMix] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [board] if (!board) { [] return 0; }
     [clipSource,cut] var p = clipSource(cut);
@@ -52,7 +52,25 @@ unverified proc clipCopy(board,cut) uses [swapVerifyLayers,clipSource,selection,
     [memAlloc,w,h] var raw = memAlloc(w*h*4);
     [raw] if (!raw) { [] return 0; }
     // Keep excluded pixels transparent in both the local copy and PNG.
-    [selectionCopyRows,raw,tileView,p,left,top,w,h] selectionCopyRows(raw,tileView(p),left,top,w,h);
+    [mattePivot,matteList,p] var pivot = mattePivot(matteList(p));
+    [pivot] if (pivot) {
+        // Copy the selected projection without allocating another full canvas.
+        [top] var y = top;
+        [y,top,h] while (y<top+h) {
+            [left] var x = left;
+            [x,left,w] while (x<left+w) {
+                [selectionWeight,x,y] var a = selectionWeight(x,y);
+                [a] if (a) {
+                    [matteProjected,p,y,width,x,pivot] var color = matteProjected(p,y*width+x,pivot);
+                    [store32,raw,y,top,w,x,left,a,color,brushMix] store32(raw,4*((y-top)*w+x-left),a==255 ? color : brushMix(0,color,a));
+                }
+                [x] x = x+1;
+            }
+            [y] y = y+1;
+        }
+    } else {
+        [selectionCopyRows,raw,tileView,p,left,top,w,h] selectionCopyRows(raw,tileView(p),left,top,w,h);
+    }
     [clipHasPixels,raw,w,h,clipEncode] var data = clipHasPixels(raw,w*h) ? clipEncode(raw,w,h,4) : 0;
     [data] if (!data) { [memFree,raw] memFree(raw); [] return 0; }
     [msg,board] msg(board,"clearContents");
@@ -87,7 +105,7 @@ unverified proc clipOver(dst,src) uses [] {
 // Pasting into a selection centers the source there, then clips both axes.
 // A floating paste keeps its source location and drops the existing mask
 // so moveLayer can translate the new plane freely across the canvas.
-unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,editBegin,load32,clipOver,toolWrite,selectedWrite,deselect,editCommit,docWidth,docHeight,slotLock,planeAt] {
+unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,selection,selectionContains,clipHasPixels,layerInsert,editablePlane,editBegin,load32,clipOver,toolWrite,selectedWrite,deselect,editCommit,docWidth,docHeight,slotLock,planeAt,mattePivot,matteList] {
     [docWidth] var width = docWidth();
     [docHeight] var height = docHeight();
     [raw,w,h,left,top,width,height] if (!raw || w<1 || h<1 || w>width || h>height || left<0 || top<0 ||
@@ -104,7 +122,7 @@ unverified proc clipInstall(raw,w,h,left,top,floating) uses [finishStroke,select
         [p] if (p<0) { [] return 0; }
     } else {
         [editablePlane] p = editablePlane();
-        [p,slotLock] if (p<0 || slotLock(p)) { [] return 0; }
+        [p,slotLock,mattePivot,matteList] if (p<0 || slotLock(p) || mattePivot(matteList(p))) { [] return 0; }
         [selection] if (selection[0]) {
             [selection,w] left = selection[1]+(selection[3]-selection[1]+1-w)/2;
             [selection,h] top = selection[2]+(selection[4]-selection[2]+1-h)/2;

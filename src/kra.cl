@@ -286,13 +286,19 @@ unverified proc layeredCopyLimit() uses [copyLimitFor,layerCount,folderCount,kra
 // merged copy of a filter document is checked as one raster layer.
 unverified proc copyLimitAlert(psd) uses [layeredCopyLimit,msg,classOf,msg1,ns,tr,kraMaskDevices] {
     [layeredCopyLimit] var reason = layeredCopyLimit();
-    [reason,psd,kraMaskDevices] if (!reason && !psd && kraMaskDevices(0,0)<0) { [] reason = 4; }
+    [reason,psd] if (!reason && !psd) {
+        [kraMaskDevices] var masks = kraMaskDevices(0,0);
+        [masks] if (masks<0) { [masks] reason = masks== -2 ? 5 : 4; }
+    }
     [reason] if (!reason) { [] return 0; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [msg1,alert,ns,tr,psd] msg1(alert,"setMessageText:",ns(psd ?
         tr("無法匯出分層 PSD","Cannot export layered PSD") :
         tr("無法匯出分層 KRA","Cannot export layered KRA")));
-    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==4 ?
+    [msg1,alert,ns,tr,reason] msg1(alert,"setInformativeText:",ns(reason==5 ?
+        tr("KritaCL 無法將濾鏡遮罩或變形遮罩寫入分層 KRA。請儲存完整 ORA 專案，以保留所有遮罩，包含已停用的遮罩。",
+           "KritaCL cannot write filter or transform masks to a layered KRA. Save an ORA project to keep all masks, including disabled ones.") :
+        reason==4 ?
         tr("分層 KRA 的透明度與選取遮罩合計最多 256 張，展開後最多 480 MiB。請先存成 ORA，再減少遮罩或縮小畫布。",
            "Layered KRA copies support up to 256 transparency and selection masks and 480 MiB of expanded mask pixels. Save an ORA before reducing the mask count or canvas size.") :
         reason==3 ?

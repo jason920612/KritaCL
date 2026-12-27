@@ -56,7 +56,7 @@ unverified proc mixedProgram(text) uses [put,num] {
     [put] return put("    [total] return total==4129 ? 0 : 1;\n}\n");
 }
 
-// Make the aggregate exactly 2 MiB. Whitespace before the final
+// Make the aggregate exactly 4 MiB. Whitespace before the final
 // procedure pushes its diagnostic near the largest possible location.
 unverified proc padding(ch,n) uses [capture,put,finish,part] {
     [capture] capture();
@@ -302,6 +302,9 @@ unverified proc capacity() uses [imageFixture,expressionFixture,checkedExpressio
     [key] if (key=="limit.clproj" || key=="extra.clproj") {
         [memberList,key] return memberList(0,key=="extra.clproj");
     }
+    // first.cl plus member2 is the first MiB. Members 3 and 4 add
+    // one MiB each. The final file still probes the largest line number.
+    [key] if (key=="page") { [padding] return padding(" ",1048576); }
     [key] if (key=="member2.cl") { [padding,len,read] return padding(" ",1048576-len(read("first.cl"))); }
     [] var last = "unverified proc lastItem(a,b,c,d,e,f,g,h) uses [] {\n    [a,b,c,d,e,f,g,h] return a+b+c+d+e+f+g+h;\n}\n";
     [key] if (key=="last.cl") {

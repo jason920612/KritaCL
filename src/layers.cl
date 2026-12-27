@@ -265,7 +265,7 @@ unverified proc renderMaskMap(p) uses [slotDisabled,slotMap,matteList,load64,mat
         [] var single = 0;
         [i,n] while (i<n) {
             [load64,matteRow,list,i] if (load64(matteRow(list,i)+8)) {
-                [single] if (single) { [list] return -list; }
+                [single,load64,matteRow,list,i] if (single || load64(matteRow(list,i)+128)) { [list] return -list; }
                 [matteAt,list,i] single = matteAt(list,i);
             }
             [i] i = i+1;
@@ -315,8 +315,8 @@ unverified proc layerBlend(bg,fg,pct,mode,coverage) uses [layerChannel,stackInfo
 }
 
 // Called only for pixels actually touched by the brush.
-unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,layerBlend,store32,paper,tilePixel,folderPixel,load32,orderSlot,slotVisible,slotOpacity,slotTag,planeState,planeAt,slotLink,slotMode,matteColor] {
-    [stackInfo] if (stackInfo[7] || stackInfo[8]) { [store32,paper,pos,tile,folderPixel] return store32(paper[0],pos,folderPixel(pos,tile)); }
+unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,layerBlend,store32,paper,tilePixel,folderPixel,load32,orderSlot,slotVisible,slotOpacity,slotTag,planeState,planeAt,slotLink,slotMode,matteColor,matteTouch] {
+    [stackInfo,matteTouch,pos] if (matteTouch(pos) || stackInfo[7] || stackInfo[8]) { [store32,paper,pos,tile,folderPixel] return store32(paper[0],pos,folderPixel(pos,tile)); }
     [stackInfo] var rgb = stackInfo[6] ? 0 : 4294967295;
     [] var i = 0;
     [i,stackInfo] while (i<stackInfo[0]) {
@@ -338,8 +338,8 @@ unverified proc layerPixel(pos,tile) uses [stackInfo,renderMaskMap,tileCoverage,
 
 // History and layer operations redraw only marked tiles. First copy the
 // highest fully opaque source (or paper), then blend nonempty layers above.
-unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome,tileDirBytes,matteColor] {
-    [stackInfo] if (stackInfo[7] || stackInfo[8]) { [folderTile,tile] return folderTile(tile); }
+unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,paper,blankPlanes,copyMem,load32,store32,renderMaskMap,tileCoverage,layerBlend,tileEnd,docColumns,docWidth,docHeight,orderSlot,slotVisible,slotOpacity,slotMode,slotLink,slotTag,planeState,planeAt,planeHome,tileDirBytes,matteColor,matteSpatial] {
+    [stackInfo,matteSpatial] if (stackInfo[7] || stackInfo[8] || matteSpatial()) { [folderTile,tile] return folderTile(tile); }
     [tile,docColumns] var left = tile%docColumns()*64;
     [tile,docColumns] var top = tile/docColumns()*64;
     [tileEnd,left,docWidth] var right = tileEnd(left,docWidth());
@@ -400,7 +400,8 @@ unverified proc layerTile(tile) uses [folderTile,stackInfo,tileState,load64,pape
     [] return 0;
 }
 
-unverified proc markLayer(p) uses [editTiles,docTiles,slotFilter,slotTag] {
+unverified proc markLayer(p) uses [editTiles,docTiles,slotFilter,slotTag,mattePivot,matteList,markStack] {
+    [mattePivot,matteList,p] if (mattePivot(matteList(p))) { [markStack] return markStack(); }
     [] var t = 0;
     [t,docTiles] while (t<docTiles()) {
         [editTiles,t,p,slotFilter,slotTag] editTiles[t] = slotFilter(p) ? 1 : slotTag(p,t);

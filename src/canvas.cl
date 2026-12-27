@@ -1,8 +1,11 @@
 // Whole-document operations. All raster samples are generated in private
 // memory before the first live plane changes. The staging allocation then
 // becomes the inverse operation in the paint history ring.
-unverified proc canvasValid(nw,nh,op,param) uses [docWidth,docHeight,layerCount,canvasVectors,layerCapacity,matteFits] {
+unverified proc canvasValid(nw,nh,op,param) uses [docWidth,docHeight,layerCount,canvasVectors,layerCapacity,matteFits,matteSpatial] {
     [layerCount,layerCapacity] if (layerCount()<1 || layerCount()>layerCapacity()) { [] return 0; }
+    // Cropping the raw plane can discard a visible projected pixel. Other
+    // geometry changes also invalidate the transform's coordinate system.
+    [matteSpatial] if (matteSpatial()) { [] return 0; }
     [docWidth] var w = docWidth();
     [docHeight] var h = docHeight();
     [nw,nh,w,h,matteFits] if (nw*nh>w*h && !matteFits(nw,nh,0)) { [] return 0; }
@@ -195,7 +198,7 @@ unverified proc canvasTransform(op) uses [canvasChange,docWidth,docHeight] {
         canvasChange(docWidth(),docHeight(),op,0);
 }
 
-unverified proc canvasCommand(id,w,h) uses [finishStroke,dismissPickers,state,cursorHide,canvasPanel,cropCanvas,canvasTransform,selection,msg1,host,vectorEditing,vectorReadStyle,controlResize,docWidth,docHeight,statusTitle] {
+unverified proc canvasCommand(id,w,h) uses [finishStroke,dismissPickers,state,cursorHide,canvasPanel,cropCanvas,canvasTransform,selection,msg1,host,vectorEditing,vectorReadStyle,controlResize,docWidth,docHeight,statusTitle,matteSpatial] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [dismissPickers] dismissPickers();
     [state] state[10] = 0;
@@ -205,6 +208,12 @@ unverified proc canvasCommand(id,w,h) uses [finishStroke,dismissPickers,state,cu
         [] return 1;
     }
     [id,selection,docWidth,docHeight] if (id==2 && selection[3]-selection[1]+1==docWidth() && selection[4]-selection[2]+1==docHeight()) { [] return 1; }
+    [matteSpatial] if (matteSpatial()) {
+        [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle(
+            "KritaCL   ·   請先停用所有變形遮罩，再變更畫布",
+            "KritaCL   ·   Disable all transform masks before changing the canvas"));
+        [] return 1;
+    }
     [id,canvasPanel,cropCanvas,canvasTransform] var result = id<2 ? canvasPanel(id) :
         (id==2 ? cropCanvas() : canvasTransform(id)) ? 1 : -1;
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
@@ -245,7 +254,7 @@ unverified proc canvasMatteList(owner,nw,nh,op,param) uses [matteList,load64,mat
                 [matteDiscard,list] matteDiscard(list);
                 [] return 0;
             }
-            [copyMem,row,matteRow,src,i] copyMem(row+8,matteRow(src,i)+8,120);
+            [copyMem,row,matteRow,src,i] copyMem(row+8,matteRow(src,i)+8,216);
             [canvasMatteMap,matteAt,src,i,dst,nw,nh,op,param,owner] if (!canvasMatteMap(matteAt(src,i),dst,nw,nh,op,param,owner!= -1000000)) {
                 [matteDiscard,list] matteDiscard(list);
                 [] return 0;

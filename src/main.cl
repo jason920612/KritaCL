@@ -293,10 +293,15 @@ unverified proc nameBundledLayers(action) uses [auroraName,english,layerCount,in
     [] return 1;
 }
 
-unverified proc openExample(action,w,h) uses [rampBegin,curveFocus,fxBegin,fxChoose,resetSelection,layerSelect,selectBox,clearSelectionSteps,warpBegin,nameBundledLayers,statusTitle,msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI] {
+unverified proc openExample(action,w,h) uses [rampBegin,curveFocus,fxBegin,fxChoose,resetSelection,layerSelect,selectBox,clearSelectionSteps,warpBegin,nameBundledLayers,statusTitle,msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI,forgetProjectFile] {
     [msg,msg2,classOf,ns,action] var url = msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
-        ns(action==50 ? "aurora" : action==49 ? "crane" : action==39 ? "motion" : (action==42 || action==44) ? "halo" : action==43 || action==48 ? "twilight" : "sample"),ns(action==49 ? "svg" : action==39 ? "png" : "ora"));
+        ns(action==51 ? "postcard" : action==50 ? "aurora" : action==49 ? "crane" : action==39 ? "motion" : (action==42 || action==44) ? "halo" : action==43 || action==48 ? "twilight" : "sample"),ns(action==49 ? "svg" : action==39 ? "png" : "ora"));
     [acceptFile,url,w,h] if (acceptFile(url,w,h)!=1) { [] return 0; }
+    [action] if (action==51) {
+        [forgetProjectFile] forgetProjectFile();
+        [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   旅行手札（效果遮罩範例）","KritaCL   ·   Postcard (Effect Mask Example)"));
+        [] return 1;
+    }
     [action] if (action==49) {
         [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   雲間鶴影（貝茲曲線範例）","KritaCL   ·   Crane at Dawn (Bézier Example)"));
         [curveFocus] return curveFocus(1);

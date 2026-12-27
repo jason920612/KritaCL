@@ -79,7 +79,7 @@ unverified proc checkMatteStack() uses [createCanvas,setBrushStyle,layerSlot,edi
     [layerFlatten,matteAdvanced,paintUndo,matteScan] if (!layerFlatten() || matteAdvanced() || !paintUndo() || !matteScan(3) || !matteAdvanced()) { [] return 13; }
     [] return 0;
 }
-unverified proc testMatte() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,checkMatteStack,put,num,checkMattePanel,checkMatteGeometry,checkMatteLifetime,checkMatteProjection,checkMatteBounds] {
+unverified proc testMatte() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,checkMatteStack,put,num,checkMattePanel,checkMatteGeometry,checkMatteLifetime,checkMatteProjection,checkMatteBounds,checkMatteFilterMask,checkMatteTransformMask,checkMatteOutput,checkMatteLive,checkMatteCanvasGuard,checkMatteClipboard,testMatteGeometry] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -90,6 +90,13 @@ unverified proc testMatte() uses [cocoaInit,msg,classOf,host,installMenu,graphic
     [status] if (!status) { [checkMatteProjection] status = checkMatteProjection(); }
     [status] if (!status) { [checkMatteGeometry] status = checkMatteGeometry(); }
     [status] if (!status) { [checkMatteLifetime] status = checkMatteLifetime(); }
+    [status] if (!status) { [checkMatteFilterMask] status = checkMatteFilterMask(); }
+    [status] if (!status) { [checkMatteTransformMask] status = checkMatteTransformMask(); }
+    [status] if (!status) { [testMatteGeometry] status = testMatteGeometry(); }
+    [status] if (!status) { [checkMatteCanvasGuard] status = checkMatteCanvasGuard(); }
+    [status] if (!status) { [checkMatteClipboard] status = checkMatteClipboard(); }
+    [status] if (!status) { [checkMatteLive] status = checkMatteLive(); }
+    [status] if (!status) { [checkMatteOutput] status = checkMatteOutput(); }
     [status] if (!status) { [checkMattePanel] status = checkMattePanel(); }
     [status] if (!status) { [put] put("Ordered RGBA8, nested masks, painting, duplication and history OK\n"); }
     else { [put] put("Mask stack failure "); [num,status] num(status); [put] put("\n"); }
@@ -206,5 +213,199 @@ unverified proc checkMatteBounds() uses [createCanvas,editBegin,store32,planeAt,
     [matteFits,matteAction,ns,canvasValid,docWidth,paintUndo] if (!matteFits(7680,4320,0) || matteFits(7680,4320,1) ||
         !matteAction(-1000000,0,5,ns("Too many at 8K")) || canvasValid(7680,4320,1,0) ||
         docWidth()!=32 || !paintUndo() || !matteFits(7680,4320,0)) { [] return 76; }
+    [] return 0;
+}
+
+
+unverified proc checkMatteFilterMask() uses [createCanvas,bucket,memAlloc,store64,matteEffectCommit,ns,load32,paper,layerRead,paintUndo,paintRedo,matteAction,paintDown,paintUp,opacityExit,memFree,put,docBytes,deepComposite] {
+    [createCanvas,bucket] if (!createCanvas(80,32,1) || !bucket(0,0,16711680,100)) { [] return 81; }
+    [memAlloc] var spec = memAlloc(96);
+    [spec] if (!spec) { [] return 82; }
+    [store64,spec] store64(spec,1);
+    [store64,spec] store64(spec+8,2);
+    [store64,spec] store64(spec+80,100);
+    [matteEffectCommit,spec,ns,load32,paper,layerRead,paintUndo,paintRedo] if (!matteEffectCommit(0,-1,spec,ns("Invert"),1) ||
+        load32(paper[0],0)!=4278255615 || load32(layerRead(0),0)!=4294901760 ||
+        !paintUndo() || load32(paper[0],0)!=4294901760 || !paintRedo() ||
+        load32(paper[0],0)!=4278255615) { [] return 83; }
+    [store64,spec] store64(spec+80,50);
+    [matteEffectCommit,spec,load32,paper,paintUndo] if (!matteEffectCommit(0,0,spec,0,0) || load32(paper[0],0)!=4286611584 ||
+        !paintUndo() || load32(paper[0],0)!=4278255615) { [] return 84; }
+    [matteAction,paintDown,paintUp,opacityExit,load32,paper] if (!matteAction(0,0,10,0) || !paintDown(5,6,3,0,100,0) || !paintUp() ||
+        !opacityExit() || load32(paper[0],(6*80+5)*4)!=4294901760 ||
+        load32(paper[0],(6*80+55)*4)!=4278255615) { [] return 85; }
+    [matteAction,load32,paper,bucket,layerRead] if (!matteAction(0,0,4,0) || load32(paper[0],0)!=4294901760 ||
+        !bucket(0,0,65280,100) || !matteAction(0,0,4,0) ||
+        load32(paper[0],0)!=4294902015 || load32(layerRead(0),0)!=4278255360) { [] return 86; }
+    [memAlloc,docBytes] var dst = memAlloc(docBytes()*2);
+    [dst,deepComposite,load32] if (!dst || !deepComposite(dst,0) || load32(dst,0)!=65535 || load32(dst,4)!=4294967295 ||
+        load32(dst,(6*80+5)*8)!=4294901760 || load32(dst,(6*80+5)*8+4)!=4294901760) { [] return 88; }
+    [memFree,dst] memFree(dst);
+    [store64,spec] store64(spec+80,101);
+    [matteEffectCommit,spec,load32,paper] if (matteEffectCommit(0,0,spec,0,0) || load32(paper[0],0)!=4294902015) { [] return 87; }
+    [memFree,spec] memFree(spec);
+    [put] put("Live filter mask, grayscale edits, source repaint and undo OK\n");
+    [] return 0;
+}
+
+
+unverified proc checkMatteTransformMask() uses [createCanvas,paintDown,paintUp,memAlloc,store64,matteEffectCommit,ns,load32,paper,layerRead,paintUndo,folderCreate,matteAction,memFree,put,msg1,classOf,saveORA,loadORA,matteCount,layerSlot,kraMaskDevices,matteRepaint,msg,msg2] {
+    [createCanvas,paintDown,paintUp] if (!createCanvas(160,64,1) || !paintDown(8,20,3,16711680,100,0) || !paintUp()) { [] return 90; }
+    [memAlloc] var spec = memAlloc(96);
+    [spec] if (!spec) { [] return 91; }
+    [store64,spec] store64(spec,2);
+    [store64,spec] store64(spec+8,100);
+    [store64,spec] store64(spec+24,100);
+    [store64,spec] store64(spec+32,100);
+    [] var pos = (20*160+8)*4;
+    [matteEffectCommit,spec,ns,load32,paper,pos,layerRead] if (!matteEffectCommit(0,-1,spec,ns("Move"),1) || load32(paper[0],pos) ||
+        load32(paper[0],pos+400)!=4294901760 || load32(layerRead(0),pos)!=4294901760) { [] return 92; }
+    [store64,spec] store64(spec+8,75);
+    [matteEffectCommit,spec,load32,paper,pos,paintUndo,folderCreate] if (!matteEffectCommit(0,0,spec,0,0) || load32(paper[0],pos+400) ||
+        load32(paper[0],pos+300)!=4294901760 || !paintUndo() || !folderCreate()) { [] return 93; }
+    [paintDown,paintUp,load32,paper,pos,layerRead,matteRepaint] if (!paintDown(8,20,3,65280,100,0) || !matteRepaint(0) || load32(paper[0],pos+400)!=4278255360 || !paintUp() ||
+        load32(paper[0],pos+400)!=4278255360 || load32(layerRead(0),pos)!=4278255360) { [] return 94; }
+    [store64,spec] store64(spec,1);
+    [store64,spec] store64(spec+8,2);
+    [store64,spec] store64(spec+24,0);
+    [store64,spec] store64(spec+32,0);
+    [store64,spec] store64(spec+80,100);
+    [matteEffectCommit,spec,ns,load32,paper,pos,matteAction] if (!matteEffectCommit(0,0,spec,ns("Invert"),1) ||
+        load32(paper[0],pos+400)!=4294902015 || !matteAction(0,1,7,0) ||
+        load32(paper[0],pos+400)!=4294902015 || !matteAction(0,0,4,0) ||
+        !matteAction(0,1,4,0) || load32(paper[0],pos+400) ||
+        load32(paper[0],pos)!=4278255360) { [] return 95; }
+    [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
+    [msg,classOf] var token = msg(msg(classOf("NSUUID"),"UUID"),"UUIDString");
+    [msg1,msg,manager,token] var url = msg1(msg(manager,"temporaryDirectory"),"URLByAppendingPathComponent:",token);
+    [matteAction,saveORA,url,createCanvas,loadORA,matteCount,layerSlot,load32,paper,pos,layerRead,kraMaskDevices,ns] if (!matteAction(0,0,4,0) || !matteAction(0,1,4,0) || kraMaskDevices(0,0)!= -2 ||
+        matteAction(0,1,5,ns("Duplicate projection")) || !saveORA(url) ||
+        !createCanvas(3,3,1) || !loadORA(url) || matteCount(layerSlot(0))!=2 ||
+        load32(paper[0],pos+400)!=4294902015 || load32(layerRead(0),pos)!=4278255360 ||
+        !matteAction(layerSlot(0),1,4,0) || !matteAction(layerSlot(0),0,4,0) ||
+        load32(paper[0],pos+400) || load32(paper[0],pos)!=4278255360) { [] return 96; }
+    [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
+    [put] put("Stacked effects reopened with editable original pixels and masks\n");
+    [memFree,spec] memFree(spec);
+    [put] put("Live transformed paint, cross-tile movement, re-edit, filter order, disable OK\n");
+    [] return 0;
+}
+
+
+// Compare in-flight and committed projections against an unconditional
+// repaint. A projected brush must invalidate a different tile on undo too.
+unverified proc matteLiveParity() uses [memAlloc,docBytes,copyMem,paper,docTiles,layerTile,abiCall,symbol,memFree] {
+    [memAlloc,docBytes] var copy = memAlloc(docBytes());
+    [copy] if (!copy) { [] return 0; }
+    [copyMem,copy,paper,docBytes] copyMem(copy,paper[0],docBytes());
+    [docTiles] var i = docTiles();
+    [i] while (i) { [i] i = i-1; [layerTile,i] layerTile(i); }
+    [abiCall,symbol,copy,paper,docBytes] var same = !abiCall(symbol("memcmp"),copy,paper[0],docBytes(),0,0,0,0);
+    [memFree,copy] memFree(copy);
+    [same] return same;
+}
+unverified proc checkMatteLive() uses [createCanvas,bucket,memAlloc,store64,matteEffectCommit,ns,selectEllipse,matteValue,deselect,opacityAvailable,opacityCommand,matteAction,paintDown,matteRepaint,matteLiveParity,paintMove,paintUp,paintUndo,paintRedo,opacityExit,memFree,put,warpBegin,warp,warpPreview,docBytes,copyMem,warpApply,abiCall,symbol,paper] {
+    [createCanvas,bucket] if (!createCanvas(288,152,1) || !bucket(0,0,16711680,100)) { [] return 100; }
+    [memAlloc] var spec = memAlloc(96);
+    [spec] if (!spec) { [] return 101; }
+    [store64,spec] store64(spec,1);
+    [store64,spec] store64(spec+8,2);
+    [store64,spec] store64(spec+80,100);
+    [matteEffectCommit,spec,ns,selectEllipse] if (!matteEffectCommit(0,-1,spec,ns("Negative"),1) || !selectEllipse(10,10,100,100)) { [] return 102; }
+    [store64,spec] store64(spec,2);
+    [store64,spec] store64(spec+8,90);
+    [store64,spec] store64(spec+16,4);
+    [store64,spec] store64(spec+24,105);
+    [store64,spec] store64(spec+32,98);
+    [store64,spec] store64(spec+40,15);
+    [store64,spec] store64(spec+48,8);
+    [store64,spec] store64(spec+56,24);
+    [store64,spec] store64(spec+64,-12);
+    [store64,spec] store64(spec+72,1);
+    [store64,spec] store64(spec+80,0);
+    [matteEffectCommit,spec,ns,matteValue,deselect,opacityAvailable,opacityCommand,matteAction] if (!matteEffectCommit(0,0,spec,ns("Perspective"),1) || matteValue(0,1,0,0)!=255 ||
+        !deselect() || opacityAvailable(3) || opacityCommand(5) || opacityCommand(6) ||
+        matteAction(0,1,10,0) || !matteAction(0,0,10,0)) { [] return 103; }
+    [paintDown,matteRepaint,matteLiveParity,paintMove,paintUp,paintUndo,paintRedo,opacityExit] if (!paintDown(91,74,7,0,100,0) || !matteRepaint(0) || !matteLiveParity() ||
+        !paintMove(134,100) || !matteRepaint(0) || !matteLiveParity() ||
+        !paintUp() || !matteLiveParity() || !paintUndo() || !matteLiveParity() ||
+        !paintRedo() || !matteLiveParity() || !opacityExit()) { [] return 104; }
+    [paintDown,matteRepaint,matteLiveParity,paintUp,paintUndo,paintRedo] if (!paintDown(39,68,8,65280,100,0) || !matteRepaint(0) || !matteLiveParity() ||
+        !paintUp() || !matteLiveParity() || !paintUndo() || !matteLiveParity() ||
+        !paintRedo() || !matteLiveParity()) { [] return 105; }
+    [warpBegin] if (!warpBegin()) { [] return 106; }
+    [warp] warp[5] = warp[5]+12;
+    [warpPreview] var image = warpPreview();
+    [memAlloc,docBytes] var preview = memAlloc(docBytes());
+    [image,preview] if (!image || !preview) { [] return 107; }
+    [copyMem,preview,image,docBytes] copyMem(preview,image,docBytes());
+    [warpApply,abiCall,symbol,preview,paper,docBytes,matteLiveParity,paintUndo,paintRedo] if (!warpApply() || abiCall(symbol("memcmp"),preview,paper[0],docBytes(),0,0,0,0) ||
+        !matteLiveParity() || !paintUndo() || !matteLiveParity() ||
+        !paintRedo() || !matteLiveParity()) { [] return 108; }
+    [memFree,preview] memFree(preview);
+    [memFree,spec] memFree(spec);
+    [put] put("Live perspective, mask strokes and projected undo match full redraw\n");
+    [] return 0;
+}
+
+// A crop enclosing the projected red dot excludes its only source pixel.
+// The guard applies to the entire document, including hidden layers.
+unverified proc checkMatteCanvasGuard() uses [createCanvas,paintDown,paintUp,memAlloc,store64,layerSlot,matteEffectCommit,ns,memFree,layerAdd,selectBox,revision,selectMap,load32,paper,cropCanvas,canvasChange,canvasTransform,selectionWeight,docWidth,docHeight,layerRead,layerToggle,paintUndo,matteAction,paintRedo] {
+    [createCanvas,paintDown,paintUp] if (!createCanvas(160,64,1) || !paintDown(8,20,3,16711680,100,0) || !paintUp()) { [] return 110; }
+    [memAlloc] var spec = memAlloc(96);
+    [spec] if (!spec) { [] return 111; }
+    [store64,spec] store64(spec,2);
+    [store64,spec] store64(spec+8,100);
+    [store64,spec] store64(spec+24,100);
+    [store64,spec] store64(spec+32,100);
+    [layerSlot] var p = layerSlot(0);
+    [matteEffectCommit,p,spec,ns] var ok = matteEffectCommit(p,-1,spec,ns("Offset"),1);
+    [memFree,spec] memFree(spec);
+    [ok,layerAdd,selectBox] if (!ok || !layerAdd() || !selectBox(102,15,114,25)) { [] return 112; }
+    [revision] var stamp = revision[0];
+    [selectMap] var serial = selectMap[1];
+    [] var pos = (20*160+8)*4;
+    [load32,paper,pos,cropCanvas,canvasChange] if (load32(paper[0],pos+400)!=4294901760 || cropCanvas() ||
+        canvasChange(180,84,0,8202*16384+8202) || canvasChange(80,32,1,0) ||
+        canvasChange(320,128,2,0)) { [] return 113; }
+    [] var op = 3;
+    [op] while (op<=7) {
+        [canvasTransform,op] if (canvasTransform(op)) { [] return 114; }
+        [op] op = op+1;
+    }
+    [revision,stamp,selectMap,serial,selectionWeight,docWidth,docHeight,load32,layerRead,pos,paper] if (revision[0]!=stamp || selectMap[1]!=serial || !selectionWeight(108,20) ||
+        docWidth()!=160 || docHeight()!=64 || load32(layerRead(0),pos)!=4294901760 ||
+        load32(paper[0],pos+400)!=4294901760) { [] return 115; }
+    [layerToggle,canvasTransform,paintUndo,matteAction,p,load32,paper,pos,paintRedo,layerRead] if (!layerToggle(0) || canvasTransform(6) || !paintUndo() ||
+        !matteAction(p,0,4,0) || !canvasTransform(6) || !paintUndo() || !paintUndo() ||
+        load32(paper[0],pos+400)!=4294901760 || canvasTransform(6) ||
+        !paintRedo() || !paintRedo() || load32(layerRead(0),pos+572)!=4294901760) { [] return 116; }
+    [] return 0;
+}
+
+// Two different source colors occupy the selected and sampled coordinates.
+unverified proc checkMatteClipboard() uses [createCanvas,paintDown,paintUp,memAlloc,store64,matteEffectCommit,layerSlot,ns,memFree,selectBox,msg,classOf,clipCopy,revision,load32,clipLocal,clearSelected,clipPaste,layerRead,paper,put] {
+    [createCanvas,paintDown,paintUp] if (!createCanvas(160,64,1) || !paintDown(8,20,3,16711680,100,0) || !paintUp() ||
+        !paintDown(108,20,3,65280,100,0) || !paintUp()) { [] return 117; }
+    [memAlloc] var spec = memAlloc(96);
+    [spec] if (!spec) { [] return 118; }
+    [store64,spec] store64(spec,2);
+    [store64,spec] store64(spec+8,100);
+    [store64,spec] store64(spec+24,100);
+    [store64,spec] store64(spec+32,100);
+    [matteEffectCommit,layerSlot,spec,ns] var ok = matteEffectCommit(layerSlot(0),-1,spec,ns("Offset"),1);
+    [memFree,spec] memFree(spec);
+    [ok,selectBox] if (!ok || !selectBox(102,15,114,25)) { [] return 119; }
+    [msg,classOf] var board = msg(classOf("NSPasteboard"),"pasteboardWithUniqueName");
+    [board,clipCopy] if (!board || !clipCopy(board,0)) { [] return 120; }
+    [revision] var stamp = revision[0];
+    [msg,board] var serial = msg(board,"changeCount");
+    [load32,clipLocal,clipCopy,board,clearSelected,clipPaste,msg,serial,revision,stamp,layerRead,paper] ok = load32(clipLocal[0],4*(5*13+6))==4294901760 && !clipCopy(board,1) &&
+        !clearSelected() && !clipPaste(board,0) && msg(board,"changeCount")==serial &&
+        revision[0]==stamp && load32(layerRead(0),4*(20*160+108))==4278255360 &&
+        load32(paper[0],4*(20*160+108))==4294901760;
+    [msg,board] msg(board,"releaseGlobally");
+    [ok] if (!ok) { [] return 121; }
+    [put] put("Projected copy and source protection for clipboard and canvas OK\n");
     [] return 0;
 }

@@ -333,7 +333,45 @@ unverified proc kraMatteBoundary(url) uses [createCanvas,selectBox,ns,matteActio
     [] return 0;
 }
 
-unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,msg1,msg2,ns,maskDocTrials,testKraMaskPixels,put,num,checkKraEditRisks,checkKraEditLimits,kraMatteTests,kraMatteBoundary] {
+// Recheck eligibility after every edit. Even a disabled effect must
+// block both export and Save. Undoing its creation restores safe Save.
+unverified proc kraEffectProtection(url,kind) uses [createCanvas,bucket,renameLayer,ns,saveKRA,loadKRA,kraBound,kraProtected,kraEditRisks,readProjectFile,msg,msg1,classOf,store64,layerSlot,matteEffectCommit,kraMaskDevices,kraArchivePass,updateSavedProject,matteAction,matteList,matteEnabled,kraCheckArchive,writeKraVerified,projectFile,uiLanguage,kraSaveWarnings,projectDirty,savedFileMatches,paintUndo] {
+    [createCanvas,bucket,renameLayer,ns,saveKRA,url,loadKRA,kraBound,kraProtected,kraEditRisks] if (createCanvas(13,9,1)!=1 || !bucket(0,0,255,100) || !renameLayer(ns("Cobalt")) ||
+        !saveKRA(url) || !loadKRA(url) || !kraBound() || kraProtected() || kraEditRisks()) { [] return 1922; }
+    [readProjectFile,url] var data = readProjectFile(url);
+    [msg,msg1,classOf] var spec = msg(msg1(classOf("NSMutableData"),"dataWithLength:",96),"mutableBytes");
+    [spec,data] if (!spec || !data) { [] return 1923; }
+    [store64,spec,kind] store64(spec,kind);
+    [store64,spec] store64(spec+8,2);
+    [kind] if (kind==1) {
+        [store64,spec] store64(spec+80,75);
+    } else {
+        [store64,spec] store64(spec+24,110);
+        [store64,spec] store64(spec+32,95);
+    }
+    [layerSlot] var p = layerSlot(0);
+    [matteEffectCommit,p,spec,ns,kraMaskDevices,kraArchivePass,updateSavedProject,matteAction] if (!matteEffectCommit(p,-1,spec,ns("Effect"),1) || kraMaskDevices(0,0)!= -2 ||
+        kraArchivePass(2) || updateSavedProject()!= -3 || !matteAction(p,0,4,0)) { [] return 1924; }
+    [matteList,p] var old = matteList(p);
+    [matteEnabled,p,kraMaskDevices,kraArchivePass,saveKRA,url,updateSavedProject,kraCheckArchive,data,writeKraVerified,projectFile] if (matteEnabled(p,0) || kraMaskDevices(0,0)!= -2 || kraArchivePass(0) || kraArchivePass(1) ||
+        saveKRA(url) || updateSavedProject()!= -3 || kraCheckArchive(data) ||
+        writeKraVerified(url,data,projectFile[1])!= -1) { [] return 1925; }
+    [uiLanguage] var language = uiLanguage[0];
+    [uiLanguage] uiLanguage[0] = 0;
+    [kraSaveWarnings] var zh = kraSaveWarnings(-3);
+    [uiLanguage] uiLanguage[0] = 1;
+    [kraSaveWarnings] var en = kraSaveWarnings(-3);
+    [uiLanguage,language] uiLanguage[0] = language;
+    [msg1,zh,ns,en] if (!msg1(zh,"containsString:",ns("濾鏡遮罩")) || !msg1(zh,"containsString:",ns("變形遮罩")) ||
+        !msg1(en,"containsString:",ns("filter or transform masks")) || !msg1(en,"containsString:",ns("Cobalt")) ||
+        msg1(en,"containsString:",ns("256")) || msg1(zh,"containsString:",ns("256"))) { [] return 1926; }
+    [matteList,p,old,projectDirty,savedFileMatches,msg1,data,readProjectFile,url,paintUndo,kraEditRisks,updateSavedProject] if (matteList(p)!=old || !projectDirty() || !savedFileMatches() || !msg1(data,"isEqualToData:",readProjectFile(url)) ||
+        !paintUndo() || !kraEditRisks() || !paintUndo() || kraEditRisks() || updateSavedProject()!=1 ||
+        !savedFileMatches()) { [] return 1927; }
+    [] return 0;
+}
+
+unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,graphicsInit,paintInit,controlInit,msg1,msg2,ns,maskDocTrials,testKraMaskPixels,put,num,checkKraEditRisks,checkKraEditLimits,kraMatteTests,kraMatteBoundary,kraEffectProtection] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
@@ -349,6 +387,8 @@ unverified proc testKraMasks() uses [cocoaInit,msg,classOf,host,installMenu,grap
     [status] if (!status) { [checkKraEditLimits] status = checkKraEditLimits(); }
     [status] if (!status) { [kraMatteTests,url] status = kraMatteTests(url); }
     [status] if (!status) { [kraMatteBoundary,url] status = kraMatteBoundary(url); }
+    [status] if (!status) { [kraEffectProtection,url] status = kraEffectProtection(url,1); }
+    [status] if (!status) { [kraEffectProtection,url] status = kraEffectProtection(url,2); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [msg,pool] msg(pool,"drain");
     [status] if (!status) { [put] put("KRA ALPHA8, nested masks, named selections, rollback and verified save OK\n"); }

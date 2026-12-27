@@ -58,7 +58,8 @@ unverified proc rotateViewImage(image,h,scale) uses [state,docWidth,docHeight,ms
 
 // Canvas pixels stay in document space. Only the composited presentation
 // follows pan, zoom and backing scale. The same Metal queue owns both passes.
-unverified proc composite(w,h,scale) uses [rampQuick,rampDragging,warp,warpPreview,opacityPixels,timeline,snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,surface,docWidth,docHeight,transparentPaper,checkerImage,mirroredView,viewAngle,transformViewImage,rotateViewImage,dockLeft,dockSpan] {
+unverified proc composite(w,h,scale) uses [rampQuick,rampDragging,warp,warpPreview,opacityPixels,timeline,snapshot,state,framePixels,vectorComposite,msg1,classOf,releaseImage,msg,msgV,vec,surface,docWidth,docHeight,transparentPaper,checkerImage,mirroredView,viewAngle,transformViewImage,rotateViewImage,dockLeft,dockSpan,pen,matteRepaint] {
+    [pen] if (pen[0]) { [matteRepaint] matteRepaint(0); }
     [warp,warpPreview,opacityPixels,timeline] var pixels = warp[0] ? warpPreview() : timeline[1] ? 0 : opacityPixels();
     [rampDragging] if (rampDragging()) { [rampQuick] pixels = rampQuick(); }
     [pixels,warp] if (!pixels && !warp[0]) { [framePixels,vectorComposite] pixels = vectorComposite(framePixels()); }

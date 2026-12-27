@@ -7,7 +7,7 @@ unverified proc opacityBadge(i) uses [layerSlot,slotMap,slotDisabled] {
     [slot,slotDisabled] return slotDisabled(slot) ? 2 : 1;
 }
 
-unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,opacityEditing,layerLock,layerId,stackInfo,state,slotFilter,layerSlot,matteEditOwner,matteCount] {
+unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,opacityEditing,layerLock,layerId,stackInfo,state,slotFilter,layerSlot,matteEditOwner,matteCount,matteEffectKind,matteActive,mattePivot,matteList,matteHasEffects] {
     [id,state] if (id<0 || id>12 || state[19]) { [] return 0; }
     // Group editing must still offer Done, Solo and grayscale fills
     // even if the selected child has no transparency mask of its own.
@@ -17,9 +17,13 @@ unverified proc opacityAvailable(id) uses [layerActive,opacityBadge,selection,op
     [layerActive] var i = layerActive();
     [opacityBadge,i] var badge = opacityBadge(i);
     [badge] if (!badge) { [id,selection] return id<=1 || (id==2 && selection[0]); }
+    [layerSlot,i] var p = layerSlot(i);
+    [matteEffectKind,p,matteActive] if (matteEffectKind(p,matteActive(p))==2) {
+        [id,badge,mattePivot,matteList,p] return id==8 || (id==4 && (badge==1 || !mattePivot(matteList(p))));
+    }
     [id] if (id<=2) { [] return 0; }
     [id] if (id==3) { [badge] return badge==1; }
-    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo,slotFilter,layerSlot,matteCount] return badge==1 && matteCount(layerSlot(i))==1 && !layerLock(i) && !slotFilter(layerSlot(i)) && layerId(i)!=stackInfo[2]; }
+    [id] if (id==7) { [badge,layerLock,layerId,i,stackInfo,slotFilter,layerSlot,matteCount,matteHasEffects,matteList,p] return badge==1 && !matteHasEffects(matteList(p)) && matteCount(p)==1 && !layerLock(i) && !slotFilter(layerSlot(i)) && layerId(i)!=stackInfo[2]; }
     [id] if (id==9) { [selection] return selection[0]; }
     [id] if (id>=10) { [opacityEditing] return opacityEditing(); }
     [] return 1;
@@ -95,13 +99,18 @@ unverified proc opacityThumbnail(plane,x,y) uses [layerSlot,docWidth,docHeight,u
     [] return 1;
 }
 
-unverified proc drawOpacityBadge(x,cy,badge,editing,plane) uses [uiRound,opacityThumbnail,line,label,english,tr,matteCount,layerSlot,uiValue] {
+unverified proc drawOpacityBadge(x,cy,badge,editing,plane) uses [uiRound,opacityThumbnail,line,label,english,tr,matteCount,layerSlot,uiValue,matteEffectKind,matteActive] {
     [badge,editing] var edge = editing ? 8372203 : badge==2 ? 6448746 : 5075136;
     [uiRound,x,cy,edge] uiRound(x+186,cy-9,41,18,edge);
     [uiRound,x,cy,editing] uiRound(x+187,cy-8,39,16,editing ? 2513283 : 2434600);
     [opacityThumbnail,plane,x,cy] opacityThumbnail(plane,x+190,cy-5);
     [badge] if (badge==2) { [line,x,cy] line(x+189,cy+6,x+201,cy-6,2,16700276); }
-    [matteCount,layerSlot,plane] var n = matteCount(layerSlot(plane));
+    [layerSlot,plane] var p = layerSlot(plane);
+    [matteCount,p] var n = matteCount(p);
+    [matteEffectKind,p,matteActive] var kind = matteEffectKind(p,matteActive(p));
+    [kind,n] if (kind && n==1) {
+        [label,x,cy,badge,kind] return label(x+204,cy-7,11,badge==2 ? 12041670 : 16777215,kind==1 ? "ƒx" : "↗");
+    }
     [n] if (n>1) { [label,x,n,cy,uiValue] return label(x+(n<10 ? 209 : n<100 ? 206 : 203),cy-7,11,16777215,uiValue(n,"")); }
     [label,x,cy,badge,editing,english,tr] return label(x+202,cy-7,english() ? 9 : 11,badge==2 ? 12041670 : 16777215,
         badge==2 ? tr("停用","Off") : editing ? tr("編輯","Edit") : tr("遮罩","Mask"));

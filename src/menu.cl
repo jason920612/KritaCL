@@ -119,6 +119,7 @@ unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classO
     [menuItem,file,tr] menuItem(file,tr("開啟範例「山湖暮色」","Open Example “Mountain Lake at Dusk”"),"",0,189);
     [menuItem,file,tr] menuItem(file,tr("開啟羽化範例「星環夜色」","Open Feathering Example “Night Halo”"),"",0,198);
     [menuItem,file,tr] menuItem(file,tr("開啟遮罩範例「星海破曉」","Open Mask Example “Starlit Dawn”"),"",0,199);
+    [menuItem,file,tr] menuItem(file,tr("開啟效果遮罩範例「旅行手札」","Open Effect Mask Example “Postcard”"),"",0,491);
     [menuItem,file,tr] menuItem(file,tr("開啟漸層範例「極光之夜」","Open Gradient Example “Northern Lights”"),"",0,471);
     [menuItem,file,tr] menuItem(file,tr("開啟貝茲曲線範例「雲間鶴影」","Open Bézier Example “Crane at Dawn”"),"",0,466);
     [menuItem,file,tr] menuItem(file,tr("開啟濾鏡圖層範例「暮色雙調」","Open Filter Example “Two-Tone Dusk”"),"",0,442);
@@ -352,11 +353,14 @@ unverified proc nudge(direction,step) uses [moveLayer,state,finishStroke,curveDr
     [state] state[10] = 0;
     [moveLayer,dx,dy] return moveLayer(dx,dy);
 }
-unverified proc boardEvent(id) uses [finishStroke,state,clipboardAction,dismissPickers,opacityEditing] {
+unverified proc boardEvent(id) uses [finishStroke,state,clipboardAction,dismissPickers,opacityEditing,mattePivot,matteList,layerSlot,layerActive,projectedSelectionWarning] {
     [id,opacityEditing] if (id && opacityEditing()) { [] return 0; }
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [dismissPickers] dismissPickers();
     [state] state[10] = 0;
+    [id,mattePivot,matteList,layerSlot,layerActive] if ((id==1 || id==3) && mattePivot(matteList(layerSlot(layerActive())))) {
+        [projectedSelectionWarning] return projectedSelectionWarning();
+    }
     [clipboardAction,id] clipboardAction(id);
     [] return 1;
 }
@@ -502,6 +506,7 @@ unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,m
     [tag] if (tag==440 || tag==441) { [fxOpen,tag] return fxOpen(tag==441); }
     [tag] if (tag==442) { [] return 48; }
     [tag] if (tag==470) { [rampOpen] return rampOpen(); }
+    [tag] if (tag==491) { [] return 51; }
     [tag] if (tag==471) { [] return 50; }
     [tag] if (tag==466) { [] return 49; }
     [tag] if (tag==421) { [] return 44; }
@@ -565,4 +570,9 @@ unverified proc menuCommand(tag,w,h) uses [finishStroke,swapPanel,historyPanel,m
     [tag] if (tag==19) { [keyEvent,w,h] return keyEvent(48,0,w,h); }
     [tag] if (tag>=10) { [controlAction,tag,w,h] return controlAction(tag-10,w,h); }
     [tag] return tag;
+}
+
+unverified proc projectedSelectionWarning() uses [msg1,host,statusTitle] {
+    [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   請先停用變形遮罩，再剪下、清除選區或貼入原圖層","KritaCL   ·   Disable the transform mask before cutting, clearing a selection or pasting in place"));
+    [] return 1;
 }

@@ -90,10 +90,11 @@ unverified proc paintInit() uses [memAlloc,memFree,paper,original,coverageStamp,
     [start] return start;
 }
 
-unverified proc editBegin(p) uses [editPlane,editTiles,tileBegin,historyStartSize,docBytes,historyMove,snapshotStack,tileCapacity,historyStartTiles,editSpan] {
+unverified proc editBegin(p) uses [editPlane,editTiles,tileBegin,historyStartSize,docBytes,historyMove,snapshotStack,tileCapacity,historyStartTiles,editSpan,matteInkReset] {
     [historyStartTiles,editSpan,p] historyStartTiles[0] = editSpan(p);
     [historyStartSize,docBytes] historyStartSize[0] = docBytes()/4+4;
     [historyMove] historyMove[0] = 0;
+    [matteInkReset] matteInkReset();
     [editPlane,p] editPlane[0] = p;
     [tileBegin,p] tileBegin(p);
     [] var i = 0;
@@ -106,12 +107,16 @@ unverified proc editBegin(p) uses [editPlane,editTiles,tileBegin,historyStartSiz
 }
 
 // Nonnegative slots store one plane. -1 stores metadata, -2 the whole canvas.
-unverified proc editCommit(redraw) uses [tileReleaseViews,tileClone,original,blankPlanes,canvasCommitHook,historyCursor,historyPlane,editPlane,editTiles,layerTile,tilePrepare,tileRollback,tileCommit,revision,snapshotVersion,docTiles,historyMove,installMovedSelection,historyReserve,historyStore,historyTrim,historyWarning,historySpan,historyStartTiles] {
+unverified proc editCommit(redraw) uses [tileReleaseViews,tileClone,original,blankPlanes,canvasCommitHook,historyCursor,historyPlane,editPlane,editTiles,layerTile,tilePrepare,tileRollback,tileCommit,revision,snapshotVersion,docTiles,historyMove,installMovedSelection,historyReserve,historyStore,historyTrim,historyWarning,historySpan,historyStartTiles,mattePivot,matteList,markStack,matteRepaint] {
     [historyCursor] var next = historyCursor[0];
     [editPlane] var slot = editPlane[0];
     [slot,tilePrepare] if (slot>=0 && !tilePrepare(slot)) {
         [historyMove] historyMove[0] = 0;
         [tileRollback,slot] return tileRollback(slot);
+    }
+    [slot,mattePivot,matteList] if (slot>=0 && mattePivot(matteList(slot))) {
+        [matteRepaint] if (!matteRepaint(1)) { [markStack] markStack(); }
+        [] redraw = 1;
     }
     [historyReserve] historyReserve();
     [historySpan,next,historyStartTiles,docTiles] historySpan[next] = historyStartTiles[0]>docTiles() ? historyStartTiles[0] : docTiles();

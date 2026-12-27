@@ -172,7 +172,7 @@ unverified proc warpTileChanged(t,src,dst,compare,bytes) uses [docColumns,docWid
 // Substitute the staged pointers only for the duration of synchronous
 // composition. No callbacks, window messages or document edits run here.
 // Use the existing compositors, including linked masks, folders and cels.
-unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,tileView,paper,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels,slotMap,putPlaneAt,putSlotMap,slotTag,putSlotTag,matteList,putRecordWord,matteWord] {
+unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,tileView,paper,copyMem,docBytes,docTiles,layerTile,warpTiles,framePixels,slotMap,putPlaneAt,putSlotMap,slotTag,putSlotTag,matteList,putRecordWord,matteWord,mattePivot] {
     [tileView,p] var src = tileView(p);
     [paper] var canvas = paper[0];
     [p,slotMap] var map = slotMap(p);
@@ -197,9 +197,11 @@ unverified proc warpCompose(p) uses [layerActive,celLinked,onionCache,warpJob,ti
         [copyMem,paper,canvas,docBytes] copyMem(paper[0],canvas,docBytes());
         [docTiles] var count = docTiles();
         [] var t = 0;
+        // The projected ink can land outside every changed source tile.
+        [mattePivot,matteList,p] var spatial = mattePivot(matteList(p));
         [t,count] while (t<count) {
-            [warpTiles,t] if (warpTiles[t]) {
-            [slotTag,p,t] var tag = slotTag(p,t);
+            [spatial,warpTiles,t] if (spatial || warpTiles[t]) {
+                [slotTag,p,t] var tag = slotTag(p,t);
                 [putSlotTag,p,t] putSlotTag(p,t,1);
                 [layerTile,t] layerTile(t);
                 [tag,putSlotTag,p,t] putSlotTag(p,t,tag);
@@ -289,7 +291,7 @@ unverified proc warpIsIdentity() uses [warp] {
         warp[3]==warp[7] && warp[4]==warp[8] && !warp[9] && !warp[11] && !warp[12];
 }
 
-unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyMove,editBegin,opacityAdopt,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit,layerCapacity,slotDisabled,putSlotTag,matteInstall] {
+unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpIsIdentity,warpCancel,warpJob,opacityState,applyMask,historyMove,editBegin,opacityAdopt,copyMem,tileView,docBytes,docTiles,editTiles,warpTiles,flattenedTag,editCommit,layerCapacity,slotDisabled,putSlotTag,matteInstall,mattePivot,matteList,markStack] {
     [swapVerifyLayers] if (!swapVerifyLayers()) { [] return 0; }
     [warpCurrent] if (!warpCurrent()) { [] return 0; }
     [warpIsIdentity] if (warpIsIdentity()) { [warpCancel] return warpCancel(); }
@@ -326,6 +328,7 @@ unverified proc warpApply() uses [swapVerifyLayers,warpCurrent,warpRefresh,warpI
         }
         [i] i = i+1;
     }
+    [dst,mattePivot,matteList,p] if (!dst && mattePivot(matteList(p))) { [markStack] markStack(); }
     // Selection ownership follows the successful history entry only.
     [historyMove,ptr] historyMove[0] = ptr;
     [editCommit] if (!editCommit(1)) {

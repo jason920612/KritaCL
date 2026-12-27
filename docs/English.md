@@ -6,6 +6,18 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Change the angle of a postcard
+
+![A sunset postcard on an airmail envelope with a pencil and eucalyptus leaves](postcard-small.png)
+
+Choose **File → Open Effect Mask Example “Postcard”** or open `postcard.ora`. Select the Postcard layer and choose **Layer → Manage Masks & Selections…**. Disable **Perspective** to straighten the card. Disable **Late afternoon** to see the original colors. Turn both back on and use **Edit Effect…** to compare settings side by side. Press Return to preview a rotation of 4°.
+
+A **Filter Mask…** starts with your selection or the entire layer. Choose **Paint Grayscale** to reveal the filter in white and preserve the input in black. Press Esc to return to the layer. Put the filter below the transform to move the tint with the paper, or above it to keep the tint in place.
+
+Each paint layer can have one active transform and multiple filters. Painting uses source coordinates. Disable the transform to cut, clear a selection or paste into that layer. Disable all transforms before cropping, resizing, rotating or flipping the canvas.
+
+**Save a full ORA project** to keep the effects editable in KritaCL. Other editors may only show the original artwork. Use a merged PNG to share the result. Layered KRA and PSD saves are blocked even for disabled effects. Run `make example-postcard` to rebuild and verify the sample.
+
 ## Shape the lighthouse beam
 
 ![Last Light, a nine-layer lighthouse scene with a masked beam and a moonlit bay](beacon.png)

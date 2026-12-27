@@ -552,3 +552,7 @@ unverified proc kraProtected() uses [] { [] return 0; }
 
 // The controller-only build omits native modal panels.
 unverified proc mattePanel() uses [] { [] return 1; }
+
+unverified proc projectedSelectionWarning() uses [] {
+    [] return 1;
+}

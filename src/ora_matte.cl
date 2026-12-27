@@ -1,4 +1,4 @@
-// ORA stores each advanced mask in its own KCM2 member. Layers come
+// ORA stores each advanced mask in its own member. Layers come
 // first in bottom-up order, followed by groups in XML preorder, then the
 // document selection library. Slot numbers never persist. The ordinary
 // layer PNG retains the original pixels. The merged PNG and thumbnail
@@ -8,7 +8,9 @@
 // Little-endian words: signature, width, height, owner rank, index within
 // the list, list size, active index, enabled, UTF-8 length, stack.xml CRC
 // and original layer PNG CRC (zero for non-layer owners). The title and
-// row-major 8-bit coverage follow, with a final CRC over all prior bytes.
+// row-major 8-bit coverage follow. Only effect rows use KCM3 and append
+// twelve little-endian signed 64-bit words after the coverage. Both formats
+// end with a CRC over all prior bytes. Mixed lists keep KCM2 for plain masks.
 unverified proc oraMattePath(index) uses [capture,put,num,finish] {
     [capture] capture();
     [put] put("KritaCL/opacity/v2/");
@@ -40,7 +42,18 @@ unverified proc oraMatteTotal(total) uses [matteAdvanced,matteCount,matteList,la
     [n] return n>0 && n<65535 ? n : -1;
 }
 
-unverified proc oraMatteRecord(owner,rank,i,xmlCRC,deviceCRC) uses [matteTitle,msg1,mattePixels,matteEnabled,msg,abiCall,symbol,docWidth,docHeight,classOf,store32,matteCount,matteActive,copyMem,oraSelectionCRC] {
+// Transform masks apply to the whole layer. Verify even disabled rows
+// so a partial coverage map can never be silently ignored. One white
+// byte and equality with a one-byte shift prove all n samples are white.
+unverified proc oraMatteEffectValid(effect,coverage) uses [matteEffectValid,load64,docWidth,docHeight,load32,abiCall,symbol] {
+    [matteEffectValid,effect] if (!matteEffectValid(effect)) { [] return 0; }
+    [load64,effect] if (load64(effect)!=2) { [] return 1; }
+    [docWidth,docHeight] var n = docWidth()*docHeight();
+    [coverage,n,load32,abiCall,symbol] return coverage && n>0 && load32(coverage,0)%256==255 &&
+        (n==1 || !abiCall(symbol("memcmp"),coverage,coverage+1,n-1,0,0,0,0));
+}
+
+unverified proc oraMatteRecord(owner,rank,i,xmlCRC,deviceCRC,effect) uses [matteTitle,msg1,mattePixels,matteEnabled,msg,abiCall,symbol,docWidth,docHeight,classOf,store32,matteCount,matteActive,copyMem,oraSelectionCRC] {
     [matteTitle,owner,i] var title = matteTitle(owner,i);
     [msg1,title] var titleBytes = msg1(title,"lengthOfBytesUsingEncoding:",4);
     [mattePixels,owner,i] var src = mattePixels(owner,i);
@@ -49,11 +62,11 @@ unverified proc oraMatteRecord(owner,rank,i,xmlCRC,deviceCRC) uses [matteTitle,m
     [msg,title] var text = msg(title,"UTF8String");
     [text,abiCall,symbol,titleBytes] if (!text || abiCall(symbol("strlen"),text,0,0,0,0,0,0)!=titleBytes) { [] return 0; }
     [docWidth,docHeight] var n = docWidth()*docHeight();
-    [titleBytes,n] var size = 44+titleBytes+n;
+    [titleBytes,n,effect] var size = 44+titleBytes+n+(effect ? 96 : 0);
     [msg1,classOf,size] var data = msg1(classOf("NSMutableData"),"dataWithLength:",size+4);
     [msg,data] var p = msg(data,"mutableBytes");
     [p] if (!p) { [] return 0; }
-    [store32,p] store32(p,0,843924299);
+    [store32,p,effect] store32(p,0,effect ? 860701515 : 843924299);
     [store32,p,docWidth] store32(p,4,docWidth());
     [store32,p,docHeight] store32(p,8,docHeight());
     [store32,p,rank] store32(p,12,rank);
@@ -66,6 +79,7 @@ unverified proc oraMatteRecord(owner,rank,i,xmlCRC,deviceCRC) uses [matteTitle,m
     [store32,p,deviceCRC] store32(p,40,deviceCRC);
     [copyMem,p,text,titleBytes] copyMem(p+44,text,titleBytes);
     [copyMem,p,titleBytes,src,n] copyMem(p+44+titleBytes,src,n);
+    [effect] if (effect) { [copyMem,p,size,effect] copyMem(p+size-96,effect,96); }
     [oraSelectionCRC,p,size] var crc = oraSelectionCRC(p,size);
     [crc] if (crc<0) { [] return 0; }
     [store32,p,size,crc] store32(p,size,crc);
@@ -74,15 +88,21 @@ unverified proc oraMatteRecord(owner,rank,i,xmlCRC,deviceCRC) uses [matteTitle,m
 
 // Drain each coverage plane before allocating the next one, even for
 // very compressible masks. Return the next archive ordinal, or -1.
-unverified proc oraMatteWrite(archive,directory,owner,rank,next,xmlCRC,device) uses [matteCount,matteActive,oraSelectionCRC,msg,classOf,oraMatteRecord,zipEntry,oraMattePath] {
+unverified proc oraMatteWrite(archive,directory,owner,rank,next,xmlCRC,device) uses [matteCount,matteActive,oraSelectionCRC,msg,classOf,oraMatteRecord,zipEntry,oraMattePath,matteList,matteRow,load64,slotFilter,oraMatteEffectValid,mattePixels,matteSpatialValid] {
     [matteCount,owner] var count = matteCount(owner);
     [matteActive,owner] var active = matteActive(owner);
     [device,oraSelectionCRC,msg] var crc = device ? oraSelectionCRC(msg(device,"bytes"),msg(device,"length")) : 0;
     [count,active,crc,xmlCRC] if (count<1 || count>256 || active<0 || active>=count || crc<0 || xmlCRC<0) { [] return -1; }
+    [matteList,owner] var list = matteList(owner);
+    [list,matteSpatialValid] if (!list || !matteSpatialValid(list)) { [] return -1; }
     [] var i = 0;
     [i,count] while (i<count) {
+        [matteRow,list,i] var effect = matteRow(list,i)+128;
+        [load64,effect] var kind = load64(effect);
+        [kind,owner,slotFilter,oraMatteEffectValid,effect,mattePixels,i] if (kind && (owner<0 || slotFilter(owner) ||
+            !oraMatteEffectValid(effect,mattePixels(owner,i)))) { [] return -1; }
         [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-        [oraMatteRecord,owner,rank,i,xmlCRC,crc] var data = oraMatteRecord(owner,rank,i,xmlCRC,crc);
+        [oraMatteRecord,owner,rank,i,xmlCRC,crc,kind,effect] var data = oraMatteRecord(owner,rank,i,xmlCRC,crc,kind ? effect : 0);
         [data,zipEntry,archive,directory,oraMattePath,next,i] var ok = data && zipEntry(archive,directory,oraMattePath(next+i),data);
         [msg,pool] msg(pool,"drain");
         [ok] if (!ok) { [] return -1; }
@@ -158,7 +178,7 @@ unverified proc oraMatteFill(list,i,p,titleBytes) uses [msg,msg3,classOf,abiCall
 // Read only generated member paths. Strictly increasing ranks and
 // contiguous zero-based indices exclude duplicate, sparse or split lists.
 // Ownership remains with the staging table until the whole stack commits.
-unverified proc oraMatteRead(stack,count,members,table,total) uses [msg1,ns,msg,oraSelectionCRC,oraMattePath,load32,docWidth,docHeight,xmlFolders,oraMatteDevice,matteMake,store64,oraMatteFill] {
+unverified proc oraMatteRead(stack,count,members,table,total) uses [msg1,ns,msg,oraSelectionCRC,oraMattePath,load32,docWidth,docHeight,xmlFolders,oraMatteDevice,matteMake,store64,oraMatteFill,oraAdjustRef,matteRow,copyMem,oraMatteEffectValid,matteSpatialValid] {
     [msg1,members,ns] var xml = msg1(members,"objectForKey:",ns("stack.xml"));
     [xml,total,msg,members] if (!xml || total>msg(members,"count")) { [] return 0; }
     [oraSelectionCRC,msg,xml] var xmlCRC = oraSelectionCRC(msg(xml,"bytes"),msg(xml,"length"));
@@ -173,11 +193,12 @@ unverified proc oraMatteRead(stack,count,members,table,total) uses [msg1,ns,msg,
         [msg1,members,ns,oraMattePath,next] var data = msg1(members,"objectForKey:",ns(oraMattePath(next)));
         [msg,data] var p = msg(data,"bytes");
         [msg,data] var size = msg(data,"length");
-        [p,size,load32,docWidth,docHeight] if (!p || size<50 || load32(p,0)!=843924299 ||
+        [p,size,load32,docWidth,docHeight] if (!p || size<50 || (load32(p,0)!=843924299 && load32(p,0)!=860701515) ||
             load32(p,4)!=docWidth() || load32(p,8)!=docHeight()) { [] return 0; }
+        [load32,p] var extra = load32(p,0)==860701515 ? 96 : 0;
         [load32,p] var rank = load32(p,12);
         [load32,p] var titleBytes = load32(p,32);
-        [rank,count,xmlFolders,titleBytes,size,docWidth,docHeight,load32,p,xmlCRC,oraSelectionCRC] if (rank>count+xmlFolders[0] || titleBytes<1 || titleBytes>96 || size!=48+titleBytes+docWidth()*docHeight() ||
+        [rank,count,xmlFolders,titleBytes,size,docWidth,docHeight,load32,p,xmlCRC,oraSelectionCRC,extra] if (rank>count+xmlFolders[0] || titleBytes<1 || titleBytes>96 || size!=48+titleBytes+docWidth()*docHeight()+extra ||
             load32(p,28)>1 || load32(p,36)!=xmlCRC ||
             load32(p,size-4)!=oraSelectionCRC(p,size-4)) { [] return 0; }
         [rank,prev] if (rank!=prev) {
@@ -192,9 +213,17 @@ unverified proc oraMatteRead(stack,count,members,table,total) uses [msg1,ns,msg,
             [rank] prev = rank;
             [] i = 0;
         }
-        [i,length,load32,p,active,deviceCRC,oraMatteFill,list,titleBytes] if (i>=length || load32(p,16)!=i || load32(p,20)!=length || load32(p,24)!=active ||
-            load32(p,40)!=deviceCRC || !oraMatteFill(list,i,p,titleBytes)) { [] return 0; }
+        [i,length,load32,p,active,deviceCRC] if (i>=length || load32(p,16)!=i || load32(p,20)!=length || load32(p,24)!=active ||
+            load32(p,40)!=deviceCRC) { [] return 0; }
+        [extra] if (extra) {
+            [rank,count,oraAdjustRef,msg1,stack] if (rank>=count || oraAdjustRef(msg1(stack,"childAtIndex:",count-1-rank),0)) { [] return 0; }
+            [matteRow,list,i] var effect = matteRow(list,i)+128;
+            [copyMem,effect,p,size] copyMem(effect,p+size-100,96);
+            [oraMatteEffectValid,effect,p,titleBytes] if (!oraMatteEffectValid(effect,p+44+titleBytes)) { [] return 0; }
+        }
+        [oraMatteFill,list,i,p,titleBytes] if (!oraMatteFill(list,i,p,titleBytes)) { [] return 0; }
         [i] i = i+1;
+        [i,length,matteSpatialValid,list] if (i==length && !matteSpatialValid(list)) { [] return 0; }
         [next] next = next+1;
     }
     [i,length] return i==length;

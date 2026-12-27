@@ -44,6 +44,14 @@ build/myb.png: build/clself myb-example.clproj $(wildcard src/*.cl) brushes/blos
 $(MYB_PREVIEWS): build/myb.png
 	@test -s "$@" || build/myb-example
 
+.PHONY: example-postcard
+example-postcard: build/postcard.ora
+build/postcard.ora: build/clself postcard-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/beacon.cl examples/postcard.cl
+	@set -eu; \
+	$(CL) build postcard-example.clproj postcardExample --allow-procedures -o build/postcard-$$$$; \
+	mv build/postcard-$$$$ build/postcard; \
+	build/postcard
+
 .PHONY: example-beacon
 example-beacon: build/clself beacon-example.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/beacon.cl
 	@set -eu; \
@@ -152,10 +160,10 @@ build/effects.png: build/clself effect-example.clproj $(wildcard src/*.cl) brush
 	mv build/effects-$$$$ build/effects; \
 	build/effects
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png build/KritaCL.icns build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS)
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) brushes/blossom.cl macOS/Info.plist build/clself build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/postcard.ora build/motion.png build/KritaCL.icns build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS)
 	@set -eu; \
 	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
-	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/motion.png build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS) $(APP)/Contents/Resources/; \
+	cp build/KritaCL.icns build/sample.ora build/halo.ora build/twilight.ora build/crane.svg build/aurora.ora build/postcard.ora build/motion.png build/Studio.bundle $(MYB_PRESETS) $(MYB_PREVIEWS) $(APP)/Contents/Resources/; \
 	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
 	mv build/KritaCL.$$$$ $@; \
 	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
@@ -312,6 +320,7 @@ smoke: app example
 	$(BIN) --smoke-filters
 	$(BIN) --smoke-curves
 	$(BIN) --smoke-gradient
+	$(BIN) --smoke-postcard
 	$(BIN) --smoke-open build/aurora-300ppi.kra
 	$(BIN) --smoke-kra-save
 	$(BIN) --smoke-kpp

@@ -46,35 +46,142 @@ unverified proc over16(bg,fg,ab,af,mode,alpha) uses [blendProduct] {
 // Absolute pixel base for mask stacks while compositing a folder span.
 buffer deepMaskBase[1];
 
+// Channel scratch belongs to the current composite, like deepMaskBase.
+// Do not pack four lanes into a signed word or go through the BGRA8 preview.
+buffer deepInk[4];
+
+unverified proc deepMatteRange(list,index,k,end) uses [deepInk,matteRow,load64,load32,matteAt,adjustRGB] {
+    [deepInk] var a = deepInk[3];
+    [deepInk] var r = deepInk[0];
+    [deepInk] var g = deepInk[1];
+    [deepInk] var b = deepInk[2];
+    [a,k,end] while (a && k<end) {
+        [matteRow,list,k] var row = matteRow(list,k);
+        [load64,row] if (load64(row+8)) {
+            [load32,matteAt,list,k,index] var weight = load32(matteAt(list,k),index)%256;
+            [load64,row] if (load64(row+128)==1) {
+                [adjustRGB,row,r,g,b,a,weight,load64] var rgb = adjustRGB(-row-128,r,g,b,a,weight*load64(row+208),25500);
+                [rgb] r = rgb/4294967296;
+                [rgb] g = rgb/65536%65536;
+                [rgb] b = rgb%65536;
+            } else {
+                [r,weight] r = (r*weight+127)/255;
+                [g,weight] g = (g*weight+127)/255;
+                [b,weight] b = (b*weight+127)/255;
+                [a,weight] a = (a*weight+127)/255;
+            }
+        }
+        [k] k = k+1;
+    }
+    [deepInk,r] deepInk[0] = r;
+    [deepInk,g] deepInk[1] = g;
+    [deepInk,b] deepInk[2] = b;
+    [deepInk,a] deepInk[3] = a;
+    [a] return a;
+}
+
+// A tap below the transform reads the full paint plane. Only the original
+// span path (including a group's scratch plane) needs a relative offset.
+unverified proc deepMatteTap(src,raw,list,index,offset,end) uses [load32,deepInk,deepMatteRange] {
+    [raw,load32,offset,src] var ba = raw ? load32(raw,8*offset+4) : load32(src,4*offset);
+    [raw,ba] var a = raw ? ba/65536 : ba/16777216*257;
+    [a] if (!a) { [] return 0; }
+    [raw,load32,offset,ba] var rg = raw ? load32(raw,8*offset) : ba;
+    [deepInk,raw,rg] deepInk[0] = raw ? rg%65536 : rg/65536%256*257;
+    [deepInk,raw,rg] deepInk[1] = raw ? rg/65536 : rg/256%256*257;
+    [deepInk,raw,ba] deepInk[2] = raw ? ba%65536 : ba%256*257;
+    [deepInk,a] deepInk[3] = a;
+    [end,deepMatteRange,list,index,a] return end ? deepMatteRange(list,index,0,end) : a;
+}
+
+// Nearest taps have weight 2^32. Bilinear taps have the same total,
+// including transparent samples outside the canvas. Round once, before
+// applying the filters and masks above the transform in destination space.
+unverified proc deepProjected(src,raw,list,pivot,index,c,s) uses [matteRow,docWidth,docHeight,matteProjectTrig,load64,deepMatteTap,deepInk,deepMatteRange] {
+    [matteRow,list,pivot] var params = matteRow(list,pivot-1)+136;
+    [docWidth] var w = docWidth();
+    [docHeight] var h = docHeight();
+    [matteProjectTrig,params,w,h,index,c,s] var uv = matteProjectTrig(params,w,h,index%w,index/w,c,s);
+    [uv] if (!uv) { [] return 0; }
+    [uv] var u = uv%536870912;
+    [uv] var v = uv/536870912;
+    [load64,params,u,v] if (!load64(params+64) || !(u%65536 || v%65536)) {
+        [u] var x = (u+32768)/65536-1;
+        [v] var y = (v+32768)/65536-1;
+        [y,w,x] var pos = y*w+x;
+        [x,y,w,h,deepMatteTap,src,raw,list,pos,pivot] if (x<0 || y<0 || x>=w || y>=h || !deepMatteTap(src,raw,list,pos,pos,pivot-1)) { [] return 0; }
+    } else {
+        [u] var fx = u%65536;
+        [v] var fy = v%65536;
+        [] var r = 0;
+        [] var g = 0;
+        [] var b = 0;
+        [] var a = 0;
+        [] var j = 0;
+        [j] while (j<4) {
+            [u,j] var tx = u/65536-1+j%2;
+            [v,j] var ty = v/65536-1+j/2;
+            [ty,w,tx] var k = ty*w+tx;
+            [j,fx,fy] var weight = (j%2 ? fx : 65536-fx)*(j/2 ? fy : 65536-fy);
+            [weight,tx,ty,w,h,deepMatteTap,src,raw,list,k,pivot] if (weight && tx>=0 && ty>=0 && tx<w && ty<h && deepMatteTap(src,raw,list,k,k,pivot-1)) {
+                [r,deepInk,weight] r = r+deepInk[0]*weight;
+                [g,deepInk,weight] g = g+deepInk[1]*weight;
+                [b,deepInk,weight] b = b+deepInk[2]*weight;
+                [a,deepInk,weight] a = a+deepInk[3]*weight;
+            }
+            [j] j = j+1;
+        }
+        [deepInk,r] deepInk[0] = (r+2147483648)/4294967296;
+        [deepInk,g] deepInk[1] = (g+2147483648)/4294967296;
+        [deepInk,b] deepInk[2] = (b+2147483648)/4294967296;
+        [deepInk,a] deepInk[3] = (a+2147483648)/4294967296;
+    }
+    [pivot,load64,list,deepMatteRange,index,deepInk] return pivot<load64(list) ? deepMatteRange(list,index,pivot,load64(list)) : deepInk[3];
+}
+
 // Size and i use BGRA8 byte units. A raw plane or mask uses twice that
 // stride and stays in RGBA16 throughout the composite. The low four
 // bits of style hold the blend mode, with percent opacity above them.
-unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,store32,over16,deepMaskBase,matteScale] {
+unverified proc deepSpan(dst,src,raw,style,mask,rawMask,map,size) uses [load32,store32,over16,deepMaskBase,load64,mattePivot,deepProjected,deepMatteTap,deepInk] {
     [style] var pct = style/16;
     [style] var mode = style%16;
     // Keep both coverages and opacity in one product until the final
     // channel division. The maximum numerator is 65535² * 255 * 100.
     [map] var scale = map>0 ? 6553500*255 : 6553500;
     [scale] var half = scale/2;
+    [map,mattePivot] var pivot = map<0 ? mattePivot(-map) : 0;
+    [] var c = 0;
+    [] var s = 0;
+    [pivot] if (pivot) {
+        // Only a paint layer can host a transform. Its input pointer was
+        // advanced to the current span by deepFolders. Restore the base
+        // for taps in other spans, leaving the linked mask in output space.
+        [raw] if (raw) { [raw,deepMaskBase] raw = raw-deepMaskBase[0]*8; }
+        else { [src,deepMaskBase] src = src-deepMaskBase[0]*4; }
+        // mattePivot has already cached both Q24 rotation factors.
+        [load64,map] c = load64(-map+40);
+        [load64,map] s = load64(-map+48);
+    }
     [] var i = 0;
     [i,size] while (i<size) {
-        [load32,raw,src,i] var ba = raw ? load32(raw,2*i+4) : load32(src,i);
-        [raw,ba] var a = raw ? ba/65536 : ba/16777216*257;
+        [] var ba = 0;
+        [] var a = 0;
+        [map] if (map<0) {
+            [deepMaskBase,i] var index = deepMaskBase[0]+i/4;
+            [pivot,deepProjected,src,raw,map,index,c,s,deepMatteTap,i,load64] a = pivot ? deepProjected(src,raw,-map,pivot,index,c,s) :
+                deepMatteTap(src,raw,-map,index,i/4,load64(-map));
+        } else {
+            [raw,load32,i,src] ba = raw ? load32(raw,2*i+4) : load32(src,i);
+            [raw,ba] a = raw ? ba/65536 : ba/16777216*257;
+        }
         [a] if (a) {
-            [raw,load32,i,ba] var rg = raw ? load32(raw,2*i) : ba;
-            [raw,rg] var r = raw ? rg%65536 : rg/65536%256*257;
-            [raw,rg] var g = raw ? rg/65536 : rg/256%256*257;
-            [raw,ba] var b = raw ? ba%65536 : ba%256*257;
+            [map,raw,load32,i,ba] var rg = map>=0 && raw ? load32(raw,2*i) : ba;
+            [map,deepInk,raw,rg] var r = map<0 ? deepInk[0] : raw ? rg%65536 : rg/65536%256*257;
+            [map,deepInk,raw,rg] var g = map<0 ? deepInk[1] : raw ? rg/65536 : rg/256%256*257;
+            [map,deepInk,raw,ba] var b = map<0 ? deepInk[2] : raw ? ba%65536 : ba%256*257;
             [pct,mask,rawMask,load32,i] var f = pct*(rawMask ? load32(rawMask,i*2+4)/65536 :
                 mask ? load32(mask,i)/16777216*257 : 65535);
             [map] if (map>0) { [f,load32,map,i] f = f*(load32(map,i/4)%256); }
-            [map] if (map<0) {
-                [deepMaskBase,i] var index = deepMaskBase[0]+i/4;
-                [matteScale,r,map,index] r = matteScale(r,-map,index);
-                [matteScale,g,map,index] g = matteScale(g,-map,index);
-                [matteScale,b,map,index] b = matteScale(b,-map,index);
-                [matteScale,a,map,index] a = matteScale(a,-map,index);
-            }
             [f,scale] if (f!=scale) {
                 [r,f,half,scale] r = (r*f+half)/scale;
                 [g,f,half,scale] g = (g*f+half)/scale;

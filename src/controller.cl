@@ -189,7 +189,7 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [objectScroll,state,uiClamp,zoomA
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [curveDrawing,bezier,enginePanel,viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView,opacityEditing,opacityUI] {
+unverified proc controlAction(action,w,h) uses [curveDrawing,bezier,enginePanel,viewAnglePanel,canvasHistoryAction,state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog,toggleMirrorView,opacityEditing,opacityUI,selection,mattePivot,matteList,layerSlot,layerActive,projectedSelectionWarning] {
     [action,curveDrawing,bezier] if ((action==2 || action==3) && curveDrawing() && bezier[0]) {
         [action,vectorHistoryCommand] return action==2 ? vectorHistoryCommand(0) : 1;
     }
@@ -200,6 +200,9 @@ unverified proc controlAction(action,w,h) uses [curveDrawing,bezier,enginePanel,
     [action] if (action==1) { [vectorPanelChange] vectorPanelChange(); }
     [action] if (action==2) { [paintUndo] return paintUndo(); }
     [action] if (action==3) { [paintRedo] return paintRedo(); }
+    [action,opacityEditing,selection,mattePivot,matteList,layerSlot,layerActive] if (action==4 && !opacityEditing() && selection[0] && mattePivot(matteList(layerSlot(layerActive())))) {
+        [projectedSelectionWarning] return projectedSelectionWarning();
+    }
     [action] if (action==4) { [opacityEditing,opacityUI,clearSelected] return opacityEditing() ? opacityUI(10) : clearSelected()*2; }
     [action] if (action==5) { [] return 3; }
     [action] if (action==6) { [controlZoom,w,h,state] return controlZoom(w,h,state[4]*4/5); }
@@ -357,7 +360,7 @@ unverified proc cycleBlend(delta) uses [state,dismissPickers,layerSetMode,layerM
     [layerSetMode,layerMode,layerActive,delta] return layerSetMode((layerMode(layerActive())+(delta<0 ? 11 : 1))%12);
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [curveAction,curveStopDrag,curveDrawing,curveFinish,curveNode,curveActive,bezier,cancelTurn,cancelSizeGesture,cancelSelectionGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend,selectOpaque,selectInvert,opacityUI,opacityEditing] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [curveAction,curveStopDrag,curveDrawing,curveFinish,curveNode,curveActive,bezier,cancelTurn,cancelSizeGesture,cancelSelectionGesture,turnView,state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog,docWidth,docHeight,marquee,cycleBlend,selectOpaque,selectInvert,opacityUI,opacityEditing,mattePivot,matteList,layerSlot,layerActive,projectedSelectionWarning] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -446,6 +449,7 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [curveAction,curveSt
     [k] if (k==6) { [activateTextTool] return activateTextTool(); }
     [k] if (k==51 || k==117) {
         [state] state[10] = 0;
+        [selection,mattePivot,matteList,layerSlot,layerActive] if (selection[0] && mattePivot(matteList(layerSlot(layerActive())))) { [projectedSelectionWarning] return projectedSelectionWarning(); }
         [clearSelected] clearSelected();
         [] return 1;
     }

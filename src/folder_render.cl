@@ -9,9 +9,9 @@
 // and a byte map or negative ordered mask list, including for groups.
 buffer folderStroke[3]; // cached pen epoch, tile, instruction limit
 
-unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord] {
-    [p,tile,slotVisible,slotOpacity,slotFilter,slotTag] if (!slotVisible(p) || !slotOpacity(p) ||
-        (tile>=0 && !slotFilter(p) && !slotTag(p,tile))) { [] return 0; }
+unverified proc folderContribution(p,tile) uses [slotVisible,slotOpacity,slotFilter,slotTag,slotParent,layerCapacity,recordWord,mattePivot,matteList] {
+    [p,tile,slotVisible,slotOpacity,slotFilter,slotTag,mattePivot,matteList] if (!slotVisible(p) || !slotOpacity(p) ||
+        (tile>=0 && !slotFilter(p) && !slotTag(p,tile) && !mattePivot(matteList(p)))) { [] return 0; }
     [p,slotParent] var id = slotParent(p);
     [] var hops = 0;
     [id] while (id) {
@@ -82,7 +82,7 @@ unverified proc folderAdjust(pos,i,key) uses [tileView,adjustSample,renderOp,ren
     [] return 1;
 }
 
-unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust,putRenderInk,renderOp,layerCapacity,renderInk,matteColor] {
+unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,tileCoverage,layerBlend,folderAdjust,putRenderInk,renderOp,layerCapacity,renderInk,matteColor,mattePivot,matteProjected] {
     [stackInfo,putRenderInk] putRenderInk(0,stackInfo[6] ? 0 : 4294967295);
     [] var i = 0;
     [i,end] while (i<end) {
@@ -92,7 +92,9 @@ unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,
         } else {
             // Each touched group is consumed once, leaving a zero accumulator
             // ready for the next pixel, even if every child was transparent.
-            [key,tilePixel,pos,layerCapacity,renderInk] var fg = key<=layerCapacity() ? tilePixel(key-1,pos) : renderInk(key-layerCapacity());
+            [key,layerCapacity,renderOp,i,mattePivot] var pivot = key<=layerCapacity() && renderOp(i+5)<0 ? mattePivot(-renderOp(i+5)) : 0;
+            [key,layerCapacity,renderInk,pivot,matteProjected,pos,tilePixel] var fg = key>layerCapacity() ? renderInk(key-layerCapacity()) :
+                pivot ? matteProjected(key-1,pos/4,pivot) : tilePixel(key-1,pos);
             [key,layerCapacity] if (key>layerCapacity()) { [key,putRenderInk,layerCapacity] putRenderInk(key-layerCapacity(),0); }
             [fg] if (fg) {
                 [i,renderOp] var id = renderOp(i+1);
@@ -100,7 +102,7 @@ unverified proc folderSample(pos,end) uses [stackInfo,tilePixel,transparentOver,
                 [i,renderOp] var mode = renderOp(i+3);
                 [i,renderOp] var source = renderOp(i+4);
                 [i,renderOp] var map = renderOp(i+5);
-                [map] if (map<0) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
+                [map,pivot] if (map<0 && !pivot) { [matteColor,fg,map,pos] fg = matteColor(fg,-map,pos/4); }
                 [source,map,tileCoverage,pos] var coverage = source || map>0 ? tileCoverage(source,map,pos) : 255;
                 [id] if (id) {
                     [id,transparentOver,fg,pct,coverage,mode,putRenderInk,renderInk]

@@ -60,6 +60,10 @@ unverified proc fixtureLayerData(pixels,index) uses [load64,docBytes,tileDirByte
 // Multi-mask documents use the live model in the mask integration suite.
 unverified proc matteList(owner) uses [] { [] return 0; }
 unverified proc matteAdvanced() uses [] { [] return 0; }
+unverified proc matteHasEffects(list) uses [] { [] return 0; }
+unverified proc matteRow(list,i) uses [] { [] return 0; }
+unverified proc matteEffectValid(effect) uses [] { [] return 0; }
+unverified proc matteSpatialValid(list) uses [] { [] return 0; }
 unverified proc matteCount(owner) uses [] { [] return 0; }
 unverified proc matteActive(owner) uses [] { [] return 0; }
 unverified proc mattePixels(owner,i) uses [] { [] return 0; }
