@@ -153,10 +153,11 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,state,ns,saveORA,interfaceLayer,composite,msgV,vec,savePNG,releaseImage,installLayerName] {
+unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,state,ns,saveORA,interfaceLayer,composite,msgV,vec,savePNG,releaseImage,installLayerName,nargs,arg] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [msg,classOf] msg(classOf("NSApplication"),"sharedApplication");
+    [nargs,arg] var resource = nargs()==2 && arg(1)=="--resource";
+    [resource] if (!resource) { [msg,classOf] msg(classOf("NSApplication"),"sharedApplication"); }
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
     [sampleArt] sampleArt();
@@ -170,8 +171,10 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
     [installLayerName,ns] installLayerName(7,ns("松林"));
     [installLayerName,ns] installLayerName(8,ns("歸鳥"));
     [state] state[1] = 2637143;
-    [msg1,classOf,ns] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/landscape.ora"));
-    [saveORA,url,interfaceLayer] if (!saveORA(url) || !interfaceLayer(1180,730,1)) { [] return 3; }
+    [msg1,classOf,ns,resource] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(resource ? "build/sample.ora" : "build/landscape.ora"));
+    [saveORA,url] if (!saveORA(url)) { [] return 3; }
+    [resource] if (resource) { [msg,pool] msg(pool,"drain"); [] return 0; }
+    [interfaceLayer] if (!interfaceLayer(1180,730,1)) { [] return 3; }
     [msg1,classOf] var ctx = msg1(classOf("CIContext"),"contextWithOptions:",0);
     [composite] var ci = composite(1180,730,1);
     [msgV,ctx,ci,vec] var image = msgV(ctx,"createCGImage:fromRect:",ci,0,0,0,vec(0,0,1180,730));

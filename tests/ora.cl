@@ -275,3 +275,5 @@ unverified proc projectStage(root,members) uses [installs,docWidth,docHeight,ora
         docWidth()==oraNumber(oraAttr(root,"w",""),0) && docHeight()==oraNumber(oraAttr(root,"h",""),0);
 }
 unverified proc projectInstall(token) uses [] { [] return 1; }
+unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [] { [] return 1; }
+unverified proc draftRelinquish(url) uses [] { [] return 0; }

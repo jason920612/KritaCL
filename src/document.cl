@@ -52,7 +52,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved,docBytes,addRasterPanel,markProjectSaved,projectBaseline] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==17) { [addRasterPanel] return addRasterPanel(); }
@@ -69,7 +69,10 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     [kind] if (kind==14) { [saveSVGPanel] return saveSVGPanel(); }
     [kind] if (kind==15) {
         [loadSVGPanel] var status = loadSVGPanel();
-        [status] if (status==1) { [enterVectorEdit] enterVectorEdit(); }
+        [status] if (status==1) {
+            [enterVectorEdit] enterVectorEdit();
+            [projectBaseline] projectBaseline[4] = projectBaseline[4]+1;
+        }
         [status] return status;
     }
     [kind] if (kind==13) { [saveGIFPanel,frameRate] return saveGIFPanel(frameRate()); }
@@ -85,7 +88,7 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     }
     [kind] if (kind==7) {
         [saveOraPanel] var saved = saveOraPanel();
-        [saved] if (saved==1) { [paintSaved] paintSaved(); [vectorSaved] vectorSaved(); }
+        [saved] if (saved==1) { [paintSaved] paintSaved(); [vectorSaved] vectorSaved(); [markProjectSaved] markProjectSaved(); }
         [saved] return saved;
     }
     [kind] if (kind==3 || kind==6) { [exportPanel,kind] return exportPanel(kind==3 ? 0 : 1,100); }
@@ -150,11 +153,11 @@ unverified proc projectStage(root,members) uses [oraAttr,oraNumber,oraIs,msg1,ns
     [svgStage,data] var staged = svgStage(data);
     [staged,visible,fps] return staged>1 ? fps*512+visible*256+staged-1 : 0;
 }
-unverified proc projectInstall(token) uses [timeline,svgInstall,leaveVectorMode,enterVectorEdit,deepInstall] {
+unverified proc projectInstall(token) uses [timeline,svgInstall,leaveVectorMode,enterVectorEdit,deepInstall,markProjectSaved] {
     [deepInstall] deepInstall();
     [timeline,token] timeline[2] = token/512;
     [svgInstall,token] svgInstall(token%256);
     [token] if (token/256%2) { [enterVectorEdit] enterVectorEdit(); }
     else { [leaveVectorMode] leaveVectorMode(); }
-    [] return 1;
+    [markProjectSaved] return markProjectSaved();
 }

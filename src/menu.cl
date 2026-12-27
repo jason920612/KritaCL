@@ -34,10 +34,12 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [msg1,host,menuTarget] msg1(host[1],"setDelegate:",menuTarget[0]);
     [msg,classOf] var bar = msg(classOf("NSMenu"),"new");
     [menuGroup,bar] var app = menuGroup(bar,"KritaCL");
+    [menuItem,app] menuItem(app,"關於 KritaCL","",0,188);
     [menuItem,app] menuItem(app,"結束 KritaCL","q",1048576,4);
     [menuGroup,bar] var file = menuGroup(bar,"檔案");
     [menuItem,file] menuItem(file,"新增畫布…","n",1048576,9);
     [menuItem,file] menuItem(file,"開啟…","o",1048576,117);
+    [menuItem,file] menuItem(file,"開啟範例「山湖暮色」","",0,189);
     [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
     [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
     [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 為新圖層…","o",1572864,118);
@@ -236,6 +238,8 @@ unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLay
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
     [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
+    [tag] if (tag==188) { [msg1,host] msg1(host[0],"orderFrontStandardAboutPanel:",0); [] return 1; }
+    [tag] if (tag==189) { [] return 19; }
     [tag] if (tag==186) { [gradePanel] gradePanel(); [] return 1; }
     [tag] if (tag==184 || tag==185) {
         [paintUp] paintUp();

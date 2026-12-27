@@ -26,10 +26,22 @@ unverified proc clipEncode(raw,w,h,format) uses [snapshot,releaseImage,msg,msg1,
     [data,msg] return data && msg(data,"length") ? data : 0;
 }
 
-unverified proc clipCopy(board,cut) uses [editablePlane,stackInfo,selection,selectionLeft,selectionRight,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
+// Read the visible 8-bit preview even when the source is protected. A cut
+// must obtain edit permission before replacing the pasteboard contents.
+unverified proc clipSource(cut) uses [editablePlane,stackInfo,paintUp,layerActive,layerSlot,layerVisible,layerOpacity] {
+    [cut] if (cut) {
+        [editablePlane] var p = editablePlane();
+        [p,stackInfo] return p<0 || stackInfo[3014+p] ? -1 : p;
+    }
+    [paintUp] paintUp();
+    [layerActive] var i = layerActive();
+    [layerVisible,i,layerOpacity,layerSlot] return layerVisible(i) && layerOpacity(i) ? layerSlot(i) : -1;
+}
+
+unverified proc clipCopy(board,cut) uses [clipSource,selection,selectionLeft,selectionRight,planes,memAlloc,copyMem,clipHasPixels,clipEncode,memFree,msg,msg2,ns,clipLocal,clearSelected,docWidth,docHeight] {
     [board] if (!board) { [] return 0; }
-    [editablePlane] var p = editablePlane();
-    [p,cut,stackInfo] if (p<0 || cut && stackInfo[3014+p]) { [] return 0; }
+    [clipSource,cut] var p = clipSource(cut);
+    [p] if (p<0) { [] return 0; }
     [selection] var left = selection[0] ? selection[1] : 0;
     [selection] var top = selection[0] ? selection[2] : 0;
     [docWidth] var width = docWidth();

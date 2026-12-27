@@ -150,3 +150,5 @@ unverified proc projectSheet(archive,directory) uses [] { [] return 0; }
 unverified proc projectPixels(pixels) uses [] { [pixels] return pixels; }
 unverified proc projectStage(root,members) uses [] { [] return 1; }
 unverified proc projectInstall(token) uses [] { [] return 1; }
+unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [] { [] return 1; }
+unverified proc draftRelinquish(url) uses [] { [] return 0; }

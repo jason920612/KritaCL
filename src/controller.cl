@@ -157,7 +157,7 @@ unverified proc activateTextTool() uses [state,paintUp,leaveVectorMode] {
     [] return 1;
 }
 
-unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,vectorWriteStyle,textPanel] {
+unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,load32,rasterOffset,paintDown,beginTool,vectorPress,vectorComposite,framePixels,vectorWriteStyle,textPanel] {
     // Finalize a stroke on a fresh press even if the previous release was lost.
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -181,7 +181,9 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     [state] if (state[3]==10) { [vectorPress,col,row] return vectorPress(col,row); }
     [state] if (state[3]>=4) { [beginTool,col,row] return beginTool(col,row); }
     [state] if (state[3]==2) {
-        [state,load32,vectorComposite,rasterOffset,col,row] state[1] = load32(vectorComposite(state[9]),rasterOffset(col,row))%16777216;
+        [vectorComposite,framePixels] var pixels = vectorComposite(framePixels());
+        [pixels] if (!pixels) { [] return 0; }
+        [state,load32,pixels,rasterOffset,col,row] state[1] = load32(pixels,rasterOffset(col,row))%16777216;
         [state] state[3] = state[19] ? 10 : 0;
         [vectorWriteStyle] vectorWriteStyle();
         [] return 1;

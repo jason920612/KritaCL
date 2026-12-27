@@ -50,5 +50,6 @@ project [
     "src/menu.cl",
     "src/main.cl",
     "tests/tip_io.cl",
+    "tests/deep_safety.cl",
     "tests/document.cl"
 ];

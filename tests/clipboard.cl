@@ -44,7 +44,22 @@ unverified proc checkEllipsePaste(board) uses [selectBox,selectEllipse,bucket,cl
     [] return 0;
 }
 
-unverified proc checkCopy(board) uses [clipboardOn,selection,selectBox,bucket,clipSample,layerToggleLock,layerToggle,msg1,ns,paintSaved,paintDirty,paintUndo,paintRedo] {
+unverified proc checkProtectedCopy(board) uses [stackInfo,layerId,clipboardOn,clipLocal,load32,msg,clipSample,paintDirty] {
+    // The protected source exposes its 8-bit preview to Copy. Cut must
+    // refuse permission before publishing anything to the pasteboard.
+    [stackInfo,layerId] stackInfo[1202] = layerId(0);
+    [clipboardOn,board,clipLocal,load32] if (!clipboardOn(board,0) ||
+        load32(clipLocal[0],0)!=2155872256 || load32(clipLocal[0],4)!=4278190335) { [] return 61; }
+    [msg,board] var change = msg(board,"changeCount");
+    [clipboardOn,board,msg,change] if (clipboardOn(board,1) || msg(board,"changeCount")!=change ||
+        clipboardOn(board,3) || clipboardOn(board,4)) { [] return 62; }
+    [paintDirty,clipSample] if (paintDirty() || clipSample(0,23,34)!=2155872256 ||
+        clipSample(0,24,34)!=4278190335) { [] return 63; }
+    [stackInfo] stackInfo[1202] = 0;
+    [] return 0;
+}
+
+unverified proc checkCopy(board) uses [clipboardOn,selection,selectBox,bucket,clipSample,layerToggleLock,layerToggle,msg1,ns,paintSaved,paintDirty,paintUndo,paintRedo,checkProtectedCopy] {
     [clipboardOn,board,selection] if (!clipboardOn(board,5) || selection[3]!=1199 ||
         selection[4]!=799 || !clipboardOn(board,6) || selection[0]) { [] return 11; }
     // Copy a 4 x 2 rectangle with red, blue and transparent columns.
@@ -57,6 +72,8 @@ unverified proc checkCopy(board) uses [clipboardOn,selection,selectBox,bucket,cl
     [clipboardOn,clipSample,paintDirty] if (clipboardOn(0,1) || clipSample(0,23,34)!=2155872256 || paintDirty()) { [] return 12; }
     [clipboardOn,board,msg1,ns,paintDirty] if (!clipboardOn(board,0) || paintDirty() ||
         !msg1(board,"dataForType:",ns("public.png"))) { [] return 13; }
+    [checkProtectedCopy,board] var failed = checkProtectedCopy(board);
+    [failed] if (failed) { [failed] return failed; }
     // Alpha lock blocks destructive edits. Hidden pixels cannot be cut.
     [layerToggleLock] layerToggleLock(0);
     [clipboardOn,board] if (clipboardOn(board,1) || clipboardOn(board,3) || clipboardOn(board,4)) { [] return 14; }

@@ -8,9 +8,26 @@ CL := ./build/clself
 .PHONY: app run check smoke
 app: $(BIN)
 
-$(BIN): KritaCL.clproj $(wildcard src/*.cl) macOS/Info.plist build/clself
+build/KritaCL.icns: build/clself icon.clproj examples/icon.cl src/native.cl src/graphics.cl src/cocoa.cl src/png.cl
 	@set -eu; \
-	mkdir -p $(dir $@); \
+	mkdir -p build/KritaCL.iconset; \
+	$(CL) build icon.clproj makeIcon --allow-procedures -o build/icon-$$$$; \
+	mv build/icon-$$$$ build/icon; \
+	build/icon; \
+	iconutil -c icns build/KritaCL.iconset -o $@
+
+build/example: build/clself example.clproj $(wildcard src/*.cl) examples/landscape.cl
+	@set -eu; \
+	$(CL) build example.clproj example --allow-procedures -o build/example-$$$$; \
+	mv build/example-$$$$ $@
+
+build/sample.ora: build/example
+	build/example --resource
+
+$(BIN): KritaCL.clproj $(wildcard src/*.cl) macOS/Info.plist build/clself build/sample.ora build/KritaCL.icns
+	@set -eu; \
+	mkdir -p $(dir $@) $(APP)/Contents/Resources; \
+	cp build/KritaCL.icns build/sample.ora $(APP)/Contents/Resources/; \
 	$(CL) build KritaCL.clproj main --allow-procedures -o build/KritaCL.$$$$; \
 	mv build/KritaCL.$$$$ $@; \
 	cp macOS/Info.plist $(APP)/Contents/Info.plist; \
@@ -40,17 +57,20 @@ check: build/clself
 smoke: app example
 	$(BIN) --smoke
 	$(BIN) --smoke-open build/landscape.ora
+	$(BIN) --smoke-example
 
 .PHONY: example package
-example: build/clself
-	@set -eu; \
-	$(CL) build example.clproj example --allow-procedures -o build/example-$$$$; \
-	mv build/example-$$$$ build/example; \
+example: build/example
 	build/example
 
 package: app
 	@set -eu; \
 	codesign --verify --strict $(APP); \
-	ditto -c -k --keepParent --sequesterRsrc $(APP) build/KritaCL-arm64.zip; \
+	stage=$$(mktemp -d "$$PWD/build/package.XXXXXXXX"); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	ditto -c -k --keepParent --norsrc --noextattr $(APP) "$$stage/KritaCL-arm64.zip"; \
+	ditto -x -k "$$stage/KritaCL-arm64.zip" "$$stage/extracted"; \
+	codesign --verify --strict "$$stage/extracted/KritaCL.app"; \
+	mv "$$stage/KritaCL-arm64.zip" build/KritaCL-arm64.zip; \
 	unzip -tq build/KritaCL-arm64.zip; \
 	shasum -a 256 build/KritaCL-arm64.zip

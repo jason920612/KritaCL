@@ -4,7 +4,7 @@ KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 K
 
 ![KritaCL 工作區與九層山湖範例](docs/preview.png)
 
-這張預覽使用程式內的筆刷、形狀、漸層、圖層引擎和實際介面繪製。執行 `make example` 可在 `build/landscape.ora` 取得九層可編輯的範例，介面預覽會另存為 `build/preview.png`。
+開啟應用程式後，從「檔案」選單選擇「開啟範例『山湖暮色』」就能編輯九個圖層。這張預覽使用程式內的筆刷、形狀、漸層、圖層引擎和實際介面繪製。執行 `make example` 可在 `build/landscape.ora` 取得九層可編輯的範例，介面預覽會另存為 `build/preview.png`。
 
 ## 建置
 
@@ -18,7 +18,7 @@ make package
 make run
 ```
 
-首次建置會從 [Codelang](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34) 下載固定版本的編譯器原始碼及 1.245.1 Mac 種子，逐一比對摘要，套用本專案的 Darwin 擴充並檢查兩代自舉結果。若現有 Codelang 工作區有指定提交及對應的 `build/clself`，可以執行 `make CL_ROOT=../cl` 離線建置，過程只會讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip` 並驗證壓縮檔。
+首次建置會從 [Codelang](https://github.com/jason920612/codelang/tree/6478cca3404a642930e7876abbbb7800cb53cd34) 下載固定版本的編譯器原始碼及 1.245.1 Mac 種子，逐一比對摘要，套用本專案的 Darwin 擴充並檢查兩代自舉結果。若現有 Codelang 工作區有指定提交及對應的 `build/clself`，可以執行 `make CL_ROOT=../cl` 離線建置，過程只會讀取該目錄。成品是 `build/KritaCL.app`，使用本機 ad hoc 簽章，尚未經 Apple 公證。`make package` 會封裝成 `build/KritaCL-arm64.zip`，並解壓縮檢查簽章。
 
 ## 操作
 
@@ -62,11 +62,11 @@ make run
 
 Finder 可透過「打開檔案的應用程式」選擇 KritaCL 開啟一個本機 ORA、KRA、SVG、TIFF、PNG 或 JPEG 檔案。程式不會主動取代預設編輯器。
 
-修改後，程式會在閒置時約每分鐘將有變更的完整專案寫入 `~/Library/Application Support/KritaCL/Recovery/`。自動副本不會覆寫原檔，也不會取消未儲存提示。正常存檔或確認捨棄後會移除目前的復原副本。若異常中斷，下次直接啟動程式可選擇復原。也可以從「檔案」選單打開復原資料夾。
+修改後，程式會約每分鐘在未拖曳、未播放動畫時將有變更的完整專案寫入 `~/Library/Application Support/KritaCL/Recovery/`。自動副本不會覆寫原檔，也不會取消未儲存提示。正常存檔或確認捨棄後會移除目前的復原副本。若異常中斷，下次直接啟動程式可選擇復原。也可以從「檔案」選單打開復原資料夾。
 
 ### 目前的格式範圍
 
-OpenRaster 支援上述尺寸內的平面圖層堆疊，圖層須在畫布內，混合模式可用正常、色彩增值、濾色、覆蓋、變暗與變亮。透明度以整數百分比保存。匯入過長的圖層名稱會在完整字元邊界截短。向量原稿、格率、Alpha 鎖定、白紙、群組與遮罩為 KritaCL 擴充，其他編輯器可能忽略這些標記而顯示未遮罩的像素。讀取限制為 ZIP32 的 STORE 或 DEFLATE，最多 32 項、每項 32 MiB、總計 256 MiB，UTF-8 的 stack.xml 上限 32 KiB。
+OpenRaster 支援上述尺寸內的平面圖層堆疊，圖層須在畫布內，混合模式可用正常、色彩增值、濾色、覆蓋、變暗與變亮。透明度以整數百分比保存。匯入過長的圖層名稱會在完整字元邊界截短。向量原稿、格率、Alpha 鎖定、白紙、群組與遮罩為 KritaCL 擴充，其他編輯器可能忽略這些標記而顯示未遮罩的像素。若外部程式修改高精度原圖的預覽層、順序或白紙，KritaCL 會拒絕讀取不相符的專案，以免覆蓋修改。讀取限制為 ZIP32 的 STORE 或 DEFLATE，最多 32 項、每項 32 MiB、總計 256 MiB，UTF-8 的 stack.xml 上限 32 KiB。
 
 可重開 KritaCL 輸出的分層 KRA 副本。也可嘗試開啟原版 Krita 中符合限制的 sRGB、RGBA8 平面繪圖圖層文件，包含 LZF 圖塊。在上述尺寸範圍內會保留原始畫布大小。匯入時會保留圖層名稱，編輯鎖定與畫布外像素不保留。已用六份 Krita 隨附範本測試分層匯入。
 

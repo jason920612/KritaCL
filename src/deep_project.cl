@@ -48,9 +48,9 @@ unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraNum
     [msg,msg1,root] var total = msg(msg1(root,"childAtIndex:",0),"childCount");
     [index,total,oraIs,oraAttr,root] if (index<1 || index>12 || index>=total ||
         !oraIs(oraAttr(root,"kritacl:paper",""),"white")) { [] return 0; }
-    [oraNumber,oraAttr,root] var gain = oraNumber(oraAttr(root,"kritacl:gain","100"),0);
-    [oraNumber,oraAttr,root] var contrast = oraNumber(oraAttr(root,"kritacl:contrast","100"),0);
-    [oraNumber,oraAttr,root] var chroma = oraNumber(oraAttr(root,"kritacl:chroma","100"),0);
+    [oraNumber,oraAttr,root] var gain = oraNumber(oraAttr(root,"kritacl:gain",""),0);
+    [oraNumber,oraAttr,root] var contrast = oraNumber(oraAttr(root,"kritacl:contrast",""),0);
+    [oraNumber,oraAttr,root] var chroma = oraNumber(oraAttr(root,"kritacl:chroma",""),0);
     [gain,contrast,chroma,deepCheck,data] if (gain<0 || gain>400 || contrast<0 || contrast>400 ||
         chroma<0 || chroma>400 || !deepCheck(data)) { [] return 0; }
     [deepPending,data] deepPending[0] = data;
@@ -60,6 +60,21 @@ unverified proc deepStage(root,members) uses [msg1,ns,deepPending,oraAttr,oraNum
     [deepPending,chroma] deepPending[4] = chroma;
     [] return 1;
 }
+
+// Validate the bottom-up index against the final decoded stack. Its
+// synthetic paper must have passed oraIsPaper and been removed. Reuse
+// the paper scratch plane to compare all premultiplied BGRA bytes before
+// the new document can replace the old one or discard its undo history.
+unverified proc deepPreviewMatches(stack,count,pixels,scratch) uses [deepPending,msg,msg1,oraIs,oraAttr,oraPath,toneRender,abiCall,symbol,docBytes] {
+    [deepPending] if (!deepPending[0]) { [] return 1; }
+    [deepPending] var index = deepPending[1]-1;
+    [msg,stack,count,index] if (msg(stack,"childCount")!=count+1 || index<0 || index>=count) { [] return 0; }
+    [msg1,stack,count,index] var node = msg1(stack,"childAtIndex:",count-1-index);
+    [oraIs,oraAttr,node,oraPath,index] if (!oraIs(oraAttr(node,"src",""),oraPath(index))) { [] return 0; }
+    [toneRender,msg,deepPending,scratch] toneRender(msg(deepPending[0],"bytes"),0,scratch,deepPending[2],deepPending[3],deepPending[4]);
+    [abiCall,symbol,scratch,pixels,index,docBytes] return !abiCall(symbol("memcmp"),scratch,pixels+index*docBytes(),docBytes(),0,0,0,0);
+}
+
 unverified proc deepBind(data,p,gain,contrast,chroma) uses [msg,deepSource,stackInfo,toneRender,planes,layerTile,docTiles] {
     [deepSource,data,msg] deepSource[0] = msg(data,"retain");
     [stackInfo,p] stackInfo[1202] = p+1;

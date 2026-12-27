@@ -171,7 +171,7 @@ unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,cl
     [msg2,archive,url] return msg2(archive,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
-unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA] {
+unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存所有點陣圖層及向量原稿。向量、群組與遮罩需要 KritaCL 才能完整還原。"));
@@ -187,5 +187,8 @@ unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA] {
     }
     [msg,panel] var response = msg(panel,"runModal");
     [response] if (response!=1) { [response] return response==0 ? 0 : -1; }
-    [msg,panel,saveORA] return saveORA(msg(panel,"URL")) ? 1 : -1;
+    [msg,panel] var url = msg(panel,"URL");
+    [saveORA,url] if (!saveORA(url)) { [] return -1; }
+    [draftRelinquish,url] draftRelinquish(url);
+    [] return 1;
 }

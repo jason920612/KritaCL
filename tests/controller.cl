@@ -1,4 +1,9 @@
-// Headless input replay. Only the system drawing operations are replaced.
+// Headless input replay. A separate preview can stand in for the timeline.
+buffer frameOverride[1];
+unverified proc framePixels() uses [frameOverride,state] {
+    [frameOverride,state] return frameOverride[0] ? frameOverride[0] : state[9];
+}
+
 // Check color wheel pixels at the red ring, white vertex and black vertex.
 unverified proc drawLayerName(i,x,y,width,rgb) uses [] { [] return 0; }
 unverified proc clipEllipse(x,y,w,h) uses [] { [] return 0; }
@@ -94,7 +99,7 @@ unverified proc testDock() uses [pointerEvent,state,drawUI,wheelOK] {
     [] return 0;
 }
 
-unverified proc testCanvas(canvas) uses [state,pointerEvent,scrollZoom,load32,rasterOffset,keyEvent] {
+unverified proc testCanvas(canvas) uses [state,pointerEvent,scrollZoom,load32,rasterOffset,keyEvent,frameOverride,memAlloc,docBytes,store32,memFree] {
     // At 48%, the canvas centre maps exactly to pixel (600,400).
     [pointerEvent] if (pointerEvent(1,352,305,900,580)!=2) { [] return 31; }
     [scrollZoom] if (scrollZoom(5,352,305,900,580)!=0) { [] return 32; }
@@ -102,6 +107,15 @@ unverified proc testCanvas(canvas) uses [state,pointerEvent,scrollZoom,load32,ra
     [load32,canvas,rasterOffset] if (load32(canvas,rasterOffset(800,400))!=4294901760) { [] return 34; }
     [keyEvent,load32,canvas,rasterOffset] if (keyEvent(6,1048576,900,580)!=1 ||
         load32(canvas,rasterOffset(600,400))!=4294967295 || keyEvent(6,1179648,900,580)!=1) { [] return 35; }
+    // The current frame is blue at the same point where the full stack is red.
+    [frameOverride,memAlloc,docBytes] frameOverride[0] = memAlloc(docBytes());
+    [frameOverride] if (!frameOverride[0]) { [] return 191; }
+    [store32,frameOverride,rasterOffset] store32(frameOverride[0],rasterOffset(600,400),4278190335);
+    [pointerEvent,state] var sampled = pointerEvent(1,26,147,900,580) && state[3]==2 &&
+        pointerEvent(1,352,305,900,580) && state[3]==0 && state[1]==255;
+    [memFree,frameOverride] memFree(frameOverride[0]);
+    [frameOverride] frameOverride[0] = 0;
+    [sampled] if (!sampled) { [] return 192; }
     [pointerEvent,state] if (!pointerEvent(1,26,147,900,580) || state[3]!=2 ||
         !pointerEvent(1,352,305,900,580) || state[3]!=0 || state[1]!=16711680) { [] return 36; }
     [pointerEvent,state] if (!pointerEvent(1,26,181,900,580) || state[3]!=3 ||

@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG,checkDeepIO,checkTipIO] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO,testRecovery,msg4,checkExtents,checkRasterFiles,checkLayerNames,checkStandaloneSVG,checkDeepIO,checkTipIO,checkDeepSafety] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -64,6 +64,7 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [status] if (!status) { [checkStandaloneSVG,url] status = checkStandaloneSVG(url); }
     [status] if (!status) { [checkDeepIO,url] status = checkDeepIO(url); }
     [status] if (!status) { [checkTipIO,url] status = checkTipIO(url); }
+    [status] if (!status) { [checkDeepSafety,url] status = checkDeepSafety(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
@@ -163,7 +164,7 @@ unverified proc testProjectIO(url) uses [fileOperation,vectorReset,enterVectorEd
 
 // Simulate an interrupted process by dropping our URL reference but
 // leaving the draft on disk. Use only a per-test temporary directory.
-unverified proc testRecovery(dir) uses [draftWrite,recovery,validDraft,msg,firstDraft,fileOperation,restoreDraft,paintDirty,vectorGet,draftEnd,load32,state,acceptFile] {
+unverified proc testRecovery(dir) uses [draftWrite,recovery,validDraft,msg,firstDraft,fileOperation,restoreDraft,paintDirty,vectorGet,draftEnd,load32,state,acceptFile,checkRecoveryPaths] {
     [draftWrite,dir,recovery,validDraft] if (!draftWrite(dir) || !validDraft(recovery[0])) { [] return 81; }
     [msg,recovery] msg(recovery[0],"release");
     [recovery] recovery[0] = 0;
@@ -171,7 +172,8 @@ unverified proc testRecovery(dir) uses [draftWrite,recovery,validDraft,msg,first
     [url,fileOperation,restoreDraft,paintDirty,vectorGet,load32,state] if (!url || fileOperation(9)!=1 ||
         !restoreDraft(url) || !paintDirty() || vectorGet(0,1)!=212 || load32(state[9],0)!=4278190335) { [] return 82; }
     [draftEnd] draftEnd();
-    [firstDraft,dir,acceptFile] return !firstDraft(dir) && acceptFile(-1,1180,730)== -1 ? 0 : 83;
+    [firstDraft,dir,acceptFile] if (firstDraft(dir) || acceptFile(-1,1180,730)!= -1) { [] return 83; }
+    [checkRecoveryPaths,dir] return checkRecoveryPaths(dir);
 }
 
 // Sweep both ends of the allocation envelope. Crossing document sizes
@@ -320,5 +322,39 @@ unverified proc checkDeepIO(url) uses [newCanvas,layerAdd,deepBind,msg,msg1,clas
     [over16] if (over16(0,4123,0,5000,2,5000)!=4123 ||
         over16(32768,32768,65535,65535,1,65535)!=16384 ||
         over16(32768,32768,65535,65535,2,65535)!=49152) { [] return 146; }
+    [] return 0;
+}
+
+// Drafts share the ordinary ORA format. Only delete a file we still
+// own and only if its last modification was our own automatic write.
+unverified proc checkRecoveryPaths(dir) uses [newCanvas,afterOpen,projectDirty,timelineCommand,frameRate,vectorAdd,enterVectorEdit,leaveVectorMode,vectorSaved,markProjectSaved,paintSaved,draftWrite,firstDraft,loadORA,recovery,draftEnd,msg,msg1,msg2,classOf,ns,readLocalFile] {
+    [newCanvas] if (newCanvas(32,20)!=1) { [] return 151; }
+    [afterOpen] afterOpen(9,1180,730);
+    [projectDirty,frameRate] if (projectDirty() || frameRate()!=12) { [] return 152; }
+    [timelineCommand] timelineCommand(7);
+    [projectDirty] if (!projectDirty()) { [] return 153; }
+    [timelineCommand] timelineCommand(6);
+    [projectDirty] if (projectDirty()) { [] return 154; }
+    [enterVectorEdit] enterVectorEdit();
+    [vectorAdd] vectorAdd(8,0,0,9,11,0,255,100);
+    [vectorSaved] vectorSaved();
+    [paintSaved] paintSaved();
+    [projectDirty] if (!projectDirty()) { [] return 155; }
+    [markProjectSaved] markProjectSaved();
+    [projectDirty] if (projectDirty()) { [] return 156; }
+    [leaveVectorMode] leaveVectorMode();
+    [projectDirty,draftWrite,dir] if (!projectDirty() || !draftWrite(dir)) { [] return 157; }
+    [firstDraft,dir] var url = firstDraft(dir);
+    [url,loadORA,recovery,projectDirty] if (!url || !loadORA(url) || recovery[0] || projectDirty()) { [] return 158; }
+    [draftEnd] draftEnd();
+    [readLocalFile,url] if (!readLocalFile(url)) { [] return 159; }
+    [msg,classOf] var manager = msg(classOf("NSFileManager"),"defaultManager");
+    [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
+    [draftWrite,dir] if (!draftWrite(dir)) { [] return 160; }
+    [firstDraft,dir] url = firstDraft(dir);
+    [msg1,ns] var userFile = msg1(ns("explicit replacement"),"dataUsingEncoding:",4);
+    [msg2,userFile,url] if (!msg2(userFile,"writeToURL:atomically:",url,1)) { [] return 161; }
+    [draftEnd] draftEnd();
+    [readLocalFile,url,msg1,userFile] if (!msg1(userFile,"isEqualToData:",readLocalFile(url))) { [] return 162; }
     [] return 0;
 }

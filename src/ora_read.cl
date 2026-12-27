@@ -299,7 +299,7 @@ unverified proc installNamedStack(stack,count,active,pixels,metadata) uses [repl
     [] return 1;
 }
 
-unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,installNamedStack,docBytes] {
+unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,oraAttr,oraMode,oraNumber,oraIsPaper,oraLegacyStack,oraDecodeLayer,deepPreviewMatches,installNamedStack,docBytes] {
     [msg1,root] var stack = msg1(root,"childAtIndex:",0);
     [oraIs,msg,stack,oraMode,oraNumber,oraAttr] if (!oraIs(msg(stack,"name"),"stack") || oraMode(stack)!=0 ||
         !oraIs(oraAttr(stack,"visibility","visible"),"visible") ||
@@ -324,6 +324,7 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
         [selected] if (selected) { [i] active = i; }
         [i] i = i+1;
     }
+    [deepPreviewMatches,stack,count,pixels,stride] if (!deepPreviewMatches(stack,count,pixels,pixels+12*stride)) { [] return 0; }
     [installNamedStack,stack,count,active,pixels,metadata] return installNamedStack(stack,count,active<0 ? count-1 : active,pixels,metadata);
 }
 
@@ -342,7 +343,7 @@ unverified proc oraStage(root,members) uses [memAlloc,oraInstall,memFree,project
 
 // SVG staging and raster validation must agree on the new dimensions.
 // Only a complete install commits them to the live document.
-unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraNumber,oraAttr,setExtent,oraStage,restoreExtent] {
+unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraNumber,oraAttr,setExtent,oraStage,restoreExtent,draftRelinquish] {
     [oraUnpack,readProjectFile,url] var members = oraUnpack(readProjectFile(url));
     [members] if (!members) { [] return 0; }
     [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
@@ -353,6 +354,7 @@ unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraN
     [previous] if (!previous) { [] return 0; }
     [oraStage,root,members] var ok = oraStage(root,members);
     [ok] if (!ok) { [restoreExtent,previous] restoreExtent(previous); }
+    else { [draftRelinquish,url] draftRelinquish(url); }
     [ok] return ok;
 }
 

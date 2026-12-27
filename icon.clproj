@@ -1,0 +1,7 @@
+project [
+    "src/native.cl",
+    "src/cocoa.cl",
+    "src/graphics.cl",
+    "src/png.cl",
+    "examples/icon.cl"
+];
