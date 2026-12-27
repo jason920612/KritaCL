@@ -29,6 +29,7 @@ project [
     "src/timeline.cl",
     "src/export.cl",
     "src/text_tool.cl",
+    "src/color_dialog.cl",
     "src/vector.cl",
     "src/vector_render.cl",
     "src/vector_ui.cl",

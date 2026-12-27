@@ -20,18 +20,19 @@ unverified proc composite(w,h,scale) uses [snapshot,state,framePixels,vectorComp
         vec(state[14] ? 0 : 52*scale,state[14] ? 0 : 26*scale,(state[14] ? w : w-300)*scale,(state[14] ? h : h-82)*scale));
     [msg1,clipped,surface] return msg1(clipped,"imageByCompositingOverImage:",surface[2]);
 }
-unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline] {
+unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interfaceLayer,composite,msg,gfx,msg1,popupOpen,beginUI,drawPopup,finishUI,toolOverlayOpen,drawToolOverlay,beginOverlayClip,endOverlayClip,state,drawTimeline,timeline,mirrorGuide,mirrorOpen] {
     [w,h,scale] if (w<301 || h<83 || scale<1 || scale>4 || w*h*scale*scale>67108864) { [] return 0; }
     [surface,refresh] if (refresh || !surface[2]) {
         [msgV,host,vec,w,h,scale] msgV(host[3],"setDrawableSize:",0,0,0,0,vec(w*scale,h*scale,0,0));
         [interfaceLayer,w,h,scale] if (!interfaceLayer(w,h,scale)) { [] return 0; }
     }
     [composite,w,h,scale] var result = composite(w,h,scale);
-    [popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline] if ((popupOpen() || toolOverlayOpen() || timeline[0]) && beginUI(w,h,scale)) {
-        [toolOverlayOpen] if (toolOverlayOpen()) {
+    [popupOpen,toolOverlayOpen,beginUI,w,h,scale,timeline,mirrorOpen] if ((popupOpen() || toolOverlayOpen() || timeline[0] || mirrorOpen()) && beginUI(w,h,scale)) {
+        [toolOverlayOpen,mirrorOpen] if (toolOverlayOpen() || mirrorOpen()) {
             [state] var border = 1-state[14];
             [beginOverlayClip,border,w,h] beginOverlayClip(52*border,26*border,w-300*border,h-82*border);
-            [drawToolOverlay,w,h] drawToolOverlay(w,h);
+            [mirrorOpen] if (mirrorOpen()) { [mirrorGuide] mirrorGuide(); }
+            [toolOverlayOpen] if (toolOverlayOpen()) { [drawToolOverlay,w,h] drawToolOverlay(w,h); }
             [endOverlayClip] endOverlayClip();
         }
         [timeline] if (timeline[0]) { [drawTimeline,w,h] drawTimeline(w,h); }
@@ -48,4 +49,27 @@ unverified proc present(w,h,scale,refresh) uses [surface,host,msgV,vec,interface
     [msg,bufferRef] msg(bufferRef,"commit");
     [msg,bufferRef] msg(bufferRef,"waitUntilCompleted");
     [msg,bufferRef] return msg(bufferRef,"status")==4;
+}
+
+unverified proc mirrorOpen() uses [brushSymmetry,state,timeline] {
+    [brushSymmetry,state,timeline] return brushSymmetry() && state[3]<2 && !timeline[1];
+}
+unverified proc mirrorGuide() uses [state,brushSymmetry,rect] {
+    [state] var x = state[5]+state[7]/2;
+    [state] var y = state[6]+state[8]/2;
+    [] var offset = 0;
+    [brushSymmetry] if (brushSymmetry()%2) {
+        [offset,state] while (offset+4<=state[8]) {
+            [rect,x,state,offset] rect(x,state[6]+offset,1,4,5235143);
+            [offset] offset = offset+10;
+        }
+    }
+    [] offset = 0;
+    [brushSymmetry] if (brushSymmetry()/2) {
+        [offset,state] while (offset+4<=state[7]) {
+            [rect,y,state,offset] rect(state[5]+offset,y,4,1,5235143);
+            [offset] offset = offset+10;
+        }
+    }
+    [] return 1;
 }

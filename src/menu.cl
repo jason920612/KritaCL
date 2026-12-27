@@ -2,6 +2,7 @@
 // the selector and sender. Our event loop dispatches after AppKit returns,
 // so modal dialogs never nest a document edit inside another transaction.
 buffer menuTarget[2];
+buffer brushItems[14];
 unverified proc installAction(cls,method,signature) uses [abiCall,symbol,sel,abiActionPtr,utf] {
     [abiCall,symbol,cls,sel,method,abiActionPtr,utf,signature] return abiCall(symbol("class_addMethod"),cls,sel(method),abiActionPtr(),utf(signature),0,0,0);
 }
@@ -12,11 +13,12 @@ unverified proc menuGroup(bar,title) uses [msg1,msg3,msg,classOf,ns] {
     [msg,group] msg(group,"release");
     [group] return group;
 }
-unverified proc menuItem(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget] {
+unverified proc menuItem(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget,brushItems] {
     [msg3,group,ns,title,menuTarget,key] var entry = msg3(group,"addItemWithTitle:action:keyEquivalent:",ns(title),menuTarget[1],ns(key));
     [msg1,entry,menuTarget] msg1(entry,"setTarget:",menuTarget[0]);
     [msg1,entry,mods] msg1(entry,"setKeyEquivalentModifierMask:",mods);
     [msg1,entry,tag] msg1(entry,"setTag:",tag);
+    [tag] if (tag>=170 && tag<=183) { [brushItems,tag,entry] brushItems[tag-170] = entry; }
     [entry] return entry;
 }
 unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem] {
@@ -40,7 +42,7 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 至目前圖層…","o",1048576,5);
     [menuItem,file] menuItem(file,"匯入 KRA 合成圖至目前圖層…","",0,110);
     [menuItem,file] menuItem(file,"儲存目前的 ORA 或 SVG…","s",1048576,116);
-    [menuItem,file] menuItem(file,"儲存點陣圖層 ORA…","",0,7);
+    [menuItem,file] menuItem(file,"儲存完整專案 ORA…","",0,7);
     [menuItem,file] menuItem(file,"匯出 PNG…","s",1572864,3);
     [menuItem,file] menuItem(file,"匯出 JPEG…","s",1179648,6);
     [menuItem,file] menuItem(file,"匯出 KRA 副本（實驗）…","",0,111);
@@ -93,7 +95,27 @@ unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,men
     [menuItem,tools] menuItem(tools,"矩形","u",0,52);
     [menuItem,tools] menuItem(tools,"橢圓","o",0,51);
     [menuItem,tools] menuItem(tools,"切換實心或外框","y",0,36);
-    [menuItem,tools] menuItem(tools,"筆跡平滑","v",0,29);
+    [menuItem,tools] menuItem(tools,"指定前景色…","c",0,28);
+    [menuGroup,bar] var brushBar = menuGroup(bar,"筆刷");
+    [menuItem,brushBar] menuItem(brushBar,"切換筆跡平滑","v",0,29);
+    [menuGroup,brushBar] var sym = menuGroup(brushBar,"對稱繪製");
+    [menuItem,sym] menuItem(sym,"關閉","",0,170);
+    [menuItem,sym] menuItem(sym,"左右鏡射","",0,171);
+    [menuItem,sym] menuItem(sym,"上下鏡射","",0,172);
+    [menuItem,sym] menuItem(sym,"四向鏡射","",0,173);
+    [menuGroup,brushBar] var response = menuGroup(brushBar,"壓力曲線");
+    [menuItem,response] menuItem(response,"線性","",0,174);
+    [menuItem,response] menuItem(response,"輕壓","",0,175);
+    [menuItem,response] menuItem(response,"重壓","",0,176);
+    [menuGroup,brushBar] var spacing = menuGroup(brushBar,"筆印間距");
+    [menuItem,spacing] menuItem(spacing,"連續","",0,177);
+    [menuItem,spacing] menuItem(spacing,"筆徑的 50%","",0,178);
+    [menuItem,spacing] menuItem(spacing,"筆徑的 100%","",0,179);
+    [menuItem,spacing] menuItem(spacing,"筆徑的 150%","",0,180);
+    [menuGroup,brushBar] var smooth = menuGroup(brushBar,"平滑程度");
+    [menuItem,smooth] menuItem(smooth,"關閉","",0,181);
+    [menuItem,smooth] menuItem(smooth,"標準","",0,182);
+    [menuItem,smooth] menuItem(smooth,"加強","",0,183);
     [menuGroup,bar] var layers = menuGroup(bar,"圖層");
     [menuItem,layers] menuItem(layers,"新增繪圖圖層","",0,130);
     [menuItem,layers] menuItem(layers,"複製圖層","j",1048576,131);
@@ -172,10 +194,34 @@ unverified proc layerCommand(id) uses [pauseFrames,paintUp,state,dismissPickers,
     }
     [] return 1;
 }
-unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode] {
+unverified proc brushCommand(id) uses [paintUp,state,setBrushSymmetry,setPressureCurve,setBrushSpacing,setSmoothLevel] {
+    [paintUp] paintUp();
+    [state] state[10] = 0;
+    [id] if (id<4) { [setBrushSymmetry,id] setBrushSymmetry(id); }
+    else {
+        [id] if (id<7) { [setPressureCurve,id] setPressureCurve(id-4); }
+        else {
+            [id] if (id<11) { [setBrushSpacing,id] setBrushSpacing(50*(id-7)); }
+            else { [setSmoothLevel,id] setSmoothLevel(id-11); }
+        }
+    }
+    [] return 1;
+}
+unverified proc refreshBrushMenu() uses [brushItems,brushSymmetry,pressureCurve,brushSpacing,smoothLevel,msg1] {
+    [] var i = 0;
+    [i] while (i<14) {
+        [i,brushSymmetry,pressureCurve,brushSpacing,smoothLevel] var active = i<4 ? brushSymmetry()==i :
+            i<7 ? pressureCurve()==i-4 : i<11 ? brushSpacing()==50*(i-7) : smoothLevel()==i-11;
+        [msg1,brushItems,i,active] msg1(brushItems[i],"setState:",active);
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+unverified proc eventAction(w,h) uses [takeAction,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand] {
     [takeAction] var tag = takeAction();
     [tag] if (tag>=140 && tag<=147) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [tag] if (tag) { [pauseFrames] pauseFrames(); }
+    [tag] if (tag>=170 && tag<=183) { [brushCommand,tag] return brushCommand(tag-170); }
     [tag] if (tag==116) { [vectorMode] return vectorMode() ? 14 : 7; }
     [tag] if (tag==160) {
         [vectorRasterize] if (vectorRasterize()) { [leaveVectorMode] leaveVectorMode(); }

@@ -176,3 +176,10 @@ unverified proc testOra() uses [cocoaInit,library,msg,msg1,msg2,classOf,graphics
     [status] if (!status) { [put] put("OpenRaster archive, XML, layers and preview OK\n"); }
     [status] return status;
 }
+
+// The document integration suite exercises the optional vector payload.
+unverified proc projectAttributes() uses [] { [] return 0; }
+unverified proc projectSheet(archive,directory) uses [] { [] return 0; }
+unverified proc projectPixels(pixels) uses [] { [pixels] return pixels; }
+unverified proc projectStage(root,members) uses [] { [] return 1; }
+unverified proc projectInstall(token) uses [] { [] return 1; }

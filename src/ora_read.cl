@@ -314,16 +314,19 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [msg1,msg,oraIs,or
     [replaceDocument,count,active,pixels,metadata] return replaceDocument(count,active<0 ? count-1 : active,pixels,metadata);
 }
 
-unverified proc loadORA(url) uses [readLocalFile,oraUnpack,oraXML,msg1,ns,memAlloc,oraInstall,memFree] {
+unverified proc loadORA(url) uses [readLocalFile,oraUnpack,oraXML,msg1,ns,memAlloc,oraInstall,memFree,projectStage,projectInstall] {
     [oraUnpack,readLocalFile,url] var members = oraUnpack(readLocalFile(url));
     [members] if (!members) { [] return 0; }
     [oraXML,msg1,members,ns] var root = oraXML(msg1(members,"objectForKey:",ns("stack.xml")));
     [root] if (!root) { [] return 0; }
+    [projectStage,root,members] var pending = projectStage(root,members);
+    [pending] if (!pending) { [] return 0; }
     // Twelve planes, one scratch plane for the paper, thirteen descriptors.
     [memAlloc] var pixels = memAlloc(49920208);
     [pixels] if (!pixels) { [] return 0; }
     [oraInstall,root,members,pixels] var ok = oraInstall(root,members,pixels,pixels+49920000);
     [memFree,pixels] memFree(pixels);
+    [ok] if (ok) { [projectInstall,pending] projectInstall(pending); }
     [ok] return ok;
 }
 

@@ -119,7 +119,7 @@ unverified proc scrollZoom(delta,x,y,w,h) uses [state,uiClamp,zoomAround,popupOp
     [zoomAround,w,h,z,delta,step,x,y] return zoomAround(w,h,z+(delta>0 ? step : -step),x,y);
 }
 
-unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange] {
+unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearSelected,controlZoom,controlResize,vectorHistoryCommand,vectorPanelChange,colorDialog] {
     [state,action] if (state[19] && (action==2 || action==3)) {
         [vectorHistoryCommand,action] return vectorHistoryCommand(action==3);
     }
@@ -133,6 +133,7 @@ unverified proc controlAction(action,w,h) uses [state,paintUndo,paintRedo,clearS
     [action] if (action==8) { [controlZoom,w,h,state] return controlZoom(w,h,(state[4]*5+3)/4); }
     [action] if (action==9) { [state] state[10] = 3; }
     [action] if (action==12) { [state] return state[19] ? 14 : 7; }
+    [action] if (action==13) { [colorDialog] return colorDialog(); }
     [action] if (action==10 || action==11) { [action] return action-5; }
     [] return 1;
 }
@@ -179,7 +180,23 @@ unverified proc controlPress(x,y,w,h) uses [state,paintUp,uiHit,controlAction,lo
     [paintDown,col,row,state] return 2*paintDown(col,row,state[0],state[1],state[2],state[3]==1);
 }
 
-unverified proc pointerEvent(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange] {
+// Track only the endpoints of a picker drag. Intermediate wheel samples
+// would otherwise evict every previously selected color in one gesture.
+unverified proc pointerEvent(kind,x,y,w,h) uses [state,uiPicker,pointerInput,rememberColor] {
+    [state] var previous = state[1];
+    [state,uiPicker] var picking = state[10]==3 && (uiPicker[4]==3 || uiPicker[4]==4);
+    [pointerInput,kind,x,y,w,h] var result = pointerInput(kind,x,y,w,h);
+    [state,uiPicker] var active = state[10]==3 && (uiPicker[4]==3 || uiPicker[4]==4);
+    [picking,active,previous,state] if (!picking && (active || previous!=state[1])) {
+        [rememberColor,previous] rememberColor(previous);
+    }
+    [active,picking,previous,state] if (!active && (picking || previous!=state[1])) {
+        [rememberColor,state] rememberColor(state[1]);
+    }
+    [result] return result;
+}
+
+unverified proc pointerInput(kind,x,y,w,h) uses [controlPress,state,paintMove,paintUp,uiDrag,uiDrop,uiClamp,positionCanvas,popupOpen,popupEvent,moveTool,vectorDrag,vectorPanelChange] {
     [kind,popupOpen] if (kind==3 || popupOpen()) {
         [popupEvent,kind,x,y,w,h] var result = popupEvent(kind,x,y,w,h);
         [popupOpen] if (!popupOpen()) { [vectorPanelChange] vectorPanelChange(); }
@@ -217,8 +234,13 @@ unverified proc keyReleased(keyCode) uses [state] {
     [] return 1;
 }
 
-unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPanelChange] {
+unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPanelChange,state,rememberColor] {
+    [state] var previous = state[1];
     [keyDispatch,keyCode,modifierFlags,w,h] var changed = keyDispatch(keyCode,modifierFlags,w,h);
+    [previous,state] if (previous!=state[1]) {
+        [rememberColor,previous] rememberColor(previous);
+        [rememberColor,state] rememberColor(state[1]);
+    }
     [changed,modifierFlags,keyCode] if (changed==1 && !(modifierFlags/1048576%2) &&
         (keyCode==11 || keyCode==14 || keyCode==3 || keyCode==5 || keyCode==15 ||
         keyCode==16 || keyCode==2 || keyCode==7 || keyCode==30 || keyCode==33)) {
@@ -227,7 +249,7 @@ unverified proc keyEvent(keyCode,modifierFlags,w,h) uses [keyDispatch,vectorPane
     [changed] return changed;
 }
 
-unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool] {
+unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction,controlZoom,uiClamp,paintUp,uiSwapColors,uiBackdrop,togglePanels,toggleSmooth,popupOpen,blendPopup,dismissPickers,selectBox,selection,deselect,clearSelected,vectorToggleMode,enterVectorEdit,vectorSelected,vectorSelect,vectorDelete,vectorReadStyle,vectorEditing,activateTextTool,colorDialog] {
     [modifierFlags] var command = modifierFlags/1048576%2;
     [modifierFlags] var shift = modifierFlags/131072%2;
     [modifierFlags] var option = modifierFlags/524288%2;
@@ -280,6 +302,7 @@ unverified proc keyDispatch(keyCode,modifierFlags,w,h) uses [state,controlAction
         [controlAction,k,w,h] return controlAction(k==29 || k==82 ? 7 : k==24 || k==69 ? 8 : 6,w,h);
     }
     [command] if (command) { [] return 0; }
+    [k] if (k==8) { [colorDialog] return colorDialog(); }
     [k] if (k==6) { [activateTextTool] return activateTextTool(); }
     [k] if (k==51 || k==117) {
         [state] state[10] = 0;

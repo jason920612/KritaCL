@@ -1,6 +1,19 @@
 // Headless input replay. Only the system drawing operations are replaced.
 // Check color wheel pixels at the red ring, white vertex and black vertex.
 buffer wheelOK[1];
+buffer colorRequest[4];
+unverified proc colorDialog() uses [colorRequest,state,vectorWriteStyle] {
+    [colorRequest] colorRequest[0] = colorRequest[0]+1;
+    [colorRequest] if (!colorRequest[1]) { [] return 0; }
+    [state] state[1] = 16711680;
+    [vectorWriteStyle] vectorWriteStyle();
+    [] return 1;
+}
+unverified proc rememberColor(rgb) uses [colorRequest] {
+    [colorRequest] colorRequest[2] = colorRequest[2]+1;
+    [colorRequest,rgb] colorRequest[3] = rgb;
+    [] return 1;
+}
 buffer textRequest[6];
 unverified proc textPanel(x,y,rgb,opacity) uses [textRequest] {
     [textRequest] textRequest[0] = textRequest[0]+1;
@@ -327,7 +340,24 @@ unverified proc testTextTool(canvas) uses [keyEvent,pointerEvent,drawUI,state,te
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool] {
+unverified proc testColorTool() uses [colorRequest,keyEvent,pointerEvent,state] {
+    [state] var before = state[1];
+    [keyEvent,colorRequest,state,before] if (keyEvent(8,1048576,900,580) || colorRequest[0] ||
+        keyEvent(8,0,900,580) || colorRequest[0]!=1 || state[1]!=before) { [] return 161; }
+    [colorRequest] colorRequest[1] = 1;
+    [pointerEvent,colorRequest,state] if (!pointerEvent(1,802,77,900,580) ||
+        colorRequest[0]!=2 || state[1]!=16711680) { [] return 162; }
+    [colorRequest] colorRequest[2] = 0;
+    [pointerEvent,colorRequest,state] if (!pointerEvent(1,716,225,900,580) ||
+        !pointerEvent(6,836,225,900,580) || !pointerEvent(6,776,121,900,580) ||
+        !pointerEvent(6,716,225,900,580) || !pointerEvent(2,836,225,900,580) ||
+        colorRequest[2]!=2 || colorRequest[3]!=state[1]) { [] return 163; }
+    [keyEvent,state,colorRequest] if (!keyEvent(8,0,900,580) || colorRequest[0]!=3 ||
+        state[1]!=16711680) { [] return 164; }
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,testKeys,testDock,testCanvas,testLayerControls,testPanels,testPalette,testTools,testBlending,testShapes,testLayerScroll,testBrushProfile,testBrushPixels,testVectorTools,testTextTool,testColorTool] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var canvas = paintInit();
     [canvas] if (!canvas) { [] return 2; }
@@ -335,6 +365,7 @@ unverified proc main() uses [nativeInit,paintInit,controlInit,drawUI,put,num,tes
     [drawUI] drawUI(900,580);
     [testKeys] var failed = testKeys();
     [failed] if (!failed) { [testDock] failed = testDock(); }
+    [failed] if (!failed) { [testColorTool] failed = testColorTool(); }
     [failed] if (!failed) { [testCanvas,canvas] failed = testCanvas(canvas); }
     [failed] if (!failed) { [testTools,canvas] failed = testTools(canvas); }
     [failed] if (!failed) { [testShapes,canvas] failed = testShapes(canvas); }

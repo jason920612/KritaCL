@@ -3,10 +3,9 @@ unverified proc allowVectorReplace() uses [vectorDirty,closePrompt,fileCommand] 
     [closePrompt] var choice = closePrompt(1);
     [choice,fileCommand] return choice==1 || choice==2 && fileCommand(14);
 }
-unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,fileCommand,allowVectorReplace] {
+unverified proc allowClose() uses [paintUp,paintDirty,closePrompt,fileCommand,vectorDirty] {
     [paintUp] paintUp();
-    [allowVectorReplace] if (!allowVectorReplace()) { [] return 0; }
-    [paintDirty] if (!paintDirty()) { [] return 1; }
+    [paintDirty,vectorDirty] if (!paintDirty() && !vectorDirty()) { [] return 1; }
     [closePrompt] var choice = closePrompt(0);
     [choice,fileCommand] return choice==1 || choice==2 && fileCommand(7);
 }
@@ -61,7 +60,7 @@ unverified proc dispatchInput(event,w,h) uses [msg,host,dimension,pointerEvent,k
     [msg1,host,event] msg1(host[0],"sendEvent:",event);
     [] return 0;
 }
-unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,nextWake,vectorDirty,vectorReset,leaveVectorMode,allowVectorReplace] {
+unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,paintDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,nextWake,vectorDirty,vectorReset,leaveVectorMode,allowVectorReplace,refreshBrushMenu] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -69,6 +68,7 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
     [canvas] if (!canvas) { [] return 3; }
     [controlInit,canvas,w,h] controlInit(canvas,w,h);
     [smoke] if (!smoke) { [loadBrushProfile] loadBrushProfile(); }
+    [refreshBrushMenu] refreshBrushMenu();
     [present,w,h,scale] if (!present(w,h,scale,1)) { [warn] warn("Metal presentation failed.\n"); [] return 4; }
     [msg,classOf] var future = msg(classOf("NSDate"),"distantFuture");
     [] var done = 0;
@@ -83,8 +83,11 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
             [action] var replace = action==8 || action==9 || action==12;
             [action,replace,allowVectorReplace,allowClose] if (action==15 ? allowVectorReplace() : !replace || allowClose()) {
                 [fileCommand,action,replace] if (fileCommand(action) && replace) {
-                    [leaveVectorMode] leaveVectorMode();
-                    [vectorReset] vectorReset();
+                    [action] if (action!=8) {
+                        [leaveVectorMode] leaveVectorMode();
+                        [vectorReset] vectorReset();
+                        [timeline] timeline[2] = 12;
+                    }
                     [timeline] timeline[0] = 0;
                     [timeline] timeline[1] = 0;
                     [controlResize,w,h] controlResize(w,h);
@@ -112,6 +115,7 @@ unverified proc runWindow(smoke) uses [host,dimension,paintInit,controlInit,pres
         [msg1,host,paintDirty,vectorDirty] msg1(host[1],"setDocumentEdited:",paintDirty() || vectorDirty());
         [timeline,advanceFrame,clockNow,action] if (timeline[1] && advanceFrame(clockNow()) && !action) { [] action = 2; }
         [action,done] if (action && !done) {
+            [action] if (action==1) { [refreshBrushMenu] refreshBrushMenu(); }
             [present,w,h,scale,action] if (!present(w,h,scale,action==1)) {
                 [warn] warn("Frame unavailable.\n");
             }

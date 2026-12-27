@@ -36,7 +36,7 @@ unverified proc testStackIO(url,saved) uses [paintDown,paintMove,paintUp,layerAd
     [] return 0;
 }
 
-unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup] {
+unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit,paintInit,controlInit,memAlloc,memFree,ns,testStackIO,put,num,testExtendedStack,testTimeline,testMaskGroup,testProjectIO] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 1; }
@@ -51,6 +51,7 @@ unverified proc testDocument() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsIni
     [status] if (!status) { [testExtendedStack,url] status = testExtendedStack(url); }
     [status] if (!status) { [testTimeline] status = testTimeline(); }
     [status] if (!status) { [testMaskGroup,url] status = testMaskGroup(url); }
+    [status] if (!status) { [testProjectIO,url] status = testProjectIO(url); }
     [msg2,manager,url] msg2(manager,"removeItemAtURL:error:",url,0);
     [memFree,ptr] memFree(ptr);
     [msg,pool] msg(pool,"drain");
@@ -117,4 +118,33 @@ unverified proc testMaskGroup(url) uses [fileOperation,shapeDraw,layerAdd,bindMa
     [paintUndo,layerMask,load32,state,layerPointer] if (!paintUndo() || layerMask(0)!=2 || load32(state[9],28)!=4294967295 ||
         load32(layerPointer(0),28)!=4294901760) { [] return 68; }
     [] return 0;
+}
+
+// Validate the complete project as a single transaction. A malformed
+// vector member must never install the otherwise valid raster layers.
+unverified proc testProjectIO(url) uses [fileOperation,vectorReset,enterVectorEdit,shapeDraw,vectorAdd,vectorCount,vectorGet,vectorDirty,vectorMode,vectorMove,frameRate,timelineCommand,saveORA,loadORA,load32,state,paintDirty,msg1,msg2,ns,classOf,readLocalFile,oraUnpack,zipEntry,zipFinish,msg,layerPointer] {
+    [vectorReset] vectorReset();
+    [fileOperation,shapeDraw,enterVectorEdit] if (!fileOperation(9) || !shapeDraw(8,0,0,50,49,0,65280,100) || !enterVectorEdit()) { [] return 71; }
+    [timelineCommand] timelineCommand(7);
+    [vectorAdd,saveORA,url] if (!vectorAdd(9,203,211,348,357,0,255,65) || !saveORA(url)) { [] return 72; }
+    [paintDirty,vectorDirty] if (!paintDirty() || !vectorDirty()) { [] return 73; }
+    [fileOperation,vectorReset,loadORA,url,vectorCount,vectorMode,frameRate] if (fileOperation(9)!=1 || !vectorReset() ||
+        !loadORA(url) || vectorCount()!=1 || !vectorMode() || frameRate()!=24) { [] return 74; }
+    [vectorGet,vectorDirty,paintDirty,load32,state] if (vectorGet(0,6)!=255 || vectorGet(0,7)!=65 ||
+        vectorDirty() || paintDirty() || load32(state[9],0)!=4278255360) { [] return 75; }
+    [oraUnpack,readLocalFile,url] var parts = oraUnpack(readLocalFile(url));
+    [msg1,parts,ns] var mime = msg1(parts,"objectForKey:",ns("mimetype"));
+    [msg1,parts,ns] var xml = msg1(parts,"objectForKey:",ns("stack.xml"));
+    [msg1,parts,ns] var paperData = msg1(parts,"objectForKey:",ns("data/paper.png"));
+    [msg1,parts,ns] var layer = msg1(parts,"objectForKey:",ns("data/layer0.png"));
+    [msg1,ns] var bad = msg1(ns("<svg/>"),"dataUsingEncoding:",4);
+    [msg,classOf] var data = msg(classOf("NSMutableData"),"data");
+    [msg,classOf] var directory = msg(classOf("NSMutableData"),"data");
+    [zipEntry,data,directory,mime,xml,paperData,layer,bad,zipFinish,msg2,url] if (!zipEntry(data,directory,"mimetype",mime) ||
+        !zipEntry(data,directory,"stack.xml",xml) || !zipEntry(data,directory,"data/layer0.png",layer) ||
+        !zipEntry(data,directory,"data/paper.png",paperData) || !zipEntry(data,directory,"KritaCL/vectors.svg",bad) ||
+        !zipFinish(data,directory,5) || !msg2(data,"writeToURL:atomically:",url,1)) { [] return 76; }
+    [vectorMove,shapeDraw,loadORA,url] if (!vectorMove(9,0) || !shapeDraw(8,0,0,50,49,0,255,100) || loadORA(url)) { [] return 77; }
+    [vectorDirty,paintDirty,vectorGet,load32,layerPointer] return vectorDirty() && paintDirty() &&
+        vectorGet(0,1)==212 && load32(layerPointer(0),0)==4278190335 ? 0 : 78;
 }

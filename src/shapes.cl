@@ -1,16 +1,8 @@
 // Shape gestures commit as a single edit. Endpoints are document pixels.
 // Tools 7, 8 and 9 are line, rectangle and ellipse respectively. A zero
 // radius means a solid fill for the two closed shapes.
-unverified proc shapeLine(x0,y0,x1,y1,radius,rgb,opacity) uses [penSettings,setPenPressure,paintDown,pen,paintSegment,paintUp,brushStyle,setBrushStyle] {
-    // Lines have a constant geometric width independent of tablet pressure
-    // and freehand smoothing. Reuse the brush engine's antialiased capsule.
-    [penSettings] var pressure = 256-penSettings[0];
-    [brushStyle] var style = brushStyle();
-    [setBrushStyle] setBrushStyle(0);
-    [setPenPressure] setPenPressure(256);
-    [paintDown,x0,y0,radius,rgb,opacity] paintDown(x0,y0,radius,rgb,opacity,0);
-    [setPenPressure,pressure] setPenPressure(pressure);
-    [setBrushStyle,style] setBrushStyle(style);
+unverified proc shapeLine(x0,y0,x1,y1,radius,rgb,opacity) uses [paintLineDown,pen,paintSegment,paintUp] {
+    [paintLineDown,x0,y0,radius,rgb,opacity] paintLineDown(x0,y0,radius,rgb,opacity);
     [pen] if (!pen[0]) { [] return 0; }
     [paintSegment,x0,y0,x1,y1,radius] paintSegment(x0,y0,x1,y1,radius,radius);
     [paintUp] return paintUp();

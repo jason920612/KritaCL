@@ -104,3 +104,10 @@ unverified proc testKraRead() uses [cocoaInit,msg,msg1,msg2,classOf,graphicsInit
     [status] if (!status) { [put] put("12 KRA layers, links, native LZF, offsets and rejection tests OK\n"); }
     [status] return status;
 }
+
+// The document integration suite exercises the optional vector payload.
+unverified proc projectAttributes() uses [] { [] return 0; }
+unverified proc projectSheet(archive,directory) uses [] { [] return 0; }
+unverified proc projectPixels(pixels) uses [] { [pixels] return pixels; }
+unverified proc projectStage(root,members) uses [] { [] return 1; }
+unverified proc projectInstall(token) uses [] { [] return 1; }

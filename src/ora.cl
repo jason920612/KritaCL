@@ -17,9 +17,11 @@ unverified proc oraOperation(mode) uses [] {
 
 // Only fixed text, numeric values and fixed paths enter this XML.
 // OpenRaster paints the first child on top, opposite our stack order.
-unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,oraOperation,oraPath,msg1,ns] {
+unverified proc oraStack(total) uses [capture,put,num,finish,layerId,layerOpacity,layerVisible,layerActive,layerMode,layerLock,layerGroup,layerMask,projectAttributes,oraOperation,oraPath,msg1,ns] {
     [capture] capture();
-    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='1200' h='800' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='white'>\n  <stack>\n");
+    [put] put("<?xml version='1.0' encoding='UTF-8'?>\n<image version='0.0.6' w='1200' h='800' xmlns:kritacl='urn:kritacl:document:1' kritacl:paper='white'");
+    [projectAttributes] projectAttributes();
+    [put] put(">\n  <stack>\n");
     [total] var i = total;
     [i] while (i>0) {
         [i] i = i-1;
@@ -84,7 +86,7 @@ unverified proc oraRender(merged,w,h) uses [newBitmap,abiVec,gfx,vec,rgba,abiCal
 
 // Build the complete archive in memory before replacing a destination.
 // A missing layer or PNG encoding failure leaves the old file untouched.
-unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish] {
+unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,classOf,ns,zipEntry,oraStack,snapshot,oraRender,oraPNG,layerPointer,oraPath,zipFinish,projectSheet,projectPixels] {
     [layerCount] var total = layerCount();
     [url,msg,state,total,layerActive] if (!url || !msg(url,"isFileURL") || !state[9] ||
         total<1 || total>12 || layerActive()<0 || layerActive()>=total) { [] return 0; }
@@ -94,7 +96,9 @@ unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,cl
     [msg1,ns] var mime = msg1(ns("image/openraster"),"dataUsingEncoding:",4);
     [zipEntry,archive,directory,mime] if (!zipEntry(archive,directory,"mimetype",mime)) { [] return 0; }
     [zipEntry,archive,directory,oraStack,total] if (!zipEntry(archive,directory,"stack.xml",oraStack(total))) { [] return 0; }
-    [snapshot,state] var merged = snapshot(state[9],1200,800);
+    [projectPixels,state] var previewPixels = projectPixels(state[9]);
+    [previewPixels] if (!previewPixels) { [] return 0; }
+    [snapshot,previewPixels] var merged = snapshot(previewPixels,1200,800);
     [merged] if (!merged) { [] return 0; }
     [oraRender,merged] var preview = oraRender(merged,240,160);
     [zipEntry,archive,directory,oraPNG,merged] if (!zipEntry(archive,directory,"mergedimage.png",oraPNG(merged))) { [] return 0; }
@@ -108,14 +112,15 @@ unverified proc saveORA(url) uses [layerCount,layerActive,state,msg,msg1,msg2,cl
         [i] i = i+1;
     }
     [zipEntry,archive,directory,oraRender] if (!zipEntry(archive,directory,"data/paper.png",oraRender(0,1200,800))) { [] return 0; }
-    [zipFinish,archive,directory,total] if (!zipFinish(archive,directory,total+5)) { [] return 0; }
+    [projectSheet,archive,directory] var extra = projectSheet(archive,directory);
+    [extra,zipFinish,archive,directory,total] if (extra<0 || !zipFinish(archive,directory,total+5+extra)) { [] return 0; }
     [msg2,archive,url] return msg2(archive,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
 unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存所有點陣圖層。可編輯向量請另存 SVG。群組與遮罩需要 KritaCL 才能還原。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存所有點陣圖層及向量原稿。向量、群組與遮罩需要 KritaCL 才能完整還原。"));
     [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.ora"));
     [msg1,panel,ns] msg1(panel,"setPrompt:",ns("儲存"));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);

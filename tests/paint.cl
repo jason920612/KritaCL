@@ -256,11 +256,129 @@ unverified proc checkFullRaster(img) uses [bucket,pixelAt,gradient,paintUndo,pai
     [] return 0;
 }
 
-unverified proc main() uses [nativeInit,paintInit,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkCoverage,checkHistory,num,put] {
+unverified proc checkMirror(img) uses [brushSymmetry,setBrushSymmetry,paintDown,paintMove,paintUp,paintUndo,paintRedo,paintSaved,paintDirty,pixelAt,selectBox,deselect] {
+    [brushSymmetry,setBrushSymmetry] if (brushSymmetry() || setBrushSymmetry(4) || !setBrushSymmetry(1)) { [] return 141; }
+    [paintSaved] paintSaved();
+    [paintDown] paintDown(61,91,4,0,100,0);
+    [setBrushSymmetry] setBrushSymmetry(2);
+    [paintMove] paintMove(121,91);
+    [paintUp,pixelAt,img,paintUndo,paintDirty] if (!paintUp() || pixelAt(img,61,91)!=4278190080 ||
+        pixelAt(img,1078,91)!=4278190080 || pixelAt(img,61,708)!=4294967295 ||
+        !paintUndo() || paintDirty()) { [] return 142; }
+    [paintDown] paintDown(0,0,4,0,100,0);
+    [paintUp,pixelAt,img,paintUndo] if (!paintUp() || pixelAt(img,0,799)!=4278190080 ||
+        pixelAt(img,1199,0)!=4294967295 || !paintUndo()) { [] return 143; }
+    // A reflected pixel can be the only one inside the selection.
+    [selectBox] selectBox(1199,799,1199,799);
+    [setBrushSymmetry] setBrushSymmetry(3);
+    [paintDown,paintUp,pixelAt,img,paintUndo] if (!paintDown(0,0,5,0,100,0) || !paintUp() ||
+        pixelAt(img,0,0)!=4294967295 || pixelAt(img,1199,798)!=4294967295 ||
+        pixelAt(img,1199,799)!=4278190080 || !paintUndo()) { [] return 144; }
+    [deselect] deselect();
+    // Crossing both axes repeatedly never piles up 50% pigment.
+    [paintDown] paintDown(550,399,8,0,50,0);
+    [paintMove] paintMove(650,399);
+    [paintMove] paintMove(550,399);
+    [paintUp,pixelAt,img,paintUndo,paintDirty,paintRedo] if (!paintUp() ||
+        pixelAt(img,599,399)!=4286545791 || pixelAt(img,600,400)!=4286545791 ||
+        !paintUndo() || paintDirty() || !paintRedo()) { [] return 145; }
+    [paintDown] paintDown(550,399,4,0,100,1);
+    [paintUp,pixelAt,img,paintUndo,paintDirty] if (!paintUp() || pixelAt(img,649,400)!=4294967295 ||
+        !paintUndo() || pixelAt(img,650,400)!=4286545791 || !paintUndo() || paintDirty()) { [] return 146; }
+    [] return 0;
+}
+
+unverified proc checkMirrorNibs(img) uses [setBrushStyle,setBrushSymmetry,paintDown,paintMove,paintUp,paintUndo,pixelAt] {
+    // Reflection must include the slant of the ink nib and the exact
+    // chalk texture, not just the coordinates of the stroke centerline.
+    [setBrushSymmetry] setBrushSymmetry(3);
+    [] var style = 0;
+    [style] while (style<4) {
+        [setBrushStyle,style] setBrushStyle(style);
+        [paintDown] paintDown(100,80,12,16711680,65,0);
+        [paintMove] paintMove(140,100);
+        [paintUp] if (!paintUp()) { [] return 151; }
+        [] var y = 67;
+        [y] while (y<=113) {
+            [] var x = 87;
+            [x] while (x<=153) {
+                [pixelAt,img,x,y] var color = pixelAt(img,x,y);
+                [pixelAt,img,x,y,color] if (pixelAt(img,1199-x,y)!=color ||
+                    pixelAt(img,x,799-y)!=color || pixelAt(img,1199-x,799-y)!=color) { [style] return 152+style; }
+                [x] x = x+1;
+            }
+            [y] y = y+1;
+        }
+        [paintUndo] if (!paintUndo()) { [] return 156; }
+        [style] style = style+1;
+    }
+    [setBrushStyle] setBrushStyle(0);
+    [setBrushSymmetry] setBrushSymmetry(0);
+    [] return 0;
+}
+
+unverified proc checkResponses(img) uses [pressureCurve,setPressureCurve,brushResponse,setPenPressure,setSmoothLevel,smoothLevel,smoothing,paintDown,paintMove,paintUp,paintUndo,pixelAt] {
+    [pressureCurve,setPressureCurve,smoothLevel,setSmoothLevel] if (pressureCurve() || setPressureCurve(3) ||
+        smoothLevel() || setSmoothLevel(3)) { [] return 161; }
+    [] var curve = 0;
+    [curve] while (curve<3) {
+        [brushResponse,curve] if (brushResponse(0,curve) || brushResponse(256,curve)!=256) { [] return 162; }
+        [] var value = 1;
+        [value] while (value<=256) {
+            [brushResponse,curve,value] if (brushResponse(value,curve)<brushResponse(value-1,curve)) { [] return 163; }
+            [value] value = value+1;
+        }
+        [setPressureCurve,curve] setPressureCurve(curve);
+        [setPenPressure] setPenPressure(128);
+        [paintDown] paintDown(100,300,21,0,100,0);
+        [paintUp,pixelAt,img,curve,paintUndo] if (!paintUp() || (pixelAt(img,100,313)==4278190080)!=(curve==1) ||
+            (pixelAt(img,100,308)==4278190080)!=(curve!=2) || !paintUndo()) { [] return 164; }
+        [curve] curve = curve+1;
+    }
+    [setPenPressure] setPenPressure(256);
+    [setPressureCurve] setPressureCurve(0);
+    [setSmoothLevel,smoothing,smoothLevel] if (!setSmoothLevel(2) || !smoothing() || smoothLevel()!=2) { [] return 165; }
+    [paintDown] paintDown(100,300,2,0,100,0);
+    [paintMove] paintMove(200,300);
+    [pixelAt,img,paintUp,paintUndo] if (pixelAt(img,190,300)!=4294967295 ||
+        !paintUp() || pixelAt(img,200,300)!=4278190080 || !paintUndo()) { [] return 166; }
+    [setSmoothLevel] setSmoothLevel(0);
+    [] return 0;
+}
+
+unverified proc checkSpacing(img) uses [brushSpacing,setBrushSpacing,brushLength,paintDown,paintMove,paintUp,paintUndo,pixelAt,setBrushSymmetry,paintLineDown,paintSegment] {
+    [brushSpacing,setBrushSpacing,brushLength] if (brushSpacing() || setBrushSpacing(-1) ||
+        setBrushSpacing(301) || !setBrushSpacing(200) || brushLength(3,-4)!=1280) { [] return 171; }
+    // Three-pixel radius at 200% diameter gives centers every 12 pixels.
+    // Fractional travel carries between samples and around corners.
+    [setBrushSymmetry] setBrushSymmetry(1);
+    [paintDown] paintDown(100,300,3,0,100,0);
+    [paintMove] paintMove(107,300);
+    [paintMove] paintMove(135,300);
+    [paintMove] paintMove(135,313);
+    [paintUp,pixelAt,img,paintUndo] if (!paintUp() || pixelAt(img,106,300)!=4294967295 ||
+        pixelAt(img,112,300)!=4278190080 || pixelAt(img,124,300)!=4278190080 ||
+        pixelAt(img,135,301)!=4278190080 || pixelAt(img,135,307)!=4294967295 ||
+        pixelAt(img,1064,313)!=4278190080 || !paintUndo()) { [] return 172; }
+    // Geometric lines always stay solid and unmirrored.
+    [paintLineDown] paintLineDown(100,300,3,0,100);
+    [paintSegment] paintSegment(100,300,148,300,3,3);
+    [paintUp,pixelAt,img,paintUndo] if (!paintUp() || pixelAt(img,106,300)!=4278190080 ||
+        pixelAt(img,1099,300)!=4294967295 || !paintUndo()) { [] return 173; }
+    [setBrushSpacing] setBrushSpacing(0);
+    [setBrushSymmetry] setBrushSymmetry(0);
+    [] return 0;
+}
+
+unverified proc main() uses [nativeInit,paintInit,paintSaved,checkFullRaster,checkGradient,checkSelection,checkBlend,checkLock,checkTablet,checkLayers,checkImport,checkRevision,checkStroke,checkMirror,checkMirrorNibs,checkResponses,checkSpacing,checkCoverage,checkHistory,num,put] {
     [nativeInit] if (!nativeInit()) { [] return 1; }
     [paintInit] var img = paintInit();
     [img] if (!img) { [] return 2; }
     [checkStroke,img] var failed = checkStroke(img);
+    [failed] if (!failed) { [checkMirror,img] failed = checkMirror(img); }
+    [failed] if (!failed) { [checkMirrorNibs,img] failed = checkMirrorNibs(img); }
+    [failed] if (!failed) { [checkResponses,img] failed = checkResponses(img); }
+    [failed] if (!failed) { [checkSpacing,img] failed = checkSpacing(img); }
     [failed] if (!failed) { [checkFullRaster,img] failed = checkFullRaster(img); }
     [failed] if (!failed) { [checkCoverage,img] failed = checkCoverage(img); }
     [failed] if (!failed) { [checkHistory,img] failed = checkHistory(img); }

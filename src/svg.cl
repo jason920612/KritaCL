@@ -124,8 +124,10 @@ unverified proc svgRow(row,k) uses [msg,msg1,ns,svgPending,vectorValid] {
         svgPending[k+4],svgPending[k+5],svgPending[k+6],svgPending[k+7]);
 }
 
-unverified proc loadSVG(url) uses [readLocalFile,msg,msg1,msg2,classOf,ns,svgRow,svgEncode,vectorReset,vectorState,vectorObjects,svgPending] {
-    [readLocalFile,url] var data = readLocalFile(url);
+// Validate into scratch storage. A return value of zero means failure,
+// while a successful empty sheet returns one. This lets an ORA reader
+// validate both halves of a project before changing the active canvas.
+unverified proc svgStage(data) uses [msg,msg1,msg2,classOf,ns,svgRow,svgEncode] {
     [data,msg] if (!data || msg(data,"length")>49152) { [] return 0; }
     [msg2,msg,classOf,data] var text = msg2(msg(classOf("NSString"),"alloc"),"initWithData:encoding:",data,4);
     [text] if (!text) { [] return 0; }
@@ -139,15 +141,24 @@ unverified proc loadSVG(url) uses [readLocalFile,msg,msg1,msg2,classOf,ns,svgRow
         [i] i = i+1;
     }
     [msg1,data,svgEncode,count] if (!msg1(data,"isEqualToData:",svgEncode(count,1))) { [] return 0; }
+    [count] return count+1;
+}
+
+unverified proc svgInstall(count) uses [vectorReset,vectorState,vectorObjects,svgPending] {
     // Install only after the entire document has passed validation.
     [vectorReset] vectorReset();
     [vectorState,count] vectorState[0] = count;
-    [] i = 0;
+    [] var i = 0;
     [i,count] while (i<count*8) {
         [vectorObjects,i,svgPending] vectorObjects[i] = svgPending[i];
         [i] i = i+1;
     }
     [] return 1;
+}
+
+unverified proc loadSVG(url) uses [readLocalFile,svgStage,svgInstall] {
+    [svgStage,readLocalFile,url] var staged = svgStage(readLocalFile(url));
+    [staged,svgInstall] return staged ? svgInstall(staged-1) : 0;
 }
 
 unverified proc svgPanel(opening) uses [classOf,msg,msg1,ns,loadSVG,saveSVG] {

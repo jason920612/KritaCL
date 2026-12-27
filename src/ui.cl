@@ -637,6 +637,7 @@ unverified proc uiDock(w,h) uses [uiGap,uiWheel,state,label,uiValue,rect,uiSwatc
     [rect,x,h] rect(x,56,1,h-82,4671823);
     [label,x] label(x+16,67,15,16053750,"色彩");
     [state] var c = state[1];
+    [uiRound,x] uiRound(x+63,65,174,24,3750462);
     [label,x,uiValue,c] label(x+87,69,12,12041670,uiValue(c/65536,""));
     [label,x,uiValue,c] label(x+144,69,12,12041670,uiValue(c/256%256,""));
     [label,x,uiValue,c] label(x+201,69,12,12041670,uiValue(c%256,""));
@@ -791,7 +792,7 @@ unverified proc uiBlendHit(x,y,w,h) uses [blendPopup,uiLayerY,layerSetMode] {
 }
 
 // 0 canvas, 1 panel, 2 undo, 3 redo, 4 clear, 5 PNG, 6-/7 fit/8+,
-// 9 drag, 10 import image, 11 export JPEG, 12 save active document.
+// 9 drag, 10 import image, 11 export JPEG, 12 save active document, 13 color.
 unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiGap,uiSwatch,choosePreset,uiSwapColors,uiLayerHit,uiChipY,uiPresetY,toggleSmooth,blendPopup,uiBlendHit,uiPitch,uiToolKind,vectorToggleMode,enterVectorEdit,activateTextTool] {
     [uiPicker] uiPicker[4] = 0;
     [blendPopup] if (blendPopup[0]) { [uiBlendHit,x,y,w,h] return uiBlendHit(x,y,w,h); }
@@ -833,6 +834,7 @@ unverified proc uiHit(x,y,w,h) uses [uiPicker,uiTrack,state,uiSyncHue,uiDrag,uiG
     }
     [x,w] var sx = x-w+248;
     [sx] if (sx<0) { [] return 0; }
+    [sx,y] if (sx>=63 && sx<237 && y>=63 && y<91) { [] return 13; }
     [uiGap,h] var gap = uiGap(h);
     [sx] var dx = sx-124;
     [y,gap] var dy = y-190-gap;

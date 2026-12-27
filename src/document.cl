@@ -46,7 +46,7 @@ unverified proc replaceDocument(count,active,pixels,metadata) uses [load32,paint
     [] return 1;
 }
 
-unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit] {
+unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layerImport,memFree,saveOraPanel,paintSaved,exportPanel,openOraPanel,replaceDocument,store32,importKraPanel,saveKraPanel,openKraPanel,saveGIFPanel,frameRate,saveSVGPanel,loadSVGPanel,enterVectorEdit,vectorSaved] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [kind] if (kind==8) { [openOraPanel] return openOraPanel(); }
@@ -78,7 +78,7 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     }
     [kind] if (kind==7) {
         [saveOraPanel] var saved = saveOraPanel();
-        [saved] if (saved==1) { [paintSaved] paintSaved(); }
+        [saved] if (saved==1) { [paintSaved] paintSaved(); [vectorSaved] vectorSaved(); }
         [saved] return saved;
     }
     [kind] if (kind==3 || kind==6) { [exportPanel,kind] return exportPanel(kind==3 ? 0 : 1,100); }
@@ -104,4 +104,44 @@ unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns] {
         [msg1,host,ns,title] msg1(host[1],"setTitle:",ns(title));
     }
     [result] return result==1;
+}
+
+// ORA is the complete editable project. Keep optional data in a namespaced
+// extension so flat paint layers remain accessible to other readers.
+unverified proc projectAttributes() uses [vectorCount,vectorMode,put,num,frameRate] {
+    [put] put(" kritacl:fps='");
+    [num,frameRate] num(frameRate());
+    [put] put("'");
+    [vectorCount] if (vectorCount()) {
+        [put,vectorMode] put(vectorMode() ? " kritacl:vectors='visible'" : " kritacl:vectors='hidden'");
+    }
+    [] return 1;
+}
+unverified proc projectPixels(pixels) uses [vectorMode,vectorCount,vectorPixels] {
+    [vectorMode,vectorCount,vectorPixels,pixels] return vectorMode() && vectorCount() ? vectorPixels(pixels) : pixels;
+}
+unverified proc projectSheet(archive,directory) uses [vectorCount,svgEncode,zipEntry] {
+    [vectorCount] var n = vectorCount();
+    [n] if (!n) { [] return 0; }
+    [zipEntry,archive,directory,svgEncode,n] return zipEntry(archive,directory,"KritaCL/vectors.svg",svgEncode(n,0)) ? 1 : -1;
+}
+// Encode a successful staging result as rate * 512 + visible * 256 + count.
+// Even an empty 12 fps document has a nonzero token.
+unverified proc projectStage(root,members) uses [oraAttr,oraNumber,oraIs,msg1,ns,svgStage] {
+    [oraAttr,root] var mode = oraAttr(root,"kritacl:vectors","none");
+    [oraNumber,oraAttr,root] var fps = oraNumber(oraAttr(root,"kritacl:fps","12"),0);
+    [fps] if (fps!=6 && fps!=12 && fps!=24) { [] return 0; }
+    [msg1,members,ns] var data = msg1(members,"objectForKey:",ns("KritaCL/vectors.svg"));
+    [oraIs,mode] if (oraIs(mode,"none")) { [fps,data] return data ? 0 : fps*512; }
+    [oraIs,mode] var visible = oraIs(mode,"visible");
+    [visible,oraIs,mode,data] if (!data || (!visible && !oraIs(mode,"hidden"))) { [] return 0; }
+    [svgStage,data] var staged = svgStage(data);
+    [staged,visible,fps] return staged>1 ? fps*512+visible*256+staged-1 : 0;
+}
+unverified proc projectInstall(token) uses [timeline,svgInstall,leaveVectorMode,enterVectorEdit] {
+    [timeline,token] timeline[2] = token/512;
+    [svgInstall,token] svgInstall(token%256);
+    [token] if (token/256%2) { [enterVectorEdit] enterVectorEdit(); }
+    else { [leaveVectorMode] leaveVectorMode(); }
+    [] return 1;
 }

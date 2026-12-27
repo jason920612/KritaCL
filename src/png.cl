@@ -57,10 +57,10 @@ unverified proc savePanel(image) uses [saveBitmapPanel] {
 unverified proc closePrompt(vectors) uses [classOf,ns,msg,msg1] {
     [classOf,msg] var alert = msg(classOf("NSAlert"),"new");
     [alert] if (!alert) { [] return 0; }
-    [msg1,alert,ns,vectors] msg1(alert,"setMessageText:",ns(vectors ? "要儲存向量圖形嗎？" : "要儲存點陣圖層嗎？"));
+    [msg1,alert,ns,vectors] msg1(alert,"setMessageText:",ns(vectors ? "要儲存向量圖形嗎？" : "要儲存整份繪圖專案嗎？"));
     [msg1,alert,ns,vectors] msg1(alert,"setInformativeText:",ns(vectors ?
         "向量物件另存為 SVG。捨棄後，未儲存的向量編輯將遺失。" :
-        "點陣圖層儲存為 ORA。捨棄後，未儲存的筆觸與圖層變更將遺失。"));
+        "ORA 包含點陣圖層及向量原稿。捨棄後，未儲存的變更將遺失。"));
     [msg1,alert,ns,vectors] msg1(alert,"addButtonWithTitle:",ns(vectors ? "儲存 SVG" : "儲存 ORA"));
     [msg1,alert,ns] var cancelButton = msg1(alert,"addButtonWithTitle:",ns("取消"));
     [msg1,cancelButton,msg,ns] msg1(cancelButton,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));

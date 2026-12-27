@@ -1,11 +1,56 @@
 // Nibs share one pressure-aware swept footprint. Save the style on press so
 // changing a preset cannot change an in-progress stroke.
-buffer brushSettings[1];
+buffer brushSettings[4]; // nib style, symmetry, pressure response, spacing
 unverified proc brushStyle() uses [brushSettings] { [brushSettings] return brushSettings[0]; }
 unverified proc setBrushStyle(style) uses [brushSettings] {
     [style] if (style<0 || style>3) { [] return 0; }
     [brushSettings,style] brushSettings[0] = style;
     [] return 1;
+}
+
+// Reflect about the center between canvas pixels. Bit 0 pairs left and
+// right and bit 1 pairs top and bottom. Neither changes the visible view.
+unverified proc brushSymmetry() uses [brushSettings] { [brushSettings] return brushSettings[1]; }
+unverified proc setBrushSymmetry(mode) uses [brushSettings] {
+    [mode] if (mode<0 || mode>3) { [] return 0; }
+    [brushSettings,mode] brushSettings[1] = mode;
+    [] return 1;
+}
+unverified proc pressureCurve() uses [brushSettings] { [brushSettings] return brushSettings[2]; }
+unverified proc setPressureCurve(mode) uses [brushSettings] {
+    [mode] if (mode<0 || mode>2) { [] return 0; }
+    [brushSettings,mode] brushSettings[2] = mode;
+    [] return 1;
+}
+unverified proc brushSpacing() uses [brushSettings] { [brushSettings] return brushSettings[3]; }
+unverified proc setBrushSpacing(percent) uses [brushSettings] {
+    [percent] if (percent<0 || percent>300) { [] return 0; }
+    [brushSettings,percent] brushSettings[3] = percent;
+    [] return 1;
+}
+
+// The three monotone responses share exact 0 and 256 endpoints. Thus a
+// mouse or fully pressed pen produces the same size on all curves.
+unverified proc brushResponse(value,curve) uses [] {
+    [curve,value] return curve==1 ? 256-((256-value)*(256-value)+128)/256 :
+        curve==2 ? (value*value+128)/256 : value;
+}
+
+// Euclidean length in 1/256 pixel units, nearest integer. The bounded
+// pointer coordinates give |dx| and |dy| <= 16384.
+unverified proc brushLength(dx,dy) uses [] {
+    [dx,dy] var square = (dx*dx+dy*dy)*65536;
+    [] var low = 0;
+    [] var high = 8388608;
+    [low,high] while (low+1<high) {
+        [low,high] var mid = (low+high)/2;
+        [mid,square] if (mid*mid<=square) { [mid] low = mid; } else { [mid] high = mid; }
+    }
+    [low,square] return square-low*low>low ? low+1 : low;
+}
+unverified proc brushSample(start,finishValue,travel,length) uses [] {
+    [start,finishValue,travel,length] var value = start*(length-travel)+finishValue*travel;
+    [value,length] return (value+(value<0 ? -(length/2) : length/2))/length;
 }
 
 // The ink nib is an ellipse tilted 45 degrees. Applying the positive
