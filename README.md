@@ -4,15 +4,15 @@
 
 KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 Krita 的繪圖工作流程。專案與 KDE / Krita 官方無隸屬關係。目前提供 Apple Silicon Mac 開發版。
 
-**[下載 v0.26.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.26.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.26.0)
+**[下載 v0.27.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.27.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.27.0)
 
-需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `6afdcf9155e0a130950585424b5c85314eef97b2c997b00af344b42c8470492b`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
+需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `c65d4d75c013cf37375d223421bb0a35f06510b79b2a8dc25a5d8bfbbee34138`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
 ![星海破曉中的星空圖層與可繪製的透明度遮罩](docs/mask.png)
 
 從「檔案」開啟遮罩範例「星海破曉」，點底部「黑隱藏」後在行星上畫一筆，讓下層晨光透出來。換「白顯示」再畫回去，就能看見原來的星空。這張八層作品由 [Codelang 範例程式](examples/twilight.cl) 以繪圖引擎產生。執行 `make example` 可重建 `build/twilight.ora`、`build/twilight.kra`、`build/twilight.psd` 與 `build/mask.png`。
 
-**在原版 Krita 試畫**　開啟 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.26.0/twilight.kra)，展開「星空」圖層，點選下方的「透明度遮罩」。用黑色筆刷畫出晨光，再用白色復原星空。關閉遮罩的眼睛就能檢查完整原圖。
+**在原版 Krita 試畫**　開啟 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.27.0/twilight.kra)，展開「星空」圖層，點選下方的「透明度遮罩」。用黑色筆刷畫出晨光，再用白色復原星空。關閉遮罩的眼睛就能檢查完整原圖。
 
 ![KritaCL 工作區與九層山湖範例](docs/preview.png)
 
@@ -282,7 +282,7 @@ Finder 可透過「打開檔案的應用程式」選擇 KritaCL 開啟一個本�
 
 ### 分層 PSD
 
-1. 用 ⌘O 或「檔案 → 開啟分層 PSD…」開啟作品。試用 `twilight.psd` 時，選「星空」的透明度遮罩，用黑色畫出晨光，再切成白色還原。
+1. 用 ⌘O 或「檔案 → 開啟分層 PSD…」開啟作品。試用 [twilight.psd](https://github.com/jason920612/KritaCL/releases/download/v0.27.0/twilight.psd) 時，選「星空」的透明度遮罩，用黑色畫出晨光，再切成白色還原。
 2. 若檔案含文字、智慧型物件、調整圖層或不支援的混合模式，可以另選「檔案 → 開啟 PSD 合成圖…」。這會把檔案內的相容性合成圖開成單層。檔案若註明沒有實際合成圖，程式會保留目前文件。
 3. 先用 ⌘S 儲存 ORA 工作檔，再選「檔案 → 匯出分層 PSD 副本…」。匯出會寫入另一份 8 位元 sRGB 文件，原本的存檔位置與未儲存提示保持不變。
 
