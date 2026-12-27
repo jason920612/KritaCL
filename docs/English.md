@@ -6,6 +6,14 @@ Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The inte
 
 KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
 
+## Taper a stroke with the mouse
+
+Press **B** for the round brush. Choose **Brush → Brush Dynamics… → Examples for all outputs… → Round · Speed taper**, then click **Apply**. Draw slowly and speed up near the end. Raise the rightmost **Size** slider to keep a wider tip at high speed.
+
+![Pencil tilt, rotating calligraphy, speed taper and pressure-sensitive airbrush](dynamics.png)
+
+Choose an input for each output and shape the response with five sliders. The examples replace all four curves for the current brush. **Reset All** followed by **Apply** turns them off. These strokes use synthetic input. Physical tablet testing is still pending. [Details and replay instructions in Chinese](BrushDynamics.md)
+
 ## Import Krita brushes
 
 Use **Brush → Load Sample Brushes…** to try Tide Ink, Cove Weave and Cove Trail. All three are included. You can also download [tide.kpp](https://github.com/jason920612/KritaCL/releases/download/v0.37.0/tide.kpp) and [cove.bundle](https://github.com/jason920612/KritaCL/releases/download/v0.37.0/cove.bundle) separately. The two Cove brushes share a leaf tip and a woven texture. Try the same stroke with both to compare the spacing.
@@ -178,4 +186,4 @@ make toolchain-version
 make check
 ```
 
-The build uses [Codelang 1.379](https://github.com/jason920612/codelang/tree/56e5659006b5e00834e30d99f51105858bbc75e9). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.
+The build uses [Codelang 1.380](https://github.com/jason920612/codelang/tree/810f5bd7fa08713388a9182ba1c5026145a4d764). Run `make check-toolchain` to test the compiler limits. The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

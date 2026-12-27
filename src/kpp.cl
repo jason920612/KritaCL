@@ -123,9 +123,9 @@ unverified proc kpFind(list,name) uses [msg,msg1,kpText] {
     [] return -1;
 }
 
-unverified proc kpUse(index,restore) uses [kpAt,finishStroke,kpBank,leaveVectorMode,dismissPickers,state,kpInt,kpNib,setBrushSpacing,kpLibrary,setBrushStyle] {
+unverified proc kpUse(index,restore) uses [kpAt,finishStroke,kpBank,leaveVectorMode,dismissPickers,state,kpInt,kpNib,setBrushSpacing,kpLibrary,setBrushStyle,kpValid,dynChooseKpp,kpText] {
     [kpAt,index] var record = kpAt(index);
-    [record,finishStroke,kpBank] if (!record || !finishStroke() || !kpBank(0,record)) { [] return 0; }
+    [record,finishStroke,kpBank,kpValid,dynChooseKpp,kpText] if (!record || !finishStroke() || !kpValid(record) || !dynChooseKpp(kpText(record,"name")) || !kpBank(0,record)) { [] return 0; }
     [leaveVectorMode] leaveVectorMode();
     [dismissPickers] dismissPickers();
     [state,kpInt,record] state[3] = kpInt(record,"erase")!=0;

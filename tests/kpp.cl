@@ -208,7 +208,7 @@ unverified proc kpCheckPressure() uses [newCanvas,kpUse,brushStyle,state,brushSp
     [] return 0;
 }
 
-unverified proc kpCheckLibrary(base,defaults) uses [msg1,ns,msg,classOf,kpShelfLoad,kpCount,store32,installTip,tipReady,kpDemoPreset,msg2,kpImportURL,oraIs,kpText,kpAt,brushStyle,kpCheckPressure,kpDemoBundle,kpLibrary,kpResult,kpData,kpInt,kpUse,state,brushSpacing,kpPreview,kpNib,msgV,vec,kpPicker,kpLogView,useSavedTip,kpSwatch,setBrushSpacing,storeBrushSettings,setBrushStyle,readBrushSettings,kpTexture,newCanvas,paintDown,paintUp,kpSampleAlpha,kpShape,kpRemove,kpImport,kppFixture,kpSampleXML,kppParse,kpResolve,readBoundedFile] {
+unverified proc kpCheckLibrary(base,defaults) uses [msg1,ns,msg,classOf,kpShelfLoad,kpCount,store32,installTip,tipReady,kpDemoPreset,msg2,kpImportURL,oraIs,kpText,kpAt,brushStyle,kpCheckPressure,kpDemoBundle,kpLibrary,kpResult,kpData,kpInt,kpUse,state,brushSpacing,kpPreview,kpNib,msgV,vec,kpPicker,kpLogView,useSavedTip,kpSwatch,setBrushSpacing,storeBrushSettings,setBrushStyle,readBrushSettings,kpTexture,newCanvas,paintDown,paintUp,kpSampleAlpha,kpShape,kpRemove,kpImport,kppFixture,kpSampleXML,kppParse,kpResolve,readBoundedFile,dynSet,dynGet,dynProfile,dynNamedKey] {
     [msg1,base,ns] var shelf = msg1(base,"URLByAppendingPathComponent:",ns("brushes.plist"));
     [msg1,base,ns] var src = msg1(base,"URLByAppendingPathComponent:",ns("tide.kpp"));
     [msg1,base,ns] var pack = msg1(base,"URLByAppendingPathComponent:",ns("cove.bundle"));
@@ -242,7 +242,12 @@ unverified proc kpCheckLibrary(base,defaults) uses [msg1,ns,msg,classOf,kpShelfL
     [kpPicker,view] var picker = kpPicker(view,1,154);
     [kpLogView,view,report,msg,picker,msg1] if (!kpLogView(view,report) || msg(picker,"numberOfItems")!=3 || msg(picker,"indexOfSelectedItem")!=1 ||
         !msg(msg1(picker,"itemAtIndex:",2),"image")) { [] return 7227; }
+    [dynSet] dynSet(11,1,0,4);
+    [dynSet] dynSet(11,1,2,120);
     [kpUse,tipReady,useSavedTip,brushStyle] if (!kpUse(2,0) || !tipReady() || !useSavedTip() || brushStyle()!=4 || !kpUse(2,0)) { [] return 7228; }
+    [dynGet] if (dynGet(11,1,0) || dynGet(11,1,2)!=64) { [] return 7250; }
+    [dynSet] dynSet(11,3,0,1);
+    [dynSet] dynSet(11,3,3,96);
     [kpSwatch,b] var before = kpSwatch(b,192,44);
     [state] state[0] = 15;
     [state] state[2] = 76;
@@ -250,8 +255,11 @@ unverified proc kpCheckLibrary(base,defaults) uses [msg1,ns,msg,classOf,kpShelfL
     [storeBrushSettings,defaults,msg2,manager,src,pack,kpShelfLoad,kpCount,brushStyle,setBrushStyle,shelf,readBrushSettings] if (!storeBrushSettings(defaults) || !msg2(manager,"removeItemAtURL:error:",src,0) ||
         !msg2(manager,"removeItemAtURL:error:",pack,0) || !kpShelfLoad(src) || kpCount() ||
         brushStyle()!=0 || setBrushStyle(11) || !kpShelfLoad(shelf) || !readBrushSettings(defaults)) { [] return 7229; }
-    [brushStyle,state,brushSpacing,kpLibrary,kpCount,msg1,before,kpSwatch,kpAt,tipReady] if (brushStyle()!=11 || state[0]!=15 || state[2]!=76 || brushSpacing()!=72 || kpLibrary[1]!=3 ||
-        kpCount()!=3 || !msg1(before,"isEqualToData:",kpSwatch(kpAt(2),192,44)) || !tipReady()) { [] return 7230; }
+    [brushStyle,state,brushSpacing,kpLibrary,dynGet,kpUse] if (brushStyle()!=11 || state[0]!=15 || state[2]!=76 || brushSpacing()!=72 || kpLibrary[1]!=3 ||
+        dynGet(11,3,0)!=1 || dynGet(11,3,3)!=96 || dynGet(11,1,0) ||
+        !kpUse(1,0) || dynGet(11,1,0)!=4 || dynGet(11,1,2)!=120 || dynGet(11,3,0) ||
+        !kpUse(2,0) || dynGet(11,3,0)!=1 || dynGet(11,3,3)!=96) { [] return 7251; }
+    [kpCount,msg1,before,kpSwatch,kpAt,tipReady] if (kpCount()!=3 || !msg1(before,"isEqualToData:",kpSwatch(kpAt(2),192,44)) || !tipReady()) { [] return 7230; }
     [kpUse,kpTexture] if (!kpUse(2,0) || kpTexture(0,1,1,255)==kpTexture(0,2,2,255) ||
         kpTexture(0,3,6,255)!=kpTexture(0,15,18,255)) { [] return 7231; }
     [] var x = 28;
@@ -261,6 +269,8 @@ unverified proc kpCheckLibrary(base,defaults) uses [msg1,ns,msg,classOf,kpShelfL
         kpSampleAlpha(24,24)) { [] return 7232; }
     [kpRemove,kpCount,shelf,kpLibrary,kpNib,brushStyle] if (kpRemove(1,0) || kpCount()!=3 || !kpRemove(0,shelf) || kpLibrary[1]!=2 || kpCount()!=2 ||
         !kpNib[0] || !kpRemove(1,shelf) || brushStyle()!=0 || kpNib[0] || kpCount()!=1) { [] return 7233; }
+    [dynProfile,dynGet,dynNamedKey,ns] if (dynProfile[1] || dynGet(11,3,0) || dynNamedKey(dynProfile[0],ns("Cove Weave")) ||
+        !dynNamedKey(dynProfile[0],ns("Cove Trail"))) { [] return 7252; }
     [kpImport,single,report,kpCount,bytes,shelf] if (kpImport(single,0,0,report)!= -1 || kpCount()!=1 || kpImport(bytes,0,shelf,report) ||
         kpImport(bytes,1,shelf,report) || kpCount()!=1) { [] return 7234; }
     [kppFixture,kpSampleXML] var missing = kppFixture(kpSampleXML(1),1);

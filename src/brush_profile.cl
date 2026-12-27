@@ -46,7 +46,8 @@ unverified proc restoreEffectProfile(packed) uses [applyEffectSettings] {
 }
 // Layout and gradients are independent of the active brush. A missing
 // or invalid tip must not block restoration or saving of either one.
-unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,rampLoadBank,restoreBrushProfile,restoreEngineProfile,restoreEffectProfile,installBrushProgram,kpRestoreChoice] {
+unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,rampLoadBank,restoreBrushProfile,restoreEngineProfile,restoreEffectProfile,installBrushProgram,kpRestoreChoice,dynLoad] {
+    [dynLoad,defaults] dynLoad(defaults);
     [restoreDockProfile,msg1,defaults,ns] restoreDockProfile(msg1(defaults,"integerForKey:",ns("KritaCL.Dock.v1")));
     [rampLoadBank,defaults] rampLoadBank(defaults);
     [restoreBrushProfile,defaults,msg1,ns] if (!restoreBrushProfile(defaults,
@@ -58,7 +59,7 @@ unverified proc readBrushSettings(defaults) uses [msg1,ns,restoreDockProfile,ram
     [kpRestoreChoice,defaults] kpRestoreChoice(defaults);
     [] return 1;
 }
-unverified proc storeBrushSettings(defaults) uses [dockProfile,rampSaveBank,effectProfile,brushSource,msg1,msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore,kpSaveChoice] {
+unverified proc storeBrushSettings(defaults) uses [dockProfile,rampSaveBank,effectProfile,brushSource,msg1,msg2,ns,encodeBrushProfile,engineProfile,tipReady,tipStore,kpSaveChoice,dynSave] {
     [defaults] if (!defaults) { [] return 0; }
     [msg2,defaults,dockProfile,ns] msg2(defaults,"setInteger:forKey:",dockProfile(),ns("KritaCL.Dock.v1"));
     [rampSaveBank,defaults] var saved = rampSaveBank(defaults);
@@ -70,7 +71,7 @@ unverified proc storeBrushSettings(defaults) uses [dockProfile,rampSaveBank,effe
     [msg2,defaults,engineProfile,ns] msg2(defaults,"setInteger:forKey:",engineProfile(),ns("KritaCL.Engines.v1"));
     [msg2,defaults,encodeBrushProfile,ns] msg2(defaults,"setInteger:forKey:",encodeBrushProfile(),ns("KritaCL.Brush.v1"));
     [kpSaveChoice,defaults] kpSaveChoice(defaults);
-    [saved] return saved;
+    [dynSave,defaults,saved] return dynSave(defaults) && saved;
 }
 unverified proc loadBrushProfile() uses [msg,classOf,readBrushSettings,kpShelfLoad,kpShelfURL] {
     [kpShelfLoad,kpShelfURL] kpShelfLoad(kpShelfURL(0));

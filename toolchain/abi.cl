@@ -23,6 +23,14 @@ unverified proc desktopABI(name,n) uses [mStream] {
         [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 00023fd6 00e0189e;");
         [] return 1;
     }
+    [name,n] if (n==4 && (name=="abiScaled0" || name=="abiScaled1")) {
+        // Double or NSPoint. After the call, recover the integer scale
+        // from argument four. Multiply D0 or D1 before rounding to X0.
+        // ldr x9,[fp,#24] / scvtf d2,x9 / fmul d0,dN,d2 / fcvtas x0,d0
+        [mStream] mStream("hex b00340f9 a00740f9 a10b40f9 00023fd6 a90f40f9 2201629e;");
+        [mStream,name] mStream(name=="abiScaled0" ? "hex 0008621e 0000649e;" : "hex 2008621e 0000649e;");
+        [] return 1;
+    }
     [name,n] if (name=="abiOpenPtr" && n==0) { [mStream] mStream("load0 krita_dlopen;"); [] return 1; }
     [name,n] if (name=="abiSymPtr" && n==0) { [mStream] mStream("load0 krita_dlsym;"); [] return 1; }
     [name,n] if (name=="utf" && n==1) { [mStream] mStream("hex a00340f9;bl ptr;"); [] return 1; }

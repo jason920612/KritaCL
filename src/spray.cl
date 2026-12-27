@@ -84,14 +84,14 @@ unverified proc sprayDab(cx,cy,radius,pressure) uses [sprayState,pen,editPlane,b
 
 // Any distance-based dab restarts the clock. Holding still then adds
 // 30 deposits per second. Limit catch-up after a stalled event loop.
-unverified proc sprayTick(now) uses [sprayActive,sprayState,pen,sprayDab] {
+unverified proc sprayTick(now) uses [sprayActive,sprayState,pen,sprayDab,dynStroke,dynSpray] {
     [sprayActive] if (!sprayActive()) { [] return 0; }
     [sprayState] var due = sprayState[1];
     [due] if (!due) { [sprayState,now] sprayState[1] = now+33333333; [] return 0; }
     [] var changed = 0;
     [] var count = 0;
     [now,due,count] while (now>=due && count<3) {
-        [sprayDab,pen] if (sprayDab(pen[2],pen[3],pen[8],pen[17])) { [] changed = 1; }
+        [sprayDab,pen,dynStroke,dynSpray] if (dynStroke[0] ? dynSpray() : sprayDab(pen[2],pen[3],pen[8],pen[17])) { [] changed = 1; }
         [due] due = due+33333333;
         [count] count = count+1;
     }

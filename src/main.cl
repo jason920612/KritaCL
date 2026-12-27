@@ -26,8 +26,16 @@ unverified proc workspacePointer(kind,flags,x,y,w,h,pressure) uses [rampEdit,ram
 }
 
 // Hand non-canvas events (traffic lights, resizing, window ordering) to AppKit.
-unverified proc dispatchInput(event,w,h) uses [rampEdit,rampPointer,rampResolve,rampKey,curveHover,hoverPoint,bezier,fxState,fxResolve,fxKey,fxPointer,warp,warpJob,warpKey,warpPointer,menuCommand,cancelDock,cancelSelectionGesture,workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,abiPressure,cocoa,sel,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView] {
+unverified proc dispatchInput(event,w,h) uses [rampEdit,rampPointer,rampResolve,rampKey,curveHover,hoverPoint,bezier,fxState,fxResolve,fxKey,fxPointer,warp,warpJob,warpKey,warpPointer,menuCommand,cancelDock,cancelSelectionGesture,workspacePointer,cancelTurn,cancelSizeGesture,msg,host,dimension,keyEvent,keyReleased,scrollZoom,msg1,state,popupOpen,nudge,boardEvent,layerCommand,timeline,timelineCommand,pauseFrames,stripClick,cursorHide,cursorMove,toggleMirrorView,stylusProximity,stylusInput,dynPointer,viewAngle,mirroredView,dynSample,sel,abiScaled0,cocoa,abiScaled1] {
     [msg,event] var kind = msg(event,"type");
+    // Tablet proximity can arrive before the pointer enters our window.
+    // A standalone proximity event has no mouse subtype.
+    [kind] if (kind==24) { [stylusProximity,event] stylusProximity(event); }
+    [kind,msg,event] if (kind>=1 && kind<=7 && msg(event,"subtype")==2) {
+        [stylusProximity,event] stylusProximity(event);
+        [msg1,host,event] msg1(host[0],"sendEvent:",event);
+        [] return 0;
+    }
     [msg,event,host] if (msg(event,"window")==host[1]) {
         [kind] if (kind==10) {
             [msg,event] var key = msg(event,"keyCode");
@@ -137,10 +145,19 @@ unverified proc dispatchInput(event,w,h) uses [rampEdit,rampPointer,rampResolve,
                 (kind==1 || kind==3) && x>=2 && x<w-2 && y>=0 && y<h-2) {
                 [msg,event] var flags = msg(event,"modifierFlags");
                 [] var pressure = 256;
-                [kind,msg,event] if ((kind==1 || kind==6) && msg(event,"subtype")==1) {
-                    [abiPressure,cocoa,event,sel] pressure = abiPressure(cocoa[0],event,sel("pressure"));
+                [kind] if (kind==1 || kind==6 || kind==2) {
+                    [stylusInput,event,kind] pressure = stylusInput(event,kind);
+                    [dynPointer,x,y,viewAngle,mirroredView,kind] dynPointer(x,y,viewAngle(),mirroredView(),kind==2);
+                    [sel] var location = sel("locationInWindow");
+                    [abiScaled0,cocoa,event,location] var fineX = abiScaled0(cocoa[0],event,location,256);
+                    [h,abiScaled1,cocoa,event,location] var fineY = (h-1)*256-abiScaled1(cocoa[0],event,location,256);
+                    [fineX,fineY] if (fineX>= -2097152 && fineX<=2097152 && fineY>= -2097152 && fineY<=2097152) {
+                        [dynSample,fineX] dynSample[6] = fineX;
+                        [dynSample,fineY] dynSample[7] = fineY;
+                    }
                 }
                 [workspacePointer,kind,flags,x,y,w,h,pressure] var result = workspacePointer(kind,flags,x,y,w,h,pressure);
+                [dynSample] dynSample[11] = 0;
                 [result,hover] return result ? result : hover;
             }
         }

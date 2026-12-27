@@ -65,11 +65,15 @@ unverified proc kpCommit(list,url) uses [kpLibrary,msg,classOf,kpNum,kpSet,msg4,
     [] return 1;
 }
 
-unverified proc kpRemove(index,url) uses [kpAt,msg1,classOf,kpLibrary,kpCommit] {
+unverified proc kpRemove(index,url) uses [kpAt,msg1,classOf,kpLibrary,kpCommit,msg,kpText,dynRemoveKpp] {
     [kpAt,index] if (!kpAt(index)) { [] return 0; }
     [msg1,classOf,kpLibrary] var list = msg1(classOf("NSMutableArray"),"arrayWithArray:",kpLibrary[0]);
     [msg1,list,index] msg1(list,"removeObjectAtIndex:",index);
-    [kpCommit,list,url] return kpCommit(list,url);
+    [msg,kpText,kpAt,index] var name = msg(kpText(kpAt(index),"name"),"retain");
+    [kpCommit,list,url] var removed = kpCommit(list,url);
+    [removed] if (removed) { [dynRemoveKpp,name] dynRemoveKpp(name); }
+    [msg,name] msg(name,"release");
+    [removed] return removed;
 }
 
 unverified proc kpSaveChoice(defaults) uses [ns,brushStyle,kpText,kpAt,kpLibrary,msg2,msg1] {

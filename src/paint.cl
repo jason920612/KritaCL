@@ -141,8 +141,14 @@ unverified proc editCommit(redraw) uses [tileReleaseViews,tileClone,original,bla
     [] return 1;
 }
 
-unverified proc paintUp() uses [opacityUp,opacityState,pen,editCommit,paintSegment,engineDab] {
+unverified proc paintUp() uses [opacityUp,opacityState,pen,editCommit,paintSegment,engineDab,dynStroke,dynEnd] {
     [pen] if (!pen[0]) { [] return 0; }
+    [dynStroke] if (dynStroke[0]) {
+        [dynEnd] dynEnd();
+        [pen] pen[0] = 0;
+        [opacityState] if (opacityState[1]) { [opacityUp,pen] return opacityUp(pen[1]); }
+        [pen,editCommit] return pen[1] ? editCommit(0) : 0;
+    }
     // The filtered stroke may trail the last pointer sample. Flush that
     // short tail before committing, including on an interrupted drag.
     [pen] if (pen[2]!=pen[9] || pen[3]!=pen[10]) {
@@ -466,7 +472,7 @@ unverified proc paintSegment(x0,y0,x1,y1,r0,r1) uses [pen,paintFootprint,engineD
     [changed] return changed;
 }
 
-unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter] {
+unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapCheckPlane,opacityEditing,opacityDown,opacityGray,abiCall,symbol,coverageStamp,folderContribution,finishStroke,paper,pen,brushCoord,paintFootprint,layerSlot,layerActive,stackInfo,editBegin,tabletRadius,penSettings,brushStyle,brushSymmetry,pressureCurve,brushResponse,brushSpacing,smudgeBegin,sprayBegin,engineDab,pencilGrain,watercolorBegin,customBegin,particleBegin,slotFilter,slotLock,planeState,maxPlaneBytes,kpDistance,kpDiameter,dynStart] {
     [finishStroke] if (!finishStroke()) { [] return 0; }
     [paper,radius,opacity,rgb] if (!paper[0] || radius<1 || radius>100 || opacity<1 || opacity>100 || rgb<0) { [] return 0; }
     [layerSlot,layerActive] var p = layerSlot(layerActive());
@@ -515,6 +521,7 @@ unverified proc paintStart(x,y,radius,rgb,opacity,erase,freehand) uses [swapChec
     [pen] pen[23] = pen[3];
     [pen,pencilGrain] pen[19] = pencilGrain();
     [pen,tabletRadius,radius] pen[8] = tabletRadius(radius,pen[17]);
+    [dynStart,pen,freehand] if (dynStart(pen[2],pen[3],freehand)) { [pen] return pen[1]; }
     [pen] if (pen[11]==11) { [pen,kpDistance,kpDiameter,radius,brushSpacing] pen[14] = kpDistance(kpDiameter(0,radius,pen[17]),brushSpacing()); }
     [pen] if (pen[11]==6) {
         [pen,smudgeBegin] pen[1] = smudgeBegin(pen[2],pen[3],pen[8]);
@@ -543,7 +550,7 @@ unverified proc paintLineDown(x,y,radius,rgb,opacity) uses [paintStart] {
     [paintStart,x,y,radius,rgb,opacity] return paintStart(x,y,radius,rgb,opacity,0,0);
 }
 
-unverified proc paintMove(x,y) uses [pen,brushCoord,paintSegment,brushSmooth,tabletRadius,penSettings,brushResponse] {
+unverified proc paintMove(x,y) uses [pen,brushCoord,paintSegment,brushSmooth,tabletRadius,penSettings,brushResponse,dynStroke,dynLate,dynMove] {
     [pen] if (!pen[0]) { [] return 0; }
     [pen,brushCoord,x] pen[9] = brushCoord(x);
     [pen,brushCoord,y] pen[10] = brushCoord(y);
@@ -554,6 +561,7 @@ unverified proc paintMove(x,y) uses [pen,brushCoord,paintSegment,brushSmooth,tab
         [pen,brushSmooth,yy] yy = brushSmooth(pen[3],yy);
     }
     [pen,penSettings,brushResponse] pen[18] = brushResponse(256-penSettings[0],pen[13]);
+    [dynStroke,dynLate] if (dynStroke[0] || dynLate()) { [dynMove,xx,yy] return dynMove(xx,yy); }
     [tabletRadius,pen] var radius = tabletRadius(pen[4],pen[18]);
     [pen,xx,yy,radius] if (pen[2]==xx && pen[3]==yy && pen[8]==radius && pen[17]==pen[18]) { [] return 0; }
     [paintSegment,pen,xx,yy,radius] var changed = paintSegment(pen[2],pen[3],xx,yy,pen[8],radius);
