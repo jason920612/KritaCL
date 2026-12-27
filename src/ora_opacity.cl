@@ -189,13 +189,21 @@ unverified proc oraMaskAdopt(stage,count) uses [load64,opacityAdopt,layerSlot,st
     [] return 1;
 }
 
-unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members,kra) uses [memAlloc,oraMaskStage,deepPreviewMatches,docBytes,installStackRecords,xmlFolders,load64,memFree] {
+unverified proc installMaskedStack(stack,count,active,pixels,metadata,transparent,members) uses [memAlloc,oraMaskStage,deepPreviewMatches,docBytes,commitMaskedStack] {
     [memAlloc,count] var stage = memAlloc(count*16);
     [stage] if (!stage) { [] return 0; }
-    [oraMaskStage,stack,count,pixels,members,kra,stage] var ok = oraMaskStage(stack,count,pixels,members,kra,stage);
-    [ok,kra] if (ok && !kra) {
+    [oraMaskStage,stack,count,pixels,members,stage] var ok = oraMaskStage(stack,count,pixels,members,0,stage);
+    [ok] if (ok) {
         [deepPreviewMatches,stack,count,pixels,docBytes] ok = deepPreviewMatches(stack,count,pixels,pixels+12*docBytes());
     }
+    [commitMaskedStack,stack,count,active,pixels,metadata,transparent,stage,ok] return
+        commitMaskedStack(stack,count,active,pixels,metadata,transparent,stage,ok);
+}
+
+// Both file formats validate all attachments before replacing the open
+// document. Release any map not transferred to the new ownership pool.
+unverified proc commitMaskedStack(stack,count,active,pixels,metadata,transparent,stage,valid) uses [installStackRecords,xmlFolders,load64,memFree] {
+    [valid] var ok = valid;
     [ok] if (ok) {
         [installStackRecords,stack,count,active,pixels,metadata,transparent,xmlFolders,stage] ok =
             installStackRecords(stack,count,active,pixels,metadata,transparent,xmlFolders[0],stage);

@@ -139,7 +139,7 @@ unverified proc kraModeID(op) uses [oraIs,kraMode] {
 }
 
 unverified proc kraLayerRecord(node,i,record,hidden) uses [oraMaskRef,msg,msg1,oraIs,oraAttr,oraNumber,capture,put,num,finish,kraModeID,store32] {
-    [msg,node,oraIs,oraAttr] if (!oraIs(msg(node,"name"),"layer") || msg(node,"childCount") ||
+    [msg,node,oraIs,oraAttr,i] if (!oraIs(msg(node,"name"),"layer") || (i<0 && msg(node,"childCount")) ||
         !oraIs(oraAttr(node,"nodetype",""),"paintlayer") || !oraIs(oraAttr(node,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(node,"x",""),"0") || !oraIs(oraAttr(node,"y",""),"0") ||
         !oraIs(oraAttr(node,"locked",""),"0")) { [] return -1; }
@@ -201,7 +201,7 @@ unverified proc kraFolderNode(node,parent) uses [oraMaskRef,oraIs,oraAttr,msg,kr
 }
 
 // Preserve root attributes and selected flags while staging the hierarchy
-// in preorder. A KRA paint node cannot contain unsupported mask children.
+// in preorder. Paint children are validated separately before commit.
 unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,oraBranches,msg,msg1,classOf,oraIs,oraAttr,kraFolderNode,folderStageLeaf,folderStageCheck,xmlFolders,xmlLeaves] {
     [folderStageReset] folderStageReset();
     [msg,classOf] var leaves = msg(classOf("NSMutableArray"),"array");
@@ -225,7 +225,7 @@ unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,
                 [oraBranches,id,node,msg1] oraBranches[2*id] = msg1(node,"childAtIndex:",0);
                 [oraBranches,id] oraBranches[2*id+1] = 0;
             } else {
-                [msg,node,folderStageLeaf,id] if (msg(node,"childCount") || !folderStageLeaf(id)) { [] return 0; }
+                [folderStageLeaf,id] if (!folderStageLeaf(id)) { [] return 0; }
                 [msg1,leaves,msg,node] msg1(leaves,"addObject:",msg(msg(node,"copy"),"autorelease"));
             }
         }
@@ -246,7 +246,7 @@ unverified proc kraFlatStack(stack,paperFlag) uses [oraMaskRef,folderStageReset,
     [] return 0;
 }
 
-unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,installMaskedStack,docBytes,oraIs,oraAttr] {
+unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,ns,kraMember,load32,kraLayerRecord,kraReadDevice,kraCommitMasks,docBytes,oraIs,oraAttr] {
     [msg1,members,ns] var icc = msg1(members,"objectForKey:",ns("KritaCL/annotations/icc"));
     [msg,icc,load32] if (msg(icc,"length")<128 || load32(msg(icc,"bytes"),36)!=1886610273) { [] return 0; }
     [oraIs,oraAttr,msg,stack] var hidden = oraIs(oraAttr(msg(stack,"parent"),"kritacl:paper",""),"transparent");
@@ -266,7 +266,7 @@ unverified proc kraInstall(members,stack,count,pixels,metadata) uses [msg,msg1,n
         [kraReadDevice,device,i,pixels,docBytes] if (!kraReadDevice(device,i<0 ? 0 : pixels+docBytes()*i)) { [] return 0; }
         [i] i = i+1;
     }
-    [active,installMaskedStack,stack,count,pixels,metadata,hidden,members] return active>=0 && installMaskedStack(stack,count,active,pixels,metadata,hidden,members,1);
+    [active,kraCommitMasks,stack,count,pixels,metadata,hidden,members] return active>=0 && kraCommitMasks(stack,count,active,pixels,metadata,hidden,members,0);
 }
 
 unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,readProjectFile,msg,msg1,ns,kraLayers,memAlloc,memFree,kraInstall,kraNativeOpen,oraNumber,oraAttr,setExtent,restoreExtent,docBytes] {
@@ -284,7 +284,7 @@ unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,r
     [kraFlatStack,stack] stack = kraFlatStack(stack,1);
     [stack] if (!stack) { [] return 0; }
     [msg,stack] var count = msg(stack,"childCount")-1;
-    [count,msg,members,oraMaskMembers] if (count<1 || count>12 || msg(members,"count")!=5+3*(count+1)+oraMaskMembers(members)) { [] return 0; }
+    [count] if (count<1 || count>12) { [] return 0; }
     [msg,stack] var image = msg(stack,"parent");
     [oraNumber,oraAttr,image] var w = oraNumber(oraAttr(image,"width",""),0);
     [oraNumber,oraAttr,image] var h = oraNumber(oraAttr(image,"height",""),0);
@@ -303,7 +303,7 @@ unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA] {
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。"));
+    [msg1,panel,ns] msg1(panel,"setMessage:",ns("限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。每層可附一張點陣透明度遮罩。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。"));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

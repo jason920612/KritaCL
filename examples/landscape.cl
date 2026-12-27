@@ -153,10 +153,10 @@ unverified proc sampleArt() uses [gradient,selectBox,deselect,layerAdd,shapeDraw
     [] return 1;
 }
 
-unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt] {
+unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintInit,controlInit,sampleArt,folderInstall,folderConnect,setPaperTransparent,state,ns,saveORA,installLayerName,nargs,arg,renderLandscapePreview,dockCommand,useEnginePreset,layerSelect,selectionCommand,beginTool,selectionContains,haloArt,twilightArt,twilightKRA] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [nargs,arg] var resource = nargs()==2 && (arg(1)=="--resource" || arg(1)=="--halo" || arg(1)=="--mask");
+    [nargs,arg] var resource = nargs()==2 && (arg(1)=="--resource" || arg(1)=="--halo" || arg(1)=="--mask" || arg(1)=="--mask-kra");
     [resource] if (!resource) { [msg,classOf] msg(classOf("NSApplication"),"sharedApplication"); }
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
@@ -164,6 +164,11 @@ unverified proc example() uses [cocoaInit,msg,msg1,classOf,graphicsInit,paintIni
         [haloArt,resource] var made = haloArt(resource);
         [msg,pool] msg(pool,"drain");
         [made] return made ? 0 : 7;
+    }
+    [nargs,arg] if (nargs()==2 && arg(1)=="--mask-kra") {
+        [twilightKRA] var exported = twilightKRA();
+        [msg,pool] msg(pool,"drain");
+        [exported] return exported ? 0 : 9;
     }
     [nargs,arg] if (nargs()==2 && (arg(1)=="--mask" || arg(1)=="--mask-preview")) {
         [twilightArt,resource] var masked = twilightArt(resource);

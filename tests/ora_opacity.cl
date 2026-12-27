@@ -81,7 +81,7 @@ unverified proc fixtureMaskDevice(files,kra,i,bake) uses [msg,msg1,classOf,docBy
     [] var j = 0;
     [j] while (j<289) {
         [fixtureMaskColor,i,j] var c = fixtureMaskColor(i,j);
-        [bake,i] if (bake && i!=8) { [brushMix,c,fixtureMaskWeight,i,j] c = brushMix(0,c,fixtureMaskWeight(i,j)); }
+        [bake,i] if (bake==1 && i!=8) { [brushMix,c,fixtureMaskWeight,i,j] c = brushMix(0,c,fixtureMaskWeight(i,j)); }
         [c,load32,dst,j] if (c!=load32(dst,j*4)) { [] return 0; }
         [j] j = j+1;
     }
@@ -91,14 +91,15 @@ unverified proc fixtureMaskDevice(files,kra,i,bake) uses [msg,msg1,classOf,docBy
 unverified proc fixtureMaskRoundTrip(url,kra,bake) uses [fixtureMaskSetup,msg2,classOf,paper,docBytes,saveKRA,saveORA,kraArchivePass,oraArchivePass,unpackRasterZip,readProjectFile,msg,oraMaskMembers,fixtureMaskDevice,createCanvas,loadKRA,loadORA,fixtureMaskCheck] {
     [fixtureMaskSetup,kra] if (!fixtureMaskSetup(kra)) { [] return 1750; }
     [msg2,classOf,paper,docBytes] var before = msg2(classOf("NSData"),"dataWithBytes:length:",paper[0],docBytes());
-    [bake] if (bake) {
+    [bake,kra] if (bake==2 || (bake && !kra)) {
         [kra,saveKRA,url,saveORA] if (!(kra ? saveKRA(url) : saveORA(url))) { [] return 1751; }
     } else {
-        [kra,kraArchivePass,oraArchivePass] var archive = kra ? kraArchivePass(0) : oraArchivePass(0);
+        [kra,kraArchivePass,oraArchivePass,bake] var archive = kra ? kraArchivePass(bake) : oraArchivePass(0);
         [archive,msg2,url] if (!archive || !msg2(archive,"writeToURL:atomically:",url,1)) { [] return 1752; }
     }
     [unpackRasterZip,readProjectFile,url,kra] var files = unpackRasterZip(readProjectFile(url),kra*2);
-    [msg,files,kra,oraMaskMembers] if (msg(files,"count")!=(kra ? 56 : 32) || oraMaskMembers(files)!=12) { [] return 1753; }
+    [msg,files,kra,oraMaskMembers,bake] if (msg(files,"count")!=(bake==2 ? 68 : kra ? 56 : 32) ||
+        oraMaskMembers(files)!=(bake==2 ? 0 : 12)) { [] return 1753; }
     [fixtureMaskDevice,files,kra,bake] if (!fixtureMaskDevice(files,kra,8,bake) ||
         !fixtureMaskDevice(files,kra,9,bake) || !fixtureMaskDevice(files,kra,11,bake)) { [] return 1754; }
     [createCanvas,kra,loadKRA,url,loadORA] if (createCanvas(1,1,0)!=1 ||
@@ -203,6 +204,8 @@ unverified proc testOraOpacity() uses [fixtureMaskDraft,fixtureMaskRollback,msg,
     [msg1,base,ns] var ora = msg1(base,"URLByAppendingPathExtension:",ns("ora"));
     [msg1,base,ns] var kra = msg1(base,"URLByAppendingPathExtension:",ns("kra"));
     [fixtureMaskRoundTrip,ora] var status = fixtureMaskRoundTrip(ora,0,1);
+    [status] if (!status) { [fixtureMaskRoundTrip,kra] status = fixtureMaskRoundTrip(kra,1,2); }
+    // Both older KCM1 variants still restore the original, unmasked pixels.
     [status] if (!status) { [fixtureMaskRoundTrip,kra] status = fixtureMaskRoundTrip(kra,1,1); }
     [status] if (!status) { [fixtureMaskRoundTrip,ora] status = fixtureMaskRoundTrip(ora,0,0); }
     [status] if (!status) { [fixtureMaskRoundTrip,kra] status = fixtureMaskRoundTrip(kra,1,0); }

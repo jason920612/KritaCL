@@ -11,10 +11,10 @@ unverified proc kraByte(p,n,i) uses [load32] {
 }
 
 // LZF commands consist of 1..32 literal bytes or a distance/length pair.
-// A single tile must yield exactly 4 planes of 4096 bytes. Expand repeated
-// patterns by doubling a known prefix, using only nonoverlapping copies.
-unverified proc kraLzf(p,n,dst) uses [kraByte,copyMem] {
-    [p,n,dst] if (!p || !dst || n<4 || n>=16384) { [] return 0; }
+// Expand exactly one ALPHA8 or four BGRA8 planes of 4096 bytes. Copy
+// repeated patterns by doubling a known prefix without overlapping it.
+unverified proc kraLzfBytes(p,n,dst,limit) uses [kraByte,copyMem] {
+    [p,n,dst,limit] if (!p || !dst || (limit!=4096 && limit!=16384) || n<4 || n>=limit) { [] return 0; }
     [] var i = 0;
     [] var written = 0;
     [i,n] while (i<n) {
@@ -22,7 +22,7 @@ unverified proc kraLzf(p,n,dst) uses [kraByte,copyMem] {
         [i] i = i+1;
         [cmd] if (cmd<32) {
             [cmd] var literals = cmd+1;
-            [i,literals,n,written] if (i+literals>n || written+literals>16384) { [] return 0; }
+            [i,literals,n,written,limit] if (i+literals>n || written+literals>limit) { [] return 0; }
             [copyMem,dst,written,p,i,literals] copyMem(dst+written,p+i,literals);
             [written,literals] written = written+literals;
             [i,literals] i = i+literals;
@@ -33,7 +33,7 @@ unverified proc kraLzf(p,n,dst) uses [kraByte,copyMem] {
                 [remaining,kraByte,p,n,i] remaining = remaining+kraByte(p,n,i);
                 [i] i = i+1;
             }
-            [i,n,written,remaining] if (i>=n || written+remaining>16384) { [] return 0; }
+            [i,n,written,remaining,limit] if (i>=n || written+remaining>limit) { [] return 0; }
             [cmd,kraByte,p,n,i] var span = cmd%32*256+kraByte(p,n,i)+1;
             [i] i = i+1;
             [span,written] if (span>written) { [] return 0; }
@@ -47,7 +47,11 @@ unverified proc kraLzf(p,n,dst) uses [kraByte,copyMem] {
             }
         }
     }
-    [written] return written==16384;
+    [written,limit] return written==limit;
+}
+
+unverified proc kraLzf(p,n,dst) uses [kraLzfBytes] {
+    [kraLzfBytes,p,n,dst] return kraLzfBytes(p,n,dst,16384);
 }
 
 // An uncompressed (flag 0) tile is interleaved BGRA. LZF (flag 1)
@@ -85,8 +89,11 @@ unverified proc kraTileOrigin(p,n,pos) uses [kraByte,kraDecimal] {
     [field,negative,value] return field/65536*65536+4096+(negative ? 0-value : value);
 }
 
-unverified proc kraNativeDevice(data,dst,w,h,left,top,scratch) uses [msg,len,abiCall,symbol,utf,kraDecimal,kraTileOrigin,load32,store32,kraNativeTile] {
-    [] var header = "VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA ";
+// Both paint devices and pixel selections use the same v2 tile stream.
+// Scratch holds one unpacked BGRA tile followed by the shared origin grid.
+unverified proc kraReadTiles(data,dst,w,h,left,top,scratch,alpha) uses [msg,len,abiCall,symbol,utf,kraDecimal,kraTileOrigin,load32,store32,kraNativeTile,kraAlphaTile] {
+    [alpha] var header = alpha ? "VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 1\nDATA " :
+        "VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA ";
     [msg,data] var n = msg(data,"length");
     [msg,data] var p = msg(data,"bytes");
     [symbol] var compare = symbol("memcmp");
@@ -115,12 +122,19 @@ unverified proc kraNativeDevice(data,dst,w,h,left,top,scratch) uses [msg,len,abi
         [size] if (size<0) { [] return 0; }
         [size] pos = size/65536;
         [size] size = size%65536;
-        [pos,size,n,kraNativeTile,p,scratch,dst,x,left,y,top,w,h] if (pos+size>n ||
-            !kraNativeTile(p+pos,size,scratch,dst,x-4096+left,y-4096+top,w,h)) { [] return 0; }
+        [pos,size,n] if (pos+size>n) { [] return 0; }
+        [alpha,kraAlphaTile,kraNativeTile,p,pos,size,scratch,dst,x,left,y,top,w,h] var valid = alpha ?
+            kraAlphaTile(p+pos,size,scratch,dst,x-4096+left,y-4096+top,w,h) :
+            kraNativeTile(p+pos,size,scratch,dst,x-4096+left,y-4096+top,w,h);
+        [valid] if (!valid) { [] return 0; }
         [pos,size] pos = pos+size;
         [count] count = count-1;
     }
     [pos,n] return pos==n;
+}
+
+unverified proc kraNativeDevice(data,dst,w,h,left,top,scratch) uses [kraReadTiles] {
+    [kraReadTiles,data,dst,w,h,left,top,scratch] return kraReadTiles(data,dst,w,h,left,top,scratch,0);
 }
 
 // Permit the known spelling of Krita's public doctype, removing it
@@ -182,7 +196,7 @@ unverified proc kraNativeLayers(image) uses [msg,msg1,oraIs,oraAttr] {
 
 unverified proc kraNativeRecord(layer,record) uses [oraMaskRef,msg,oraIs,oraAttr,kraModeID,oraNumber,store32] {
     [oraMaskRef,layer] if (oraMaskRef(layer)) { [] return -1; }
-    [msg,layer,oraAttr,oraIs] if (!oraIs(msg(layer,"name"),"layer") || msg(layer,"childCount") ||
+    [msg,layer,oraAttr,oraIs] if (!oraIs(msg(layer,"name"),"layer") ||
         !oraIs(oraAttr(layer,"nodetype",""),"paintlayer") || !oraIs(oraAttr(layer,"colorspacename",""),"RGBA") ||
         !oraIs(oraAttr(layer,"keyframes",""),"") || !oraIs(oraAttr(layer,"layerstyle",""),"") ||
         !oraIs(oraAttr(layer,"intimeline","0"),"0")) { [] return -1; }
@@ -251,7 +265,7 @@ unverified proc kraNativePaint(members,base,icc,layer,dst,scratch,seen) uses [or
     [kraNativeDevice,data,dst,w,h,left,top,scratch] return kraNativeDevice(data,dst,w,h,left,top,scratch);
 }
 
-unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,installStackRecords,xmlFolders,docBytes] {
+unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr,msg,msg1,ns,load32,classOf,kraNativeRecord,kraNativePaint,kraCommitMasks,docBytes] {
     [oraAttr,image] var name = oraAttr(image,"name","");
     [msg,name,msg1,ns] if (!msg(name,"length") || msg(name,"length")>128 || msg1(name,"containsString:",ns("/"))) { [] return 0; }
     [msg1,members,name,ns] var icc = msg1(members,"objectForKey:",msg1(name,"stringByAppendingString:",ns("/annotations/icc")));
@@ -273,7 +287,7 @@ unverified proc kraNativeInstall(members,image,stack,count,pixels) uses [oraAttr
             !kraNativePaint(members,base,icc,layer,pixels+stride*i,scratch,seen)) { [] return 0; }
         [i] i = i+1;
     }
-    [installStackRecords,stack,count,active,pixels,records,xmlFolders] return installStackRecords(stack,count,active<0 ? count-1 : active,pixels,records,1,xmlFolders[0],0);
+    [kraCommitMasks,stack,count,active,pixels,records,members,base] return kraCommitMasks(stack,count,active<0 ? count-1 : active,pixels,records,1,members,base);
 }
 
 unverified proc kraNativeOpen(members,xml) uses [kraFlatStack,kraNativeXML,oraNumber,oraAttr,kraNativeLayers,msg,memAlloc,kraNativeInstall,memFree,setExtent,restoreExtent,docBytes] {

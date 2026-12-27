@@ -30,6 +30,9 @@ build/halo.ora: build/example
 build/twilight.ora: build/example
 	build/example --mask
 
+build/twilight.kra: build/example build/twilight.ora
+	build/example --mask-kra
+
 build/motion.png: build/clself motion.clproj $(wildcard src/*.cl) brushes/blossom.cl examples/motion.cl
 	@set -eu; \
 	$(CL) build motion.clproj motionExample --allow-procedures -o build/motion-$$$$; \
@@ -73,7 +76,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -90,6 +93,7 @@ check: build/clself
 	    if test "$$name" = selection; then entry=testSelection; fi; \
 	    if test "$$name" = feather; then entry=testFeather; fi; \
 	    if test "$$name" = mask; then entry=testMask; fi; \
+	    if test "$$name" = kra-mask; then entry=testKraMasks; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -108,7 +112,7 @@ smoke: app example
 	build/smoke-canvas
 
 .PHONY: example package
-example: build/example build/halo.ora build/twilight.ora build/motion.png build/brushes.png build/effects.png
+example: build/example build/halo.ora build/twilight.ora build/twilight.kra build/motion.png build/brushes.png build/effects.png
 	build/example
 	build/example --halo-preview
 	build/example --mask-preview
@@ -129,7 +133,7 @@ package: app
 # disposable home. Use only local fixtures produced by this checkout.
 KRITA_BIN ?= /Applications/Krita.app/Contents/MacOS/krita
 .PHONY: interop
-interop: build/clself build/sample.ora build/halo.ora build/twilight.ora
+interop: build/clself build/sample.ora build/halo.ora build/twilight.kra
 	@set -eu; \
 	test -x "$(KRITA_BIN)" || { echo 'Set KRITA_BIN to an installed Krita executable.'; exit 1; }; \
 	stage=$$(mktemp -d "$$PWD/build/interop.XXXXXXXX"); \
@@ -151,11 +155,12 @@ interop: build/clself build/sample.ora build/halo.ora build/twilight.ora
 	"$$stage/check" compare "$$PWD/build/halo.ora" "$$stage/halo.png"; \
 	krita_export "$$PWD/build/twilight.ora" "$$stage/twilight.png"; \
 	"$$stage/check" compare "$$PWD/build/twilight.ora" "$$stage/twilight.png"; \
-	"$$stage/check" write "$$PWD/build/twilight.ora" "$$stage/twilight.kra"; \
-	krita_export "$$stage/twilight.kra" "$$stage/masked.png"; \
+	krita_export "$$PWD/build/twilight.kra" "$$stage/masked.png"; \
 	"$$stage/check" compare "$$PWD/build/twilight.ora" "$$stage/masked.png"; \
-	for fixture in "$$original" blend; do \
-	    if test "$$fixture" = blend; then name=blend; else name=landscape; fi; \
+	krita_export "$$PWD/build/twilight.kra" "$$stage/sky.kra"; \
+	"$$stage/check" read "$$PWD/build/twilight.ora" "$$stage/sky.kra"; \
+	for fixture in "$$original" blend masks; do \
+	    if test "$$fixture" = "$$original"; then name=landscape; else name="$$fixture"; fi; \
 	    "$$stage/check" write "$$fixture" "$$stage/$$name.kra"; \
 	    krita_export "$$stage/$$name.kra" "$$stage/$$name.png"; \
 	    "$$stage/check" compare "$$fixture" "$$stage/$$name.png"; \

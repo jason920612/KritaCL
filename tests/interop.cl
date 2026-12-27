@@ -18,7 +18,91 @@ unverified proc blendFixture() uses [createCanvas,bucket,shapeDraw,layerAdd,laye
     [installLayerName,ns] return installLayerName(0,ns("測試底層"));
 }
 
-unverified proc verifyNativePlanes(url) uses [folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32] {
+// Separate enabled and disabled masks. The ramp spans every 8-bit value
+// over opaque red and transparent rows. Solid tiles exercise omitted white
+// tiles and the last column and three rows are partial tiles.
+unverified proc interopCoverage(upper,x,y) uses [] {
+    [upper] if (!upper) { [x,y] return y<65 ? (x<193 ? 0 : 255) : (x+y)%256; }
+    [x,y] return x<64 ? 0 : x>=320 ? 255 : y<64 ? x-64 : 319-x;
+}
+
+unverified proc interopMaskFixture() uses [createCanvas,layerAdd,shapeDraw,installLayerName,ns,memAlloc,maskByte,interopCoverage,applyMask,opacityCommand,deselect,opacityExit] {
+    [createCanvas] if (createCanvas(385,131,1)!=1) { [] return 0; }
+    [] var i = 0;
+    [i] while (i<2) {
+        [i,layerAdd] if (i && !layerAdd()) { [] return 0; }
+        [i,shapeDraw,installLayerName,ns] if (!shapeDraw(8,0,0,384,i ? 130 : 64,0,i ? 255 : 16711680,100) ||
+            !installLayerName(i,ns(i ? "藍色過渡" : "紅色底層"))) { [] return 0; }
+        [memAlloc] var map = memAlloc(385*131+4);
+        [map] if (!map) { [] return 0; }
+        [] var j = 0;
+        [j] while (j<385*131) {
+            [maskByte,map,j,interopCoverage,i] maskByte(map,j,interopCoverage(i,j%385,j/385));
+            [j] j = j+1;
+        }
+        [applyMask,map,opacityCommand,deselect,i] if (!applyMask(map,0) || !opacityCommand(2) ||
+            !deselect() || (!i && !opacityCommand(4))) { [] return 0; }
+        [opacityExit] opacityExit();
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+// Verify the actual planes, mask bytes and composite independently. Pure
+// red and blue make the expected BGRA exact even at partial coverage.
+unverified proc checkInteropMasks(lowerOn,upperOn) uses [layerCount,layerSlot,layerPointer,stackInfo,interopCoverage,state,load32,put,num] {
+    [layerCount] var first = layerCount()-2;
+    [layerSlot,first] var a = layerSlot(first);
+    [layerSlot,first] var b = layerSlot(first+1);
+    [stackInfo,a] var lower = stackInfo[2468+a];
+    [stackInfo,b] var upper = stackInfo[2468+b];
+    [lower,upper,stackInfo,a,b,lowerOn,upperOn] if (!lower || !upper || lower==upper ||
+        stackInfo[2480+a]!=1-lowerOn || stackInfo[2480+b]!=1-upperOn) {
+        [put] put("Missing, shared or incorrectly enabled transparency mask\n");
+        [] return 0;
+    }
+    [layerPointer,first] var red = layerPointer(first);
+    [layerPointer,first] var blue = layerPointer(first+1);
+    [] var j = 0;
+    [j] while (j<385*131) {
+        [j] var x = j%385;
+        [j] var y = j/385;
+        [interopCoverage,x,y] var lo = interopCoverage(0,x,y);
+        [interopCoverage,x,y] var hi = interopCoverage(1,x,y);
+        [upperOn,hi] var v = upperOn ? hi : 255;
+        [y,lowerOn,lo] var base = y<65 && (!lowerOn || lo);
+        [base,v] var expected = base ? 4278190080+(255-v)*65536+v : v*16777216+v;
+        [load32,red,j,y,blue,lower,lo,upper,hi,state,expected] if (
+            load32(red,4*j)!=(y<65 ? 4294901760 : 0) || load32(blue,4*j)!=4278190335 ||
+            load32(lower,j)%256!=lo || load32(upper,j)%256!=hi || load32(state[9],4*j)!=expected) {
+            [put] put("Mask round-trip mismatch at pixel ");
+            [num,j] num(j);
+            [put] put("\n");
+            [] return 0;
+        }
+        [j] j = j+1;
+    }
+    [] return 1;
+}
+
+unverified proc verifyNativeMasks(url) uses [loadKRA,docWidth,docHeight,layerCount,layerVisible,layerSlot,stackInfo,oraIs,layerName,checkInteropMasks,layerSelect,opacityCommand,put] {
+    // Native Krita preserves the hidden paper as an ordinary paint layer.
+    [loadKRA,url,docWidth,docHeight,layerCount,layerVisible,stackInfo,layerSlot,oraIs,layerName] if (
+        !loadKRA(url) || docWidth()!=385 || docHeight()!=131 || layerCount()!=3 || layerVisible(0) ||
+        stackInfo[2468+layerSlot(0)] || !layerVisible(1) || !layerVisible(2) ||
+        !oraIs(layerName(1),"紅色底層") || !oraIs(layerName(2),"藍色過渡")) { [] return 0; }
+    [checkInteropMasks] if (!checkInteropMasks(0,1)) { [] return 0; }
+    [layerSelect] layerSelect(1);
+    [opacityCommand,checkInteropMasks] if (!opacityCommand(4) || !checkInteropMasks(1,1) ||
+        !opacityCommand(4)) { [] return 0; }
+    [layerSelect] layerSelect(2);
+    [opacityCommand,checkInteropMasks] if (!opacityCommand(4) || !checkInteropMasks(0,0) ||
+        !opacityCommand(4) || !checkInteropMasks(0,1)) { [] return 0; }
+    [put] put("Native KRA preserves two editable masks, all 256 coverage levels, disabled state and original paint\n");
+    [] return 1;
+}
+
+unverified proc verifyNativePlanes(url) uses [stackInfo,layerSlot,msg2,folderCount,folderOf,folderName,folderParent,oraIs,layerCount,msg,msg1,classOf,docBytes,copyMem,layerPointer,layerName,layerMode,layerOpacity,layerVisible,loadKRA,abiCall,symbol,put,num,docWidth,docHeight,load32] {
     [layerCount] var n = layerCount();
     [docBytes] var bytes = docBytes();
     [docWidth] var w = docWidth();
@@ -32,10 +116,12 @@ unverified proc verifyNativePlanes(url) uses [folderCount,folderOf,folderName,fo
         [msg1,names,layerName,i] msg1(names,"addObject:",layerName(i));
         [i] i = i+1;
     }
+    [stackInfo,layerSlot] var map = stackInfo[2468+layerSlot(1)];
+    [map,msg2,classOf,bytes] var coverage = map ? msg2(classOf("NSData"),"dataWithBytes:length:",map,bytes/4) : 0;
     // Krita drops private metadata. The separate paper is now a paint
     // layer at index zero and must have retained its visibility.
     [url,loadKRA,layerCount,n,docWidth,w,docHeight,h,layerVisible,layerPointer,load32] if (!loadKRA(url) ||
-        layerCount()!=n+1 || docWidth()!=w || docHeight()!=h || layerVisible(0)!=(n==9) ||
+        layerCount()!=n+1 || docWidth()!=w || docHeight()!=h || layerVisible(0)!=(n!=7) ||
         load32(layerPointer(0),0)!=4294967295) { [] return 0; }
     [] i = 0;
     [i,n] while (i<n) {
@@ -49,6 +135,12 @@ unverified proc verifyNativePlanes(url) uses [folderCount,folderOf,folderName,fo
             [] return 0;
         }
         [i] i = i+1;
+    }
+    [n] if (n==8) {
+        [stackInfo,layerSlot] map = stackInfo[2468+layerSlot(2)];
+        [map,coverage,stackInfo,layerSlot,abiCall,symbol,msg,bytes] if (!map || !coverage || stackInfo[2480+layerSlot(2)] ||
+            abiCall(symbol("memcmp"),map,msg(coverage,"bytes"),bytes/4,0,0,0,0)) { [] return 0; }
+        [put] put("Twilight sky mask preserved byte for byte\n");
     }
     [n] if (n==9) {
         [folderCount,folderOf,folderParent,folderName,oraIs] if (folderCount()!=3 || folderOf(1) || folderOf(2) ||
@@ -96,14 +188,20 @@ unverified proc compareNativeImage(url) uses [docWidth,docHeight,msg,msg1,classO
     [peak] return peak<=1;
 }
 
-unverified proc checkNativeKrita() uses [nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage] {
+unverified proc checkNativeKrita() uses [nargs,cocoaInit,msg,classOf,graphicsInit,paintInit,controlInit,arg,loadORA,interopPath,saveKRA,blendFixture,verifyNativePlanes,compareNativeImage,interopMaskFixture,verifyNativeMasks,checkInteropMasks] {
     [nargs,cocoaInit] if (nargs()!=4 || !cocoaInit()) { [] return 1; }
     [msg,classOf] var pool = msg(classOf("NSAutoreleasePool"),"new");
     [graphicsInit,paintInit] if (!graphicsInit() || !paintInit()) { [] return 2; }
     [controlInit,paintInit] controlInit(paintInit(),1180,730);
-    [arg,loadORA,interopPath,blendFixture] if (!(arg(2)=="blend" ? blendFixture() : loadORA(interopPath(2)))) { [] return 3; }
-    [arg,saveKRA,interopPath,verifyNativePlanes,compareNativeImage] var ok = arg(1)=="write" ? saveKRA(interopPath(3)) :
-        arg(1)=="read" ? verifyNativePlanes(interopPath(3)) : arg(1)=="compare" && compareNativeImage(interopPath(3));
+    [arg] var masked = arg(2)=="masks";
+    [arg,loadORA,interopPath,blendFixture,masked,interopMaskFixture,checkInteropMasks] if (!(masked ?
+        interopMaskFixture() && checkInteropMasks(0,1) : arg(2)=="blend" ? blendFixture() :
+        loadORA(interopPath(2)))) { [] return 3; }
+    [interopPath] var url = interopPath(3);
+    [arg,saveKRA,url,verifyNativePlanes,compareNativeImage,masked,verifyNativeMasks] var ok =
+        arg(1)=="write" ? saveKRA(url) :
+        arg(1)=="read" ? (masked ? verifyNativeMasks(url) : verifyNativePlanes(url)) :
+        arg(1)=="compare" && compareNativeImage(url);
     [msg,pool] msg(pool,"drain");
     [ok] return ok ? 0 : 4;
 }

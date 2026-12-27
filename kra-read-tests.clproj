@@ -1,4 +1,7 @@
 project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/png.cl","src/load.cl","src/zip.cl","src/ora.cl",
     "src/ora_selection.cl",
     "src/ora_opacity.cl",
-    "src/ora_folders.cl","tests/flat_folders.cl","src/ora_read.cl","src/kra.cl","src/kra_read.cl","src/kra_native.cl","tests/kra_read.cl","tests/kra_native.cl"];
+    "src/ora_folders.cl","tests/flat_folders.cl","src/ora_read.cl","src/kra.cl",
+    "src/kra_mask_write.cl","src/kra_read.cl","src/kra_native.cl",
+    "src/kra_masks.cl",
+    "src/kra_mask_pixels.cl","tests/kra_read.cl","tests/kra_native.cl"];

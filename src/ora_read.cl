@@ -9,6 +9,8 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
     [start] var i = start;
     [count] var entries = count;
     [] var masks = 0;
+    [] var selections = 0;
+    [] var defaults = 0;
     [] var maskBytes = 0;
     [] var ordinary = 0;
     [] var total = 0;
@@ -27,10 +29,24 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
         [length,i,end] if (length<1 || length>255 || i+46+length>end) { [] return 0; }
         // Only attached transparency masks can draw on the additional
         // 64 MiB. All other members share the original 256 MiB budget.
-        [length,abiCall,compare,p,i,utf] if (length>=16 &&
-            !abiCall(compare,p+i+46,utf("KritaCL/opacity/"),16,0,0,0,0)) {
-            [masks] masks = masks+1;
-            [masks,size] if (masks>12 || size<29 || size>20971548) { [] return 0; }
+        [p,i,length] var tail = p+i+46+length;
+        [length,abiCall,compare,p,i,utf] var legacy = length>=16 &&
+            !abiCall(compare,p+i+46,utf("KritaCL/opacity/"),16,0,0,0,0);
+        [kra,length,abiCall,compare,tail,utf] var nativeMask = kra && length>15 &&
+            !abiCall(compare,tail-15,utf(".pixelselection"),15,0,0,0,0);
+        [kra,length,abiCall,compare,tail,utf] if (kra==2 && length>28 &&
+            !abiCall(compare,tail-28,utf(".pixelselection.defaultpixel"),28,0,0,0,0)) {
+            [defaults] defaults = defaults+1;
+            [defaults,size] if (defaults>12 || size!=1) { [] return 0; }
+        }
+        [legacy,nativeMask,kra,size] if (legacy || (nativeMask && (kra==2 || size<=5242880))) {
+            [legacy] if (legacy) {
+                [masks] masks = masks+1;
+                [masks,size] if (masks>12 || size<29 || size>20971548) { [] return 0; }
+            } else {
+                [selections] selections = selections+1;
+                [kra,selections,size] if (kra==2 && (selections>12 || size<1 || size>5242880)) { [] return 0; }
+            }
             [load32,p,localOffset] var local = load32(p,localOffset+26);
             [load32,p,i] var packed = load32(p,i+20);
             [local,length,localOffset,packed,start,abiCall,compare,p,i] if (local%65536!=length ||
@@ -42,8 +58,8 @@ unverified proc oraCentral(p,start,end,count,kra,fileSize) uses [load32,abiCall,
         [i,lengths,p,load32] i = i+46+lengths%65536+lengths/65536+load32(p,i+32)%65536;
         [count] count = count-1;
     }
-    [i,end,kra,masks,entries,fileSize,maskBytes] return i==end && fileSize-maskBytes<=268435456 &&
-        (kra!=2 || entries<=48+masks);
+    [i,end,kra,masks,entries,fileSize,maskBytes,selections,defaults] return i==end && fileSize-maskBytes<=268435456 &&
+        (kra!=2 || (masks+selections<=12 && defaults<=selections && entries<=48+masks+selections+defaults));
 }
 
 // Mode 0 is ORA. Mode 1 selects just the KRA composite. Mode 2 reads
@@ -59,7 +75,7 @@ unverified proc oraZipLayout(data,kra) uses [msg,load32,oraCentral] {
     [i,n,load32,p] while (i>=54 && n-i<=65557 && load32(p,i)!=101010256) { [i] i = i-1; }
     [i,n,p,load32] if (i<54 || n-i>65557 || load32(p,i+4) || load32(p,i+18)/65536!=n-i-22) { [] return 0; }
     [load32,p,i] var count = load32(p,i+8)%65536;
-    [count,p,load32,i,oraCentral,kra,n] return count>=3 && count<=(kra==1 ? 1024 : kra==2 ? 56 : 32) && load32(p,i+8)==count*65537 &&
+    [count,p,load32,i,oraCentral,kra,n] return count>=3 && count<=(kra==1 ? 1024 : kra==2 ? 72 : 32) && load32(p,i+8)==count*65537 &&
         load32(p,i+12)+load32(p,i+16)==i && oraCentral(p,load32(p,i+16),i,count,kra,n) ? count : 0;
 }
 
@@ -402,7 +418,7 @@ unverified proc oraInstall(root,members,pixels,metadata) uses [folderStageCheck,
         [i] i = i+1;
     }
     [installMaskedStack,stack,count,active,pixels,metadata,transparent,members] if (
-        !installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members,0)) { [] return 0; }
+        !installMaskedStack(stack,count,active<0 ? count-1 : active,pixels,metadata,transparent,members)) { [] return 0; }
     [] i = 0;
     [i,count] while (i<count) {
         [installCelHold,i,load32,holds] installCelHold(i,load32(holds,4*i));
