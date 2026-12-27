@@ -119,7 +119,7 @@ unverified proc cursorFootprint(col,row,radius,nib,mirror) uses [hoverTransforms
     [abiCall,gfx,surface] return abiCall(gfx[20],surface[0],0,0,0,0,0,0);
 }
 
-unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,uiDocumentSize] {
+unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,uiDocumentSize,tr] {
     [h] var y = h-21;
     [rect,y] rect(8,y-3,242,23,2434600);
     [label,y] label(16,y,12,7715308,"X");
@@ -128,7 +128,7 @@ unverified proc cursorStatus(col,row,radius,h) uses [rect,label,uiValue,state,ui
     [label,y,uiValue,row] label(88,y,12,16053750,uiValue(row,""));
     [rect,y] rect(126,y+1,1,14,4671823);
     [state] if (state[3]>1) { [label,y,uiDocumentSize] return label(140,y,12,12041670,uiDocumentSize()); }
-    [label,y] label(140,y,12,12041670,"直徑");
+    [label,y,tr] label(140,y,12,12041670,tr("直徑","Size"));
     [label,y,uiValue,radius] return label(175,y,12,16053750,uiValue(radius*2," px"));
 }
 

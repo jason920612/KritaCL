@@ -2,26 +2,26 @@
 // chooser also reaches outer groups that contain only nested folders.
 buffer folderMenus[15];
 
-unverified proc installFolderMenu(layers) uses [menuGroup,menuItem,msg1,msg,classOf,folderMenus] {
-    [menuGroup,layers] var menu = menuGroup(layers,"圖層群組");
+unverified proc installFolderMenu(layers) uses [menuGroup,menuItem,msg1,msg,classOf,folderMenus,tr] {
+    [menuGroup,layers,tr] var menu = menuGroup(layers,tr("圖層群組","Layer Groups"));
     [msg1,menu] msg1(menu,"setAutoenablesItems:",0);
-    [folderMenus,menuItem,menu] folderMenus[0] = menuItem(menu,"從目前圖層建立群組","g",1048576,340);
-    [folderMenus,menuItem,menu] folderMenus[1] = menuItem(menu,"移入上方圖層所在群組","",0,341);
-    [folderMenus,menuItem,menu] folderMenus[2] = menuItem(menu,"移入下方圖層所在群組","",0,342);
-    [folderMenus,menuItem,menu] folderMenus[3] = menuItem(menu,"移入指定群組…","",0,343);
-    [folderMenus,menuItem,menu] folderMenus[4] = menuItem(menu,"將目前圖層移出一級","",0,344);
+    [folderMenus,menuItem,menu,tr] folderMenus[0] = menuItem(menu,tr("從目前圖層建立群組","Group Active Layer"),"g",1048576,340);
+    [folderMenus,menuItem,menu,tr] folderMenus[1] = menuItem(menu,tr("移入上方圖層所在群組","Join Group of Layer Above"),"",0,341);
+    [folderMenus,menuItem,menu,tr] folderMenus[2] = menuItem(menu,tr("移入下方圖層所在群組","Join Group of Layer Below"),"",0,342);
+    [folderMenus,menuItem,menu,tr] folderMenus[3] = menuItem(menu,tr("移入指定群組…","Move to Group…"),"",0,343);
+    [folderMenus,menuItem,menu,tr] folderMenus[4] = menuItem(menu,tr("將目前圖層移出一級","Move Layer Out One Level"),"",0,344);
     [msg1,menu,msg,classOf] msg1(menu,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [folderMenus,menuItem,menu] folderMenus[6] = menuItem(menu,"目前群組屬性…","",0,346);
-    [folderMenus,menuItem,menu] folderMenus[7] = menuItem(menu,"顯示或隱藏目前群組","",0,347);
-    [folderMenus,menuItem,menu] folderMenus[8] = menuItem(menu,"上移目前群組","",0,348);
-    [folderMenus,menuItem,menu] folderMenus[9] = menuItem(menu,"下移目前群組","",0,349);
-    [folderMenus,menuItem,menu] folderMenus[10] = menuItem(menu,"以群組下方圖層的 Alpha 遮罩整組","",0,350);
-    [folderMenus,menuItem,menu] folderMenus[11] = menuItem(menu,"移除目前群組的遮罩","",0,351);
-    [folderMenus,menuItem,menu] folderMenus[5] = menuItem(menu,"解散目前群組並保留圖層","g",1179648,345);
+    [folderMenus,menuItem,menu,tr] folderMenus[6] = menuItem(menu,tr("目前群組屬性…","Group Properties…"),"",0,346);
+    [folderMenus,menuItem,menu,tr] folderMenus[7] = menuItem(menu,tr("顯示或隱藏目前群組","Show or Hide Group"),"",0,347);
+    [folderMenus,menuItem,menu,tr] folderMenus[8] = menuItem(menu,tr("上移目前群組","Move Group Up"),"",0,348);
+    [folderMenus,menuItem,menu,tr] folderMenus[9] = menuItem(menu,tr("下移目前群組","Move Group Down"),"",0,349);
+    [folderMenus,menuItem,menu,tr] folderMenus[10] = menuItem(menu,tr("以群組下方圖層的 Alpha 遮罩整組","Mask Group with Alpha of Layer Below"),"",0,350);
+    [folderMenus,menuItem,menu,tr] folderMenus[11] = menuItem(menu,tr("移除目前群組的遮罩","Remove Group Mask"),"",0,351);
+    [folderMenus,menuItem,menu,tr] folderMenus[5] = menuItem(menu,tr("解散目前群組並保留圖層","Ungroup and Keep Layers"),"g",1179648,345);
     [msg1,menu,msg,classOf] msg1(menu,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [folderMenus,menuItem,menu] folderMenus[12] = menuItem(menu,"收合或展開目前群組","",0,352);
-    [folderMenus,menuItem,menu] folderMenus[13] = menuItem(menu,"展開所有群組","",0,353);
-    [folderMenus,menuItem,menu] folderMenus[14] = menuItem(menu,"指定群組操作…","",0,354);
+    [folderMenus,menuItem,menu,tr] folderMenus[12] = menuItem(menu,tr("收合或展開目前群組","Collapse or Expand Group"),"",0,352);
+    [folderMenus,menuItem,menu,tr] folderMenus[13] = menuItem(menu,tr("展開所有群組","Expand All Groups"),"",0,353);
+    [folderMenus,menuItem,menu,tr] folderMenus[14] = menuItem(menu,tr("指定群組操作…","Group Actions…"),"",0,354);
     [] return 1;
 }
 
@@ -89,40 +89,39 @@ unverified proc folderControl(view,y,title,initial) uses [msg,msg1,classOf,ns,ms
     [msg1,view,input] msg1(view,"addSubview:",input);
     [input] return input;
 }
-unverified proc folderAccept(alert,view,first,button) uses [msg,msg1,ns] {
+unverified proc folderAccept(alert,view,first,button) uses [msg,msg1,ns,tr] {
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
     [msg1,alert,ns,button] msg1(alert,"addButtonWithTitle:",ns(button));
-    [msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,alert,ns,tr] var cancel = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancel,msg,ns] msg1(cancel,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
     [msg1,msg,alert,first] msg1(msg(alert,"window"),"setInitialFirstResponder:",first);
     [] return 1;
 }
 
-unverified proc folderPanel(id) uses [folderExists,paintUp,dismissPickers,cursorHide,msg,msg1,msgV,classOf,vec,ns,folderControl,folderName,folderOpacity,uiValue,folderMode,uiBlendName,folderAccept,transformNumber,cleanLayerName,folderProperties,folderMask,layerName] {
+unverified proc folderPanel(id) uses [folderExists,paintUp,dismissPickers,cursorHide,msg,msg1,msgV,classOf,vec,ns,folderControl,folderName,folderOpacity,uiValue,folderMode,uiBlendFull,folderAccept,transformNumber,cleanLayerName,folderProperties,folderMask,layerName,tr] {
     [folderExists,id] if (!folderExists(id)) { [] return 0; }
     [paintUp] paintUp();
     [dismissPickers] dismissPickers();
     [cursorHide] cursorHide();
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("圖層群組屬性"));
+    [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("圖層群組屬性","Layer Group Properties")));
     [folderMask,id] var source = folderMask(id);
-    [msg1,alert,ns,source,layerName] msg1(alert,"setInformativeText:",source ?
-        msg1(ns("群組的 Alpha 遮罩來自圖層「"),"stringByAppendingString:",msg1(layerName(source-1),"stringByAppendingString:",ns("」。"))) :
-        ns("先合成組內圖層，再套用整組的不透明度與混合模式。"));
+    [msg1,alert,ns,source,layerName,tr] msg1(alert,"setInformativeText:",source ?
+        msg1(ns(tr("群組的 Alpha 遮罩來自圖層「","The group uses the alpha of layer “")),"stringByAppendingString:",msg1(layerName(source-1),"stringByAppendingString:",ns(tr("」。","” as its mask.")))) :
+        ns(tr("先合成組內圖層，再套用整組的不透明度與混合模式。","Group opacity and blending apply after the layers in this group are composited.")));
     [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),
         "initWithFrame:",0,0,0,0,vec(0,0,352,112)),"autorelease");
-    [folderControl,view,folderName,id] var field = folderControl(view,77,"群組名稱",folderName(id));
-    [folderControl,view,ns,uiValue,folderOpacity,id] var opacity = folderControl(view,42,"不透明度（%）",ns(uiValue(folderOpacity(id),"")));
-    [folderControl,view] var modes = folderControl(view,7,"混合模式",0);
+    [folderControl,view,folderName,id,tr] var field = folderControl(view,77,tr("群組名稱","Group name"),folderName(id));
+    [folderControl,view,ns,uiValue,folderOpacity,id,tr] var opacity = folderControl(view,42,tr("不透明度（%）","Opacity (%)"),ns(uiValue(folderOpacity(id),"")));
+    [folderControl,view,tr] var modes = folderControl(view,7,tr("混合模式","Blend mode"),0);
     [alert,view,field,opacity,modes] if (!alert || !view || !field || !opacity || !modes) { [] return 0; }
     [] var i = 0;
     [i] while (i<12) {
-        [msg1,modes,ns,i,uiBlendName] msg1(modes,"addItemWithTitle:",ns(i==1 ? "色彩增值" :
-            i==9 ? "顏色加亮" : i==10 ? "顏色加深" : uiBlendName(i)));
+        [msg1,modes,ns,i,uiBlendFull] msg1(modes,"addItemWithTitle:",ns(uiBlendFull(i)));
         [i] i = i+1;
     }
     [msg1,modes,folderMode,id] msg1(modes,"selectItemAtIndex:",folderMode(id));
-    [folderAccept,alert,view,field] folderAccept(alert,view,field,"套用");
+    [folderAccept,alert,view,field,tr] folderAccept(alert,view,field,tr("套用","Apply"));
     [msg,alert] while (msg(alert,"runModal")==1000) {
         [cleanLayerName,msg,field] var name = cleanLayerName(msg(field,"stringValue"));
         [msg1,name] var bytes = msg1(name,"lengthOfBytesUsingEncoding:",4);
@@ -132,7 +131,7 @@ unverified proc folderPanel(id) uses [folderExists,paintUp,dismissPickers,cursor
             [folderProperties,id,name,pct,mode] folderProperties(id,name,pct,mode);
             [] return 1;
         }
-        [msg1,alert,ns,pct] msg1(alert,"setInformativeText:",ns(pct>100 ? "請輸入 0 到 100 的整數。" : "名稱不可空白，最多 96 個 UTF-8 位元組。"));
+        [msg1,alert,ns,pct,tr] msg1(alert,"setInformativeText:",ns(pct>100 ? tr("請輸入 0 到 100 的整數。","Enter a whole number from 0 to 100.") : tr("名稱不可空白，最多 96 個 UTF-8 位元組。","Enter a name of up to 96 UTF-8 bytes.")));
         [msg1,msg,alert,pct,field,opacity] msg1(msg(alert,"window"),"makeFirstResponder:",pct>100 ? opacity : field);
     }
     [] return 1;
@@ -165,16 +164,16 @@ unverified proc folderAction(tag,id) uses [folderExists,folderJoinable,folderJoi
 
 // Prefix every name with a stable ID so NSPopUpButton never silently
 // merges two groups with identical titles. Menu item tags preserve IDs.
-unverified proc chooseFolder(join) uses [folderCount,msg,msg1,msgV,classOf,vec,ns,folderControl,folderName,folderExists,folderJoinable,layerActive,folderOf,folderAccept,folderAction,uiValue,folderDepth] {
+unverified proc chooseFolder(join) uses [folderCount,msg,msg1,msgV,classOf,vec,ns,folderControl,folderName,folderExists,folderJoinable,layerActive,folderOf,folderAccept,folderAction,uiValue,folderDepth,tr] {
     [folderCount] if (!folderCount()) { [] return 0; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-    [msg1,alert,ns,join] msg1(alert,"setMessageText:",ns(join ? "移入指定群組" : "指定群組操作"));
-    [msg1,alert,ns,join] msg1(alert,"setInformativeText:",ns(join ?
-        "目前圖層會移至所選群組中距離最近的一端。不能移入以此圖層為遮罩的群組。" :
-        "可直接調整外層群組。解散時會保留組內圖層與子群組。"));
+    [msg1,alert,ns,join,tr] msg1(alert,"setMessageText:",ns(join ? tr("移入指定群組","Move to Group") : tr("指定群組操作","Group Actions")));
+    [msg1,alert,ns,join,tr] msg1(alert,"setInformativeText:",ns(join ?
+        tr("目前圖層會移至所選群組中距離最近的一端。不能移入以此圖層為遮罩的群組。","The layer moves to the nearer end of the group. You can’t move it into a group that uses it as a mask.") :
+        tr("可直接調整外層群組。解散時會保留組內圖層與子群組。","You can also choose a parent group. Ungrouping keeps all layers and nested groups.")));
     [msg,msgV,classOf,vec,join] var view = msg(msgV(msg(classOf("NSView"),"alloc"),
         "initWithFrame:",0,0,0,0,vec(0,0,352,join ? 42 : 78)),"autorelease");
-    [folderControl,view,join] var groups = folderControl(view,join ? 7 : 42,"群組",0);
+    [folderControl,view,join,tr] var groups = folderControl(view,join ? 7 : 42,tr("群組","Group"),0);
     [alert,view,groups] if (!alert || !view || !groups) { [] return 0; }
     [folderOf,layerActive] var active = folderOf(layerActive());
     [] var i = 1;
@@ -192,22 +191,22 @@ unverified proc chooseFolder(join) uses [folderCount,msg,msg1,msgV,classOf,vec,n
     [msg,groups] if (!msg(groups,"numberOfItems")) { [] return 0; }
     [] var actions = 0;
     [join] if (!join) {
-        [folderControl,view] actions = folderControl(view,7,"操作",0);
+        [folderControl,view,tr] actions = folderControl(view,7,tr("操作","Action"),0);
         [actions] if (!actions) { [] return 0; }
         [] i = 0;
         [i] while (i<8) {
-            [msg1,actions,ns,i] msg1(actions,"addItemWithTitle:",ns(i==0 ? "群組屬性…" : i==1 ? "顯示或隱藏群組" :
-                i==2 ? "上移群組" : i==3 ? "下移群組" : i==4 ? "以群組下方圖層的 Alpha 遮罩" :
-                i==5 ? "移除群組遮罩" : i==6 ? "收合或展開群組" : "解散群組並保留圖層"));
+            [msg1,actions,ns,i,tr] msg1(actions,"addItemWithTitle:",ns(i==0 ? tr("群組屬性…","Group Properties…") : i==1 ? tr("顯示或隱藏群組","Show or Hide Group") :
+                i==2 ? tr("上移群組","Move Group Up") : i==3 ? tr("下移群組","Move Group Down") : i==4 ? tr("以群組下方圖層的 Alpha 遮罩","Mask with Alpha of Layer Below") :
+                i==5 ? tr("移除群組遮罩","Remove Group Mask") : i==6 ? tr("收合或展開群組","Collapse or Expand Group") : tr("解散群組並保留圖層","Ungroup and Keep Layers")));
             [i] i = i+1;
         }
     }
-    [folderAccept,alert,view,groups,join] folderAccept(alert,view,groups,join ? "移入" : "執行");
+    [folderAccept,alert,view,groups,join,tr] folderAccept(alert,view,groups,join ? tr("移入","Move") : tr("執行","Apply"));
     [msg,alert] while (msg(alert,"runModal")==1000) {
         [msg,groups] var selected = msg(msg(groups,"selectedItem"),"tag");
         [msg,actions,join] var action = join ? 343 : 346+msg(actions,"indexOfSelectedItem");
         [folderAction,action,selected] if (folderAction(action==353 ? 345 : action,selected)) { [] return 1; }
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("此群組目前無法執行這項操作。請換一個群組或操作。"));
+        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr("此群組目前無法執行這項操作。請換一個群組或操作。","This action is unavailable for the selected group. Choose another group or action.")));
     }
     [] return 1;
 }

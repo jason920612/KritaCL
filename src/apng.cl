@@ -114,13 +114,15 @@ unverified proc saveAPNG(url,fps) uses [msg,layerCount,library,classOf,animation
     [end,apngFinish,msg2,output,url] return end && apngFinish(end,0) && msg2(output,"writeToURL:atomically:",url,1) ? 1 : 0;
 }
 
-unverified proc saveAPNGPanel(fps) uses [classOf,msg,msg1,ns,saveAPNG] {
+unverified proc saveAPNGPanel(fps) uses [classOf,msg,msg1,ns,saveAPNG,tr] {
     [fps] if (fps<1 || fps>60) { [] return -1; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("依圖層由下往上循環播放，保留每格停留時間與畫布底色。包含隱藏圖層，忽略混合模式與遮罩。"));
-    [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.png"));
-    [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出 APNG"));
+    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        "依圖層由下往上循環播放，保留每格停留時間與畫布底色。包含隱藏圖層，套用各層的遮罩，略過混合模式與群組效果。",
+        "Loop through all layers from bottom to top, including hidden layers. Frame timing and the canvas background are preserved. Layer masks are applied. Blend modes and group effects are skipped.")));
+    [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.png","Untitled.png")));
+    [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出 APNG","Export APNG")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
     [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.png"));

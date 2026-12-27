@@ -464,12 +464,14 @@ unverified proc loadORA(url) uses [readProjectFile,oraUnpack,oraXML,msg1,ns,oraN
     [ok] return ok;
 }
 
-unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA] {
+unverified proc openOraPanel() uses [classOf,msg,msg1,ns,loadORA,tr] {
     [classOf,msg] var panel = msg(classOf("NSOpenPanel"),"openPanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟最多 12 個繪圖圖層與 12 個隔離群組的 OpenRaster 檔案。每邊上限 4096 像素，總像素上限 4,194,304。"));
+    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        "開啟最多 12 個繪圖圖層與 12 個隔離群組的 OpenRaster 檔案。每邊上限 4096 像素，總像素上限 4,194,304。",
+        "Open an OpenRaster file with up to 12 paint layers and 12 isolated groups. The image can be up to 4,096 px per side and 4,194,304 pixels in total.")));
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));
     [ora] if (ora) {
         [msg1,panel,classOf,ora] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",ora));

@@ -25,43 +25,43 @@ unverified proc menuItem(group,title,key,mods,tag) uses [msg3,msg1,ns,menuTarget
     [tag] if (tag>=324 && tag<=326) { [brushItems,tag,entry] brushItems[tag-307] = entry; }
     [entry] return entry;
 }
-unverified proc installDockMenu(view) uses [menuGroup,menuItem,dockItems,msg1,msg,classOf] {
-    [menuItem,view,dockItems] dockItems[3] = menuItem(view,"僅顯示畫布","",0,19);
-    [menuGroup,view] var panels = menuGroup(view,"面板");
-    [menuItem,panels,dockItems] dockItems[0] = menuItem(panels,"色彩","",0,331);
-    [menuItem,panels,dockItems] dockItems[1] = menuItem(panels,"筆刷","",0,332);
-    [menuItem,panels,dockItems] dockItems[2] = menuItem(panels,"圖層","",0,333);
+unverified proc installDockMenu(view) uses [menuGroup,menuItem,dockItems,msg1,msg,classOf,tr] {
+    [menuItem,view,dockItems,tr] dockItems[3] = menuItem(view,tr("僅顯示畫布","Canvas Only"),"",0,19);
+    [menuGroup,view,tr] var panels = menuGroup(view,tr("面板","Panels"));
+    [menuItem,panels,dockItems,tr] dockItems[0] = menuItem(panels,tr("色彩","Color"),"",0,331);
+    [menuItem,panels,dockItems,tr] dockItems[1] = menuItem(panels,tr("筆刷","Brush"),"",0,332);
+    [menuItem,panels,dockItems,tr] dockItems[2] = menuItem(panels,tr("圖層","Layers"),"",0,333);
     [msg1,panels,msg,classOf] msg1(panels,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [menuItem,panels] menuItem(panels,"全部停靠左側","",0,334);
-    [menuItem,panels] menuItem(panels,"左右分欄","",0,335);
-    [menuItem,panels] menuItem(panels,"重設面板配置","",0,336);
+    [menuItem,panels,tr] menuItem(panels,tr("全部停靠左側","Dock All on the Left"),"",0,334);
+    [menuItem,panels,tr] menuItem(panels,tr("左右分欄","Split Left and Right"),"",0,335);
+    [menuItem,panels,tr] menuItem(panels,tr("重設面板配置","Reset Panel Layout"),"",0,336);
     [] return 1;
 }
 // Attached grayscale masks have a separate submenu from the existing
 // linked-layer Alpha commands. Tags 390–402 correspond to model IDs 0–12.
 buffer opacityItems[13];
-unverified proc installOpacityMenu(layers) uses [menuGroup,menuItem,msg,msg1,classOf,opacityItems] {
-    [menuGroup,layers] var group = menuGroup(layers,"透明度遮罩  Mask");
+unverified proc installOpacityMenu(layers) uses [menuGroup,menuItem,msg,msg1,classOf,opacityItems,tr] {
+    [menuGroup,layers,tr] var group = menuGroup(layers,tr("透明度遮罩  Mask","Transparency Mask"));
     [msg1,group] msg1(group,"setAutoenablesItems:",0);
-    [opacityItems,menuItem,group] opacityItems[0] = menuItem(group,"新增白色遮罩  Reveal All","",0,390);
-    [opacityItems,menuItem,group] opacityItems[1] = menuItem(group,"新增黑色遮罩  Hide All","",0,391);
-    [opacityItems,menuItem,group] opacityItems[2] = menuItem(group,"從選區新增  Add from Selection","",0,392);
+    [opacityItems,menuItem,group,tr] opacityItems[0] = menuItem(group,tr("新增白色遮罩  Reveal All","Add White Mask (Reveal All)"),"",0,390);
+    [opacityItems,menuItem,group,tr] opacityItems[1] = menuItem(group,tr("新增黑色遮罩  Hide All","Add Black Mask (Hide All)"),"",0,391);
+    [opacityItems,menuItem,group,tr] opacityItems[2] = menuItem(group,tr("從選區新增  Add from Selection","Add from Selection"),"",0,392);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [opacityItems,menuItem,group] opacityItems[3] = menuItem(group,"編輯遮罩  Edit Mask","m",1179648,393);
-    [opacityItems,menuItem,group] opacityItems[12] = menuItem(group,"單獨檢視遮罩  Show Mask","",0,402);
-    [opacityItems,menuItem,group] opacityItems[4] = menuItem(group,"停用遮罩  Disable","",0,394);
-    [opacityItems,menuItem,group] opacityItems[5] = menuItem(group,"反相遮罩  Invert","",0,395);
-    [opacityItems,menuItem,group] opacityItems[10] = menuItem(group,"填黑隱藏  Fill Black","",0,400);
-    [opacityItems,menuItem,group] opacityItems[11] = menuItem(group,"填白顯示  Fill White","",0,401);
+    [opacityItems,menuItem,group,tr] opacityItems[3] = menuItem(group,tr("編輯遮罩  Edit Mask","Edit Mask"),"m",1179648,393);
+    [opacityItems,menuItem,group,tr] opacityItems[12] = menuItem(group,tr("單獨檢視遮罩  Show Mask","Show Mask Alone"),"",0,402);
+    [opacityItems,menuItem,group,tr] opacityItems[4] = menuItem(group,tr("停用遮罩  Disable","Disable Mask"),"",0,394);
+    [opacityItems,menuItem,group,tr] opacityItems[5] = menuItem(group,tr("反相遮罩  Invert","Invert Mask"),"",0,395);
+    [opacityItems,menuItem,group,tr] opacityItems[10] = menuItem(group,tr("填黑隱藏  Fill Black","Fill Black to Hide"),"",0,400);
+    [opacityItems,menuItem,group,tr] opacityItems[11] = menuItem(group,tr("填白顯示  Fill White","Fill White to Reveal"),"",0,401);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [opacityItems,menuItem,group] opacityItems[6] = menuItem(group,"遮罩轉選區  Mask to Selection","",0,396);
-    [opacityItems,menuItem,group] opacityItems[9] = menuItem(group,"以選區取代  Replace from Selection","",0,399);
+    [opacityItems,menuItem,group,tr] opacityItems[6] = menuItem(group,tr("遮罩轉選區  Mask to Selection","Mask to Selection"),"",0,396);
+    [opacityItems,menuItem,group,tr] opacityItems[9] = menuItem(group,tr("以選區取代  Replace from Selection","Replace Mask from Selection"),"",0,399);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [opacityItems,menuItem,group] opacityItems[7] = menuItem(group,"套用至圖層  Apply Mask","",0,397);
-    [opacityItems,menuItem,group] opacityItems[8] = menuItem(group,"移除遮罩  Discard","",0,398);
+    [opacityItems,menuItem,group,tr] opacityItems[7] = menuItem(group,tr("套用至圖層  Apply Mask","Apply Mask"),"",0,397);
+    [opacityItems,menuItem,group,tr] opacityItems[8] = menuItem(group,tr("移除遮罩  Discard","Discard Mask"),"",0,398);
     [] return 1;
 }
-unverified proc refreshOpacityMenu() uses [opacityItems,opacityAvailable,opacityEditing,opacitySolo,opacityBadge,layerActive,msg1,ns] {
+unverified proc refreshOpacityMenu() uses [opacityItems,opacityAvailable,opacityEditing,opacitySolo,opacityBadge,layerActive,msg1,ns,tr] {
     [opacityItems] if (!opacityItems[0]) { [] return 0; }
     [] var i = 0;
     [i] while (i<13) {
@@ -70,200 +70,224 @@ unverified proc refreshOpacityMenu() uses [opacityItems,opacityAvailable,opacity
     }
     [msg1,opacityItems,opacityEditing] msg1(opacityItems[3],"setState:",opacityEditing());
     [msg1,opacityItems,opacitySolo] msg1(opacityItems[12],"setState:",opacitySolo());
-    [msg1,opacityItems,ns,opacityEditing] msg1(opacityItems[3],"setTitle:",ns(opacityEditing() ?
-        "結束遮罩編輯  Done" : "編輯遮罩  Edit Mask"));
-    [msg1,opacityItems,ns,opacityBadge,layerActive] msg1(opacityItems[4],"setTitle:",ns(opacityBadge(layerActive())==2 ?
-        "啟用遮罩  Enable" : "停用遮罩  Disable"));
+    [msg1,opacityItems,ns,opacityEditing,tr] msg1(opacityItems[3],"setTitle:",ns(opacityEditing() ?
+        tr("結束遮罩編輯  Done","Done Editing Mask") : tr("編輯遮罩  Edit Mask","Edit Mask")));
+    [msg1,opacityItems,ns,opacityBadge,layerActive,tr] msg1(opacityItems[4],"setTitle:",ns(opacityBadge(layerActive())==2 ?
+        tr("啟用遮罩  Enable","Enable Mask") : tr("停用遮罩  Disable","Disable Mask")));
     [] return 1;
 }
 
-unverified proc installMenu() uses [abiCall,symbol,classOf,utf,installAction,menuTarget,msg,sel,host,msg1,menuGroup,menuItem,installSelectionMenu,installDockMenu,installFolderMenu,installOpacityMenu,initURLQueue,paperMenu] {
+// The delegate and the Finder open queue outlive any one menu bar.
+// Only dispose an unregistered class. Successful registration is permanent.
+unverified proc installMenuTarget() uses [menuTarget,abiCall,symbol,classOf,utf,installAction,initURLQueue,msg,sel] {
+    [menuTarget] if (menuTarget[0]) { [] return 1; }
     [abiCall,symbol,classOf,utf] var cls = abiCall(symbol("objc_allocateClassPair"),classOf("NSObject"),utf("KritaCLDelegate"),0,0,0,0,0);
-    [cls,installAction,initURLQueue] if (!cls || !initURLQueue(cls) || !installAction(cls,"kritaCommand:","v@:@") ||
-        !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@")) {
+    [cls] if (!cls) { [] return 0; }
+    [cls,installAction,initURLQueue] if (!installAction(cls,"kritaCommand:","v@:@") ||
+        !installAction(cls,"windowShouldClose:","B@:@") || !installAction(cls,"applicationShouldTerminate:","Q@:@") ||
+        !initURLQueue(cls)) {
+        [abiCall,symbol,cls] abiCall(symbol("objc_disposeClassPair"),cls,0,0,0,0,0,0);
         [] return 0;
     }
     [abiCall,symbol,cls] abiCall(symbol("objc_registerClassPair"),cls,0,0,0,0,0,0);
     [menuTarget,msg,cls] menuTarget[0] = msg(cls,"new");
     [menuTarget,sel] menuTarget[1] = sel("kritaCommand:");
-    [msg1,host,menuTarget] msg1(host[0],"setDelegate:",menuTarget[0]);
-    [msg1,host,menuTarget] msg1(host[1],"setDelegate:",menuTarget[0]);
+    [menuTarget] return menuTarget[0]!=0;
+}
+
+unverified proc installMenu() uses [installMenuTarget,menuTarget,msg,msg1,classOf,host,menuGroup,menuItem,tr,english,installSelectionMenu,installDockMenu,installFolderMenu,installOpacityMenu,paperMenu,state,refreshBrushMenu] {
+    [installMenuTarget] if (!installMenuTarget()) { [] return 0; }
+    [msg,host,menuTarget] if (msg(host[0],"delegate")!=menuTarget[0]) {
+        [msg1,host,menuTarget] msg1(host[0],"setDelegate:",menuTarget[0]);
+    }
+    [msg,host,menuTarget] if (msg(host[1],"delegate")!=menuTarget[0]) {
+        [msg1,host,menuTarget] msg1(host[1],"setDelegate:",menuTarget[0]);
+    }
     [msg,classOf] var bar = msg(classOf("NSMenu"),"new");
+    [bar] if (!bar) { [] return 0; }
     [menuGroup,bar] var app = menuGroup(bar,"KritaCL");
-    [menuItem,app] menuItem(app,"關於 KritaCL","",0,188);
-    [menuItem,app] menuItem(app,"結束 KritaCL","q",1048576,4);
-    [menuGroup,bar] var file = menuGroup(bar,"檔案");
-    [menuItem,file] menuItem(file,"新增畫布…","n",1048576,9);
-    [menuItem,file] menuItem(file,"開啟…","o",1048576,117);
-    [menuItem,file] menuItem(file,"開啟範例「山湖暮色」","",0,189);
-    [menuItem,file] menuItem(file,"開啟羽化範例「星環夜色」","",0,198);
-    [menuItem,file] menuItem(file,"開啟遮罩範例「星海破曉」","",0,199);
-    [menuItem,file] menuItem(file,"開啟動畫範例「錦鯉躍水」","",0,193);
-    [menuItem,file] menuItem(file,"開啟 OpenRaster…","o",1179648,8);
-    [menuItem,file] menuItem(file,"開啟分層 KRA（實驗）…","",0,112);
-    [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 為新圖層…","o",1572864,118);
-    [menuItem,file] menuItem(file,"匯入 PNG 或 JPEG 至目前圖層…","",0,5);
-    [menuItem,file] menuItem(file,"匯入 KRA 合成圖至目前圖層…","",0,110);
-    [menuItem,file] menuItem(file,"儲存目前的 ORA 或 SVG…","s",1048576,116);
-    [menuItem,file] menuItem(file,"儲存完整專案 ORA","",0,7);
-    [menuItem,file] menuItem(file,"另存完整專案 ORA…","s",1703936,194);
-    [menuItem,file] menuItem(file,"匯出 PNG…","s",1572864,3);
-    [menuItem,file] menuItem(file,"匯出 JPEG…","s",1179648,6);
-    [menuItem,file] menuItem(file,"匯出 KRA 副本（實驗）…","",0,111);
-    [menuGroup,file] var output = menuGroup(file,"更多匯出選項");
-    [menuItem,output] menuItem(output,"合成 PNG　50%…","",0,220);
-    [menuItem,output] menuItem(output,"合成 PNG　200%…","",0,222);
-    [menuItem,output] menuItem(output,"合成 JPEG　50%…","",0,223);
-    [menuItem,output] menuItem(output,"合成 JPEG　200%…","",0,225);
-    [menuItem,output] menuItem(output,"16 位元 TIFF　50%…","",0,226);
-    [menuItem,output] menuItem(output,"16 位元 TIFF　100%…","",0,227);
-    [menuItem,output] menuItem(output,"16 位元 TIFF　200%…","",0,228);
-    [menuItem,output] menuItem(output,"合成透明 PNG　16 位元…","",0,236);
-    [menuItem,output] menuItem(output,"目前圖層透明 PNG…","",0,230);
-    [menuItem,output] menuItem(output,"目前圖層透明 PNG　200%…","",0,231);
-    [menuItem,output] menuItem(output,"選取範圍透明 PNG…","",0,233);
-    [menuItem,file] menuItem(file,"匯出逐層動畫 GIF…","",0,113);
-    [menuItem,file] menuItem(file,"匯出逐層動畫 PNG（APNG）…","",0,192);
-    [menuItem,file] menuItem(file,"顯示自動復原資料夾","",0,161);
-    [menuItem,file] menuItem(file,"關閉","w",1048576,4);
-    [menuGroup,bar] var edit = menuGroup(bar,"編輯");
-    [menuItem,edit] menuItem(edit,"復原","z",1048576,12);
-    [menuItem,edit] menuItem(edit,"重做","z",1179648,13);
-    [menuItem,edit] menuItem(edit,"剪下","x",1048576,121);
-    [menuItem,edit] menuItem(edit,"拷貝","c",1048576,120);
-    [menuItem,edit] menuItem(edit,"貼為新圖層","v",1048576,122);
-    [menuItem,edit] menuItem(edit,"貼到目前圖層","v",1179648,123);
-    [menuItem,edit] menuItem(edit,"清除選取範圍或目前圖層","",0,14);
-    [menuItem,edit] menuItem(edit,"全選","a",1048576,81);
-    [menuItem,edit] menuItem(edit,"取消選取","d",1048576,82);
-    [menuItem,edit] menuItem(edit,"縮放與旋轉選取範圍或圖層…","",0,162);
-    [menuItem,edit] menuItem(edit,"水平翻轉","",0,83);
-    [menuItem,edit] menuItem(edit,"垂直翻轉","",0,84);
-    [menuItem,edit] menuItem(edit,"順時針旋轉 90°","",0,85);
-    [menuItem,edit] menuItem(edit,"逆時針旋轉 90°","",0,86);
-    [menuItem,edit] menuItem(edit,"向左移動  ←","",0,87);
-    [menuItem,edit] menuItem(edit,"向右移動  →","",0,88);
-    [menuItem,edit] menuItem(edit,"向下移動  ↓","",0,89);
-    [menuItem,edit] menuItem(edit,"向上移動  ↑","",0,90);
+    [menuItem,app,tr] menuItem(app,tr("關於 KritaCL","About KritaCL"),"",0,188);
+    [msg1,app,msg,classOf] msg1(app,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [menuGroup,app] var language = menuGroup(app,"語言  Language");
+    [msg1,menuItem,language,english] msg1(menuItem(language,"繁體中文","",0,410),"setState:",!english());
+    [msg1,menuItem,language,english] msg1(menuItem(language,"English","",0,411),"setState:",english());
+    [msg1,app,msg,classOf] msg1(app,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
+    [menuItem,app,tr] menuItem(app,tr("結束 KritaCL","Quit KritaCL"),"q",1048576,4);
+    [menuGroup,bar,tr] var file = menuGroup(bar,tr("檔案","File"));
+    [menuItem,file,tr] menuItem(file,tr("新增畫布…","New Canvas…"),"n",1048576,9);
+    [menuItem,file,tr] menuItem(file,tr("開啟…","Open…"),"o",1048576,117);
+    [menuItem,file,tr] menuItem(file,tr("開啟範例「山湖暮色」","Open Example “Mountain Lake at Dusk”"),"",0,189);
+    [menuItem,file,tr] menuItem(file,tr("開啟羽化範例「星環夜色」","Open Feathering Example “Night Halo”"),"",0,198);
+    [menuItem,file,tr] menuItem(file,tr("開啟遮罩範例「星海破曉」","Open Mask Example “Starlit Dawn”"),"",0,199);
+    [menuItem,file,tr] menuItem(file,tr("開啟動畫範例「錦鯉躍水」","Open Animation Example “Leaping Koi”"),"",0,193);
+    [menuItem,file,tr] menuItem(file,tr("開啟 OpenRaster…","Open ORA (OpenRaster)…"),"o",1179648,8);
+    [menuItem,file,tr] menuItem(file,tr("開啟分層 KRA（實驗）…","Open Layered KRA (Experimental)…"),"",0,112);
+    [menuItem,file,tr] menuItem(file,tr("匯入 PNG 或 JPEG 為新圖層…","Import PNG or JPEG as New Layer…"),"o",1572864,118);
+    [menuItem,file,tr] menuItem(file,tr("匯入 PNG 或 JPEG 至目前圖層…","Import PNG or JPEG into Current Layer…"),"",0,5);
+    [menuItem,file,tr] menuItem(file,tr("匯入 KRA 合成圖至目前圖層…","Import KRA Composite into Current Layer…"),"",0,110);
+    [menuItem,file,tr] menuItem(file,tr("儲存目前的 ORA 或 SVG…","Save Current ORA or SVG…"),"s",1048576,116);
+    [menuItem,file,tr] menuItem(file,tr("儲存完整專案 ORA","Save Full ORA Project"),"",0,7);
+    [menuItem,file,tr] menuItem(file,tr("另存完整專案 ORA…","Save Full ORA Project As…"),"s",1703936,194);
+    [menuItem,file,tr] menuItem(file,tr("匯出 PNG…","Export PNG…"),"s",1572864,3);
+    [menuItem,file,tr] menuItem(file,tr("匯出 JPEG…","Export JPEG…"),"s",1179648,6);
+    [menuItem,file,tr] menuItem(file,tr("匯出 KRA 副本（實驗）…","Export KRA Copy (Experimental)…"),"",0,111);
+    [menuGroup,file,tr] var output = menuGroup(file,tr("更多匯出選項","More Export Options"));
+    [menuItem,output,tr] menuItem(output,tr("合成 PNG　50%…","Composite PNG at 50%…"),"",0,220);
+    [menuItem,output,tr] menuItem(output,tr("合成 PNG　200%…","Composite PNG at 200%…"),"",0,222);
+    [menuItem,output,tr] menuItem(output,tr("合成 JPEG　50%…","Composite JPEG at 50%…"),"",0,223);
+    [menuItem,output,tr] menuItem(output,tr("合成 JPEG　200%…","Composite JPEG at 200%…"),"",0,225);
+    [menuItem,output,tr] menuItem(output,tr("16 位元 TIFF　50%…","16-Bit TIFF at 50%…"),"",0,226);
+    [menuItem,output,tr] menuItem(output,tr("16 位元 TIFF　100%…","16-Bit TIFF at 100%…"),"",0,227);
+    [menuItem,output,tr] menuItem(output,tr("16 位元 TIFF　200%…","16-Bit TIFF at 200%…"),"",0,228);
+    [menuItem,output,tr] menuItem(output,tr("合成透明 PNG　16 位元…","16-Bit Transparent Composite PNG…"),"",0,236);
+    [menuItem,output,tr] menuItem(output,tr("目前圖層透明 PNG…","Current Layer as Transparent PNG…"),"",0,230);
+    [menuItem,output,tr] menuItem(output,tr("目前圖層透明 PNG　200%…","Current Layer as Transparent PNG at 200%…"),"",0,231);
+    [menuItem,output,tr] menuItem(output,tr("選取範圍透明 PNG…","Selection as Transparent PNG…"),"",0,233);
+    [menuItem,file,tr] menuItem(file,tr("匯出逐層動畫 GIF…","Export Layers as Animated GIF…"),"",0,113);
+    [menuItem,file,tr] menuItem(file,tr("匯出逐層動畫 PNG（APNG）…","Export Layers as Animated PNG (APNG)…"),"",0,192);
+    [menuItem,file,tr] menuItem(file,tr("顯示自動復原資料夾","Show Recovery Folder"),"",0,161);
+    [menuItem,file,tr] menuItem(file,tr("關閉","Close"),"w",1048576,4);
+    [menuGroup,bar,tr] var edit = menuGroup(bar,tr("編輯","Edit"));
+    [menuItem,edit,tr] menuItem(edit,tr("復原","Undo"),"z",1048576,12);
+    [menuItem,edit,tr] menuItem(edit,tr("重做","Redo"),"z",1179648,13);
+    [menuItem,edit,tr] menuItem(edit,tr("剪下","Cut"),"x",1048576,121);
+    [menuItem,edit,tr] menuItem(edit,tr("拷貝","Copy"),"c",1048576,120);
+    [menuItem,edit,tr] menuItem(edit,tr("貼為新圖層","Paste as New Layer"),"v",1048576,122);
+    [menuItem,edit,tr] menuItem(edit,tr("貼到目前圖層","Paste into Current Layer"),"v",1179648,123);
+    [menuItem,edit,tr] menuItem(edit,tr("清除選取範圍或目前圖層","Clear Selection or Current Layer"),"",0,14);
+    [menuItem,edit,tr] menuItem(edit,tr("全選","Select All"),"a",1048576,81);
+    [menuItem,edit,tr] menuItem(edit,tr("取消選取","Deselect"),"d",1048576,82);
+    [menuItem,edit,tr] menuItem(edit,tr("縮放與旋轉選取範圍或圖層…","Scale and Rotate Selection or Layer…"),"",0,162);
+    [menuItem,edit,tr] menuItem(edit,tr("水平翻轉","Flip Horizontally"),"",0,83);
+    [menuItem,edit,tr] menuItem(edit,tr("垂直翻轉","Flip Vertically"),"",0,84);
+    [menuItem,edit,tr] menuItem(edit,tr("順時針旋轉 90°","Rotate 90° Clockwise"),"",0,85);
+    [menuItem,edit,tr] menuItem(edit,tr("逆時針旋轉 90°","Rotate 90° Counterclockwise"),"",0,86);
+    [menuItem,edit,tr] menuItem(edit,tr("向左移動  ←","Nudge Left  ←"),"",0,87);
+    [menuItem,edit,tr] menuItem(edit,tr("向右移動  →","Nudge Right  →"),"",0,88);
+    [menuItem,edit,tr] menuItem(edit,tr("向下移動  ↓","Nudge Down  ↓"),"",0,89);
+    [menuItem,edit,tr] menuItem(edit,tr("向上移動  ↑","Nudge Up  ↑"),"",0,90);
     [installSelectionMenu,bar] installSelectionMenu(bar);
-    [menuGroup,bar] var imageMenu = menuGroup(bar,"影像");
-    [menuItem,imageMenu] menuItem(imageMenu,"調整畫布大小…","",0,300);
-    [menuItem,imageMenu] menuItem(imageMenu,"縮放影像…","",0,301);
-    [menuItem,imageMenu] menuItem(imageMenu,"裁切至選區邊界","",0,302);
-    [menuItem,imageMenu] menuItem(imageMenu,"順時針旋轉 90°","",0,303);
-    [menuItem,imageMenu] menuItem(imageMenu,"逆時針旋轉 90°","",0,304);
-    [menuItem,imageMenu] menuItem(imageMenu,"旋轉 180°","",0,305);
-    [menuItem,imageMenu] menuItem(imageMenu,"水平翻轉影像","",0,306);
-    [menuItem,imageMenu] menuItem(imageMenu,"垂直翻轉影像","",0,307);
-    [menuGroup,bar] var view = menuGroup(bar,"檢視");
-    [menuItem,view] menuItem(view,"符合視窗","0",0,17);
-    [menuItem,view] menuItem(view,"放大","+",0,18);
-    [menuItem,view] menuItem(view,"縮小","-",0,16);
+    [menuGroup,bar,tr] var imageMenu = menuGroup(bar,tr("影像","Image"));
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("調整畫布大小…","Resize Canvas…"),"",0,300);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("縮放影像…","Scale Image…"),"",0,301);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("裁切至選區邊界","Crop to Selection"),"",0,302);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("順時針旋轉 90°","Rotate 90° Clockwise"),"",0,303);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("逆時針旋轉 90°","Rotate 90° Counterclockwise"),"",0,304);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("旋轉 180°","Rotate 180°"),"",0,305);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("水平翻轉影像","Flip Image Horizontally"),"",0,306);
+    [menuItem,imageMenu,tr] menuItem(imageMenu,tr("垂直翻轉影像","Flip Image Vertically"),"",0,307);
+    [menuGroup,bar,tr] var view = menuGroup(bar,tr("檢視","View"));
+    [menuItem,view,tr] menuItem(view,tr("符合視窗","Fit to Window"),"0",0,17);
+    [menuItem,view,tr] menuItem(view,tr("放大","Zoom In"),"+",0,18);
+    [menuItem,view,tr] menuItem(view,tr("縮小","Zoom Out"),"-",0,16);
     [installDockMenu,view] installDockMenu(view);
-    [menuItem,view,paperMenu] paperMenu[1] = menuItem(view,"水平鏡像檢視","m",131072,195);
-    [menuItem,view] menuItem(view,"檢視向左旋轉 15°","4",0,310);
-    [menuItem,view] menuItem(view,"檢視向右旋轉 15°","6",0,311);
-    [menuItem,view] menuItem(view,"重設檢視角度","5",0,312);
-    [menuItem,view] menuItem(view,"設定檢視角度…","",0,313);
-    [menuGroup,bar] var tools = menuGroup(bar,"工具");
-    [menuItem,tools] menuItem(tools,"圓筆","b",0,31);
-    [menuItem,tools] menuItem(tools,"橡皮擦","e",0,34);
-    [menuItem,tools] menuItem(tools,"滴管","i",0,54);
-    [menuItem,tools] menuItem(tools,"平移","h",0,24);
-    [menuItem,tools] menuItem(tools,"填色","f",0,23);
-    [menuItem,tools] menuItem(tools,"線性漸層","g",0,25);
-    [menuItem,tools] menuItem(tools,"文字","z",0,26);
-    [menuItem,tools] menuItem(tools,"直線","l",0,57);
-    [menuItem,tools] menuItem(tools,"矩形","u",0,52);
-    [menuItem,tools] menuItem(tools,"橢圓","o",0,51);
-    [menuItem,tools] menuItem(tools,"切換實心或外框","y",0,36);
-    [menuItem,tools] menuItem(tools,"指定前景色…","c",0,28);
-    [menuGroup,bar] var brushBar = menuGroup(bar,"筆刷");
-    [menuItem,brushBar] menuItem(brushBar,"從 PNG 匯入筆尖…","",0,184);
-    [menuItem,brushBar] menuItem(brushBar,"使用已儲存的筆尖","",0,185);
-    [menuItem,brushBar] menuItem(brushBar,"切換筆跡平滑","v",0,29);
+    [menuItem,view,paperMenu,tr] paperMenu[1] = menuItem(view,tr("水平鏡像檢視","Mirror View Horizontally"),"m",131072,195);
+    [menuItem,view,tr] menuItem(view,tr("檢視向左旋轉 15°","Rotate View 15° Left"),"4",0,310);
+    [menuItem,view,tr] menuItem(view,tr("檢視向右旋轉 15°","Rotate View 15° Right"),"6",0,311);
+    [menuItem,view,tr] menuItem(view,tr("重設檢視角度","Reset View Rotation"),"5",0,312);
+    [menuItem,view,tr] menuItem(view,tr("設定檢視角度…","Set View Angle…"),"",0,313);
+    [menuGroup,bar,tr] var tools = menuGroup(bar,tr("工具","Tools"));
+    [menuItem,tools,tr] menuItem(tools,tr("圓筆","Round Brush"),"b",0,31);
+    [menuItem,tools,tr] menuItem(tools,tr("橡皮擦","Eraser"),"e",0,34);
+    [menuItem,tools,tr] menuItem(tools,tr("滴管","Eyedropper"),"i",0,54);
+    [menuItem,tools,tr] menuItem(tools,tr("平移","Pan"),"h",0,24);
+    [menuItem,tools,tr] menuItem(tools,tr("填色","Flood Fill"),"f",0,23);
+    [menuItem,tools,tr] menuItem(tools,tr("線性漸層","Linear Gradient"),"g",0,25);
+    [menuItem,tools,tr] menuItem(tools,tr("文字","Text"),"z",0,26);
+    [menuItem,tools,tr] menuItem(tools,tr("直線","Line"),"l",0,57);
+    [menuItem,tools,tr] menuItem(tools,tr("矩形","Rectangle"),"u",0,52);
+    [menuItem,tools,tr] menuItem(tools,tr("橢圓","Ellipse"),"o",0,51);
+    [menuItem,tools,tr] menuItem(tools,tr("切換實心或外框","Toggle Fill or Outline"),"y",0,36);
+    [menuItem,tools,tr] menuItem(tools,tr("指定前景色…","Set Foreground Color…"),"c",0,28);
+    [menuGroup,bar,tr] var brushBar = menuGroup(bar,tr("筆刷","Brush"));
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("從 PNG 匯入筆尖…","Import Brush Tip from PNG…"),"",0,184);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("使用已儲存的筆尖","Use Saved Brush Tip"),"",0,185);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("切換筆跡平滑","Toggle Stroke Smoothing"),"v",0,29);
     [msg1,brushBar,msg,classOf] msg1(brushBar,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [menuItem,brushBar] menuItem(brushBar,"噴槍","",0,320);
-    [menuItem,brushBar] menuItem(brushBar,"混色筆","",0,321);
-    [menuItem,brushBar] menuItem(brushBar,"鉛筆","",0,322);
-    [menuItem,brushBar] menuItem(brushBar,"進階筆刷設定…","",0,323);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("噴槍","Airbrush"),"",0,320);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("混色筆","Smudge Brush"),"",0,321);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("鉛筆","Pencil"),"",0,322);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("進階筆刷設定…","Advanced Brush Settings…"),"",0,323);
     [msg1,brushBar,msg,classOf] msg1(brushBar,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [menuItem,brushBar] menuItem(brushBar,"水彩筆","",0,324);
-    [menuItem,brushBar] menuItem(brushBar,"粒子筆","",0,325);
-    [menuItem,brushBar] menuItem(brushBar,"自訂筆","",0,326);
-    [menuItem,brushBar] menuItem(brushBar,"特效筆刷設定…","",0,327);
-    [menuItem,brushBar] menuItem(brushBar,"編輯自訂筆…","",0,328);
-    [menuItem,brushBar] menuItem(brushBar,"匯入 Codelang 筆刷…","",0,329);
-    [menuItem,brushBar] menuItem(brushBar,"匯出 Codelang 筆刷…","",0,330);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("水彩筆","Watercolor Brush"),"",0,324);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("粒子筆","Particle Brush"),"",0,325);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("自訂筆","Custom Brush"),"",0,326);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("特效筆刷設定…","Effect Brush Settings…"),"",0,327);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("編輯自訂筆…","Edit Custom Brush…"),"",0,328);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("匯入 Codelang 筆刷…","Import Codelang Brush…"),"",0,329);
+    [menuItem,brushBar,tr] menuItem(brushBar,tr("匯出 Codelang 筆刷…","Export Codelang Brush…"),"",0,330);
     [msg1,brushBar,msg,classOf] msg1(brushBar,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [menuGroup,brushBar] var sym = menuGroup(brushBar,"對稱繪製");
-    [menuItem,sym] menuItem(sym,"關閉","",0,170);
-    [menuItem,sym] menuItem(sym,"左右鏡射","",0,171);
-    [menuItem,sym] menuItem(sym,"上下鏡射","",0,172);
-    [menuItem,sym] menuItem(sym,"四向鏡射","",0,173);
-    [menuGroup,brushBar] var response = menuGroup(brushBar,"壓力曲線");
-    [menuItem,response] menuItem(response,"線性","",0,174);
-    [menuItem,response] menuItem(response,"輕壓","",0,175);
-    [menuItem,response] menuItem(response,"重壓","",0,176);
-    [menuGroup,brushBar] var spacing = menuGroup(brushBar,"筆印間距");
-    [menuItem,spacing] menuItem(spacing,"連續","",0,177);
-    [menuItem,spacing] menuItem(spacing,"筆徑的 50%","",0,178);
-    [menuItem,spacing] menuItem(spacing,"筆徑的 100%","",0,179);
-    [menuItem,spacing] menuItem(spacing,"筆徑的 150%","",0,180);
-    [menuGroup,brushBar] var smooth = menuGroup(brushBar,"平滑程度");
-    [menuItem,smooth] menuItem(smooth,"關閉","",0,181);
-    [menuItem,smooth] menuItem(smooth,"標準","",0,182);
-    [menuItem,smooth] menuItem(smooth,"加強","",0,183);
-    [menuGroup,bar] var layers = menuGroup(bar,"圖層");
-    [menuItem,layers] menuItem(layers,"上一個混合模式","[",131072,196);
-    [menuItem,layers] menuItem(layers,"下一個混合模式","]",131072,197);
-    [menuItem,layers,paperMenu] paperMenu[0] = menuItem(layers,"透明背景","",0,190);
-    [menuItem,layers] menuItem(layers,"新增繪圖圖層","",0,130);
-    [menuItem,layers] menuItem(layers,"重新命名目前圖層…","",0,137);
-    [menuItem,layers] menuItem(layers,"複製圖層","j",1048576,131);
-    [menuItem,layers] menuItem(layers,"向下合併兩個正常圖層","e",1048576,132);
-    [menuItem,layers] menuItem(layers,"平面化影像","",0,133);
-    [menuItem,layers] menuItem(layers,"上移一層","",0,134);
-    [menuItem,layers] menuItem(layers,"下移一層","",0,135);
-    [menuItem,layers] menuItem(layers,"刪除目前圖層","",0,136);
+    [menuGroup,brushBar,tr] var sym = menuGroup(brushBar,tr("對稱繪製","Symmetry"));
+    [menuItem,sym,tr] menuItem(sym,tr("關閉","Off"),"",0,170);
+    [menuItem,sym,tr] menuItem(sym,tr("左右鏡射","Mirror Left and Right"),"",0,171);
+    [menuItem,sym,tr] menuItem(sym,tr("上下鏡射","Mirror Top and Bottom"),"",0,172);
+    [menuItem,sym,tr] menuItem(sym,tr("四向鏡射","Four-Way Mirror"),"",0,173);
+    [menuGroup,brushBar,tr] var response = menuGroup(brushBar,tr("壓力曲線","Pressure Curve"));
+    [menuItem,response,tr] menuItem(response,tr("線性","Linear"),"",0,174);
+    [menuItem,response,tr] menuItem(response,tr("輕壓","Light Pressure"),"",0,175);
+    [menuItem,response,tr] menuItem(response,tr("重壓","Heavy Pressure"),"",0,176);
+    [menuGroup,brushBar,tr] var spacing = menuGroup(brushBar,tr("筆印間距","Brush Spacing"));
+    [menuItem,spacing,tr] menuItem(spacing,tr("連續","Continuous"),"",0,177);
+    [menuItem,spacing,tr] menuItem(spacing,tr("筆徑的 50%","50% of Brush Diameter"),"",0,178);
+    [menuItem,spacing,tr] menuItem(spacing,tr("筆徑的 100%","100% of Brush Diameter"),"",0,179);
+    [menuItem,spacing,tr] menuItem(spacing,tr("筆徑的 150%","150% of Brush Diameter"),"",0,180);
+    [menuGroup,brushBar,tr] var smooth = menuGroup(brushBar,tr("平滑程度","Smoothing"));
+    [menuItem,smooth,tr] menuItem(smooth,tr("關閉","Off"),"",0,181);
+    [menuItem,smooth,tr] menuItem(smooth,tr("標準","Standard"),"",0,182);
+    [menuItem,smooth,tr] menuItem(smooth,tr("加強","Strong"),"",0,183);
+    [menuGroup,bar,tr] var layers = menuGroup(bar,tr("圖層","Layer"));
+    [menuItem,layers,tr] menuItem(layers,tr("上一個混合模式","Previous Blending Mode"),"[",131072,196);
+    [menuItem,layers,tr] menuItem(layers,tr("下一個混合模式","Next Blending Mode"),"]",131072,197);
+    [menuItem,layers,paperMenu,tr] paperMenu[0] = menuItem(layers,tr("透明背景","Transparent Background"),"",0,190);
+    [menuItem,layers,tr] menuItem(layers,tr("新增繪圖圖層","New Paint Layer"),"",0,130);
+    [menuItem,layers,tr] menuItem(layers,tr("重新命名目前圖層…","Rename Current Layer…"),"",0,137);
+    [menuItem,layers,tr] menuItem(layers,tr("複製圖層","Duplicate Layer"),"j",1048576,131);
+    [menuItem,layers,tr] menuItem(layers,tr("向下合併兩個正常圖層","Merge Down (Normal Layers)"),"e",1048576,132);
+    [menuItem,layers,tr] menuItem(layers,tr("平面化影像","Flatten Image"),"",0,133);
+    [menuItem,layers,tr] menuItem(layers,tr("上移一層","Raise Layer"),"",0,134);
+    [menuItem,layers,tr] menuItem(layers,tr("下移一層","Lower Layer"),"",0,135);
+    [menuItem,layers,tr] menuItem(layers,tr("刪除目前圖層","Delete Current Layer"),"",0,136);
     [installFolderMenu,layers] installFolderMenu(layers);
     [installOpacityMenu,layers] installOpacityMenu(layers);
-    [menuItem,layers] menuItem(layers,"以下一層的 Alpha 遮罩目前圖層","",0,150);
-    [menuItem,layers] menuItem(layers,"解除下層 Alpha 遮罩連結","",0,151);
-    [menuItem,layers] menuItem(layers,"將目前圖層加入 A 連動組","",0,152);
-    [menuItem,layers] menuItem(layers,"將目前圖層加入 B 連動組","",0,153);
-    [menuItem,layers] menuItem(layers,"將目前圖層加入 C 連動組","",0,154);
-    [menuItem,layers] menuItem(layers,"移出連動組","",0,155);
-    [menuItem,layers] menuItem(layers,"連動顯示或隱藏組內圖層","",0,156);
-    [menuGroup,bar] var filters = menuGroup(bar,"濾鏡");
-    [menuItem,filters] menuItem(filters,"16 位元原圖調色…","",0,186);
-    [menuItem,filters] menuItem(filters,"反相","",0,100);
-    [menuItem,filters] menuItem(filters,"灰階","",0,101);
-    [menuItem,filters] menuItem(filters,"復古棕褐色","",0,102);
-    [menuItem,filters] menuItem(filters,"提高亮度","",0,103);
-    [menuItem,filters] menuItem(filters,"降低亮度","",0,104);
-    [menuItem,filters] menuItem(filters,"高斯模糊","",0,105);
-    [menuItem,filters] menuItem(filters,"銳化","",0,106);
-    [menuGroup,bar] var vectors = menuGroup(bar,"向量");
-    [menuItem,vectors] menuItem(vectors,"切換向量繪製","k",0,60);
-    [menuItem,vectors] menuItem(vectors,"選取與編輯物件","m",0,66);
-    [menuItem,vectors] menuItem(vectors,"開啟 KritaCL 向量 SVG…","",0,115);
-    [menuItem,vectors] menuItem(vectors,"儲存向量 SVG…","",0,114);
-    [menuItem,vectors] menuItem(vectors,"轉為新點陣圖層並保留向量原稿","",0,160);
-    [menuGroup,bar] var animation = menuGroup(bar,"動畫");
-    [menuItem,animation] menuItem(animation,"顯示或隱藏時間軸","t",0,140);
-    [menuItem,animation] menuItem(animation,"播放或暫停","p",0,141);
-    [menuItem,animation] menuItem(animation,"上一格",",",0,142);
-    [menuItem,animation] menuItem(animation,"下一格",".",0,143);
-    [menuItem,animation] menuItem(animation,"切換洋蔥皮預覽（前紅後藍）","",0,148);
-    [menuItem,animation] menuItem(animation,"切換播放方向（正向、反向、來回）","",0,149);
-    [menuItem,animation] menuItem(animation,"切換循環或單次播放","",0,187);
-    [menuItem,animation] menuItem(animation,"設定目前圖層的停留時間…","",0,191);
-    [menuItem,animation] menuItem(animation,"每秒 6 格","",0,145);
-    [menuItem,animation] menuItem(animation,"每秒 12 格","",0,146);
-    [menuItem,animation] menuItem(animation,"每秒 24 格","",0,147);
-    [menuItem,animation] menuItem(animation,"匯出逐層動畫 GIF…","",0,113);
-    [menuItem,animation] menuItem(animation,"匯出逐層動畫 PNG（APNG）…","",0,192);
+    [menuItem,layers,tr] menuItem(layers,tr("以下一層的 Alpha 遮罩目前圖層","Mask with Alpha of Layer Below"),"",0,150);
+    [menuItem,layers,tr] menuItem(layers,tr("解除下層 Alpha 遮罩連結","Unlink Alpha Mask from Layer Below"),"",0,151);
+    [menuItem,layers,tr] menuItem(layers,tr("將目前圖層加入 A 連動組","Link Visibility to Group A"),"",0,152);
+    [menuItem,layers,tr] menuItem(layers,tr("將目前圖層加入 B 連動組","Link Visibility to Group B"),"",0,153);
+    [menuItem,layers,tr] menuItem(layers,tr("將目前圖層加入 C 連動組","Link Visibility to Group C"),"",0,154);
+    [menuItem,layers,tr] menuItem(layers,tr("移出連動組","Unlink Layer Visibility"),"",0,155);
+    [menuItem,layers,tr] menuItem(layers,tr("連動顯示或隱藏組內圖層","Toggle Linked Layers’ Visibility"),"",0,156);
+    [menuGroup,bar,tr] var filters = menuGroup(bar,tr("濾鏡","Filters"));
+    [menuItem,filters,tr] menuItem(filters,tr("16 位元原圖調色…","Adjust 16-Bit Original…"),"",0,186);
+    [menuItem,filters,tr] menuItem(filters,tr("反相","Invert"),"",0,100);
+    [menuItem,filters,tr] menuItem(filters,tr("灰階","Grayscale"),"",0,101);
+    [menuItem,filters,tr] menuItem(filters,tr("復古棕褐色","Sepia"),"",0,102);
+    [menuItem,filters,tr] menuItem(filters,tr("提高亮度","Increase Brightness"),"",0,103);
+    [menuItem,filters,tr] menuItem(filters,tr("降低亮度","Decrease Brightness"),"",0,104);
+    [menuItem,filters,tr] menuItem(filters,tr("高斯模糊","Gaussian Blur"),"",0,105);
+    [menuItem,filters,tr] menuItem(filters,tr("銳化","Sharpen"),"",0,106);
+    [menuGroup,bar,tr] var vectors = menuGroup(bar,tr("向量","Vector"));
+    [menuItem,vectors,tr] menuItem(vectors,tr("切換向量繪製","Toggle Vector Drawing"),"k",0,60);
+    [menuItem,vectors,tr] menuItem(vectors,tr("選取與編輯物件","Select and Edit Objects"),"m",0,66);
+    [menuItem,vectors,tr] menuItem(vectors,tr("開啟 KritaCL 向量 SVG…","Open KritaCL Vector SVG…"),"",0,115);
+    [menuItem,vectors,tr] menuItem(vectors,tr("儲存向量 SVG…","Save Vector SVG…"),"",0,114);
+    [menuItem,vectors,tr] menuItem(vectors,tr("轉為新點陣圖層並保留向量原稿","Rasterize to New Layer and Keep Vectors"),"",0,160);
+    [menuGroup,bar,tr] var animation = menuGroup(bar,tr("動畫","Animation"));
+    [menuItem,animation,tr] menuItem(animation,tr("顯示或隱藏時間軸","Show or Hide Timeline"),"t",0,140);
+    [menuItem,animation,tr] menuItem(animation,tr("播放或暫停","Play or Pause"),"p",0,141);
+    [menuItem,animation,tr] menuItem(animation,tr("上一格","Previous Frame"),",",0,142);
+    [menuItem,animation,tr] menuItem(animation,tr("下一格","Next Frame"),".",0,143);
+    [menuItem,animation,tr] menuItem(animation,tr("切換洋蔥皮預覽（前紅後藍）","Toggle Onion Skins (Previous Red, Next Blue)"),"",0,148);
+    [menuItem,animation,tr] menuItem(animation,tr("切換播放方向（正向、反向、來回）","Cycle Playback (Forward, Reverse, Ping-Pong)"),"",0,149);
+    [menuItem,animation,tr] menuItem(animation,tr("切換循環或單次播放","Toggle Loop or Play Once"),"",0,187);
+    [menuItem,animation,tr] menuItem(animation,tr("設定目前圖層的停留時間…","Set Current Layer Hold Time…"),"",0,191);
+    [menuItem,animation,tr] menuItem(animation,tr("每秒 6 格","6 Frames per Second"),"",0,145);
+    [menuItem,animation,tr] menuItem(animation,tr("每秒 12 格","12 Frames per Second"),"",0,146);
+    [menuItem,animation,tr] menuItem(animation,tr("每秒 24 格","24 Frames per Second"),"",0,147);
+    [menuItem,animation,tr] menuItem(animation,tr("匯出逐層動畫 GIF…","Export Layers as Animated GIF…"),"",0,113);
+    [menuItem,animation,tr] menuItem(animation,tr("匯出逐層動畫 PNG（APNG）…","Export Layers as Animated PNG (APNG)…"),"",0,192);
+    // Every cached item now belongs to the new tree. AppKit takes ownership
+    // of the new bar and releases the old one. Startup precedes paintInit().
+    [state] if (state[9]) { [refreshBrushMenu] refreshBrushMenu(); }
     [msg1,host,bar] msg1(host[0],"setMainMenu:",bar);
     [msg,bar] msg(bar,"release");
     [] return 1;
@@ -296,7 +320,7 @@ unverified proc boardEvent(id) uses [paintUp,state,clipboardAction,dismissPicker
     [clipboardAction,id] clipboardAction(id);
     [] return 1;
 }
-unverified proc layerCommand(id) uses [pauseFrames,paintUp,state,dismissPickers,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete,msg1,host,ns] {
+unverified proc layerCommand(id) uses [pauseFrames,paintUp,state,dismissPickers,layerAdd,layerDuplicate,layerMergeDown,layerFlatten,layerShift,layerDelete,msg1,host,statusTitle] {
     [pauseFrames] pauseFrames();
     [paintUp] paintUp();
     [state] state[10] = 0;
@@ -305,8 +329,9 @@ unverified proc layerCommand(id) uses [pauseFrames,paintUp,state,dismissPickers,
         id==1 ? layerDuplicate() : id==2 ? layerMergeDown() : id==3 ? layerFlatten() :
         id==4 ? layerShift(1) : id==5 ? layerShift(-1) : id==6 ? layerDelete() : 0;
     [ok,id] if (!ok && id<=2) {
-        [msg1,host,ns,id] msg1(host[1],"setTitle:",ns(id==2 ? "KritaCL   ·   請選擇兩個可見、正常混合且未鎖定的相鄰圖層" :
-            "KritaCL   ·   已達十二層上限"));
+        [msg1,host,statusTitle,id] msg1(host[1],"setTitle:",id==2 ?
+            statusTitle("KritaCL   ·   請選擇兩個可見、正常混合且未鎖定的相鄰圖層","KritaCL   ·   Select two adjacent, visible, unlocked layers in Normal mode") :
+            statusTitle("KritaCL   ·   已達十二層上限","KritaCL   ·   The 12-layer limit has been reached"));
     }
     [] return 1;
 }
@@ -377,7 +402,8 @@ unverified proc eventAction(w,h) uses [takeAction,state,blendPopup,dismissPicker
     [menuCommand,tag,w,h] var result = menuCommand(tag,w,h);
     [redraw,result] return redraw && result<=2 ? 1 : result;
 }
-unverified proc menuCommand(tag,w,h) uses [opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,ns,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+unverified proc menuCommand(tag,w,h) uses [opacityUI,opacityEditing,selectionCommand,folderCommand,useEnginePreset,advancedPanel,effectPanel,brushEditor,brushFilePanel,turnView,viewAnglePanel,canvasCommand,dockCommand,keyEvent,controlAction,flipLayer,rotateLayer,filterLayer,nudge,paintUp,state,boardEvent,layerCommand,timelineCommand,pauseFrames,bindMask,layerActive,assignGroup,toggleGroup,leaveVectorMode,vectorRasterize,vectorMode,brushCommand,showDrafts,transformPanel,renameLayerPanel,gradePanel,importTipPanel,useSavedTip,msg1,host,statusTitle,refreshBrushMenu,togglePaper,holdPanel,toggleMirrorView,cycleBlend] {
+    [tag] if (tag==410 || tag==411) { [tag] return tag; }
     [tag] if (tag==187) { [timelineCommand] return timelineCommand(22); }
     [tag] if (tag>=140 && tag<=149) { [timelineCommand,tag] return timelineCommand(tag-140); }
     [pauseFrames] pauseFrames();
@@ -422,10 +448,10 @@ unverified proc menuCommand(tag,w,h) uses [opacityUI,opacityEditing,selectionCom
             [state] state[3] = 0;
             [state] state[26] = 0;
             [refreshBrushMenu] refreshBrushMenu();
-            [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   已選用自訂筆尖"));
+            [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   已選用自訂筆尖","KritaCL   ·   Custom brush tip selected"));
         } else {
             [loaded,tag] if (loaded<0 || tag==185) {
-                [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請匯入有透明度或明暗變化的 PNG 筆尖"));
+                [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   請匯入有透明度或明暗變化的 PNG 筆尖","KritaCL   ·   Import a PNG brush tip with varying opacity or brightness"));
             }
         }
         [] return 1;

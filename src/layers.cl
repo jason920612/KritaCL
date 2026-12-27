@@ -99,9 +99,9 @@ unverified proc readLayerNameBytes(slot,raw) uses [stackInfo,store32,layerNameLe
     [count] return count;
 }
 
-// Preserve a custom source name. Add " 副本" only if the complete UTF-8
+// Preserve a custom source name. Append a localized copy suffix if the UTF-8
 // suffix fits. An unnamed copy retains its own unique generated number.
-unverified proc copyLayerName(src,dst) uses [layerNameLength,stackInfo] {
+unverified proc copyLayerName(src,dst) uses [layerNameLength,stackInfo,english] {
     [src,dst] if (src<0 || dst<0 || src>=12 || dst>=12 || src==dst) { [] return 0; }
     [layerNameLength,src] var count = layerNameLength(src);
     [count] if (!count) { [] return 0; }
@@ -111,6 +111,16 @@ unverified proc copyLayerName(src,dst) uses [layerNameLength,stackInfo] {
     [i,count] while (i<=count) {
         [stackInfo,to,i,from] stackInfo[to+i] = stackInfo[from+i];
         [i] i = i+1;
+    }
+    [english] if (english()) {
+        [count] if (count>91) { [] return 1; }
+        [stackInfo,to,count] stackInfo[to] = count+5;
+        [stackInfo,to,count] stackInfo[to+count+1] = 32;
+        [stackInfo,to,count] stackInfo[to+count+2] = 67;
+        [stackInfo,to,count] stackInfo[to+count+3] = 111;
+        [stackInfo,to,count] stackInfo[to+count+4] = 112;
+        [stackInfo,to,count] stackInfo[to+count+5] = 121;
+        [] return 1;
     }
     [count] if (count<=89) {
         [stackInfo,to,count] stackInfo[to] = count+7;

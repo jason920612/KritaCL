@@ -1,8 +1,8 @@
 // AppKit boundary for the layer stack. Only UTF-8 bytes enter history.
 // Generated names use physical IDs so reordering a layer does not rename it.
-unverified proc defaultLayerName(slot) uses [msg,msg1,classOf,ns] {
+unverified proc defaultLayerName(slot) uses [tr,msg,msg1,classOf,ns] {
     [msg,msg1,classOf,slot] var indexLabel = msg(msg1(classOf("NSNumber"),"numberWithInteger:",slot+1),"stringValue");
-    [msg1,ns,indexLabel] return msg1(ns("圖層 "),"stringByAppendingString:",indexLabel);
+    [tr,msg1,ns,indexLabel] return msg1(ns(tr("圖層 ","Layer ")),"stringByAppendingString:",indexLabel);
 }
 
 unverified proc layerName(i) uses [layerSlot,layerNameLength,memAlloc,readLayerNameBytes,msg1,classOf,memFree,defaultLayerName] {
@@ -54,10 +54,11 @@ unverified proc fitLayerName(text) uses [msg,msg1,ns] {
     [ns] return ns("");
 }
 
-unverified proc writeLayerName(slot,title,record) uses [msg,msg1,msg3,defaultLayerName,setLayerNameBytes,memAlloc,memFree] {
+unverified proc writeLayerName(slot,title,record) uses [msg,msg1,msg3,setLayerNameBytes,memAlloc,memFree] {
     [slot,title] if (slot<0 || slot>=12 || !title) { [] return 0; }
-    [msg,title,msg1,defaultLayerName,slot] if (!msg(title,"length") ||
-        msg1(title,"isEqualToString:",defaultLayerName(slot))) {
+    // An explicit name can look exactly like an automatically numbered
+    // label. Keep its bytes, including across language changes and undo.
+    [msg,title] if (!msg(title,"length")) {
         [setLayerNameBytes,slot,record] return setLayerNameBytes(slot,0,0,record);
     }
     [msg1,title] var count = msg1(title,"lengthOfBytesUsingEncoding:",4);
@@ -81,19 +82,19 @@ unverified proc renameLayer(text) uses [cleanLayerName,msg,layerSlot,layerActive
     [writeLayerName,layerSlot,layerActive,clean] return writeLayerName(layerSlot(layerActive()),clean,1);
 }
 
-unverified proc renameLayerPanel() uses [paintUp,layerName,layerActive,msg,msg1,msgV,classOf,vec,ns,cleanLayerName,renameLayer] {
+unverified proc renameLayerPanel() uses [tr,paintUp,layerName,layerActive,msg,msg1,msgV,classOf,vec,ns,cleanLayerName,renameLayer] {
     [paintUp] paintUp();
     [layerName,layerActive] var current = layerName(layerActive());
     [current] if (!current) { [] return 0; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [msg1,classOf,current] var field = msg1(classOf("NSTextField"),"textFieldWithString:",current);
     [alert,field] if (!alert || !field) { [] return 0; }
-    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("重新命名圖層"));
-    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("輸入圖層名稱，最多可容納 32 個常用中文字。"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("重新命名"));
-    [msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("重新命名圖層","Rename Layer")));
+    [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("輸入圖層名稱，最多可容納 32 個常用中文字。","Enter a layer name up to 96 UTF-8 bytes long.")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("重新命名","Rename")));
+    [tr,msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancel,msg,ns] msg1(cancel,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
-    [msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns("圖層名稱"));
+    [tr,msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns(tr("圖層名稱","Layer name")));
     [msgV,field,vec] msgV(field,"setFrame:",0,0,0,0,vec(0,0,334,26));
     [msg1,alert,field] msg1(alert,"setAccessoryView:",field);
     [msg1,msg,alert,field] msg1(msg(alert,"window"),"setInitialFirstResponder:",field);
@@ -102,7 +103,7 @@ unverified proc renameLayerPanel() uses [paintUp,layerName,layerActive,msg,msg1,
         [cleanLayerName,msg,field] var clean = cleanLayerName(msg(field,"stringValue"));
         [msg1,clean] var bytes = msg1(clean,"lengthOfBytesUsingEncoding:",4);
         [bytes] if (bytes && bytes<=96) { [renameLayer,clean] return renameLayer(clean); }
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("名稱不可空白，最多 96 個 UTF-8 位元組。"));
+        [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("名稱不可空白，最多 96 個 UTF-8 位元組。","Enter a nonempty name up to 96 UTF-8 bytes long.")));
         [msg1,msg,alert,field] msg1(msg(alert,"window"),"makeFirstResponder:",field);
         [msg1,field] msg1(field,"selectText:",0);
         [msg,alert] response = msg(alert,"runModal");

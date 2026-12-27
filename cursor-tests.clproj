@@ -1,4 +1,4 @@
-project ["src/extent.cl",
+project ["src/language.cl","src/extent.cl",
     "src/angle.cl",
     "src/dock.cl",
     "src/view_geometry.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/brush.cl","src/view_render.cl",

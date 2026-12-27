@@ -293,11 +293,13 @@ unverified proc saveKRA(url) uses [msg,classOf,kraArchivePass,msg2] {
     [saved] return saved;
 }
 
-unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraSheetMode,layerCount] {
+unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraSheetMode,layerCount,tr] {
     [dst,kraSheetMode,layerCount] if (!dst && kraSheetMode() && layerCount()==12) {
         [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-        [msg1,alert,ns] msg1(alert,"setMessageText:",ns("KRA 副本需要一個額外圖層來存放向量"));
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("目前已有 12 層。可儲存完整 ORA，或合併兩個圖層後再匯出 KRA。"));
+        [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("KRA 副本需要一個額外圖層來存放向量","The KRA copy needs an extra layer for vector artwork")));
+        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr(
+            "目前已有 12 層。可儲存完整 ORA，或合併兩個圖層後再匯出 KRA。",
+            "This project already has 12 layers. Save the full project as ORA, or merge two layers before exporting a KRA copy.")));
         [msg,alert] msg(alert,"runModal");
         [] return 0;
     }
@@ -306,11 +308,15 @@ unverified proc kraPanel(dst) uses [msg,msg1,classOf,ns,saveKRA,importKra,kraShe
     [dst] if (dst) {
         [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
         [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-        [msg1,panel,ns] msg1(panel,"setMessage:",ns("僅匯入 KRA 內的合成圖，原始圖層不會載入。圖片將等比例置中於白色畫布。"));
+        [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+            "僅匯入 KRA 內的合成圖，原始圖層不會載入。圖片將等比例置中於白色畫布。",
+            "Import the merged KRA image without its original layers. The image is scaled to fit and centered on a white canvas.")));
     } else {
-        [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名副本.kra"));
-        [msg1,panel,ns] msg1(panel,"setMessage:",ns("輸出 8 位元 KRA 副本。附加透明度遮罩可在 Krita 獨立編輯。向量會轉成點陣圖層，下層 Alpha 連結可能失效。請另存 ORA 保留原稿、調色與動畫時間。"));
-        [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出副本"));
+        [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名副本.kra","Untitled Copy.kra")));
+        [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+            "輸出 8 位元 KRA 副本。附加透明度遮罩可在 Krita 獨立編輯。向量會轉成點陣圖層，下層 Alpha 連結可能失效。請另存 ORA 保留原稿、調色與動畫時間。",
+            "Export an 8-bit KRA copy with transparency masks you can edit in Krita. Vector artwork is rasterized, and alpha links to lower layers may break. Save an ORA project to keep the original artwork, color adjustments, and frame timing.")));
+        [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出副本","Export Copy")));
         [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
         [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
     }

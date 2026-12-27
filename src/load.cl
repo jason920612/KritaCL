@@ -135,13 +135,15 @@ unverified proc loadURL(dst,url) uses [readRaster,abiCall,symbol,rasterThumbnail
     [ok] return ok;
 }
 
-unverified proc openPanel(dst) uses [msg,msg1,classOf,ns,loadURL] {
+unverified proc openPanel(dst) uses [msg,msg1,classOf,ns,loadURL,tr] {
     [dst] if (!dst) { [] return -1; }
     [msg,classOf] var panel = msg(classOf("NSOpenPanel"),"openPanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("圖片會等比例置中於目前畫布，透明區域會填為白色。"));
+    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        "圖片會等比例置中於目前畫布，透明區域會填為白色。",
+        "The image is scaled to fit and centered on the current canvas. Transparent areas are filled with white.")));
     [msg1,classOf,ns] var png = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.png"));
     [msg1,classOf,ns] var jpg = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.jpeg"));
     [msg,classOf] var allowed = msg(classOf("NSMutableArray"),"array");

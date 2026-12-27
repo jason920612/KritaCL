@@ -28,12 +28,12 @@ unverified proc savePNG(image,url) uses [saveBitmap] {
 }
 
 // Panel responses: 1 = saved, 0 = cancelled, -1 = panel or write failure.
-unverified proc saveBitmapPanel(image,jpeg) uses [classOf,ns,msg,msg1,saveBitmap] {
+unverified proc saveBitmapPanel(image,jpeg) uses [classOf,ns,msg,msg1,saveBitmap,tr] {
     [image] if (!image) { [] return -1; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns,jpeg] msg1(panel,"setNameFieldStringValue:",ns(jpeg ? "未命名.jpg" : "未命名.png"));
-    [msg1,panel,ns,jpeg] msg1(panel,"setPrompt:",ns(jpeg ? "輸出" : "儲存"));
+    [msg1,panel,ns,jpeg,tr] msg1(panel,"setNameFieldStringValue:",ns(jpeg ? tr("未命名.jpg","Untitled.jpg") : tr("未命名.png","Untitled.png")));
+    [msg1,panel,ns,jpeg,tr] msg1(panel,"setPrompt:",ns(jpeg ? tr("輸出","Export") : tr("儲存","Save")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
     [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
     [classOf,msg1,ns,jpeg] var fileType = msg1(classOf("UTType"),"typeWithIdentifier:",ns(jpeg ? "public.jpeg" : "public.png"));
@@ -54,17 +54,21 @@ unverified proc savePanel(image) uses [saveBitmapPanel] {
 
 // A failed or interrupted prompt must keep the document open. The caller
 // may close only after explicit discard or successful completion of save.
-unverified proc closePrompt(vectors) uses [classOf,ns,msg,msg1] {
+unverified proc closePrompt(vectors) uses [classOf,ns,msg,msg1,tr] {
     [classOf,msg] var alert = msg(classOf("NSAlert"),"new");
     [alert] if (!alert) { [] return 0; }
-    [msg1,alert,ns,vectors] msg1(alert,"setMessageText:",ns(vectors ? "要儲存向量圖形嗎？" : "要儲存整份繪圖專案嗎？"));
-    [msg1,alert,ns,vectors] msg1(alert,"setInformativeText:",ns(vectors ?
-        "向量物件另存為 SVG。捨棄後，未儲存的向量編輯將遺失。" :
-        "ORA 包含點陣圖層及向量原稿。捨棄後，未儲存的變更將遺失。"));
-    [msg1,alert,ns,vectors] msg1(alert,"addButtonWithTitle:",ns(vectors ? "儲存 SVG" : "儲存 ORA"));
-    [msg1,alert,ns] var cancelButton = msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,alert,ns,vectors,tr] msg1(alert,"setMessageText:",ns(vectors ?
+        tr("要儲存向量圖形嗎？","Save your vector artwork?") :
+        tr("要儲存整份繪圖專案嗎？","Save the entire project?")));
+    [msg1,alert,ns,vectors,tr] msg1(alert,"setInformativeText:",ns(vectors ?
+        tr("向量物件另存為 SVG。捨棄後，未儲存的向量編輯將遺失。",
+            "Save your artwork as an SVG file. Discarding changes will erase your unsaved vector edits.") :
+        tr("ORA 包含點陣圖層及向量原稿。捨棄後，未儲存的變更將遺失。",
+            "The ORA file includes your paint layers and original vector artwork. Discarding changes will erase your unsaved edits.")));
+    [msg1,alert,ns,vectors,tr] msg1(alert,"addButtonWithTitle:",ns(vectors ? tr("儲存 SVG","Save SVG") : tr("儲存 ORA","Save ORA")));
+    [msg1,alert,ns,tr] var cancelButton = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancelButton,msg,ns] msg1(cancelButton,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
-    [msg1,alert,ns] var discardButton = msg1(alert,"addButtonWithTitle:",ns("捨棄變更"));
+    [msg1,alert,ns,tr] var discardButton = msg1(alert,"addButtonWithTitle:",ns(tr("捨棄變更","Discard Changes")));
     [msg1,discardButton] msg1(discardButton,"setHasDestructiveAction:",1);
     [msg,alert] var choice = msg(alert,"runModal");
     [msg,alert] msg(alert,"release");

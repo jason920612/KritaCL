@@ -159,10 +159,10 @@ unverified proc uiPresetActive(idx) uses [brushStyle,uiNib,state,uiRadius,uiOpac
     [brushStyle,uiNib,idx,state,uiRadius,uiOpacity] return brushStyle()==uiNib(idx) &&
         state[0]==uiRadius(idx) && state[2]==uiOpacity(idx);
 }
-unverified proc uiBrushName(style) uses [] {
-    [style] return style==0 ? "圓筆" : style==1 ? "書法筆" : style==2 ? "柔邊筆" :
-        style==3 ? "粉筆" : style==4 ? "自訂筆尖" : style==5 ? "噴槍" : style==6 ? "混色筆" :
-        style==7 ? "鉛筆" : style==8 ? "水彩筆" : style==9 ? "粒子筆" : "自訂筆";
+unverified proc uiBrushName(style) uses [tr] {
+    [style,tr] return style==0 ? tr("圓筆","Round") : style==1 ? tr("書法筆","Calligraphy") : style==2 ? tr("柔邊筆","Soft") :
+        style==3 ? tr("粉筆","Chalk") : style==4 ? tr("自訂筆尖","Custom Tip") : style==5 ? tr("噴槍","Airbrush") : style==6 ? tr("混色筆","Smudge") :
+        style==7 ? tr("鉛筆","Pencil") : style==8 ? tr("水彩筆","Watercolor") : style==9 ? tr("粒子筆","Particle") : tr("自訂筆","Custom");
 }
 unverified proc uiNibName() uses [uiBrushName,brushStyle] {
     [uiBrushName,brushStyle] return uiBrushName(brushStyle());
@@ -369,7 +369,7 @@ unverified proc toleranceWidth(w) uses [uiClamp,uiSaveX] {
     [uiClamp,uiSaveX,w] return uiClamp(uiSaveX(w)-740,68,196);
 }
 
-unverified proc selectionToolbar(w) uses [marquee,label,uiRound,rect,selectionTolerance,uiSlider,toleranceWidth,uiValue] {
+unverified proc selectionToolbar(w) uses [marquee,label,uiRound,rect,selectionTolerance,uiSlider,toleranceWidth,uiValue,english,tr] {
     [marquee] var tool = marquee[0];
     [label,tool] label(150,29,11,12041670,tool==0 ? "R" : tool==1 ? "⇧ R" : tool==2 ? "A" : tool==3 ? "W" : "⇧ W");
     [rect] rect(190,12,1,32,4671823);
@@ -379,24 +379,26 @@ unverified proc selectionToolbar(w) uses [marquee,label,uiRound,rect,selectionTo
     [i] while (i<9) {
         [i] var x = 200+42*i+(i<5 ? 0 : 17);
         [i,tool,marquee] var active = i<5 ? tool==i : marquee[1]==i-5;
-        [uiRound,x,active,i] uiRound(x,12,38,32,active ? (i<5 ? 2513283 : 3704520) : 3750462);
-        [label,x,i,active] label(x+6,19,13,active ? 16777215 : 14935786,
-            i==0 ? "矩形" : i==1 ? "橢圓" : i==2 ? "套索" : i==3 ? "魔棒" : i==4 ? "同色" :
-            i==5 ? "取代" : i==6 ? "加入" : i==7 ? "減去" : "交集");
+        // Use the last button's full hit area for the English label.
+        [uiRound,x,active,i,english] uiRound(x,12,english() && i==8 ? 42 : 38,32,active ? (i<5 ? 2513283 : 3704520) : 3750462);
+        [english,i] var inset = english() ? (i==8 ? 2 : i>=2 && i<=4 ? 5 : i>=5 ? 9 : 7) : 6;
+        [label,x,inset,i,active,english,tr] label(x+inset,19,english() ? (i==8 ? 9 : 11) : 13,active ? 16777215 : 14935786,
+            i==0 ? tr("矩形","Rect") : i==1 ? tr("橢圓","Oval") : i==2 ? tr("套索","Lasso") : i==3 ? tr("魔棒","Wand") : i==4 ? tr("同色","Color") :
+            i==5 ? tr("取代","New") : i==6 ? tr("加入","Add") : i==7 ? tr("減去","Sub") : tr("交集","Intersect"));
         [i] i = i+1;
     }
     [tool] if (tool<3) {
-        [label] label(615,10,12,14935786,"⌘A 全選    ⌘D 取消");
-        [label,tool] return label(615,29,11,12041670,tool==2 ? "放開滑鼠自動閉合" : "⌘⇧I 反向選取");
+        [label,tr] label(615,10,12,14935786,tr("⌘A 全選    ⌘D 取消","⌘A All    ⌘D Deselect"));
+        [label,tool,tr] return label(615,29,11,12041670,tool==2 ? tr("放開滑鼠自動閉合","Release to close") : tr("⌘⇧I 反向選取","⌘⇧I Invert"));
     }
     [selectionTolerance] var value = selectionTolerance();
     [toleranceWidth,w] var sw = toleranceWidth(w);
-    [label] label(613,19,13,14935786,"容差");
+    [label,tr] label(613,19,13,14935786,tr("容差","Tol."));
     [uiSlider,sw,value] uiSlider(649,sw,(100*value+127)/255);
     [label,sw,uiValue,value] return label(662+sw,18,14,16053750,uiValue(value,""));
 }
 
-unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,selectionToolbar,uiSaveX,mirroredView,uiDiameter,opacityEditing] {
+unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiToolIcon,uiRound,uiTrack,uiSlider,uiValue,line,uiNibName,uiToolKind,layerCount,selectionToolbar,uiSaveX,mirroredView,uiDiameter,opacityEditing,tr,english] {
     [rect,w] rect(0,0,w,56,2434600);
     [rect,w] rect(0,55,w,1,4671823);
     [uiHistoryIcon] uiHistoryIcon(26,28,1,14935786);
@@ -404,17 +406,17 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     [rect] rect(94,12,1,32,4671823);
     [uiToolKind] var kind = uiToolKind();
     [uiToolIcon,state] uiToolIcon(126,28,state[3],state[19] ? 7715308 : 14935786);
-    [label,kind,uiNibName] label(150,kind<=1 || kind==6 ? 8 : 18,15,16053750,kind==0 ? uiNibName() : kind==1 ? "橡皮擦" :
-        kind==2 ? "滴管" : kind==3 ? "平移" : kind==4 ? "填色" : kind==5 ? "線性漸層" :
-        kind==6 ? "選取" : kind==7 ? "直線" : kind==8 ? "矩形" : kind==9 ? "橢圓" :
-        kind==11 ? "文字" : "編輯物件");
+    [label,kind,uiNibName,tr,english] label(150,kind<=1 || kind==6 ? 8 : 18,english() && (kind==6 || kind==8 || kind==9) ? 12 : 15,16053750,kind==0 ? uiNibName() : kind==1 ? tr("橡皮擦","Eraser") :
+        kind==2 ? tr("滴管","Picker") : kind==3 ? tr("平移","Pan") : kind==4 ? tr("填色","Fill") : kind==5 ? tr("線性漸層","Gradient") :
+        kind==6 ? tr("選取","Select") : kind==7 ? tr("直線","Line") : kind==8 ? tr("矩形","Rect") : kind==9 ? tr("橢圓","Oval") :
+        kind==11 ? tr("文字","Text") : tr("編輯物件","Edit Object"));
     [kind] if (kind<=1) {
-        [opacityEditing] if (opacityEditing()) { [label] label(150,30,11,8372203,"編輯遮罩"); }
-        else { [label] label(150,30,11,12041670,"⇧ 拖曳調筆徑"); }
+        [opacityEditing] if (opacityEditing()) { [label,tr] label(150,30,11,8372203,tr("編輯遮罩","Editing mask")); }
+        else { [label,tr] label(150,30,11,12041670,tr("⇧ 拖曳調筆徑","⇧ Drag to size")); }
     }
     [kind] if (kind==8 || kind==9) {
         [uiRound,state] uiRound(185,14,38,28,state[15] ? 2513283 : 3750462);
-        [label,state] label(191,19,13,16053750,state[15] ? "實心" : "外框");
+        [label,state,tr,english] label(english() ? (state[15] ? 196 : 192) : 191,19,13,16053750,state[15] ? tr("實心","Fill") : tr("外框","Line"));
     }
     [kind] if (kind!=6) {
         [uiRound,uiBackdrop] uiRound(243,22,24,22,16777215-uiBackdrop[0]);
@@ -424,42 +426,42 @@ unverified proc uiToolbar(w) uses [state,uiBackdrop,uiHistoryIcon,rect,label,uiT
     }
     [uiTrack,w] var sw = uiTrack(w);
     [kind,state] if (kind<=1 || kind==7 || ((kind==8 || kind==9) && !state[15])) {
-        [label,kind] label(300,18,14,14935786,kind>=7 ? "線寬" : "大小");
+        [label,kind,tr] label(300,18,14,14935786,kind>=7 ? tr("線寬","Width") : tr("大小","Size"));
         [uiSlider,sw,state] uiSlider(348,sw,(state[0]-1)*100/99);
         [label,sw,uiValue,uiDiameter] label(363+sw,18,14,16053750,uiValue(uiDiameter()," px"));
     }
     [kind] if (kind==6) { [selectionToolbar,w] selectionToolbar(w); }
     [kind,state] if ((kind>=2 && kind<=5) || ((kind==8 || kind==9) && state[15]) || kind>=10) {
-        [label,kind,layerCount,state] label(306,kind==3 ? 8 : 18,14,14935786,kind==2 ? "點選畫布取樣合成顏色" :
-            kind==3 ? "拖曳平移    滾輪縮放    0 符合視窗" :
-            kind==4 ? "填滿相連的同色區域" :
-            kind==5 ? "前景色 → 背景色    X 交換" :
-            kind==10 ? "點選向量物件，拖曳控制點調整形狀" :
-            kind==11 ? (layerCount()>=12 ? "圖層已滿，請先合併或刪除" :
-                !state[2] ? "請提高文字不透明度" : "點選畫布以新增文字圖層") :
-            "Y   切換外框與實心");
+        [label,kind,layerCount,state,tr,english] label(306,kind==3 ? 8 : 18,english() && kind==5 ? 12 : 14,14935786,kind==2 ? tr("點選畫布取樣合成顏色","Click to sample the composite") :
+            kind==3 ? tr("拖曳平移    滾輪縮放    0 符合視窗","Drag to pan    Scroll to zoom    0 Fit to window") :
+            kind==4 ? tr("填滿相連的同色區域","Fill adjacent matching pixels") :
+            kind==5 ? tr("前景色 → 背景色    X 交換","Foreground → Background   X Swap") :
+            kind==10 ? tr("點選向量物件，拖曳控制點調整形狀","Select an object and drag its handles to reshape it") :
+            kind==11 ? (layerCount()>=12 ? tr("圖層已滿，請先合併或刪除","Layer limit. Merge or delete first.") :
+                !state[2] ? tr("請提高文字不透明度","Increase text opacity") : tr("點選畫布以新增文字圖層","Click to add a text layer")) :
+            tr("Y   切換外框與實心","Y   Toggle outline and fill"));
         [kind] if (kind==3) {
-            [label] label(306,29,12,12041670,"⇧ + 空白鍵拖曳旋轉    4 / 6 每次旋轉 15°    5 歸零");
+            [label,tr] label(306,29,12,12041670,tr("⇧ + 空白鍵拖曳旋轉    4 / 6 每次旋轉 15°    5 歸零","⇧ Space drag to rotate    4 / 6 Rotate 15°    5 Reset"));
         }
     }
     [kind] if (kind<=1 || kind==4 || kind==5 || (kind>=7 && kind<=9) || kind==11) {
-        [label,sw] label(430+sw,18,14,14935786,"不透明度");
+        [label,sw,tr] label(430+sw,18,14,14935786,tr("不透明度","Opacity"));
         [uiSlider,sw,state] uiSlider(506+sw,sw,state[2]);
         [label,sw,uiValue,state] label(518+2*sw,18,14,16053750,uiValue(state[2],"%"));
     }
     [uiSaveX,w] var saveX = uiSaveX(w);
     [uiRound,saveX,mirroredView] uiRound(saveX-42,11,35,34,mirroredView() ? 3704520 : 3750462);
-    [label,saveX] label(saveX-36,19,12,16053750,"鏡像");
+    [label,saveX,tr,english] label(saveX-(english() ? 39 : 36),19,english() ? 10 : 12,16053750,tr("鏡像","Mirror"));
     [w] if (w<1200) {
         [uiRound,saveX] uiRound(saveX,11,77,34,2513283);
-        [label,saveX,state] return label(saveX+9,18,14,16053750,state[19] ? "儲存 SVG" : "儲存 ORA");
+        [label,saveX,state,tr,english] return label(saveX+(english() ? 7 : 9),18,english() ? 13 : 14,16053750,state[19] ? tr("儲存 SVG","Save SVG") : tr("儲存 ORA","Save ORA"));
     }
     [uiRound,w] uiRound(w-119,11,104,34,2513283);
     [line,w] line(w-102,19,w-102,30,2,16053750);
     [line,w] line(w-107,25,w-102,30,2,16053750);
     [line,w] line(w-97,25,w-102,30,2,16053750);
     [rect,w] rect(w-110,34,16,2,16053750);
-    [label,w,state] return label(w-87,18,14,16053750,state[19] ? "儲存 SVG" : "儲存 ORA");
+    [label,w,state,tr,english] return label(w-87,18,english() ? 13 : 14,16053750,state[19] ? tr("儲存 SVG","Save SVG") : tr("儲存 ORA","Save ORA"));
 }
 
 // Additional breathing space for large windows, without hiding the layer.
@@ -575,7 +577,7 @@ unverified proc uiPitch(h) uses [uiClamp] {
     [uiClamp,h] return uiClamp((h-198)/11,34,48);
 }
 
-unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,label,uiPitch,opacityToolAllowed] {
+unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,label,uiPitch,opacityToolAllowed,tr,english] {
     [rect,h] rect(0,56,52,h-82,2434600);
     [rect,h] rect(51,56,1,h-82,4671823);
     [] var idx = 0;
@@ -608,7 +610,7 @@ unverified proc uiRail(h) uses [rect,uiRound,uiToolIcon,state,line,smoothing,lab
     [line,fy0] line(21,fy0+44,30,fy0+48,2,14935786);
     [line,fy0] line(30,fy0+48,34,fy0+46,2,14935786);
     [line,fy0] line(34,fy0+46,38,fy0+40,2,14935786);
-    [label,fy0] label(14,fy0+57,12,16053750,"平滑");
+    [label,fy0,tr,english] label(english() ? 8 : 14,fy0+57,english() ? 10 : 12,16053750,tr("平滑","Smooth"));
     [] return 0;
 }
 
@@ -625,27 +627,28 @@ unverified proc uiEye(cx,cy,visible) uses [line,disk] {
     [line,cx,cy,c] return line(cx-7,cy+7,cx+7,cy-7,2,c);
 }
 
-unverified proc uiLayerControls(x,y,active,total,pct) uses [label,rect,uiValue,line,disk,opacityEditing] {
+unverified proc uiLayerControls(x,y,active,total,pct) uses [label,rect,uiValue,line,disk,opacityEditing,tr,english] {
     [rect,x,y] rect(x,y,248,1,4671823);
-    [label,x,y] label(x+19,y+7,13,16053750,"圖層");
-    [label,x,y,total,uiValue] label(x+46,y+9,10,12041670,uiValue(total,""));
+    [label,x,y,tr,english] label(x+(english() ? 16 : 19),y+7,english() ? 11 : 13,16053750,tr("圖層","Layers"));
+    [label,x,y,total,uiValue,english] label(x+(english() ? 53 : 46),y+9,english() ? 9 : 10,12041670,uiValue(total,""));
     [total] var c = total<12 ? 14935786 : 6448746;
-    [rect,x,y,c] rect(x+63,y+14,14,2,c);
-    [rect,x,y,c] rect(x+69,y+8,2,14,c);
+    [x,english] var plus = x+(english() ? 67 : 63);
+    [rect,plus,y,c] rect(plus,y+14,14,2,c);
+    [rect,plus,y,c] rect(plus+6,y+8,2,14,c);
     [active,total] c = active+1<total ? 14935786 : 6448746;
     [line,x,y,c] line(x+96,y+18,x+102,y+12,2,c);
     [line,x,y,c] line(x+102,y+12,x+108,y+18,2,c);
     [active] c = active>0 ? 14935786 : 6448746;
     [line,x,y,c] line(x+126,y+12,x+132,y+18,2,c);
     [line,x,y,c] line(x+132,y+18,x+138,y+12,2,c);
-    [label,x,y,opacityEditing] label(x+160,y+7,13,14935786,opacityEditing() ? "隱藏" : "清除");
+    [label,x,y,opacityEditing,tr] label(x+160,y+7,13,14935786,opacityEditing() ? tr("隱藏","Hide") : tr("清除","Clear"));
     [total] c = total>1 ? 14935786 : 6448746;
     [rect,x,y,c] rect(x+215,y+9,16,2,c);
     [rect,x,y,c] rect(x+220,y+6,6,2,c);
     [line,x,y,c] line(x+217,y+13,x+218,y+22,2,c);
     [line,x,y,c] line(x+218,y+22,x+228,y+22,2,c);
     [line,x,y,c] line(x+228,y+22,x+229,y+13,2,c);
-    [label,x,y] label(x+14,y+36,12,12041670,"不透明度");
+    [label,x,y,tr] label(x+14,y+36,12,12041670,tr("不透明度","Opacity"));
     [rect,x,y] rect(x+82,y+43,100,3,5725027);
     [pct] if (pct) { [rect,x,y,pct] rect(x+82,y+43,pct,3,7715308); }
     [disk,x,y,pct] disk(x+82+pct,y+44,6,16053750);
@@ -670,18 +673,36 @@ unverified proc uiLock(cx,cy,locked) uses [rect,line,disk] {
     [line,cx,cy,c] return line(cx-6,cy+7,cx+6,cy+7,1,c);
 }
 
-unverified proc uiBlendName(mode) uses [] {
+// Keep compact labels distinct at the narrowest nested layer width.
+// Pickers and dialogs always use the full blend mode names.
+unverified proc uiBlendName(mode) uses [english] {
+    [english] if (english()) {
+        [mode] return mode==0 ? "Norm" : mode==1 ? "Mult" : mode==2 ? "Scrn" :
+            mode==3 ? "Over" : mode==4 ? "Dark" : mode==5 ? "Light" :
+            mode==6 ? "Diff" : mode==7 ? "Excl" : mode==8 ? "Hard" :
+            mode==9 ? "Ddg" : mode==10 ? "Burn" : "Soft";
+    }
     [mode] return mode==0 ? "正常" : mode==1 ? "增值" : mode==2 ? "濾色" :
         mode==3 ? "覆蓋" : mode==4 ? "變暗" : mode==5 ? "變亮" :
         mode==6 ? "差異" : mode==7 ? "排除" : mode==8 ? "實光" :
         mode==9 ? "加亮" : mode==10 ? "加深" : "柔光";
 }
 
-unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBlendName] {
+unverified proc uiBlendFull(mode) uses [english,uiBlendName] {
+    [english] if (english()) {
+        [mode] return mode==0 ? "Normal" : mode==1 ? "Multiply" : mode==2 ? "Screen" :
+            mode==3 ? "Overlay" : mode==4 ? "Darken" : mode==5 ? "Lighten" :
+            mode==6 ? "Difference" : mode==7 ? "Exclusion" : mode==8 ? "Hard Light" :
+            mode==9 ? "Color Dodge" : mode==10 ? "Color Burn" : "Soft Light";
+    }
+    [mode,uiBlendName] return mode==1 ? "色彩增值" : mode==9 ? "顏色加亮" : mode==10 ? "顏色加深" : uiBlendName(mode);
+}
+
+unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBlendFull,tr,english] {
     [x,y,uiRound] uiRound(x+7,y-244,234,246,1052949);
     [x,y,uiRound] uiRound(x+8,y-246,232,245,6448746);
     [x,y,uiRound] uiRound(x+9,y-245,230,243,2434600);
-    [x,y,label] label(x+20,y-237,13,14935786,"混合模式");
+    [x,y,label,tr] label(x+20,y-237,13,14935786,tr("混合模式","Blend Mode"));
     [x,y,label] label(x+165,y-236,11,12041670,"⇧ [    /    ⇧ ]");
     [layerMode,layerActive] var mode = layerMode(layerActive());
     [] var i = 0;
@@ -689,14 +710,14 @@ unverified proc uiBlendMenu(x,y) uses [uiRound,label,layerMode,layerActive,uiBle
         [x,i] var bx = x+18+i%2*108;
         [y,i] var by = y-212+i/2*34;
         [uiRound,bx,by,i,mode] uiRound(bx,by,103,30,i==mode ? 2513283 : 3750462);
-        [label,bx,by,i,uiBlendName] label(bx+((i==1 || i==9 || i==10) ? 25 : 38),by+6,13,16053750,
-            i==1 ? "色彩增值" : i==9 ? "顏色加亮" : i==10 ? "顏色加深" : uiBlendName(i));
+        [label,bx,by,i,uiBlendFull,english] label(bx+(english() ? 12 : (i==1 || i==9 || i==10) ? 25 : 38),by+6,13,16053750,
+            uiBlendFull(i));
         [i] i = i+1;
     }
     [] return 0;
 }
 
-unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,opacityEditing,drawOpacityBadge] {
+unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActive,uiPicker,state,layerOpacity,uiLayerControls,uiRound,uiEye,layerVisible,layerId,label,uiValue,uiLock,layerLock,uiBlendName,layerMode,line,uiLayerRows,uiLayerOffset,layerGroup,layerMask,disk,layerNameLength,layerSlot,drawLayerName,stackInfo,folderList,drawFolderRow,folderOf,folderDepth,folderIndent,opacityBadge,opacityEditing,drawOpacityBadge,english,tr] {
     [uiLayerY,h] var y = uiLayerY(h);
     [uiLayerHeight,h] var pitch = uiLayerHeight(h);
     [layerCount] var total = layerCount();
@@ -737,14 +758,14 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
                 [parent,folderIndent,folderDepth,x,cy] var dx = parent ? folderIndent(x,cy,folderDepth(parent)) : 0;
                 [drawLayerName,plane,x,cy,visible,dx,parent] drawLayerName(plane,x+77+dx,cy-9,(parent ? 61 : 46)-dx,visible ? 16053750 : 8883867);
             } else {
-                [label,x,cy,visible,group,clipped] label(x+77,cy-9,13,visible ? 16053750 : 8883867,
-                    group==1 ? "A 組" : group==2 ? "B 組" : group==3 ? "C 組" : clipped ? "遮罩" : "圖層");
-                [label,x,cy,visible,uiValue,layerId,plane] label(x+107,cy-9,13,visible ? 16053750 : 8883867,uiValue(layerId(plane),""));
+                [label,x,cy,visible,group,clipped,english,tr] label(x+(english() ? 75 : 77),cy-9,english() ? 11 : 13,visible ? 16053750 : 8883867,
+                    group==1 ? tr("A 組","Set A") : group==2 ? tr("B 組","Set B") : group==3 ? tr("C 組","Set C") : clipped ? tr("遮罩","Mask") : tr("圖層","Layer"));
+                [label,x,cy,visible,uiValue,layerId,plane,english] label(x+107,cy-9,english() ? 11 : 13,visible ? 16053750 : 8883867,uiValue(layerId(plane),""));
             }
             [clipped] if (clipped) { [disk,x,cy] disk(x+71,cy,3,16700276); }
             [uiRound,x,cy,chosen,parent] uiRound(x+(parent ? 141 : 126),cy-9,parent ? 42 : 57,18,chosen ? 2513283 : 3750462);
-            [label,x,cy,uiBlendName,layerMode,plane,parent] label(x+(parent ? 144 : 133),cy-8,12,14935786,uiBlendName(layerMode(plane)));
-            [x,parent] var arrow = x+(parent ? 175 : 169);
+            [label,x,cy,uiBlendName,layerMode,plane,parent,english] label(x+(parent ? 144 : english() ? 131 : 133),cy-8,english() && parent ? 10 : 12,14935786,uiBlendName(layerMode(plane)));
+            [x,parent,english] var arrow = x+(parent ? (english() ? 176 : 175) : 169);
             [line,arrow,cy] line(arrow-4,cy-1,arrow,cy+3,1,14935786);
             [line,arrow,cy] line(arrow,cy+3,arrow+4,cy-1,1,14935786);
             [opacityBadge,plane] var badge = opacityBadge(plane);
@@ -760,13 +781,13 @@ unverified proc uiLayers(x,h) uses [uiLayerY,uiLayerHeight,layerCount,layerActiv
 }
 
 // The compact preview uses the same area sampling as the canvas.
-unverified proc uiSavedTip(x,y,height) uses [prepareTip,tipStamp,state,brushStyle,uiRound,label,rect] {
+unverified proc uiSavedTip(x,y,height) uses [prepareTip,tipStamp,state,brushStyle,uiRound,label,rect,tr,english] {
     [height] var radius = height==19 ? 6 : 8;
     [prepareTip,radius] if (!prepareTip(radius)) { [] return 0; }
     [radius] var side = 2*radius+1;
     [uiRound,x,y,height,state,brushStyle] uiRound(x,y,94,height,!state[3] && brushStyle()==4 ? 7715308 : 4671823);
     [uiRound,x,y,height] uiRound(x+1,y+1,92,height-2,2303531);
-    [label,x,y,height] label(x+31,y+(height-17)/2,13,16053750,"自訂筆尖");
+    [label,x,y,height,tr,english] label(x+31,y+(height-17)/2,english() ? 11 : 13,16053750,tr("自訂筆尖","Saved Tip"));
     [] var i = 0;
     [i,side] while (i<side*side) {
         [tipStamp,i] var alpha = tipStamp[i];
@@ -778,15 +799,15 @@ unverified proc uiSavedTip(x,y,height) uses [prepareTip,tipStamp,state,brushStyl
     [] return 1;
 }
 
-unverified proc uiBrushHeader(x,h) uses [uiBrushHeaderY,state,rect,uiRound,label,uiSavedTip,disk] {
+unverified proc uiBrushHeader(x,h) uses [uiBrushHeaderY,state,rect,uiRound,label,uiSavedTip,disk,tr,english] {
     [uiBrushHeaderY,h] var y = uiBrushHeaderY(h);
     [h] var height = h<650 ? 19 : 27;
     [state] var page = state[26];
     [uiRound,x,y,height] uiRound(x+20,y,114,height,1710877);
     [uiRound,x,page,y,height] uiRound(x+21+37*page,y+1,37,height-2,2513283);
-    [label,x,y,height,page] label(x+27,y+(height-16)/2,12,page==0 ? 16777215 : 12041670,"基本");
-    [label,x,y,height,page] label(x+64,y+(height-16)/2,12,page==1 ? 16777215 : 12041670,"進階");
-    [label,x,y,height,page] label(x+101,y+(height-16)/2,12,page==2 ? 16777215 : 12041670,"特效");
+    [label,x,y,height,page,tr,english] label(x+(english() ? 26 : 27),y+(height-16)/2,english() ? 11 : 12,page==0 ? 16777215 : 12041670,tr("基本","Basic"));
+    [label,x,y,height,page,tr,english] label(x+(english() ? 66 : 64),y+(height-16)/2,12,page==1 ? 16777215 : 12041670,tr("進階","Adv"));
+    [label,x,y,height,page,tr,english] label(x+(english() ? 106 : 101),y+(height-16)/2,12,page==2 ? 16777215 : 12041670,tr("特效","FX"));
     [page,uiSavedTip,x,y,height] if (!page && uiSavedTip(x+138,y,height)) { [] return 1; }
     [uiRound,x,y,height] uiRound(x+138,y,94,height,3750462);
     [y,height] var cy = y+height/2;
@@ -794,7 +815,7 @@ unverified proc uiBrushHeader(x,h) uses [uiBrushHeaderY,state,rect,uiRound,label
     [rect,x,cy] rect(x+147,cy+3,13,1,14935786);
     [disk,x,cy] disk(x+151,cy-3,2,14935786);
     [disk,x,cy] disk(x+156,cy+3,2,14935786);
-    [label,x,y,height] return label(x+166,y+(height-16)/2,12,14935786,"筆刷設定…");
+    [label,x,y,height,tr] return label(x+166,y+(height-16)/2,12,14935786,tr("筆刷設定…","Settings…"));
 }
 
 // Deterministic miniatures sample a tapered S-curve. Vary their texture
@@ -922,7 +943,7 @@ unverified proc uiCardStroke(cx,cy,style,value,short,bg) uses [uiEngineStroke,ui
     [uiCustomStamp,cx,cy,short,value,bg] return uiCustomStamp(cx+19,cy+2,short ? 6 : 7,value/2,bg);
 }
 
-unverified proc uiEngineCards(x,y,height) uses [state,brushStyle,sprayFlow,smudgeLoad,pencilGrain,waterWetness,particleCount,customStrength,uiRound,uiCardStroke,label,uiBrushName,uiValue] {
+unverified proc uiEngineCards(x,y,height) uses [state,brushStyle,sprayFlow,smudgeLoad,pencilGrain,waterWetness,particleCount,customStrength,uiRound,uiCardStroke,label,uiBrushName,uiValue,english,tr] {
     [state] var first = state[26]==2 ? 8 : 5;
     [first] var style = first;
     [style,first] while (style<first+3) {
@@ -936,14 +957,16 @@ unverified proc uiEngineCards(x,y,height) uses [state,brushStyle,sprayFlow,smudg
         [uiRound,bx,y,height,bg] uiRound(bx+1,y+1,66,height-2,bg);
         [height] var short = height<60;
         [uiCardStroke,bx,y,height,style,value,short,bg] uiCardStroke(bx+34,y+(short ? 11 : (height-34)/2),style,value,short,bg);
-        [label,bx,y,height,short,style,uiBrushName] label(bx+(style==6 || style>=8 ? 15 : 21),y+height-(short ? 32 : 37),
-            13,16053750,uiBrushName(style));
-        [short] var size = short ? 10 : 11;
+        [label,bx,y,height,short,style,uiBrushName,english] label(bx+(english() ? (style==8 ? 4 : style==7 ? 18 : style==9 ? 13 : 10) : style==6 || style>=8 ? 15 : 21),y+height-(short ? 32 : 37),
+            english() ? 12 : 13,16053750,uiBrushName(style));
+        [short,english] var size = short || english() ? 10 : 11;
         [height,y,short] var ty = y+height-(short ? 17 : 19);
-        [bx,value,short,style] var tx = bx+(value<10 ? 13 : value<100 ? 10 : 7)+(short ? 1 : -1)+(style==9 ? 5 : 0);
-        [label,tx,ty,size,style,chosen] label(tx,ty,size,chosen ? 13951487 : 12041670,style==5 ? "流量" : style==6 ? "帶色" :
-            style==7 ? "顆粒" : style==8 ? "水量" : style==9 ? "粒子" : "強度");
-        [label,tx,ty,size,chosen,value,uiValue,style] label(tx+2*size+4,ty,size,chosen ? 13951487 : 12041670,uiValue(value,style==9 ? "" : "%"));
+        [bx,value,short,style,english] var tx = bx+(english() ? (value<10 ? 12 : value<100 ? 8 : 5)+(style==9 ? 4 : 0) :
+            (value<10 ? 13 : value<100 ? 10 : 7)+(short ? 1 : -1)+(style==9 ? 5 : 0));
+        [label,tx,ty,size,style,chosen,tr] label(tx,ty,size,chosen ? 13951487 : 12041670,style==5 ? tr("流量","Flow") : style==6 ? tr("帶色","Load") :
+            style==7 ? tr("顆粒","Grain") : style==8 ? tr("水量","Water") : style==9 ? tr("粒子","Count") : tr("強度","Power"));
+        [label,tx,ty,size,chosen,value,uiValue,style,english] label(tx+(english() ? (style<=6 ? 26 : style==7 ? 29 : 32) : 2*size+4),
+            ty,size,chosen ? 13951487 : 12041670,uiValue(value,style==9 ? "" : "%"));
         [style] style = style+1;
     }
     [] return 1;
@@ -968,9 +991,9 @@ unverified proc uiBrushDock(x,h) uses [uiBrushHeader,uiPresetY,uiPresetPitch,sta
     [] return 1;
 }
 
-unverified proc uiColorDock(x,top,h) uses [uiGap,uiWheel,state,label,uiValue,uiSwatch,uiRound,uiChipY] {
+unverified proc uiColorDock(x,top,h) uses [uiGap,uiWheel,state,label,uiValue,uiSwatch,uiRound,uiChipY,tr] {
     [uiGap,h] var gap = uiGap(h);
-    [label,x,top] label(x+22,top+12,14,16053750,"色彩");
+    [label,x,top,tr] label(x+22,top+12,14,16053750,tr("色彩","Color"));
     [state] var c = state[1];
     [uiRound,x,top] uiRound(x+63,top+9,174,24,3750462);
     [label,x,uiValue,c,top] label(x+87,top+13,12,12041670,uiValue(c/65536,""));
@@ -980,7 +1003,7 @@ unverified proc uiColorDock(x,top,h) uses [uiGap,uiWheel,state,label,uiValue,uiS
     [label,x,top] label(x+129,top+13,12,8232273,"G");
     [label,x,top] label(x+187,top+13,12,7715308,"B");
     [uiWheel,x,gap,top] uiWheel(x+124,top+134+gap);
-    [h] if (h>=650) { [label,x,gap,top] label(x+16,top+237+gap*2,12,12041670,"色票"); }
+    [h] if (h>=650) { [label,x,gap,top,tr] label(x+16,top+237+gap*2,12,12041670,tr("色票","Swatches")); }
     [] var idx = 0;
     [idx] while (idx<8) {
         [uiSwatch,idx] var chip = uiSwatch(idx);
@@ -1002,8 +1025,8 @@ unverified proc uiBlendBase(h) uses [uiLayerY] {
     [uiLayerY,h] var y = uiLayerY(h);
     [y] return y<302 ? 302 : y;
 }
-unverified proc dockTitle(id) uses [] {
-    [id] return id==0 ? "色彩" : id==1 ? "筆刷" : "圖層";
+unverified proc dockTitle(id) uses [tr] {
+    [id,tr] return id==0 ? tr("色彩","Color") : id==1 ? tr("筆刷","Brushes") : tr("圖層","Layers");
 }
 unverified proc uiDockGrip(id,x,y,h) uses [rect,dockFolded,label,dockTitle,line] {
     [dockFolded,id] var folded = dockFolded(id);
@@ -1061,7 +1084,7 @@ unverified proc uiDocumentSize() uses [capture,num,put,finish,docWidth,docHeight
 
 // The paper control stays visible while the left side shows pointer data.
 // A white or checked swatch indicates the document's current background.
-unverified proc uiPaperButton(x,y) uses [transparentPaper,uiRound,rect,label] {
+unverified proc uiPaperButton(x,y) uses [transparentPaper,uiRound,rect,label,tr,english] {
     [transparentPaper] var clear = transparentPaper();
     [uiRound,x,y,clear] uiRound(x,y+3,55,20,clear ? 2513283 : 3750462);
     [rect,x,y] rect(x+7,y+7,12,12,16777215);
@@ -1069,7 +1092,7 @@ unverified proc uiPaperButton(x,y) uses [transparentPaper,uiRound,rect,label] {
         [rect,x,y] rect(x+7,y+7,6,6,10330535);
         [rect,x,y] rect(x+13,y+13,6,6,10330535);
     }
-    [label,x,y,clear] return label(x+24,y+5,12,16053750,clear ? "透明" : "白底");
+    [label,x,y,clear,tr,english] return label(x+(english() ? 23 : 24),y+5,english() ? 10 : 12,16053750,clear ? tr("透明","Clear") : tr("白底","White"));
 }
 
 unverified proc uiAngleText(degrees) uses [capture,put,num,finish] {
@@ -1099,7 +1122,7 @@ unverified proc uiAngleButton(x,y) uses [viewAngle,uiRound,disk,rect,line,label,
 
 // Keep the first 250 pt free for cursorStatus and the following 125 pt
 // for vector controls, even at the minimum window width of 900 pt.
-unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize,stackInfo,uiPaperButton,uiAngleButton,opacityEditing,opacityStatus] {
+unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorStatus,uiDocumentSize,stackInfo,uiPaperButton,uiAngleButton,opacityEditing,opacityStatus,tr,english] {
     [h] var y = h-26;
     [rect,w,y] rect(0,y,w,26,2434600);
     [rect,w,y] rect(0,y,w,1,4671823);
@@ -1112,13 +1135,13 @@ unverified proc uiStatus(w,h) uses [rect,label,uiValue,state,uiRound,uiVectorSta
         [uiRound,w,y] uiRound(w-514,y+3,60,20,3750462);
         [uiRound,w,y] uiRound(w-448,y+3,66,20,3750462);
         [uiRound,w,y] uiRound(w-376,y+3,66,20,3750462);
-        [label,w,y] label(w-508,y+5,12,14935786,"匯入圖片");
-        [label,w,y] label(w-443,y+5,12,14935786,"匯出 JPEG");
-        [label,w,y] label(w-369,y+5,12,14935786,"匯出 PNG");
+        [label,w,y,tr,english] label(w-(english() ? 502 : 508),y+5,12,14935786,tr("匯入圖片","Import"));
+        [label,w,y,tr,english] label(w-443,y+5,english() ? 11 : 12,14935786,tr("匯出 JPEG","Save JPEG"));
+        [label,w,y,tr,english] label(w-369,y+5,english() ? 11 : 12,14935786,tr("匯出 PNG","Save PNG"));
     }
     [uiPaperButton,w,y] uiPaperButton(w-304,y);
     [uiAngleButton,w,y] uiAngleButton(w-243,y);
-    [label,w,y] label(w-163,y+5,12,14935786,"符合視窗");
+    [label,w,y,tr,english] label(w-(english() ? 161 : 163),y+5,12,14935786,tr("符合視窗","Fit View"));
     [rect,w,y] rect(w-105,y+5,1,16,4671823);
     [rect,w,y] rect(w-92,y+13,11,2,14935786);
     [label,w,y,state,uiValue] label(w-(state[4]<10 ? 60 : state[4]<100 ? 64 : 68),y+5,12,16053750,uiValue(state[4],"%"));

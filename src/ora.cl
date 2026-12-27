@@ -219,12 +219,14 @@ unverified proc saveORA(url) uses [msg,oraArchive,msg2] {
     [archive,msg2,url] return archive && msg2(archive,"writeToURL:atomically:",url,1);
 }
 
-unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish,bindSavedProject] {
+unverified proc saveOraPanel() uses [classOf,msg,msg1,ns,saveORA,draftRelinquish,bindSavedProject,tr] {
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("儲存完整專案。其他編輯器可能無法還原向量、連動標籤、遮罩與「排除」混合模式。"));
-    [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.ora"));
-    [msg1,panel,ns] msg1(panel,"setPrompt:",ns("儲存"));
+    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        "儲存完整專案。其他編輯器可能無法還原向量、連動標籤、遮罩與「排除」混合模式。",
+        "Save the complete project. Other editors may not preserve vector artwork, layer links, masks, or the Exclusion blend mode.")));
+    [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.ora","Untitled.ora")));
+    [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("儲存","Save")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
     [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
     [msg1,classOf,ns] var ora = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("ora"));

@@ -220,19 +220,19 @@ unverified proc drawVectorHandles(w,h) uses [vectorEditing,vectorSelected,vector
     [line,cx,cy] return line(cx,cy-3,cx,cy+3,2,2915255);
 }
 
-unverified proc vectorStatusText() uses [vectorGet,vectorSelected,vectorEditing,uiValue,vectorCount] {
+unverified proc vectorStatusText() uses [tr,vectorGet,vectorSelected,vectorEditing,uiValue,vectorCount] {
     [vectorGet,vectorSelected] var radius = vectorGet(vectorSelected(),5);
     [vectorEditing,radius] if (vectorEditing() && radius>100) {
-        [uiValue,radius] return uiValue(radius*2," px 線寬");
+        [tr,uiValue,radius] return uiValue(radius*2,tr(" px 線寬"," px stroke"));
     }
-    [uiValue,vectorCount] return uiValue(vectorCount()," 個物件");
+    [tr,uiValue,vectorCount] return uiValue(vectorCount(),tr(" 個物件",vectorCount()==1 ? " object" : " objects"));
 }
 
-unverified proc uiVectorStatus(w,y) uses [uiRound,label,vectorMode,vectorEditing,vectorStatusText] {
+unverified proc uiVectorStatus(w,y) uses [tr,uiRound,label,vectorMode,vectorEditing,vectorStatusText] {
     [uiRound,y,vectorMode] uiRound(255,y+3,57,20,vectorMode() ? 2513283 : 3750462);
     [uiRound,y,vectorEditing] uiRound(318,y+3,57,20,vectorEditing() ? 2513283 : 3750462);
-    [label,y] label(263,y+5,12,14935786,"向量 K");
-    [label,y] label(326,y+5,12,14935786,"編輯 M");
+    [tr,label,y] label(263,y+5,12,14935786,tr("向量 K","Draw K"));
+    [tr,label,y] label(326,y+5,12,14935786,tr("編輯 M","Edit M"));
     [w,vectorMode] if (w>=1000 && vectorMode()) {
         [label,y,vectorStatusText] label(389,y+5,12,12041670,vectorStatusText());
     }

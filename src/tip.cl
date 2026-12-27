@@ -83,13 +83,15 @@ unverified proc tipRestore(defaults) uses [msg1,ns,classOf,msg,load32,memAlloc,s
 }
 
 // 1 imported, 0 cancelled, -1 unavailable, invalid or empty tip.
-unverified proc importTipPanel() uses [msg,classOf,msg1,ns,importTip,tipStore] {
+unverified proc importTipPanel() uses [msg,classOf,msg1,ns,importTip,tipStore,tr] {
     [msg,classOf] var panel = msg(classOf("NSOpenPanel"),"openPanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setPrompt:",ns("匯入筆尖"));
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("請選擇透明背景或白底黑圖的 PNG。最長邊會縮至 256 像素以內。"));
+    [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("匯入筆尖","Import Brush Tip")));
+    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        "請選擇透明背景或白底黑圖的 PNG。最長邊會縮至 256 像素以內。",
+        "Choose a PNG with a transparent background or black artwork on white. If needed, the longest side will be scaled down to 256 px.")));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithIdentifier:",ns("public.png"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

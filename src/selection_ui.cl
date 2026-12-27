@@ -1,31 +1,31 @@
 // The selection belongs to the workspace. Menu state and preview textures
 // stay separate from the document, layer undo history and exported pixels.
 buffer selectionItems[17];
-unverified proc installSelectionMenu(bar) uses [menuGroup,menuItem,selectionItems,msg1,msg,classOf] {
-    [menuGroup,bar] var group = menuGroup(bar,"選取");
+unverified proc installSelectionMenu(bar) uses [menuGroup,menuItem,selectionItems,msg1,msg,classOf,tr] {
+    [menuGroup,bar,tr] var group = menuGroup(bar,tr("選取","Select"));
     [msg1,group] msg1(group,"setAutoenablesItems:",0);
-    [selectionItems,menuItem,group] selectionItems[0] = menuItem(group,"矩形選取  Rectangle","r",0,370);
-    [selectionItems,menuItem,group] selectionItems[1] = menuItem(group,"橢圓選取  Ellipse","r",131072,371);
-    [selectionItems,menuItem,group] selectionItems[2] = menuItem(group,"套索選取  Lasso","a",0,372);
-    [selectionItems,menuItem,group] selectionItems[3] = menuItem(group,"魔棒選取相連區域  Magic Wand","w",0,373);
-    [selectionItems,menuItem,group] selectionItems[4] = menuItem(group,"選取所有相近色  Similar Color","w",131072,374);
-    [menuItem,group] menuItem(group,"設定容差  Tolerance…","",0,379);
+    [selectionItems,menuItem,group,tr] selectionItems[0] = menuItem(group,tr("矩形選取  Rectangle","Rectangular Selection"),"r",0,370);
+    [selectionItems,menuItem,group,tr] selectionItems[1] = menuItem(group,tr("橢圓選取  Ellipse","Elliptical Selection"),"r",131072,371);
+    [selectionItems,menuItem,group,tr] selectionItems[2] = menuItem(group,tr("套索選取  Lasso","Lasso"),"a",0,372);
+    [selectionItems,menuItem,group,tr] selectionItems[3] = menuItem(group,tr("魔棒選取相連區域  Magic Wand","Magic Wand"),"w",0,373);
+    [selectionItems,menuItem,group,tr] selectionItems[4] = menuItem(group,tr("選取所有相近色  Similar Color","Select Similar Colors"),"w",131072,374);
+    [menuItem,group,tr] menuItem(group,tr("設定容差  Tolerance…","Set Tolerance…"),"",0,379);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [selectionItems,menuItem,group] selectionItems[5] = menuItem(group,"取代選取範圍  Replace","",0,375);
-    [selectionItems,menuItem,group] selectionItems[6] = menuItem(group,"加入選取範圍  Add","",0,376);
-    [selectionItems,menuItem,group] selectionItems[7] = menuItem(group,"減去選取範圍  Subtract","",0,377);
-    [selectionItems,menuItem,group] selectionItems[8] = menuItem(group,"保留交集  Intersect","",0,378);
+    [selectionItems,menuItem,group,tr] selectionItems[5] = menuItem(group,tr("取代選取範圍  Replace","Replace Selection"),"",0,375);
+    [selectionItems,menuItem,group,tr] selectionItems[6] = menuItem(group,tr("加入選取範圍  Add","Add to Selection"),"",0,376);
+    [selectionItems,menuItem,group,tr] selectionItems[7] = menuItem(group,tr("減去選取範圍  Subtract","Subtract from Selection"),"",0,377);
+    [selectionItems,menuItem,group,tr] selectionItems[8] = menuItem(group,tr("保留交集  Intersect","Intersect with Selection"),"",0,378);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [selectionItems,menuItem,group] selectionItems[10] = menuItem(group,"選取圖層非透明像素  Select Opaque","a",1179648,381);
-    [selectionItems,menuItem,group] selectionItems[9] = menuItem(group,"反向選取  Invert","i",1179648,380);
+    [selectionItems,menuItem,group,tr] selectionItems[10] = menuItem(group,tr("選取圖層非透明像素  Select Opaque","Select Opaque Pixels"),"a",1179648,381);
+    [selectionItems,menuItem,group,tr] selectionItems[9] = menuItem(group,tr("反向選取  Invert","Invert Selection"),"i",1179648,380);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [selectionItems,menuItem,group] selectionItems[11] = menuItem(group,"羽化選區  Feather…","",0,382);
-    [selectionItems,menuItem,group] selectionItems[12] = menuItem(group,"擴大  Grow…","",0,383);
-    [selectionItems,menuItem,group] selectionItems[13] = menuItem(group,"縮小  Shrink…","",0,384);
-    [selectionItems,menuItem,group] selectionItems[14] = menuItem(group,"邊框  Border…","",0,385);
+    [selectionItems,menuItem,group,tr] selectionItems[11] = menuItem(group,tr("羽化選區  Feather…","Feather…"),"",0,382);
+    [selectionItems,menuItem,group,tr] selectionItems[12] = menuItem(group,tr("擴大  Grow…","Grow…"),"",0,383);
+    [selectionItems,menuItem,group,tr] selectionItems[13] = menuItem(group,tr("縮小  Shrink…","Shrink…"),"",0,384);
+    [selectionItems,menuItem,group,tr] selectionItems[14] = menuItem(group,tr("邊框  Border…","Border…"),"",0,385);
     [msg1,group,msg,classOf] msg1(group,"addItem:",msg(classOf("NSMenuItem"),"separatorItem"));
-    [selectionItems,menuItem,group] selectionItems[15] = menuItem(group,"復原選取  Undo Selection","z",1572864,386);
-    [selectionItems,menuItem,group] selectionItems[16] = menuItem(group,"重做選取  Redo Selection","z",1703936,387);
+    [selectionItems,menuItem,group,tr] selectionItems[15] = menuItem(group,tr("復原選取  Undo Selection","Undo Selection"),"z",1572864,386);
+    [selectionItems,menuItem,group,tr] selectionItems[16] = menuItem(group,tr("重做選取  Redo Selection","Redo Selection"),"z",1703936,387);
     [] return 1;
 }
 
@@ -46,7 +46,7 @@ unverified proc refreshSelectionMenu() uses [selectionItems,marquee,state,msg1,s
     [] return 1;
 }
 
-unverified proc selectionCommand(tag,w,h) uses [keyEvent,marquee,msg,msg1,msgV,ns,classOf,vec,transformField,transformNumber,uiValue,selectionTolerance,selectionAdjustCommand] {
+unverified proc selectionCommand(tag,w,h) uses [keyEvent,marquee,msg,msg1,msgV,ns,classOf,vec,transformField,transformNumber,uiValue,selectionTolerance,selectionAdjustCommand,tr] {
     [tag] if (tag>=382) { [selectionAdjustCommand,tag] return selectionAdjustCommand(tag); }
     [tag] if (tag<=374) {
         [keyEvent,tag,w,h] return keyEvent(tag<=371 ? 15 : tag==372 ? 0 : 13,
@@ -55,18 +55,18 @@ unverified proc selectionCommand(tag,w,h) uses [keyEvent,marquee,msg,msg1,msgV,n
     [tag] if (tag<=378) { [marquee,tag] marquee[1] = tag-375; [] return 1; }
     [tag] if (tag>=380) { [keyEvent,tag,w,h] return keyEvent(tag==380 ? 34 : 0,1179648,w,h); }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("魔棒與相近色選取"));
-    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("在目前圖層比對顏色與透明度。容差為 0 時只選取完全相同的像素。"));
+    [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("魔棒與相近色選取","Magic Wand and Similar Colors")));
+    [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr("在目前圖層比對顏色與透明度。容差為 0 時只選取完全相同的像素。","Compare color and opacity on the active layer. Use a tolerance of 0 to select exact matches only.")));
     [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,34)),"autorelease");
-    [transformField,view,uiValue,selectionTolerance] var field = transformField(view,5,"容差  Tolerance（0–255）",uiValue(selectionTolerance(),""));
+    [transformField,view,uiValue,selectionTolerance,tr] var field = transformField(view,5,tr("容差  Tolerance（0–255）","Tolerance (0–255)"),uiValue(selectionTolerance(),""));
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,msg,alert,field] msg1(msg(alert,"window"),"setInitialFirstResponder:",field);
     [msg,alert] while (msg(alert,"runModal")==1000) {
         [transformNumber,field] var value = transformNumber(field,0,255);
         [value] if (value<=255) { [marquee,value] marquee[2] = value+1; [] return 1; }
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 0 至 255 的整數。"));
+        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr("請輸入 0 至 255 的整數。","Enter a whole number from 0 to 255.")));
     }
     [] return 1;
 }
@@ -139,7 +139,7 @@ unverified proc selectionProof(view,kind,radius) uses [selectAdjustedMap,memAllo
 }
 
 buffer selectionRadius[1]; // last applied pixel radius, zero means the initial 8
-unverified proc selectionAdjustCommand(tag) uses [state,selection,paintUp,cancelSelectionGesture,dismissPickers,selectUndo,selectRedo,selectionRadius,msg,msg1,msgV,ns,classOf,vec,transformField,transformNumber,uiValue,selectionProof,selectAdjust] {
+unverified proc selectionAdjustCommand(tag) uses [state,selection,paintUp,cancelSelectionGesture,dismissPickers,selectUndo,selectRedo,selectionRadius,msg,msg1,msgV,ns,classOf,vec,transformField,transformNumber,uiValue,selectionProof,selectAdjust,tr] {
     [state,tag,selection] if (state[19] || tag<382 || tag>387 || (tag<386 && !selection[0])) { [] return 0; }
     [paintUp] paintUp();
     [cancelSelectionGesture] cancelSelectionGesture();
@@ -150,52 +150,52 @@ unverified proc selectionAdjustCommand(tag) uses [state,selection,paintUp,cancel
     [tag] var kind = tag-382;
     [selectionRadius] var radius = selectionRadius[0] ? selectionRadius[0] : 8;
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-    [msg1,alert,ns,kind] msg1(alert,"setMessageText:",ns(kind==0 ? "羽化選區  Feather" :
-        kind==1 ? "擴大選區  Grow" : kind==2 ? "縮小選區  Shrink" : "選取邊框  Border"));
+    [msg1,alert,ns,kind,tr] msg1(alert,"setMessageText:",ns(kind==0 ? tr("羽化選區  Feather","Feather Selection") :
+        kind==1 ? tr("擴大選區  Grow","Grow Selection") : kind==2 ? tr("縮小選區  Shrink","Shrink Selection") : tr("選取邊框  Border","Selection Border")));
     [msg,msgV,classOf,vec] var panel = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,226)),"autorelease");
     [msg,msgV,classOf,vec] var preview = msg(msgV(msg(classOf("NSImageView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,33,320,152)),"autorelease");
-    [msg1,preview,ns] msg1(preview,"setAccessibilityLabel:",ns("選區遮罩調整前後比較"));
+    [msg1,preview,ns,tr] msg1(preview,"setAccessibilityLabel:",ns(tr("選區遮罩調整前後比較","Selection mask before and after adjustment")));
     [msg1,panel,preview] msg1(panel,"addSubview:",preview);
-    [msg1,classOf,ns] var before = msg1(classOf("NSTextField"),"labelWithString:",ns("目前選區"));
-    [msg1,classOf,ns] var after = msg1(classOf("NSTextField"),"labelWithString:",ns("預覽"));
+    [msg1,classOf,ns,tr] var before = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("目前選區","Current Selection")));
+    [msg1,classOf,ns,tr] var after = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("預覽","Preview")));
     [msgV,before,vec] msgV(before,"setFrame:",0,0,0,0,vec(0,4,152,22));
     [msgV,after,vec] msgV(after,"setFrame:",0,0,0,0,vec(168,4,152,22));
     [msg1,before] msg1(before,"setAlignment:",1);
     [msg1,after] msg1(after,"setAlignment:",1);
     [msg1,panel,before] msg1(panel,"addSubview:",before);
     [msg1,panel,after] msg1(panel,"addSubview:",after);
-    [transformField,panel,uiValue,radius] var field = transformField(panel,197,"半徑  Radius（1–128 px）",uiValue(radius,""));
-    [msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns("選區半徑（像素）"));
+    [transformField,panel,uiValue,radius,tr] var field = transformField(panel,197,tr("半徑  Radius（1–128 px）","Radius (1–128 px)"),uiValue(radius,""));
+    [msg1,field,ns,tr] msg1(field,"setAccessibilityLabel:",ns(tr("選區半徑（像素）","Selection radius in pixels")));
     [alert,panel,preview,field] if (!alert || !panel || !preview || !field) { [] return 1; }
     [msg1,alert,panel] msg1(alert,"setAccessoryView:",panel);
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("預覽"));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("預覽","Preview")));
     [msg1,msg,alert,field] msg1(msg(alert,"window"),"setInitialFirstResponder:",field);
     [] var update = 1;
     [] var running = 1;
     [running] while (running) {
         [update] if (update) {
             [selectionProof,preview,kind,radius] var proof = selectionProof(preview,kind,radius);
-            [msg1,after,ns,uiValue,radius] msg1(after,"setStringValue:",msg1(ns("預覽  ·  "),"stringByAppendingString:",ns(uiValue(radius," px"))));
+            [msg1,after,ns,uiValue,radius,tr] msg1(after,"setStringValue:",msg1(ns(tr("預覽  ·  ","Preview  ·  ")),"stringByAppendingString:",ns(uiValue(radius," px"))));
             [proof] if (!proof) { [msg1,preview] msg1(preview,"setImage:",0); }
-            [msg1,alert,ns,proof] msg1(alert,"setInformativeText:",ns(!proof ? "無法建立預覽，請調整半徑後再試。" :
-                proof==2 ? "調整後的選區為空白。套用後會取消選取。" :
-                "白色代表完全選取，灰色愈亮，選取強度愈高。變更半徑後，按「預覽」比較結果。"));
+            [msg1,alert,ns,proof,tr] msg1(alert,"setInformativeText:",ns(!proof ? tr("無法建立預覽，請調整半徑後再試。","Couldn’t create a preview. Try a different radius.") :
+                proof==2 ? tr("調整後的選區為空白。套用後會取消選取。","The result is empty. Applying this change will clear the selection.") :
+                tr("白色代表完全選取，灰色愈亮，選取強度愈高。變更半徑後，按「預覽」比較結果。","White pixels are fully selected. Lighter grays indicate a stronger selection. Click Preview after changing the radius to compare the results.")));
             [] update = 0;
         }
         [msg,alert] var choice = msg(alert,"runModal");
         [choice] if (choice!=1000 && choice!=1002) { [] return 1; }
         [transformNumber,field] radius = transformNumber(field,1,128);
         [radius] if (radius>128) {
-            [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 1 至 128 的整數像素。"));
+            [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr("請輸入 1 至 128 的整數像素。","Enter a whole number from 1 to 128 pixels.")));
         } else {
             [choice] if (choice==1002) { [] update = 1; } else {
                 [selectAdjust,kind,radius] if (selectAdjust(kind,radius)) {
                     [selectionRadius,radius] selectionRadius[0] = radius;
                     [] running = 0;
                 } else {
-                    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("無法套用調整。請變更半徑後再試。"));
+                    [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr("無法套用調整。請變更半徑後再試。","Couldn’t adjust the selection. Try a different radius.")));
                 }
             }
         }

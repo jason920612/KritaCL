@@ -142,9 +142,9 @@ unverified proc leadStudy() uses [setBrushStyle,setPencilGrain,selectEllipse,des
     [] return 1;
 }
 
-unverified proc swatchLabel(x,title,english,a,b,c) uses [label,disk] {
+unverified proc swatchLabel(x,title,subtitle,a,b,c) uses [label,disk] {
     [label,x,title] label(x,25,28,1649205,title);
-    [label,x,english] label(x+104,32,17,6648699,english);
+    [label,x,subtitle] label(x+104,32,17,6648699,subtitle);
     [disk,x,a] disk(x+306,44,9,a);
     [disk,x,b] disk(x+332,44,9,b);
     [disk,x,c] return disk(x+358,44,9,c);

@@ -96,7 +96,7 @@ unverified proc folderIndent(x,cy,depth) uses [rect,label,uiValue] {
     [depth] return 5*depth;
 }
 
-unverified proc drawFolderRow(id,x,top,pitch,width,chosen) uses [uiRound,uiEye,folderVisible,folderFolded,line,rect,folderIndent,folderDepth,drawFolderName,folderMode,uiBlendName,folderOpacity,uiValue,label,folderMask,disk] {
+unverified proc drawFolderRow(id,x,top,pitch,width,chosen) uses [uiRound,uiEye,folderVisible,folderFolded,line,rect,folderIndent,folderDepth,drawFolderName,folderMode,uiBlendName,folderOpacity,uiValue,label,folderMask,disk,english] {
     [top,pitch] var cy = top+(pitch-2)/2;
     [folderVisible,id] var visible = folderVisible(id);
     [visible] var ink = visible ? 16053750 : 8883867;
@@ -115,7 +115,7 @@ unverified proc drawFolderRow(id,x,top,pitch,width,chosen) uses [uiRound,uiEye,f
     [rect,fx,cy,visible] rect(fx,cy-4,16,10,visible ? 5075136 : 5662833);
     [rect,fx,cy,visible] rect(fx,cy-2,16,8,visible ? 10539762 : 8883867);
     [drawFolderName,id,fx,cy,dx,ink] drawFolderName(id,fx+21,cy-9,58-dx,ink);
-    [label,x,cy,uiBlendName,folderMode,id] label(x+156,cy-8,12,12041670,uiBlendName(folderMode(id)));
+    [label,x,cy,uiBlendName,folderMode,id,english] label(x+156,cy-8,english() ? 10 : 12,12041670,uiBlendName(folderMode(id)));
     [folderMask,id] if (folderMask(id)) { [disk,x,cy] disk(x+185,cy,3,16700276); }
     [label,x,cy,uiValue,folderOpacity,id] label(x+191,cy-8,12,14935786,uiValue(folderOpacity(id),"%"));
     [] return 1;

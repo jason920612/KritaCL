@@ -105,7 +105,7 @@ unverified proc deepInstall() uses [deepPending,deepBind,layerSlot] {
 
 // Opening a 16-bit PNG or TIFF creates a protected source with a clean
 // editable plane above it. A failed import leaves existing history intact.
-unverified proc openDeep(data) uses [deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,replaceDocument,deepBind,installLayerName,ns,deepSampleType,setPaperTransparent] {
+unverified proc openDeep(data) uses [tr,deepInput,deepDimensions,paintUp,setExtent,restoreExtent,memAlloc,memFree,store32,docBytes,replaceDocument,deepBind,installLayerName,ns,deepSampleType,setPaperTransparent] {
     [deepInput,data] var raw = deepInput(data);
     [raw] if (!raw) { [] return 0; }
     [paintUp] paintUp();
@@ -123,7 +123,7 @@ unverified proc openDeep(data) uses [deepInput,deepDimensions,paintUp,setExtent,
     [memFree,stage] memFree(stage);
     [ok] if (!ok) { [restoreExtent,old] restoreExtent(old); [] return 0; }
     [setPaperTransparent,kind] setPaperTransparent(kind==2);
-    [installLayerName,ns] installLayerName(0,ns("原圖 16"));
+    [tr,installLayerName,ns] installLayerName(0,ns(tr("原圖 16","16-bit Source")));
     [deepBind,raw] return deepBind(raw,0,100,100,100);
 }
 // Classify and decode the same immutable file contents. Return 2 for a
@@ -159,25 +159,25 @@ unverified proc gradeSource(gain,contrast,chroma) uses [paintUp,stackInfo,editBe
     }
     [editCommit] return editCommit(1);
 }
-unverified proc gradePanel() uses [paintUp,state,msg,msg1,classOf,ns,msgV,vec,stackInfo,uiValue,transformField,transformNumber,gradeSource] {
+unverified proc gradePanel() uses [tr,paintUp,state,msg,msg1,classOf,ns,msgV,vec,stackInfo,uiValue,transformField,transformNumber,gradeSource] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("16 位元原圖調色"));
+    [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("16 位元原圖調色","Adjust 16-Bit Source")));
     [stackInfo] if (!stackInfo[1202]) {
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請先開啟 16 位元 PNG、TIFF，或含有高精度原圖的 ORA 專案。"));
+        [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("請先開啟 16 位元 PNG、TIFF，或含有高精度原圖的 ORA 專案。","Open a 16-bit PNG, TIFF or an ORA project with a high-precision source first.")));
         [msg,alert] msg(alert,"runModal");
         [] return 0;
     }
-    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("每次都從原圖重新計算。各項範圍為 0–400%，100% 為原值。"));
+    [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("每次都從原圖重新計算。各項範圍為 0–400%，100% 為原值。","Each adjustment starts from the original image. Set values from 0% to 400%. Use 100% for no change.")));
     [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,100)),"autorelease");
-    [transformField,view,uiValue,stackInfo] var gain = transformField(view,70,"亮度增益 %",uiValue(stackInfo[1203],""));
-    [transformField,view,uiValue,stackInfo] var contrast = transformField(view,37,"對比 %",uiValue(stackInfo[1204],""));
-    [transformField,view,uiValue,stackInfo] var chroma = transformField(view,4,"飽和度 %",uiValue(stackInfo[1205],""));
+    [tr,transformField,view,uiValue,stackInfo] var gain = transformField(view,70,tr("亮度增益 %","Gain %"),uiValue(stackInfo[1203],""));
+    [tr,transformField,view,uiValue,stackInfo] var contrast = transformField(view,37,tr("對比 %","Contrast %"),uiValue(stackInfo[1204],""));
+    [tr,transformField,view,uiValue,stackInfo] var chroma = transformField(view,4,tr("飽和度 %","Saturation %"),uiValue(stackInfo[1205],""));
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("還原原圖"));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("還原原圖","Reset to Original")));
     [msg1,msg,alert,gain] msg1(msg(alert,"window"),"setInitialFirstResponder:",gain);
     [msg,alert] var answer = msg(alert,"runModal");
     [answer] while (answer==1000) {
@@ -185,7 +185,7 @@ unverified proc gradePanel() uses [paintUp,state,msg,msg1,classOf,ns,msgV,vec,st
         [transformNumber,contrast] var c = transformNumber(contrast,0,400);
         [transformNumber,chroma] var s = transformNumber(chroma,0,400);
         [g,c,s] if (g<=400 && c<=400 && s<=400) { [gradeSource,g,c,s] return gradeSource(g,c,s); }
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("請輸入 0 至 400 的整數。"));
+        [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("請輸入 0 至 400 的整數。","Enter whole numbers from 0 to 400.")));
         [msg,alert] answer = msg(alert,"runModal");
     }
     [answer,gradeSource] return answer==1002 ? gradeSource(100,100,100) : 0;

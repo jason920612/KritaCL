@@ -1,0 +1,62 @@
+# Getting started with KritaCL
+
+![KritaCL’s English painting workspace with brush controls and the Layers panel](english.png)
+
+Choose **KritaCL → 語言 Language → English** in the Mac menu bar. The interface switches immediately and remembers your choice. Custom names stay as you wrote them. A new layer’s default label follows the interface language. Saving as ORA or KRA records that label as a name, so it stays in its original language when you reopen the file. If you opened a sample in Traditional Chinese, its layers keep their Chinese names.
+
+KritaCL is an independent painting app written in Codelang. It runs on **Apple Silicon Macs with macOS 13 or later**. Get the latest `KritaCL-arm64.zip` from [GitHub Releases](https://github.com/jason920612/KritaCL/releases) and unzip it to find `KritaCL.app`. Apple hasn’t notarized this development build, so macOS may block it.
+
+## Paint the sunrise through a mask
+
+1. Choose **File → Open Mask Example “Starlit Dawn”**. The eight-layer illustration opens with the transparency mask on **Sky** ready to paint.
+2. Click the black **Hide** swatch at the bottom. Brush across the planet to let the dawn colors underneath shine through.
+3. Choose the white **Show** swatch and paint back over part of the stroke. The original sky returns. Gray gives you partial transparency.
+4. Click **Edit mask** in the bottom bar to inspect the mask in grayscale. Click **Mask solo** to see the whole illustration again.
+5. Press **Esc** to return to the paint layer. Click the mask thumbnail or press **⇧⌘M** to edit it again.
+
+To try this on your own artwork, select a paint layer and choose **Layer → Transparency Mask → Add White Mask (Reveal All)**. Each paint layer can have one mask.
+
+## Set up your workspace
+
+To keep your experiment, choose **File → Save Full ORA Project As…** before pressing **⌘N** for a new canvas. Choose **View → Panels → Split Left and Right** to put Color and Brush on the left and Layers on the right. Drag a panel’s six-dot handle to reposition it. **Tab** hides and restores the panels.
+
+| To do this | Use |
+| --- | --- |
+| Paint, erase, or sample a color | **B**, **E**, or **I** |
+| Resize the brush | `[` and `]`, or hold **Shift** and drag horizontally |
+| Pan and zoom | Hold **Space** and drag, then scroll to zoom |
+| Fit the canvas or view at actual size | **0** or **1** |
+| Mirror the view to check proportions | **⇧M** |
+| Undo or redo a stroke | **⌘Z** or **⇧⌘Z** |
+
+Try **Brush → Airbrush** and hold still to build up color. For a softer transition, paint two colors side by side on the same layer. Choose **Brush → Smudge Brush** and drag across the seam.
+
+Use **Layer → New Paint Layer** for details. Press **⌘J** to duplicate a layer or **⌘G** to put it in a group. Click the eye beside a layer or group to compare versions.
+
+## Soften a selection
+
+Press **A** and trace a shape with the lasso. For a color-based selection, press **W** and click a connected area, or use **⇧W** to include similar colors across the active layer.
+
+Choose **Select → Feather…**, enter **8** pixels and click **Preview**. White areas receive the full stroke, gray areas receive less, and black areas stay untouched. Click **Apply**, press **B** and paint across the edge. **⌥⌘Z** undoes the selection change independently of your brush strokes. Press **⌘D** to deselect.
+
+## Save and recover your work
+
+Choose **File → Save Full ORA Project As…** to keep your layers, masks, current selection, vectors and animation settings together. Save explicitly after changing only a selection, since that alone won’t trigger a save prompt. **⌘S** saves ORA in paint mode and SVG in vector mode.
+
+Export a PNG to share. Keep your own ORA master because other editors may drop KritaCL-specific data. KRA export is experimental and omits selections and animation timing.
+
+KritaCL writes a separate recovery copy about once a minute when you have unsaved edits and aren’t dragging or playing animation. After a crash, launch the app directly, choose **Recover** if prompted and save a new ORA. You can also use **File → Show Recovery Folder**.
+
+## Limits and building from source
+
+Documents support up to 12 paint layers and 12 groups. Each side can be up to 4,096 pixels, with a total limit of 4,194,304 pixels. Both 2,048 × 2,048 and 4,096 × 1,024 fit.
+
+With Apple’s Command Line Tools installed, run these commands from the repository root.
+
+```sh
+make
+make toolchain-version
+make check
+```
+
+The app builds at `build/KritaCL.app`. See the [project README in Traditional Chinese](../README.md) for format limits, build verification and tests.

@@ -72,3 +72,21 @@ unverified proc twilightKRA() uses [msg1,classOf,ns,loadORA,layerCount,layerActi
         !abiCall(compare,layerPointer(1),msg(sky,"bytes"),n,0,0,0,0) &&
         !abiCall(compare,paper[0],msg(merged,"bytes"),n,0,0,0,0);
 }
+
+// Render the same bundled file and localized names used in the app.
+unverified proc englishPreview() uses [uiLanguage,loadORA,ns,msg1,classOf,nameBundledLayers,dockCommand,state,opacityUI,renderLandscapePreview,opacityExit,layerSelect,useEnginePreset,timelineCommand] {
+    [uiLanguage] uiLanguage[0] = 1;
+    [loadORA,msg1,classOf,ns,nameBundledLayers] if (!loadORA(msg1(classOf("NSURL"),"fileURLWithPath:",ns("build/twilight.ora"))) ||
+        !nameBundledLayers(43)) { [] return 0; }
+    [dockCommand] dockCommand(335,1440,760);
+    [state] state[0] = 52;
+    [state] state[1] = 0;
+    [state] state[2] = 78;
+    [opacityUI,renderLandscapePreview] if (!opacityUI(3) || !renderLandscapePreview(1440,760,"build/english.png") ||
+        !renderLandscapePreview(900,580,"build/english-small.png")) { [] return 0; }
+    [opacityExit] opacityExit();
+    [layerSelect] layerSelect(4);
+    [useEnginePreset] useEnginePreset(8);
+    [timelineCommand] timelineCommand(0);
+    [renderLandscapePreview] return renderLandscapePreview(1180,730,"build/english-timeline.png");
+}

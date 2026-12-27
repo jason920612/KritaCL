@@ -2,7 +2,7 @@
 // 4 device, 5 command queue, 6 Core Image context, 7 run-loop mode.
 buffer host[8];
 
-unverified proc createWindow(w,h) uses [msg,msg1,msg2,msgV,vec,host,ns,classOf,abiCall,symbol,load64,installMenu] {
+unverified proc createWindow(w,h) uses [msg,msg1,msg2,msgV,vec,host,ns,classOf,abiCall,symbol,load64,installMenu,statusTitle] {
     [host,msg,classOf] host[0] = msg(classOf("NSApplication"),"sharedApplication");
     [msg1,host] msg1(host[0],"setActivationPolicy:",0);
     [msgV,msg,classOf,vec,w,h] var window = msgV(msg(classOf("NSWindow"),"alloc"),
@@ -12,7 +12,7 @@ unverified proc createWindow(w,h) uses [msg,msg1,msg2,msgV,vec,host,ns,classOf,a
     [msg,host] msg(host[0],"finishLaunching");
     [msg1,window] msg1(window,"setReleasedWhenClosed:",0);
     [msg1,window] msg1(window,"setAcceptsMouseMovedEvents:",1);
-    [msg1,window,ns] msg1(window,"setTitle:",ns("KritaCL   ·   未命名"));
+    [msg1,window,statusTitle] msg1(window,"setTitle:",statusTitle("KritaCL   ·   未命名","KritaCL   ·   Untitled"));
     [msgV,window,vec] msgV(window,"setContentMinSize:",0,0,0,0,vec(900,580,0,0));
     [msg,window] msg(window,"center");
     [msg1,window,classOf,ns] msg1(window,"setAppearance:",msg1(classOf("NSAppearance"),"appearanceNamed:",ns("NSAppearanceNameDarkAqua")));

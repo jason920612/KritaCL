@@ -1,6 +1,6 @@
 // Use stable folder IDs for generated titles. Keep no Cocoa objects in
 // document history. Imported names follow the same policy as paint layers.
-unverified proc folderName(id) uses [folderExists,stackInfo,memAlloc,store32,msg1,classOf,memFree,msg,ns] {
+unverified proc folderName(id) uses [tr,folderExists,stackInfo,memAlloc,store32,msg1,classOf,memFree,msg,ns] {
     [folderExists,id] if (!folderExists(id)) { [] return 0; }
     [id] var base = 1304+97*(id-1);
     [stackInfo,base] var n = stackInfo[base];
@@ -17,7 +17,7 @@ unverified proc folderName(id) uses [folderExists,stackInfo,memAlloc,store32,msg
         [name] return name;
     }
     [msg,msg1,classOf,id] var indexLabel = msg(msg1(classOf("NSNumber"),"numberWithInteger:",id),"stringValue");
-    [msg1,ns,indexLabel] return msg1(ns("群組 "),"stringByAppendingString:",indexLabel);
+    [tr,msg1,ns,indexLabel] return msg1(ns(tr("群組 ","Group ")),"stringByAppendingString:",indexLabel);
 }
 unverified proc drawFolderName(id,x,y,width,color) uses [drawStackTitle,folderName] {
     [drawStackTitle,folderName,id,x,y,width,color] return drawStackTitle(folderName(id),x,y,width,color);

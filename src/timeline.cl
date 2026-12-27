@@ -154,7 +154,7 @@ unverified proc stripClick(x,y,w,h) uses [timeline,stripX,stripY,stripTop,stripW
     [x,width] if (x>=width-188) { [timelineCommand] return timelineCommand(8); }
     [] return 1;
 }
-unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWidth,stripPitch,uiRound,label,uiValue,frameRate,displayedFrame,layerCount,line,rect,celHold] {
+unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWidth,stripPitch,uiRound,label,uiValue,frameRate,displayedFrame,layerCount,line,rect,celHold,tr,english] {
     [stripX,w] var x = stripX(w);
     [stripY,h] var y = stripY(h);
     [stripWidth,w] var width = stripWidth(w);
@@ -162,7 +162,7 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWid
     [top,y] var narrow = top!=y;
     [uiRound,x,y,top,width] uiRound(x,top,width,y-top+49,2434600);
     [uiRound,x,y] uiRound(x+8,y+8,60,32,2773364);
-    [label,x,y,timeline] label(x+25,y+14,14,16777215,timeline[1] ? "暫停" : "播放");
+    [label,x,y,timeline,tr,english] label(x+(english() && timeline[1] ? 19 : 25),y+14,14,16777215,timeline[1] ? tr("暫停","Pause") : tr("播放","Play"));
     [stripPitch,width] var pitch = stripPitch(width);
     [displayedFrame] var selected = displayedFrame();
     [] var i = 0;
@@ -174,8 +174,8 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWid
         [label,x,y,uiValue,frameRate] label(x+76,y+15,12,16053750,uiValue(frameRate()," fps"));
         [x,narrow] var legend = x+(narrow ? 12 : 123);
         [narrow] if (!narrow) { [rect,x,y] rect(x+116,y+10,1,28,4605773); }
-        [label,legend,top] label(legend,top+8,10,14935786,"序號");
-        [label,legend,top] label(legend,top+23,10,10807039,"格數");
+        [label,legend,top,tr] label(legend,top+8,10,14935786,tr("序號","Cel"));
+        [label,legend,top,tr] label(legend,top+23,10,10807039,tr("格數","Hold"));
     } else {
         [label,x,y,uiValue,frameRate] label(x+84,y+15,13,16053750,uiValue(frameRate()," fps"));
     }
@@ -203,33 +203,33 @@ unverified proc drawTimeline(w,h) uses [timeline,stripX,stripY,stripTop,stripWid
     }
     [x,width] var end = x+width;
     [uiRound,end,y,timeline] uiRound(end-186,y+8,54,32,timeline[6] && !timeline[1] ? 2641348 : 3619389);
-    [label,end,y] label(end-177,y+15,12,16053750,"洋蔥皮");
+    [label,end,y,tr] label(end-177,y+15,12,16053750,tr("洋蔥皮","Onion"));
     [uiRound,end,y] uiRound(end-128,y+8,43,32,3619389);
-    [label,end,y,timeline] label(end-118,y+15,12,16053750,timeline[7]==0 ? "正向" : timeline[7]==1 ? "反向" : "來回");
+    [label,end,y,timeline,tr,english] label(end-(english() && timeline[7]==2 ? 126 : 118),y+15,english() ? 11 : 12,16053750,timeline[7]==0 ? tr("正向","Fwd") : timeline[7]==1 ? tr("反向","Rev") : tr("來回","Bounce"));
     [uiRound,end,y] uiRound(end-81,y+8,43,32,3619389);
-    [label,end,y,timeline] label(end-71,y+15,12,16053750,timeline[8] ? "單次" : "循環");
+    [label,end,y,timeline,tr,english] label(end-(english() ? 74 : 71),y+15,12,16053750,timeline[8] ? tr("單次","Once") : tr("循環","Loop"));
     [line,end,y] line(end-24,y+19,end-13,y+30,2,12041670);
     [line,end,y] return line(end-13,y+19,end-24,y+30,2,12041670);
 }
 
-unverified proc holdPanel() uses [paintUp,state,msg,msg1,msgV,vec,ns,classOf,transformField,transformNumber,uiValue,celHold,layerActive,changeCelHold,timeline,capture,put,num,finish,frameRate] {
+unverified proc holdPanel() uses [paintUp,state,msg,msg1,msgV,vec,ns,classOf,transformField,transformNumber,uiValue,celHold,layerActive,changeCelHold,timeline,capture,put,num,finish,frameRate,tr] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [capture] capture();
-    [put] put("動畫停留時間 · 序號 ");
+    [put,tr] put(tr("動畫停留時間 · 序號 ","Hold Duration · Cel "));
     [num,layerActive] num(layerActive()+1);
     [msg1,alert,ns,finish] msg1(alert,"setMessageText:",ns(finish()));
     [capture] capture();
-    [put] put("目前每秒播放 ");
+    [put,tr] put(tr("目前每秒播放 ","Playback is set to "));
     [num,frameRate] num(frameRate());
-    [put] put(" 格。設定此圖層在預覽與匯出時持續顯示的格數。");
+    [put,tr] put(tr(" 格。設定此圖層在預覽與匯出時持續顯示的格數。"," fps. Choose how many frames this cel stays on screen during playback and export."));
     [msg1,alert,ns,finish] msg1(alert,"setInformativeText:",ns(finish()));
     [msg,msgV,classOf,vec] var view = msg(msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,320,36)),"autorelease");
-    [transformField,view,uiValue,celHold,layerActive] var field = transformField(view,5,"持續格數（1–240）",uiValue(celHold(layerActive()),""));
+    [transformField,view,uiValue,celHold,layerActive,tr] var field = transformField(view,5,tr("持續格數（1–240）","Hold in frames (1–240)"),uiValue(celHold(layerActive()),""));
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,msg,alert,field] msg1(msg(alert,"window"),"setInitialFirstResponder:",field);
     [msg,alert] while (msg(alert,"runModal")==1000) {
         [transformNumber,field] var hold = transformNumber(field,1,240);
@@ -237,7 +237,7 @@ unverified proc holdPanel() uses [paintUp,state,msg,msg1,msgV,vec,ns,classOf,tra
             [timeline] timeline[0] = 1;
             [changeCelHold,hold] return changeCelHold(hold);
         }
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("格數必須是 1 到 240 的整數。"));
+        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr("格數必須是 1 到 240 的整數。","Enter a whole number from 1 to 240 frames.")));
     }
     [] return 0;
 }

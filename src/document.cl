@@ -113,23 +113,29 @@ unverified proc fileOperation(kind) uses [paintUp,state,memAlloc,openPanel,layer
     [] return -1;
 }
 
-unverified proc fileCommand(kind) uses [fileOperation,msg1,host,ns,newCanvasPanel,showSavedProject] {
+unverified proc fileCommand(kind) uses [fileOperation,msg1,host,newCanvasPanel,showSavedProject,statusTitle] {
     [fileOperation,kind,newCanvasPanel] var result = kind==9 ? newCanvasPanel() : fileOperation(kind);
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result,kind,showSavedProject] if (result==1 && (kind==7 || kind==41) && showSavedProject()) { [] return 1; }
     [result] if (result) {
-        [result,kind] var title = result<0 ? "KritaCL   ·   檔案操作失敗" :
-            kind==41 ? "KritaCL   ·   ORA 已另存" :
-            kind==38 ? "KritaCL   ·   APNG 已匯出" :
-            kind>=20 ? "KritaCL   ·   影像已匯出" :
-            kind==17 ? "KritaCL   ·   已匯入新圖層" :
-            kind==15 ? "KritaCL   ·   SVG 已開啟" : kind==14 ? "KritaCL   ·   SVG 已儲存" :
-            kind==13 ? "KritaCL   ·   GIF 已匯出" : kind==12 ? "KritaCL   ·   KRA 分層副本已開啟" :
-            kind==11 ? "KritaCL   ·   已匯出實驗性 KRA 副本" : kind==10 ? "KritaCL   ·   已匯入 KRA 合成圖" :
-            kind==9 ? "KritaCL   ·   未命名" : kind==8 ? "KritaCL   ·   ORA 已開啟" :
-            kind==7 ? "KritaCL   ·   ORA 已儲存" : kind==5 ? "KritaCL   ·   已匯入目前圖層" :
-            kind==3 ? "KritaCL   ·   PNG 已匯出" : "KritaCL   ·   JPEG 已匯出";
-        [msg1,host,ns,title] msg1(host[1],"setTitle:",ns(title));
+        [result,kind,statusTitle] var title = result<0 ? statusTitle("KritaCL   ·   檔案操作失敗","KritaCL   ·   File operation failed") :
+            kind==41 ? statusTitle("KritaCL   ·   ORA 已另存","KritaCL   ·   ORA saved as a new file") :
+            kind==38 ? statusTitle("KritaCL   ·   APNG 已匯出","KritaCL   ·   APNG exported") :
+            kind>=20 ? statusTitle("KritaCL   ·   影像已匯出","KritaCL   ·   Image exported") :
+            kind==17 ? statusTitle("KritaCL   ·   已匯入新圖層","KritaCL   ·   Image imported as a new layer") :
+            kind==15 ? statusTitle("KritaCL   ·   SVG 已開啟","KritaCL   ·   SVG opened") :
+            kind==14 ? statusTitle("KritaCL   ·   SVG 已儲存","KritaCL   ·   SVG saved") :
+            kind==13 ? statusTitle("KritaCL   ·   GIF 已匯出","KritaCL   ·   GIF exported") :
+            kind==12 ? statusTitle("KritaCL   ·   KRA 分層副本已開啟","KritaCL   ·   Layered KRA copy opened") :
+            kind==11 ? statusTitle("KritaCL   ·   已匯出實驗性 KRA 副本","KritaCL   ·   Experimental KRA copy exported") :
+            kind==10 ? statusTitle("KritaCL   ·   已匯入 KRA 合成圖","KritaCL   ·   Merged KRA image imported") :
+            kind==9 ? statusTitle("KritaCL   ·   未命名","KritaCL   ·   Untitled") :
+            kind==8 ? statusTitle("KritaCL   ·   ORA 已開啟","KritaCL   ·   ORA opened") :
+            kind==7 ? statusTitle("KritaCL   ·   ORA 已儲存","KritaCL   ·   ORA saved") :
+            kind==5 ? statusTitle("KritaCL   ·   已匯入目前圖層","KritaCL   ·   Image imported into the current layer") :
+            kind==3 ? statusTitle("KritaCL   ·   PNG 已匯出","KritaCL   ·   PNG exported") :
+            statusTitle("KritaCL   ·   JPEG 已匯出","KritaCL   ·   JPEG exported");
+        [msg1,host,title] msg1(host[1],"setTitle:",title);
     }
     [result] return result==1;
 }

@@ -78,13 +78,16 @@ unverified proc loadRasterData(contents,asLayer) uses [paintUp,readImage,abiCall
     [ok] return ok;
 }
 
-unverified proc chooseDocument(asLayer) uses [msg,msg1,classOf,ns] {
+unverified proc chooseDocument(asLayer) uses [msg,msg1,classOf,ns,tr] {
     [msg,classOf] var panel = msg(classOf("NSOpenPanel"),"openPanel");
     [panel] if (!panel) { [] return 0; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns,asLayer] msg1(panel,"setMessage:",ns(asLayer ?
-        "匯入為新圖層，等比例置中並保留透明區域。" : "開啟 ORA、KRA、KritaCL SVG、TIFF、PNG、JPEG 或逐格動畫（APNG、GIF）。"));
+    [msg1,panel,ns,asLayer,tr] msg1(panel,"setMessage:",ns(asLayer ?
+        tr("匯入為新圖層，等比例置中並保留透明區域。",
+            "Import as a new layer. The image is scaled to fit and centered, with transparency preserved.") :
+        tr("開啟 ORA、KRA、KritaCL SVG、TIFF、PNG、JPEG 或逐格動畫（APNG、GIF）。",
+            "Open an ORA, KRA, KritaCL SVG, TIFF, PNG, or JPEG file, or an APNG or GIF animation.")));
     [msg,classOf] var types = msg(classOf("NSMutableArray"),"array");
     [msg1,types,ns] msg1(types,"addObject:",ns("png"));
     [msg1,types,ns] msg1(types,"addObject:",ns("jpg"));

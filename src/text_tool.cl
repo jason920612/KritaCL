@@ -115,13 +115,13 @@ unverified proc textLayer(text,x,y,size,rgb,opacity) uses [textAllowed,msg,memAl
 
 // A multiline plain-text editor and an explicit pixel size. Keep the
 // editor's display font readable even when the canvas text is very large.
-unverified proc textAccessory(alert,editor,field) uses [msg,msg1,msgV,ns,classOf,vec] {
+unverified proc textAccessory(alert,editor,field) uses [tr,msg,msg1,msgV,ns,classOf,vec] {
     [msgV,msg,classOf,vec] var group = msgV(msg(classOf("NSView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,346,152));
     [msgV,msg,classOf,vec] var scroll = msgV(msg(classOf("NSScrollView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,38,346,114));
     [msg,group] msg(group,"autorelease");
     [msg,scroll] msg(scroll,"autorelease");
-    [msg1,classOf,ns] var title = msg1(classOf("NSTextField"),"labelWithString:",ns("字級"));
-    [msg1,classOf,ns] var hint = msg1(classOf("NSTextField"),"labelWithString:",ns("像素（8 至 256）"));
+    [tr,msg1,classOf,ns] var title = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("字級","Size")));
+    [tr,msg1,classOf,ns] var hint = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("像素（8 至 256）","pixels (8 to 256)")));
     [group,scroll,title,hint] if (!group || !scroll || !title || !hint) { [] return 0; }
     [msg1,scroll] msg1(scroll,"setBorderType:",2);
     [msg1,scroll] msg1(scroll,"setHasVerticalScroller:",1);
@@ -134,14 +134,14 @@ unverified proc textAccessory(alert,editor,field) uses [msg,msg1,msgV,ns,classOf
     [msg1,editor] msg1(editor,"setAutoresizingMask:",2);
     [msg1,editor] msg1(editor,"setAutomaticQuoteSubstitutionEnabled:",0);
     [msg1,editor] msg1(editor,"setAutomaticDashSubstitutionEnabled:",0);
-    [msg1,editor,ns] msg1(editor,"setAccessibilityLabel:",ns("文字內容"));
+    [tr,msg1,editor,ns] msg1(editor,"setAccessibilityLabel:",ns(tr("文字內容","Text")));
     [msg1,editor,msgV,classOf,vec] msg1(editor,"setFont:",msgV(classOf("NSFont"),"systemFontOfSize:",0,0,0,0,vec(16,0,0,0)));
     [msgV,editor,vec] msgV(editor,"setTextContainerInset:",0,0,0,0,vec(7,7,0,0));
     [msg1,msg,editor] msg1(msg(editor,"textContainer"),"setWidthTracksTextView:",1);
     [msg1,scroll,editor] msg1(scroll,"setDocumentView:",editor);
     [msgV,title,vec] msgV(title,"setFrame:",0,0,0,0,vec(0,6,38,20));
     [msgV,field,vec] msgV(field,"setFrame:",0,0,0,0,vec(42,4,66,24));
-    [msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns("字級（像素）"));
+    [tr,msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns(tr("字級（像素）","Font size in pixels")));
     [msgV,hint,vec] msgV(hint,"setFrame:",0,0,0,0,vec(116,6,215,20));
     [msg1,group,scroll] msg1(group,"addSubview:",scroll);
     [msg1,group,title] msg1(group,"addSubview:",title);
@@ -167,7 +167,7 @@ unverified proc textSizeValue(value) uses [textTrim,msg,msg1,classOf] {
 }
 
 // 1 = inserted, 0 = cancelled, -1 = unavailable or no visible ink.
-unverified proc textPanel(x,y,rgb,opacity) uses [textAllowed,msg,msg1,msgV,classOf,vec,ns,textDefaults,textAccessory,textSizeValue,textTrim,textLayer] {
+unverified proc textPanel(x,y,rgb,opacity) uses [tr,textAllowed,msg,msg1,msgV,classOf,vec,ns,textDefaults,textAccessory,textSizeValue,textTrim,textLayer] {
     [textAllowed,x,y,rgb,opacity] if (!textAllowed(x,y,rgb,opacity)) { [] return -1; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [msgV,msg,classOf,vec] var editor = msgV(msg(classOf("NSTextView"),"alloc"),"initWithFrame:",0,0,0,0,vec(0,0,342,110));
@@ -175,10 +175,10 @@ unverified proc textPanel(x,y,rgb,opacity) uses [textAllowed,msg,msg1,msgV,class
     [msg1,classOf,ns] var field = msg1(classOf("NSTextField"),"textFieldWithString:",ns(""));
     [alert,editor,field] if (!alert || !editor || !field) { [] return -1; }
     [msg1,field,textDefaults] msg1(field,"setIntegerValue:",textDefaults[0] ? textDefaults[0] : 48);
-    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("新增文字"));
-    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("文字會從點選處開始，以目前的顏色與不透明度繪製在新圖層。"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("新增圖層"));
-    [msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("新增文字","Add Text")));
+    [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("文字會從點選處開始，以目前的顏色與不透明度繪製在新圖層。","Text starts where you clicked and is painted on a new layer using the current color and opacity.")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("新增圖層","Add Layer")));
+    [tr,msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancel,msg,ns] msg1(cancel,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
     [textAccessory,alert,editor,field] if (!textAccessory(alert,editor,field)) { [] return -1; }
     [msg,alert] var response = msg(alert,"runModal");
@@ -190,8 +190,8 @@ unverified proc textPanel(x,y,rgb,opacity) uses [textAllowed,msg,msg1,msgV,class
             [textDefaults,size] textDefaults[0] = size;
             [] return 1;
         }
-        [msg1,alert,ns,size] msg1(alert,"setInformativeText:",ns(size ?
-            "請輸入文字，若內容過長請縮短後再試。" : "字級須為 8 至 256 之間的整數。"));
+        [tr,msg1,alert,ns,size] msg1(alert,"setInformativeText:",ns(size ?
+            tr("請輸入文字，若內容過長請縮短後再試。","Enter some text. If the text is too long, shorten it and try again.") : tr("字級須為 8 至 256 之間的整數。","Enter a whole number from 8 to 256 for the font size.")));
         [msg1,msg,alert,size,field,editor] msg1(msg(alert,"window"),"makeFirstResponder:",size ? editor : field);
         [msg,alert] response = msg(alert,"runModal");
     }

@@ -181,28 +181,31 @@ unverified proc exportImage(url,kind,scale) uses [exportValid,msg,exportRender,e
     [data,msg2,url] return data && msg2(data,"writeToURL:atomically:",url,1);
 }
 
-unverified proc exportPanel(kind,scale) uses [exportValid,msg,classOf,msg1,ns,capture,put,num,exportSize,finish,exportImage,transparentPaper,visibleSheet] {
+unverified proc exportPanel(kind,scale) uses [exportValid,msg,classOf,msg1,ns,capture,put,num,exportSize,finish,exportImage,transparentPaper,visibleSheet,tr] {
     [exportValid,kind,scale] if (!exportValid(kind,scale)) { [] return -1; }
     [msg,classOf] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [kind] var ext = kind==1 ? "jpg" : kind==2 ? "tiff" : "png";
     [kind] var uti = kind==1 ? "public.jpeg" : kind==2 ? "public.tiff" : "public.png";
     [capture] capture();
-    [put,kind] put(kind==4 ? "圖層選取範圍." : kind==3 ? "目前圖層." : "未命名.");
+    [put,kind,tr] put(kind==4 ? tr("圖層選取範圍.","Layer Selection.") : kind==3 ? tr("目前圖層.","Current Layer.") : tr("未命名.","Untitled."));
     [put,ext] put(ext);
     [msg1,panel,ns,finish] msg1(panel,"setNameFieldStringValue:",ns(finish()));
     [capture] capture();
-    [put,kind] put(kind==5 ? "可見圖層合成（透明 16 位元）" : kind==4 ? "目前圖層的選取範圍" : kind==3 ? "目前圖層（保留透明度）" : "合成圖");
+    [put,kind,tr] put(kind==5 ? tr("可見圖層合成（透明 16 位元）","Visible layers (16-bit with transparency)") :
+        kind==4 ? tr("目前圖層的選取範圍","Selection on current layer") :
+        kind==3 ? tr("目前圖層（保留透明度）","Current layer with transparency") :
+        tr("合成圖","Merged image"));
     [put] put("  ·  sRGB  ·  ");
     [num,exportSize,kind,scale] num(exportSize(kind,scale,0));
     [put] put(" × ");
     [num,exportSize,kind,scale] num(exportSize(kind,scale,1));
-    [put] put(" 像素");
-    [kind,transparentPaper] if ((kind==0 || kind==2) && transparentPaper()) { [put] put("  ·  保留透明度"); }
-    [kind] if (kind==1) { [put] put("  ·  白底"); }
-    [kind,visibleSheet] if ((kind<3 || kind==5) && visibleSheet()) { [put] put("  ·  含向量"); }
+    [put,tr] put(tr(" 像素"," px"));
+    [kind,transparentPaper] if ((kind==0 || kind==2) && transparentPaper()) { [put,tr] put(tr("  ·  保留透明度","  ·  Transparency preserved")); }
+    [kind] if (kind==1) { [put,tr] put(tr("  ·  白底","  ·  White background")); }
+    [kind,visibleSheet] if ((kind<3 || kind==5) && visibleSheet()) { [put,tr] put(tr("  ·  含向量","  ·  Includes vector artwork")); }
     [msg1,panel,ns,finish] msg1(panel,"setMessage:",ns(finish()));
-    [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出"));
+    [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出","Export")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
     [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
     [msg1,classOf,ns,uti] var type = msg1(classOf("UTType"),"typeWithIdentifier:",ns(uti));

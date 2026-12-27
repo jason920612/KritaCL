@@ -158,13 +158,13 @@ unverified proc canvasTransform(op) uses [canvasChange,docWidth,docHeight] {
         canvasChange(docWidth(),docHeight(),op,0);
 }
 
-unverified proc canvasCommand(id,w,h) uses [paintUp,dismissPickers,state,cursorHide,canvasPanel,cropCanvas,canvasTransform,selection,msg1,host,ns,vectorEditing,vectorReadStyle,controlResize,docWidth,docHeight] {
+unverified proc canvasCommand(id,w,h) uses [paintUp,dismissPickers,state,cursorHide,canvasPanel,cropCanvas,canvasTransform,selection,msg1,host,vectorEditing,vectorReadStyle,controlResize,docWidth,docHeight,statusTitle] {
     [paintUp] paintUp();
     [dismissPickers] dismissPickers();
     [state] state[10] = 0;
     [cursorHide] cursorHide();
     [id,selection] if (id==2 && !selection[0]) {
-        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請先建立選區"));
+        [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   請先建立選區","KritaCL   ·   Make a selection first"));
         [] return 1;
     }
     [id,selection,docWidth,docHeight] if (id==2 && selection[3]-selection[1]+1==docWidth() && selection[4]-selection[2]+1==docHeight()) { [] return 1; }
@@ -172,10 +172,11 @@ unverified proc canvasCommand(id,w,h) uses [paintUp,dismissPickers,state,cursorH
         (id==2 ? cropCanvas() : canvasTransform(id)) ? 1 : -1;
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [result] if (result<0) {
-        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   無法轉換影像，請檢查尺寸與向量範圍"));
+        [msg1,host,statusTitle] msg1(host[1],"setTitle:",
+            statusTitle("KritaCL   ·   無法轉換影像，請檢查尺寸與向量範圍","KritaCL   ·   Couldn’t transform the image. Check the dimensions and vector bounds."));
     }
     [result] if (result!=1) { [] return 1; }
     [vectorEditing] if (vectorEditing()) { [vectorReadStyle] vectorReadStyle(); }
-    [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   影像已更新"));
+    [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   影像已更新","KritaCL   ·   Image updated"));
     [controlResize,w,h] return controlResize(w,h);
 }

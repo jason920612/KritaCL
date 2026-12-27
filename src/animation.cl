@@ -220,13 +220,15 @@ unverified proc saveGIF(url,fps) uses [layerCount,msg,classOf,gifTicks,abiCall,s
 }
 
 // Match the other export panels: 1 saved, 0 cancelled, -1 error.
-unverified proc saveGIFPanel(fps) uses [gifTicks,classOf,msg,msg1,ns,saveGIF] {
+unverified proc saveGIFPanel(fps) uses [gifTicks,classOf,msg,msg1,ns,saveGIF,tr] {
     [gifTicks,fps] if (!gifTicks(0,fps)) { [] return -1; }
     [classOf,msg] var panel = msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("依各格停留時間由下往上輸出，包含隱藏圖層。使用白底，不套用混合模式或遮罩。"));
-    [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("未命名.gif"));
-    [msg1,panel,ns] msg1(panel,"setPrompt:",ns("輸出動畫"));
+    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        "依各格停留時間由下往上輸出，包含隱藏圖層。使用白底，套用各層的遮罩，略過混合模式與群組效果。",
+        "Export all layers from bottom to top, including hidden layers, using each frame’s duration. The animation has a white background. Layer masks are applied. Blend modes and group effects are skipped.")));
+    [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("未命名.gif","Untitled.gif")));
+    [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("輸出動畫","Export Animation")));
     [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
     [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithIdentifier:",ns("com.compuserve.gif"));

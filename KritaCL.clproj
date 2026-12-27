@@ -1,4 +1,5 @@
-project [
+project ["src/language.cl",
+    "src/language_mac.cl",
     "src/paint_math.cl",
     "src/extent.cl",
     "src/angle.cl",

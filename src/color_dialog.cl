@@ -104,7 +104,7 @@ unverified proc colorChip(group,field,x,rgb) uses [colorBox,msgV,msg,classOf,vec
     [button] return button;
 }
 
-unverified proc colorAccessory(alert,field,rgb) uses [recentColors,msgV,msg,classOf,vec,colorBox,msg1,ns,colorNumbers,colorChip] {
+unverified proc colorAccessory(alert,field,rgb) uses [tr,recentColors,msgV,msg,classOf,vec,colorBox,msg1,ns,colorNumbers,colorChip] {
     [recentColors] var base = recentColors[0] ? 82 : 8;
     [msgV,msg,classOf,vec,base] var group = msgV(msg(classOf("NSView"),"alloc"),
         "initWithFrame:",0,0,0,0,vec(0,0,354,base+74));
@@ -119,12 +119,12 @@ unverified proc colorAccessory(alert,field,rgb) uses [recentColors,msgV,msg,clas
     [msg1,field,msgV,classOf,vec] msg1(field,"setFont:",msgV(classOf("NSFont"),
         "monospacedSystemFontOfSize:weight:",0,0,0,0,vec(16,0,0,0)));
     [msg1,field,ns] msg1(field,"setPlaceholderString:",ns("#RRGGBB"));
-    [msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns("十六進位色碼"));
+    [tr,msg1,field,ns] msg1(field,"setAccessibilityLabel:",ns(tr("十六進位色碼","Hex color")));
     [msg1,group,info] msg1(group,"addSubview:",info);
     [msg1,group,title] msg1(group,"addSubview:",title);
     [msg1,group,field] msg1(group,"addSubview:",field);
     [recentColors] if (recentColors[0]) {
-        [msg1,classOf,ns] var history = msg1(classOf("NSTextField"),"labelWithString:",ns("最近使用"));
+        [tr,msg1,classOf,ns] var history = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("最近使用","Recent Colors")));
         [msgV,history,vec] msgV(history,"setFrame:",0,0,0,0,vec(0,43,350,20));
         [msg1,group,history] msg1(group,"addSubview:",history);
         [] var i = 1;
@@ -147,24 +147,24 @@ unverified proc colorApply(rgb) uses [state,rememberColor,vectorWriteStyle] {
     [] return 1;
 }
 
-unverified proc colorDialog() uses [state,paintUp,dismissPickers,msg,classOf,msg1,ns,colorHex,colorAccessory,parseColor,colorApply] {
+unverified proc colorDialog() uses [tr,state,paintUp,dismissPickers,msg,classOf,msg1,ns,colorHex,colorAccessory,parseColor,colorApply] {
     [paintUp] paintUp();
     [state] state[10] = 0;
     [dismissPickers] dismissPickers();
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [msg1,classOf,ns,colorHex,state] var field = msg1(classOf("NSTextField"),"textFieldWithString:",ns(colorHex(state[1])));
     [alert,field] if (!alert || !field) { [] return 0; }
-    [msg1,alert,ns] msg1(alert,"setMessageText:",ns("設定前景色"));
-    [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("輸入六位十六進位色碼，例如 #3B82F6。"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("套用"));
-    [msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [tr,msg1,alert,ns] msg1(alert,"setMessageText:",ns(tr("設定前景色","Set Foreground Color")));
+    [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("輸入六位十六進位色碼，例如 #3B82F6。","Enter a six-digit hex color such as #3B82F6.")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("套用","Apply")));
+    [tr,msg1,alert,ns] var cancel = msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,cancel,msg,ns] msg1(cancel,"setKeyEquivalent:",msg(ns("%1B"),"stringByRemovingPercentEncoding"));
     [colorAccessory,alert,field,state] if (!colorAccessory(alert,field,state[1])) { [] return 0; }
     [msg,alert] var answer = msg(alert,"runModal");
     [answer] while (answer==1000) {
         [parseColor,msg,field] var rgb = parseColor(msg(field,"stringValue"));
         [rgb] if (rgb>=0) { [colorApply,rgb] return colorApply(rgb); }
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("色碼須有六位數，限用 0–9 和 A–F。"));
+        [tr,msg1,alert,ns] msg1(alert,"setInformativeText:",ns(tr("色碼須有六位數，限用 0–9 和 A–F。","Enter six characters using 0–9 and A–F.")));
         [msg1,msg,alert,field] msg1(msg(alert,"window"),"makeFirstResponder:",field);
         [msg1,field] msg1(field,"selectText:",0);
         [msg,alert] answer = msg(alert,"runModal");

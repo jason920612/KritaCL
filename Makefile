@@ -76,7 +76,7 @@ check: build/clself
 	$(CL) check src/paint_math.cl --strict; \
 	$(CL) check src/filter_math.cl --strict; \
 	for source in brushes/*.cl; do $(CL) check "$$source" --strict; done; \
-	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask; do \
+	for name in native callback paint controller filter import clipboard ora kra kra-read animation export vector text color affine cursor document canvas view engines effects dock folders selection feather mask kra-mask language; do \
 	    entry=main; if test "$$name" = native; then entry=probe; fi; \
 	    if test "$$name" = import; then entry=testImport; fi; \
 	    if test "$$name" = ora; then entry=testOra; fi; \
@@ -94,6 +94,7 @@ check: build/clself
 	    if test "$$name" = feather; then entry=testFeather; fi; \
 	    if test "$$name" = mask; then entry=testMask; fi; \
 	    if test "$$name" = kra-mask; then entry=testKraMasks; fi; \
+	    if test "$$name" = language; then entry=testLanguage; fi; \
 	    $(CL) build "$$name-tests.clproj" "$$entry" --allow-procedures -o build/check-$$name-$$$$; \
 	    mv build/check-$$name-$$$$ build/check-$$name; \
 	    build/check-$$name; \
@@ -106,6 +107,11 @@ smoke: app example
 	$(BIN) --smoke-motion
 	$(BIN) --smoke-halo
 	$(BIN) --smoke-mask
+	$(BIN) --smoke-english -KritaCL.InterfaceLanguage en
+	@set -eu; \
+	$(CL) build language-tests.clproj smokeLanguage --allow-procedures -o build/smoke-language-$$$$; \
+	mv build/smoke-language-$$$$ build/smoke-language; \
+	build/smoke-language
 	@set -eu; \
 	$(CL) build canvas-tests.clproj smokeCanvas --allow-procedures -o build/smoke-canvas-$$$$; \
 	mv build/smoke-canvas-$$$$ build/smoke-canvas; \
@@ -116,6 +122,7 @@ example: build/example build/halo.ora build/twilight.ora build/twilight.kra buil
 	build/example
 	build/example --halo-preview
 	build/example --mask-preview
+	build/example --english
 
 package: app
 	@set -eu; \

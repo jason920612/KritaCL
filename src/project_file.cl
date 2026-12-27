@@ -42,24 +42,26 @@ unverified proc updateSavedProject() uses [projectFile,savedFileMatches,oraArchi
     [] return 1;
 }
 
-unverified proc saveProject(asNew) uses [saveOraPanel,updateSavedProject,msg,msg1,classOf,ns] {
+unverified proc saveProject(asNew) uses [saveOraPanel,updateSavedProject,msg,msg1,classOf,ns,tr] {
     [asNew] if (asNew) { [saveOraPanel] return saveOraPanel(); }
     [updateSavedProject] var result = updateSavedProject();
     [result] if (result==1 || result== -1) { [result] return result; }
     [result] if (result== -2) {
         [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-        [msg1,alert,ns] msg1(alert,"setMessageText:",ns("原檔已變更或移動"));
-        [msg1,alert,ns] msg1(alert,"setInformativeText:",ns("為保留外部修改，請選擇新名稱儲存這份完整專案。"));
-        [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("另存新檔…"));
-        [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+        [msg1,alert,ns,tr] msg1(alert,"setMessageText:",ns(tr("原檔已變更或移動","The original file has changed or moved")));
+        [msg1,alert,ns,tr] msg1(alert,"setInformativeText:",ns(tr(
+            "為保留外部修改，請選擇新名稱儲存這份完整專案。",
+            "Save this project under a new name to keep changes made outside KritaCL.")));
+        [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("另存新檔…","Save As…")));
+        [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
         [msg,alert] if (msg(alert,"runModal")!=1000) { [] return 0; }
     }
     [saveOraPanel] return saveOraPanel();
 }
 
-unverified proc showSavedProject() uses [projectFile,msg1,msg,host] {
+unverified proc showSavedProject() uses [projectFile,msg1,msg,host,fileTitle] {
     [projectFile] var url = projectFile[0];
     [url] if (!url) { [] return 0; }
-    [msg1,host,msg,url] msg1(host[1],"setTitle:",msg(url,"lastPathComponent"));
+    [msg1,host,msg,url,fileTitle] msg1(host[1],"setTitle:",fileTitle(msg(url,"lastPathComponent")));
     [] return 1;
 }

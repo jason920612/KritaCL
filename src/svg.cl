@@ -174,16 +174,16 @@ unverified proc loadSVG(url) uses [readLocalFile,svgStage,svgInstall] {
     [staged,svgInstall] return staged ? svgInstall(staged-1) : 0;
 }
 
-unverified proc svgPanel(opening) uses [classOf,msg,msg1,ns,loadSVG,saveSVG] {
+unverified proc svgPanel(opening) uses [classOf,msg,msg1,ns,loadSVG,saveSVG,tr] {
     [classOf,msg,opening] var panel = opening ? msg(classOf("NSOpenPanel"),"openPanel") : msg(classOf("NSSavePanel"),"savePanel");
     [panel] if (!panel) { [] return -1; }
     [opening] if (opening) {
         [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
         [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-        [msg1,panel,ns] msg1(panel,"setMessage:",ns("開啟由 KritaCL 儲存的 SVG 向量圖形。"));
+        [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr("開啟由 KritaCL 儲存的 SVG 向量圖形。","Open an SVG file saved by KritaCL.")));
     } else {
-        [msg1,panel,ns] msg1(panel,"setNameFieldStringValue:",ns("向量圖形.svg"));
-        [msg1,panel,ns] msg1(panel,"setPrompt:",ns("儲存向量圖形"));
+        [msg1,panel,ns,tr] msg1(panel,"setNameFieldStringValue:",ns(tr("向量圖形.svg","Vector Artwork.svg")));
+        [msg1,panel,ns,tr] msg1(panel,"setPrompt:",ns(tr("儲存向量圖形","Save Vector Artwork")));
         [msg1,panel] msg1(panel,"setCanCreateDirectories:",1);
         [msg1,panel] msg1(panel,"setAllowsOtherFileTypes:",0);
     }

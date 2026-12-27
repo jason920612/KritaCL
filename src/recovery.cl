@@ -149,7 +149,7 @@ unverified proc draftWrite(dir) uses [recovery,draftName,saveORA,msg,revision,ve
     [] return 1;
 }
 
-unverified proc draftTickAt(now,dir) uses [state,timeline,projectDirty,projectBaseline,recovery,revision,vectorState,frameRate,vectorMode,draftDirectory,draftWrite,draftEnd,draftMatches,host,msg1,ns,selectMap] {
+unverified proc draftTickAt(now,dir) uses [state,timeline,projectDirty,projectBaseline,recovery,revision,vectorState,frameRate,vectorMode,draftDirectory,draftWrite,draftEnd,draftMatches,host,msg1,selectMap,statusTitle] {
     [state,timeline] if (state[10] || timeline[1]) { [] return 0; }
     [projectDirty] if (!projectDirty()) {
         [recovery] if (recovery[0] || recovery[1]) { [draftEnd] draftEnd(); }
@@ -166,7 +166,8 @@ unverified proc draftTickAt(now,dir) uses [state,timeline,projectDirty,projectBa
         recovery[8]==selectMap[1] && draftMatches(recovery[0])) { [] return 0; }
     [dir] if (!dir) { [draftDirectory] dir = draftDirectory(1); }
     [dir,draftWrite] if (dir && draftWrite(dir)) { [] return 1; }
-    [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   自動復原副本寫入失敗，請手動儲存"));
+    [msg1,host,statusTitle] msg1(host[1],"setTitle:",
+        statusTitle("KritaCL   ·   自動復原副本寫入失敗，請手動儲存","KritaCL   ·   Couldn’t write a recovery copy. Save your project manually."));
     [] return -1;
 }
 unverified proc draftTick(now) uses [draftTickAt] { [draftTickAt,now] return draftTickAt(now,0); }
@@ -218,25 +219,31 @@ unverified proc restoreDraft(url) uses [loadORA,validDraft,recovery,revision,msg
     [] return 1;
 }
 
-unverified proc offerRecovery() uses [classOf,msg,msg1,ns,firstDraft,draftDirectory,showDrafts,restoreDraft,host] {
+unverified proc offerRecovery() uses [classOf,msg,msg1,ns,firstDraft,draftDirectory,showDrafts,restoreDraft,host,tr,statusTitle] {
     [msg1,classOf,ns] var running = msg1(classOf("NSRunningApplication"),"runningApplicationsWithBundleIdentifier:",ns("io.github.jason920612.KritaCL"));
     [msg,running] if (msg(running,"count")>1) { [] return 0; }
     [firstDraft,draftDirectory] var url = firstDraft(draftDirectory(0));
     [url] if (!url) { [] return 0; }
     [msg,url] var legacy = msg(msg(url,"lastPathComponent"),"length")==48;
     [classOf,msg] var alert = msg(classOf("NSAlert"),"new");
-    [msg1,alert,ns,legacy] msg1(alert,"setMessageText:",ns(legacy ? "復原資料夾中有舊版專案" : "找到上次未關閉的繪圖專案"));
-    [msg1,alert,ns,legacy] msg1(alert,"setInformativeText:",ns(legacy ?
-        "舊版檔案沒有自動儲存標記。復原會開啟副本，原檔會保留在復原資料夾。" :
-        "可從最新的自動副本復原。稍後也能從檔案選單打開復原資料夾。"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("復原"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("稍後"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("顯示資料夾"));
+    [msg1,alert,ns,legacy,tr] msg1(alert,"setMessageText:",ns(legacy ?
+        tr("復原資料夾中有舊版專案","An older project is in the Recovery folder") :
+        tr("找到上次未關閉的繪圖專案","Recover the project from your last session?")));
+    [msg1,alert,ns,legacy,tr] msg1(alert,"setInformativeText:",ns(legacy ?
+        tr("舊版檔案沒有自動儲存標記。復原會開啟副本，原檔會保留在復原資料夾。",
+            "This older file has no autosave marker. If you recover it, KritaCL opens a copy and keeps the original in the Recovery folder.") :
+        tr("可從最新的自動副本復原。稍後也能從檔案選單打開復原資料夾。",
+            "Recover the latest autosave now, or open the Recovery folder later from the File menu.")));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("復原","Recover")));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("稍後","Later")));
+    [msg1,alert,ns,tr] msg1(alert,"addButtonWithTitle:",ns(tr("顯示資料夾","Show Folder")));
     [msg,alert] var answer = msg(alert,"runModal");
     [msg,alert] msg(alert,"release");
     [answer] if (answer==1002) { [showDrafts] showDrafts(); }
     [answer] if (answer!=1000) { [] return 0; }
     [restoreDraft,url] var ok = restoreDraft(url);
-    [msg1,host,ns,ok] msg1(host[1],"setTitle:",ns(ok ? "KritaCL   ·   從副本復原，請另存專案" : "KritaCL   ·   復原失敗，已保留原副本"));
+    [msg1,host,ok,statusTitle] msg1(host[1],"setTitle:",
+        ok ? statusTitle("KritaCL   ·   從副本復原，請另存專案","KritaCL   ·   Project recovered. Save it as a new file.") :
+        statusTitle("KritaCL   ·   復原失敗，已保留原副本","KritaCL   ·   Recovery failed. The recovery copy is still available."));
     [ok] return ok;
 }

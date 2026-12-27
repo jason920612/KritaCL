@@ -87,7 +87,7 @@ unverified proc dockGesture(kind,x,y,w,h) uses [dockBegin,state,dockDrag,cancelD
 
 // This pass is composited over the artwork so the insertion cue remains
 // visible even on the side which does not yet have a dock.
-unverified proc drawDockDrag(w,h) uses [dockDrag,dockTarget,dockBefore,dockY,dockHeight,dockSide,dockShown,uiClamp,rect,uiRound,label,dockTitle] {
+unverified proc drawDockDrag(w,h) uses [dockDrag,dockTarget,dockBefore,dockY,dockHeight,dockSide,dockShown,uiClamp,rect,uiRound,label,dockTitle,english,tr] {
     [dockDrag] if (!dockDrag[5] || dockDrag[6]) { [] return 0; }
     [dockTarget,w,h] var side = dockTarget(w,h);
     [side] if (side>=0) {
@@ -114,7 +114,7 @@ unverified proc drawDockDrag(w,h) uses [dockDrag,dockTarget,dockBefore,dockY,doc
     [uiRound,px,py,side] uiRound(px,py,142,30,side<0 ? 6448746 : 7715308);
     [uiRound,px,py] uiRound(px+1,py+1,140,28,1710877);
     [label,px,py,dockTitle,dockDrag] label(px+12,py+6,14,16053750,dockTitle(dockDrag[0]));
-    [label,px,py,side] label(px+52,py+7,12,side<0 ? 12041670 : 7715308,
-        side<0 ? "移至左或右側" : side ? "停靠在左側" : "停靠在右側");
+    [label,px,py,side,english,tr] label(px+(english() ? 67 : 52),py+7,english() ? 11 : 12,side<0 ? 12041670 : 7715308,
+        side<0 ? tr("移至左或右側","Drag to edge") : side ? tr("停靠在左側","Dock left") : tr("停靠在右側","Dock right"));
     [] return 1;
 }

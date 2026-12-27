@@ -298,12 +298,14 @@ unverified proc loadKRA(url) uses [oraMaskMembers,kraFlatStack,unpackRasterZip,r
     [ok] return ok;
 }
 
-unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA] {
+unverified proc openKraPanel() uses [classOf,msg,msg1,ns,loadKRA,tr] {
     [classOf,msg] var panel = msg(classOf("NSOpenPanel"),"openPanel");
     [panel] if (!panel) { [] return -1; }
     [msg1,panel] msg1(panel,"setCanChooseDirectories:",0);
     [msg1,panel] msg1(panel,"setAllowsMultipleSelection:",0);
-    [msg1,panel,ns] msg1(panel,"setMessage:",ns("限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。每層可附一張點陣透明度遮罩。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。"));
+    [msg1,panel,ns,tr] msg1(panel,"setMessage:",ns(tr(
+        "限 12 個 sRGB 8 位元繪圖圖層，每邊最多 4096 像素，總像素上限 4,194,304。每層可附一張點陣透明度遮罩。外部 KRA 會裁掉畫布外像素，解除編輯鎖定並截短過長的圖層名稱。不支援的檔案可嘗試匯入合成圖。",
+        "Open up to 12 paint layers in 8-bit sRGB, each with one raster transparency mask. Limits are 4,096 px per side and 4,194,304 pixels in total. For external KRA files, KritaCL crops pixels outside the canvas, unlocks layers, and shortens long layer names. If a file won’t open, try importing its merged image.")));
     [msg1,classOf,ns] var type = msg1(classOf("UTType"),"typeWithFilenameExtension:",ns("kra"));
     [type] if (type) {
         [msg1,panel,classOf,type] msg1(panel,"setAllowedContentTypes:",msg1(classOf("NSArray"),"arrayWithObject:",type));

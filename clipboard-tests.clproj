@@ -1,4 +1,4 @@
-project ["src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/paint_math.cl","src/brush.cl","src/paint.cl",
+project ["src/language.cl","src/extent.cl","src/native.cl","src/cocoa.cl","src/graphics.cl","src/paint_math.cl","src/brush.cl","src/paint.cl",
     "src/particle.cl",
     "src/watercolor.cl",
     "src/custom.cl",

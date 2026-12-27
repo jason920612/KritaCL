@@ -1,4 +1,4 @@
-project [
+project ["src/language.cl",
     "src/native.cl",
     "src/cocoa.cl",
     "src/graphics.cl",

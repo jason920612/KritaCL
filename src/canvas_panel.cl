@@ -37,13 +37,13 @@ unverified proc canvasSizeToken(ow,oh,w,h,keep) uses [validExtent,aspectSide] {
     [validExtent,w,h] return validExtent(w,h) ? w*8192+h : 0;
 }
 
-unverified proc anchorName(i) uses [] {
-    [i] return i==0 ? "左上" : i==1 ? "上方" : i==2 ? "右上" :
-        i==3 ? "左側" : i==4 ? "置中" : i==5 ? "右側" :
-        i==6 ? "左下" : i==7 ? "下方" : "右下";
+unverified proc anchorName(i) uses [tr] {
+    [tr,i] return i==0 ? tr("左上","Top Left") : i==1 ? tr("上方","Top") : i==2 ? tr("右上","Top Right") :
+        i==3 ? tr("左側","Left") : i==4 ? tr("置中","Center") : i==5 ? tr("右側","Right") :
+        i==6 ? tr("左下","Lower Left") : i==7 ? tr("下方","Bottom") : tr("右下","Lower Right");
 }
-unverified proc canvasAnchors(view) uses [msg,msg1,msg2,msgV,vec,ns,classOf,anchorName] {
-    [msg1,classOf,ns] var caption = msg1(classOf("NSTextField"),"labelWithString:",ns("固定位置（依原圖方向）"));
+unverified proc canvasAnchors(view) uses [tr,msg,msg1,msg2,msgV,vec,ns,classOf,anchorName] {
+    [tr,msg1,classOf,ns] var caption = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("固定位置（依原圖方向）","Anchor in original image")));
     [caption] if (!caption) { [] return 0; }
     [msgV,caption,vec] msgV(caption,"setFrame:",0,0,0,0,vec(0,92,312,22));
     [msg1,view,caption] msg1(view,"addSubview:",caption);
@@ -58,7 +58,7 @@ unverified proc canvasAnchors(view) uses [msg,msg1,msg2,msgV,vec,ns,classOf,anch
     [msgV,grid,vec] msgV(grid,"setIntercellSpacing:",0,0,0,0,vec(3,5,0,0));
     [msgV,grid,vec] msgV(grid,"setCellSize:",0,0,0,0,vec(102,24,0,0));
     [msg1,grid] msg1(grid,"setAllowsEmptySelection:",0);
-    [msg1,grid,ns] msg1(grid,"setAccessibilityLabel:",ns("固定位置"));
+    [tr,msg1,grid,ns] msg1(grid,"setAccessibilityLabel:",ns(tr("固定位置","Anchor")));
     [] var i = 0;
     [i] while (i<9) {
         [msg2,grid,i] var button = msg2(grid,"cellAtRow:column:",i/3,i%3);
@@ -70,37 +70,37 @@ unverified proc canvasAnchors(view) uses [msg,msg1,msg2,msgV,vec,ns,classOf,anch
     [grid] return grid;
 }
 
-unverified proc canvasSampler(view) uses [msg,msg1,msgV,vec,ns,classOf] {
-    [msg1,classOf,ns] var caption = msg1(classOf("NSTextField"),"labelWithString:",ns("取樣方式"));
+unverified proc canvasSampler(view) uses [tr,msg,msg1,msgV,vec,ns,classOf] {
+    [tr,msg1,classOf,ns] var caption = msg1(classOf("NSTextField"),"labelWithString:",ns(tr("取樣方式","Sampling")));
     [caption] if (!caption) { [] return 0; }
     [msgV,caption,vec] msgV(caption,"setFrame:",0,0,0,0,vec(0,8,105,21));
     [msg1,view,caption] msg1(view,"addSubview:",caption);
     [msg,msgV,classOf,vec] var list = msg(msgV(msg(classOf("NSPopUpButton"),"alloc"),
         "initWithFrame:pullsDown:",0,0,0,0,vec(106,5,210,28)),"autorelease");
     [list] if (!list) { [] return 0; }
-    [msg1,list,ns] msg1(list,"addItemWithTitle:",ns("最鄰近法（像素畫）"));
-    [msg1,list,ns] msg1(list,"addItemWithTitle:",ns("雙線性插值（平滑）"));
-    [msg1,list,ns] msg1(list,"setAccessibilityLabel:",ns("取樣方式"));
+    [tr,msg1,list,ns] msg1(list,"addItemWithTitle:",ns(tr("最鄰近法（像素畫）","Nearest (pixel art)")));
+    [tr,msg1,list,ns] msg1(list,"addItemWithTitle:",ns(tr("雙線性插值（平滑）","Bilinear (smooth)")));
+    [tr,msg1,list,ns] msg1(list,"setAccessibilityLabel:",ns(tr("取樣方式","Sampling")));
     [msg1,list] msg1(list,"selectItemAtIndex:",1);
     [msg1,view,list] msg1(view,"addSubview:",list);
     [list] return list;
 }
 
-unverified proc canvasIntro(scale) uses [capture,num,put,finish,docWidth,docHeight] {
+unverified proc canvasIntro(scale) uses [tr,capture,num,put,finish,docWidth,docHeight] {
     [capture] capture();
-    [put] put("目前為 ");
+    [tr,put] put(tr("目前為 ","Current size "));
     [num,docWidth] num(docWidth());
     [put] put(" × ");
     [num,docHeight] num(docHeight());
-    [put,scale] put(scale ? " 像素。所有圖層與向量物件都會一起縮放。" :
-        " 像素。新增區域的圖層像素為透明，套用後會解除選取。");
-    [put] put("\n每邊 1 至 4096 像素，總計最多 4,194,304 像素。");
+    [tr,put,scale] put(scale ? tr(" 像素。所有圖層與向量物件都會一起縮放。"," px. All layers and vector objects will scale together.") :
+        tr(" 像素。新增區域的圖層像素為透明，套用後會解除選取。"," px. New areas are transparent. Applying clears the selection."));
+    [tr,put] put(tr("\n每邊 1 至 4096 像素，總計最多 4,194,304 像素。","\nEach side can be 1 to 4096 pixels, up to 4,194,304 pixels in total."));
     [finish] return finish();
 }
 
 // Report the actual pixel losses, including asymmetric center crops and
 // mixed operations that extend one axis while trimming the other.
-unverified proc canvasReviewText(w,h,op,param) uses [capture,num,put,finish,docWidth,docHeight] {
+unverified proc canvasReviewText(w,h,op,param) uses [tr,capture,num,put,finish,docWidth,docHeight] {
     [capture] capture();
     [num,docWidth] num(docWidth());
     [put] put(" × ");
@@ -109,60 +109,60 @@ unverified proc canvasReviewText(w,h,op,param) uses [capture,num,put,finish,docW
     [num,w] num(w);
     [put] put(" × ");
     [num,h] num(h);
-    [put] put(" 像素\n");
+    [tr,put] put(tr(" 像素\n"," px\n"));
     [op] if (op) {
-        [put,op] put(op==1 ? "以最鄰近法縮放所有圖層。" : "以雙線性插值縮放所有圖層。");
-        [put] put("向量物件也會依新尺寸調整。");
+        [tr,put,op] put(op==1 ? tr("以最鄰近法縮放所有圖層。","Use nearest-neighbor sampling for all layers. ") : tr("以雙線性插值縮放所有圖層。","Use bilinear sampling for all layers. "));
+        [tr,put] put(tr("向量物件也會依新尺寸調整。","Vector objects will scale with the image."));
     } else {
         [param] var dx = param/16384-8192;
         [param] var dy = param%16384-8192;
         [docWidth,dx,w] var right = docWidth()+dx-w;
         [docHeight,dy,h] var bottom = docHeight()+dy-h;
-        [put] put("將從所有像素圖層裁去左側 ");
+        [tr,put] put(tr("將從所有像素圖層裁去左側 ","Crop every paint layer by "));
         [num,dx] num(dx<0 ? -dx : 0);
-        [put] put("、右側 ");
+        [tr,put] put(tr("、右側 "," px on the left, "));
         [num,right] num(right>0 ? right : 0);
-        [put] put("、上方 ");
+        [tr,put] put(tr("、上方 "," px on the right, "));
         [num,dy] num(dy<0 ? -dy : 0);
-        [put] put("、下方 ");
+        [tr,put] put(tr("、下方 "," px at the top and "));
         [num,bottom] num(bottom>0 ? bottom : 0);
-        [put] put(" 像素。畫布外的向量物件仍會保留。");
+        [tr,put] put(tr(" 像素。畫布外的向量物件仍會保留。"," px at the bottom. Vector objects outside the canvas are preserved."));
     }
-    [put] put("\n套用後會解除選取，可用 ⌘Z 復原。");
+    [tr,put] put(tr("\n套用後會解除選取，可用 ⌘Z 復原。","\nApplying clears the selection. Press ⌘Z to undo."));
     [finish] return finish();
 }
 
-unverified proc canvasReview(w,h,op,param) uses [msg,msg1,ns,classOf,canvasReviewText] {
+unverified proc canvasReview(w,h,op,param) uses [tr,msg,msg1,ns,classOf,canvasReviewText] {
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
     [alert] if (!alert) { [] return -1; }
-    [msg1,alert,ns,op] msg1(alert,"setMessageText:",ns(op ? "確認縮放尺寸" : "裁切超出畫布的像素？"));
+    [tr,msg1,alert,ns,op] msg1(alert,"setMessageText:",ns(op ? tr("確認縮放尺寸","Confirm Image Size") : tr("裁切超出畫布的像素？","Crop pixels outside the canvas?")));
     [msg1,alert,ns,canvasReviewText,w,h,op,param] msg1(alert,"setInformativeText:",ns(canvasReviewText(w,h,op,param)));
-    [msg1,alert,ns,op] msg1(alert,"addButtonWithTitle:",ns(op ? "縮放影像" : "裁切畫布"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("返回修改"));
+    [tr,msg1,alert,ns,op] msg1(alert,"addButtonWithTitle:",ns(op ? tr("縮放影像","Scale Image") : tr("裁切畫布","Crop Canvas")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("返回修改","Go Back")));
     [msg,alert] var answer = msg(alert,"runModal");
     [answer] return answer==1000 ? 1 : answer==1002 ? 2 : 0;
 }
 
 // 1 applied, 0 cancelled or unchanged, -1 unavailable or staging failed.
-unverified proc canvasPanel(scale) uses [msg,msg1,msg3,msgV,vec,ns,classOf,canvasIntro,transformField,transformNumber,uiValue,docWidth,docHeight,canvasAnchors,canvasSampler,canvasSizeToken,canvasPlacement,canvasReview,canvasChange] {
+unverified proc canvasPanel(scale) uses [tr,msg,msg1,msg3,msgV,vec,ns,classOf,canvasIntro,transformField,transformNumber,uiValue,docWidth,docHeight,canvasAnchors,canvasSampler,canvasSizeToken,canvasPlacement,canvasReview,canvasChange] {
     [scale] if (scale!=0 && scale!=1) { [] return -1; }
     [msg,classOf] var alert = msg(msg(classOf("NSAlert"),"new"),"autorelease");
-    [msg1,alert,ns,scale] msg1(alert,"setMessageText:",ns(scale ? "縮放影像" : "調整畫布大小"));
+    [tr,msg1,alert,ns,scale] msg1(alert,"setMessageText:",ns(scale ? tr("縮放影像","Scale Image") : tr("調整畫布大小","Resize Canvas")));
     [msg1,alert,ns,canvasIntro,scale] msg1(alert,"setInformativeText:",ns(canvasIntro(scale)));
     [scale] var base = scale ? 76 : 122;
     [msg,msgV,classOf,vec,base] var view = msg(msgV(msg(classOf("NSView"),"alloc"),
         "initWithFrame:",0,0,0,0,vec(0,0,320,base+66)),"autorelease");
     [docWidth] var ow = docWidth();
     [docHeight] var oh = docHeight();
-    [transformField,view,base,uiValue,ow] var width = transformField(view,base+35,"寬度（像素）",uiValue(ow,""));
-    [transformField,view,base,uiValue,oh] var height = transformField(view,base,"高度（像素）",uiValue(oh,""));
-    [msg1,width,ns] msg1(width,"setAccessibilityLabel:",ns("寬度（像素）"));
-    [msg1,height,ns] msg1(height,"setAccessibilityLabel:",ns("高度（像素）"));
+    [tr,transformField,view,base,uiValue,ow] var width = transformField(view,base+35,tr("寬度（像素）","Width (px)"),uiValue(ow,""));
+    [tr,transformField,view,base,uiValue,oh] var height = transformField(view,base,tr("高度（像素）","Height (px)"),uiValue(oh,""));
+    [tr,msg1,width,ns] msg1(width,"setAccessibilityLabel:",ns(tr("寬度（像素）","Width (px)")));
+    [tr,msg1,height,ns] msg1(height,"setAccessibilityLabel:",ns(tr("高度（像素）","Height (px)")));
     [] var lock = 0;
     [] var choice = 0;
     [scale] if (scale) {
-        [msg3,classOf,ns] lock = msg3(classOf("NSButton"),"checkboxWithTitle:target:action:",ns("保持原始寬高比（只需修改其中一邊）"),0,0);
+        [tr,msg3,classOf,ns] lock = msg3(classOf("NSButton"),"checkboxWithTitle:target:action:",ns(tr("保持原始寬高比（只需修改其中一邊）","Keep aspect ratio (edit one dimension)")),0,0);
         [lock] if (!lock) { [] return -1; }
         [msgV,lock,vec] msgV(lock,"setFrame:",0,0,0,0,vec(0,42,315,24));
         [msg1,lock] msg1(lock,"setState:",1);
@@ -173,17 +173,17 @@ unverified proc canvasPanel(scale) uses [msg,msg1,msg3,msgV,vec,ns,classOf,canva
     }
     [alert,view,width,height,choice] if (!alert || !view || !width || !height || !choice) { [] return -1; }
     [msg1,alert,view] msg1(alert,"setAccessoryView:",view);
-    [msg1,alert,ns,scale] msg1(alert,"addButtonWithTitle:",ns(scale ? "下一步" : "調整畫布"));
-    [msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns("取消"));
+    [tr,msg1,alert,ns,scale] msg1(alert,"addButtonWithTitle:",ns(scale ? tr("下一步","Continue") : tr("調整畫布","Resize Canvas")));
+    [tr,msg1,alert,ns] msg1(alert,"addButtonWithTitle:",ns(tr("取消","Cancel")));
     [msg1,msg,alert,width] msg1(msg(alert,"window"),"setInitialFirstResponder:",width);
     [msg,alert] while (msg(alert,"runModal")==1000) {
         [transformNumber,width] var w = transformNumber(width,1,4096);
         [transformNumber,height] var h = transformNumber(height,1,4096);
         [canvasSizeToken,ow,oh,w,h,msg,lock] var size = canvasSizeToken(ow,oh,w,h,lock && msg(lock,"state")==1);
         [size] if (size<=0) {
-            [msg1,alert,ns,size] msg1(alert,"setInformativeText:",ns(size<0 ?
-                "寬高比與原圖不同。請只修改一邊，或取消勾選「保持原始寬高比」。" :
-                "請輸入 1 到 4096 的整數。調整後每邊最多 4096 像素，總計最多 4,194,304 像素。"));
+            [tr,msg1,alert,ns,size] msg1(alert,"setInformativeText:",ns(size<0 ?
+                tr("寬高比與原圖不同。請只修改一邊，或取消勾選「保持原始寬高比」。","The aspect ratio changed. Edit one dimension or turn off “Keep aspect ratio”.") :
+                tr("請輸入 1 到 4096 的整數。調整後每邊最多 4096 像素，總計最多 4,194,304 像素。","Enter whole numbers from 1 to 4096. The result must fit within 4096 pixels per side and 4,194,304 pixels in total.")));
         } else {
             [size] w = size/8192;
             [size] h = size%8192;

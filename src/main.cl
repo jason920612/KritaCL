@@ -117,9 +117,9 @@ unverified proc afterOpen(kind,w,h) uses [turnOrigin,state,draftEnd,leaveVectorM
     [timeline] timeline[3] = 0;
     [controlResize,w,h] return controlResize(w,h);
 }
-unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
+unverified proc acceptFile(url,w,h) uses [fileTitle,statusTitle,msg,msg1,ns,host,allowClose,openVectorDocument,openImageFile,loadORA,loadKRA,afterOpen,enterVectorEdit,pauseFrames] {
     [url] if (url<=0) {
-        [msg1,host,ns] msg1(host[1],"setTitle:",ns("KritaCL   ·   請一次開啟一個本機檔案"));
+        [msg1,host,statusTitle] msg1(host[1],"setTitle:",statusTitle("KritaCL   ·   請一次開啟一個本機檔案","KritaCL   ·   Open one local file at a time"));
         [] return -1;
     }
     [msg,url] var ext = msg(msg(url,"pathExtension"),"lowercaseString");
@@ -138,7 +138,8 @@ unverified proc acceptFile(url,w,h) uses [msg,msg1,ns,host,allowClose,openVector
         [kind] if (kind==15) { [enterVectorEdit] enterVectorEdit(); }
         [afterOpen,kind,w,h] afterOpen(kind,w,h);
     }
-    [msg1,host,ok,msg,url,ns] msg1(host[1],"setTitle:",ok ? msg(url,"lastPathComponent") : ns("KritaCL   ·   無法載入這個檔案，已保留原稿"));
+    [msg1,host,ok,msg,url,fileTitle,statusTitle] msg1(host[1],"setTitle:",ok ? fileTitle(msg(url,"lastPathComponent")) :
+        statusTitle("KritaCL   ·   無法載入這個檔案，已保留原稿","KritaCL   ·   Unable to open the file. Your work is unchanged."));
     [msg1,host] msg1(host[1],"makeKeyAndOrderFront:",0);
     [ok] return ok ? 1 : -1;
 }
@@ -175,12 +176,42 @@ unverified proc idleUntil() uses [sprayActive,sprayState,clockNow,msgV,classOf,q
     // A Finder Apple Event can run the delegate without returning NSEvent.
     [msgV,classOf,qvec] return msgV(classOf("NSDate"),"dateWithTimeIntervalSinceNow:",0,0,0,0,qvec(64,0,0,0));
 }
-unverified proc openExample(action,w,h) uses [msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI] {
+// Only name the bundled examples when loading them from the File menu.
+// A user's document, including one saved from an example, keeps its names.
+unverified proc nameBundledLayers(action) uses [english,layerCount,installLayerName,ns,folderOf,folderSetTitle] {
+    [english,action] if (!english() || action==39) { [] return 1; }
+    [action,layerCount] if (action==19 && layerCount()==9) {
+        [folderOf] if (!folderOf(2) || !folderOf(5) || !folderOf(8)) { [] return 0; }
+        [folderSetTitle,folderOf,ns] folderSetTitle(folderOf(2),ns("Peaks"));
+        [folderSetTitle,folderOf,ns] folderSetTitle(folderOf(5),ns("Lake"));
+        [folderSetTitle,folderOf,ns] folderSetTitle(folderOf(8),ns("Shore"));
+    }
+    [layerCount,action] if (layerCount()!=(action==19 ? 9 : 8)) { [] return 0; }
+    [] var i = 0;
+    [i,layerCount] while (i<layerCount()) {
+        [action,i] var title = action==19 ?
+            (i==0 ? "Dusk" : i==1 ? "Sunset" : i==2 ? "Hills" : i==3 ? "Mist" : i==4 ? "Ridge" :
+                i==5 ? "Lake" : i==6 ? "Shore" : i==7 ? "Pines" : "Birds") :
+            action==42 ? (i==0 ? "Space" : i==1 ? "Stars" : i==2 ? "Halo" : i==3 ? "Far ring" : i==4 ? "Planet" :
+                i==5 ? "Near ring" : i==6 ? "Moon" : "Dawn · 39 px feather") :
+            (i==0 ? "Dawn" : i==1 ? "Sky" : i==2 ? "Mist" : i==3 ? "Hills" : i==4 ? "Ridge" :
+                i==5 ? "Lake" : i==6 ? "Shore" : "Pines");
+        [installLayerName,i,ns,title] if (!installLayerName(i,ns(title))) { [] return 0; }
+        [i] i = i+1;
+    }
+    [] return 1;
+}
+
+unverified proc openExample(action,w,h) uses [nameBundledLayers,statusTitle,msg,msg1,msg2,classOf,ns,acceptFile,host,selectionCommand,opacityUI] {
     [msg,msg2,classOf,ns,action] var url = msg2(msg(classOf("NSBundle"),"mainBundle"),"URLForResource:withExtension:",
         ns(action==39 ? "motion" : action==42 ? "halo" : action==43 ? "twilight" : "sample"),ns(action==39 ? "png" : "ora"));
     [acceptFile,url,w,h] if (acceptFile(url,w,h)!=1) { [] return 0; }
-    [msg1,host,ns,action] msg1(host[1],"setTitle:",ns(action==39 ? "KritaCL   ·   錦鯉躍水（按 P 播放）" :
-        action==43 ? "KritaCL   ·   星海破曉（遮罩範例）" : action==42 ? "KritaCL   ·   星環夜色（羽化範例）" : "KritaCL   ·   山湖暮色（範例）"));
+    [nameBundledLayers,action] nameBundledLayers(action);
+    [msg1,host,statusTitle,action] msg1(host[1],"setTitle:",action==39 ?
+        statusTitle("KritaCL   ·   錦鯉躍水（按 P 播放）","KritaCL   ·   Leaping Koi (Press P to Play)") :
+        action==43 ? statusTitle("KritaCL   ·   星海破曉（遮罩範例）","KritaCL   ·   Starlit Dawn (Mask Example)") :
+        action==42 ? statusTitle("KritaCL   ·   星環夜色（羽化範例）","KritaCL   ·   Night Halo (Feather Example)") :
+        statusTitle("KritaCL   ·   山湖暮色（範例）","KritaCL   ·   Mountain Lake at Dusk (Example)"));
     [action] if (action==43) { [opacityUI] opacityUI(3); }
     [action] if (action==42) {
         [selectionCommand,w,h] selectionCommand(371,w,h);
@@ -188,7 +219,22 @@ unverified proc openExample(action,w,h) uses [msg,msg1,msg2,classOf,ns,acceptFil
     }
     [] return 1;
 }
-unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
+
+// Rebuild menus only after the target action returns to the event loop.
+// Changing language keeps the open model, edit mode and histories intact.
+unverified proc switchLanguage(tag,defaults) uses [uiLanguage,english,installMenu,windowStatus,msg1,host,storeLanguage] {
+    [tag] if (tag!=410 && tag!=411) { [] return 0; }
+    [english] var old = english();
+    [tag,old] if (tag-410==old) { [] return 1; }
+    [uiLanguage,tag] uiLanguage[0] = tag-410;
+    [installMenu] if (!installMenu()) { [uiLanguage,old] uiLanguage[0] = old; [] return 0; }
+    [windowStatus,english] var title = windowStatus[english()];
+    [title] if (title) { [msg1,host,title] msg1(host[1],"setTitle:",title); }
+    [defaults] if (defaults) { [storeLanguage,defaults] storeLanguage(defaults); }
+    [] return 1;
+}
+
+unverified proc runWindow(smoke) uses [switchLanguage,english,oraIs,layerName,folderName,cancelDock,cancelSelectionGesture,sprayCapture,sprayActive,advanceSpray,cancelTurn,cancelSizeGesture,host,dimension,paintInit,controlInit,present,msg,classOf,msg4,dispatchInput,fileCommand,allowClose,eventAction,msg1,projectDirty,controlResize,warn,keyReleased,loadBrushProfile,saveBrushProfile,timeline,advanceFrame,clockNow,allowVectorReplace,refreshBrushMenu,queuedURL,pendingURLs,acceptFile,afterOpen,idleUntil,offerRecovery,draftTick,draftEnd,cursorHide,installCursorTracking,chooseDocument,opacityEditing,opacityUI,opacityPixels,layerActive,openExample,menuCommand,selectionWeight,canSelectUndo,layerCount,folderCount,folderParent,folderOf] {
     [host,dimension] var w = dimension(host[2],"bounds",2);
     [host,dimension] var h = dimension(host[2],"bounds",3);
     [host,dimension] var scale = dimension(host[1],"backingScaleFactor",0);
@@ -206,6 +252,12 @@ unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCa
     [pendingURLs] if (pendingURLs()) {
         [acceptFile,queuedURL,w,h] var loaded = acceptFile(queuedURL(),w,h);
         [smoke,loaded] if (smoke && loaded!=1) { [] return 5; }
+    }
+    [smoke] if (smoke==6) {
+        [english,openExample,w,h,layerName,folderName,folderOf,oraIs,projectDirty,opacityEditing,layerActive] if (!english() ||
+            !openExample(19,w,h) || !oraIs(layerName(0),"Dusk") || !oraIs(folderName(folderOf(2)),"Peaks") || projectDirty() ||
+            !openExample(42,w,h) || !oraIs(layerName(4),"Planet") || projectDirty() ||
+            !openExample(43,w,h) || !oraIs(layerName(layerActive()),"Sky") || !opacityEditing() || projectDirty()) { [] return 10; }
     }
     [smoke] if (smoke==2) {
         [openExample,w,h,layerCount,folderCount,folderParent,folderOf] if (!openExample(19,w,h) ||
@@ -239,6 +291,10 @@ unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCa
         [msg,host] msg(host[0],"updateWindows");
         [eventAction,w,h] var menu = eventAction(w,h);
         [menu] if (menu) { [menu] action = menu; }
+        [action] if (action==410 || action==411) {
+            [switchLanguage,action,smoke,msg,classOf] switchLanguage(action,smoke ? 0 : msg(classOf("NSUserDefaults"),"standardUserDefaults"));
+            [] action = 1;
+        }
         [action] if (action==19 || action==39 || action==42 || action==43) {
             [openExample,action,w,h] openExample(action,w,h);
             [] action = 1;
@@ -307,18 +363,20 @@ unverified proc runWindow(smoke) uses [cancelDock,cancelSelectionGesture,sprayCa
     [smoke] if (!smoke) { [saveBrushProfile] saveBrushProfile(); [draftEnd] draftEnd(); }
     [] return 0;
 }
-unverified proc main() uses [cocoaInit,msg,classOf,createWindow,graphicsInit,runWindow,host,nargs,arg,warn,msg1,msg2,ns,pendingURLs] {
+unverified proc main() uses [readLanguage,cocoaInit,msg,classOf,createWindow,graphicsInit,runWindow,host,nargs,arg,warn,msg1,msg2,ns,pendingURLs] {
     [cocoaInit] if (!cocoaInit()) { [] return 1; }
     [classOf,msg] var pool = msg(classOf("NSAutoreleasePool"),"new");
-    [createWindow,graphicsInit] if (!createWindow(1180,730) || !graphicsInit()) {
-        [warn] warn("Unable to initialize the Mac window and Metal device.\n");
-        [] return 2;
-    }
     [nargs,arg] var smoke = nargs()>1 && (arg(1)=="--smoke" || arg(1)=="--smoke-open");
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-example") { [] smoke = 2; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-motion") { [] smoke = 3; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-halo") { [] smoke = 4; }
     [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-mask") { [] smoke = 5; }
+    [nargs,arg] if (nargs()>1 && arg(1)=="--smoke-english") { [] smoke = 6; }
+    [smoke] if (!smoke || smoke==6) { [readLanguage,msg,classOf] readLanguage(msg(classOf("NSUserDefaults"),"standardUserDefaults")); }
+    [createWindow,graphicsInit] if (!createWindow(1180,730) || !graphicsInit()) {
+        [warn] warn("Unable to initialize the Mac window and Metal device.\n");
+        [] return 2;
+    }
     [smoke,arg] if (smoke && arg(1)=="--smoke-open") {
         [nargs] if (nargs()!=3) { [] return 5; }
         [msg1,classOf,ns,arg] var url = msg1(classOf("NSURL"),"fileURLWithPath:",ns(arg(2)));
