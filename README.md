@@ -2,15 +2,15 @@
 
 KritaCL 是獨立開發的 Codelang 數位繪圖軟體，長期目標是重寫 Krita 的繪圖工作流程。專案與 KDE / Krita 官方無隸屬關係。目前提供 Apple Silicon Mac 開發版。
 
-**[下載 v0.23.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.23.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.23.0)
+**[下載 v0.24.0 開發版（Apple Silicon Mac）](https://github.com/jason920612/KritaCL/releases/download/v0.24.0/KritaCL-arm64.zip)** · [版本說明與 SHA-256](https://github.com/jason920612/KritaCL/releases/tag/v0.24.0)
 
-需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `92986e05b01bdb20f782a374a2faa67e519cd15252484a461e583f0ddae4bb0c`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
+需要 macOS 13 以上。`KritaCL-arm64.zip` 的 SHA-256 為 `68743e825e146c8966b97dbe22e7d331c8be8646f035c9eb2fae25bd4883ec19`。解壓縮後可找到 `KritaCL.app`。這是未經 Apple 公證的開發版，macOS 可能會阻擋下載的應用程式。也可以用下面的建置步驟在本機編譯。
 
 ![星海破曉中的星空圖層與可繪製的透明度遮罩](docs/mask.png)
 
 從「檔案」開啟遮罩範例「星海破曉」，點底部「黑隱藏」後在行星上畫一筆，讓下層晨光透出來。換「白顯示」再畫回去，就能看見原來的星空。這張八層作品由 [Codelang 範例程式](examples/twilight.cl) 以繪圖引擎產生。執行 `make example` 可重建 `build/twilight.ora`、`build/twilight.kra` 與 `build/mask.png`。
 
-**在原版 Krita 試畫**　開啟 `twilight.kra`，展開「星空」圖層，點選下方的「透明度遮罩」。用黑色筆刷畫出晨光，再用白色復原星空。關閉遮罩的眼睛就能檢查完整原圖。
+**在原版 Krita 試畫**　開啟 [twilight.kra](https://github.com/jason920612/KritaCL/releases/download/v0.24.0/twilight.kra)，展開「星空」圖層，點選下方的「透明度遮罩」。用黑色筆刷畫出晨光，再用白色復原星空。關閉遮罩的眼睛就能檢查完整原圖。
 
 ![KritaCL 工作區與九層山湖範例](docs/preview.png)
 
